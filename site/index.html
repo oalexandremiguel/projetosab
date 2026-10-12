@@ -382,6 +382,15 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 .taxtbl td.pos{color:var(--ok)}
 .brevocard{border-color:var(--accent-line)}
 @media (max-width:860px){ .kanban.crm{grid-auto-flow:row;grid-auto-columns:auto} }
+.tl{display:flex;flex-direction:column}
+.tl-i{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.tl-i:first-child{border-top:0}
+.tl-ic{flex:none;width:28px;height:28px;border-radius:99px;background:var(--card-2);display:grid;place-items:center;color:var(--muted)}
+.tl-ic .i{width:14px;height:14px}
+.tl-i .t{flex:1;min-width:0}
+.tl-i .t .s{font-size:12.5px;color:var(--muted);margin-top:2px}
+.tl-i .chip{flex:none}
+.chist .seg{max-width:100%}
 /* ---------- financeiro ---------- */
 .finbar{margin-bottom:18px}
 .kpi small.fk{display:block;font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:6px;white-space:normal}
@@ -611,7 +620,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   deals:[], project_files:[], fixed_costs:[], fin_budget:[],
-  ui:{ projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'' }
+  ui:{ projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'' }
 };
 try{ const s = JSON.parse(localStorage.getItem(UI_KEY)||'{}'); UI_SAVED.forEach(k => { if(typeof s[k]==='string') state.ui[k] = s[k]; }); }catch(e){}
 function persistUI(){ try{ localStorage.setItem(UI_KEY, JSON.stringify(Object.fromEntries(UI_SAVED.map(k=>[k,state.ui[k]])))); }catch(e){} }
@@ -807,6 +816,7 @@ async function loadAll(){
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files] = res.slice(0,11).map(r => r.data||[]);
   if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget] = res.slice(11).map(r => r.data||[]);
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
+  Object.keys(cliNl).forEach(k => delete cliNl[k]);
   me = state.profiles.find(p => p.id === me.id) || me;
   lastLoad = Date.now();
 }
@@ -1098,7 +1108,6 @@ function viewHoje(){
     </div>
     ${crmCard}
     ${moneyCards}
-    ${isAdmin() ? taxCard() : ''}
   </div>`;
 }
 
@@ -1375,6 +1384,56 @@ function viewClientes(){
       </a>`;}).join('') : `<div class="empty">${q||ui.cliType?'Nenhum cliente encontrado.':'Ainda sem clientes. Cria o primeiro aqui ou ao criar um projeto.'}</div>`}
   </div>`;
 }
+
+/* ---------- histórico do cliente: oportunidades, projetos e newsletters ---------- */
+const cliNl = {};
+async function loadClientNl(c){
+  const emails = [...new Set([c.email, ...contactsOf(c.id).map(x => x.email)].filter(Boolean).flatMap(e => [e.trim(), e.trim().toLowerCase()]))];
+  const cols = 'id,newsletter_id,name,email,company,status,sent_at,opened_at,meeting_at';
+  const qs = [sb.from('newsletter_contacts').select(cols).eq('company', c.name)];
+  for(let i = 0; i < emails.length; i += 80) qs.push(sb.from('newsletter_contacts').select(cols).in('email', emails.slice(i, i + 80)));
+  const res = await Promise.all(qs);
+  const bad = res.find(r => r.error); if(bad) throw bad.error;
+  const by = new Map(); res.forEach(r => (r.data || []).forEach(x => by.set(x.id, x)));
+  cliNl[c.id] = [...by.values()];
+}
+function clientHistoryCard(c){
+  if(cliNl[c.id] === undefined){
+    cliNl[c.id] = 'loading';
+    loadClientNl(c).catch(() => { cliNl[c.id] = []; }).finally(() => { if(route().page === 'cliente') render(); });
+  }
+  const ev = [];
+  state.deals.filter(d => d.client_id === c.id).forEach(d => {
+    const st = DEAL_STAGES.find(x => x[0] === d.stage);
+    ev.push({ date: String(d.created_at || '').slice(0,10), kind: 'crm', title: `Oportunidade: ${d.name}`,
+      sub: [d.client_contact, d.value_estimate != null ? eur(d.value_estimate) : ''].filter(Boolean).join(' · '),
+      chip: `<span class="chip" style="color:${st?.[2] || 'var(--muted)'}">${esc(st?.[1] || d.stage)}</span>` });
+    if(d.stage === 'adjudicado' && d.won_at) ev.push({ date: String(d.won_at).slice(0,10), kind: 'crm', title: `Adjudicada: ${d.name}`, sub: d.value_estimate != null ? eur(d.value_estimate) : '', chip: '<span class="chip ok">Adjudicado</span>', link: d.project_id ? `#/projeto/${d.project_id}` : '' });
+    if(d.stage === 'recusado') ev.push({ date: String(d.stage_changed_at || d.updated_at || '').slice(0,10), kind: 'crm', title: `Recusada: ${d.name}`, sub: d.lost_reason || '', chip: '<span class="chip danger">Recusado</span>' });
+  });
+  clientStats(c).ps.forEach(p => ev.push({ date: p.event_date || String(p.created_at || '').slice(0,10), kind: 'proj', title: `Projeto: ${p.name}`,
+    sub: p.client_contact || '', chip: `<span class="chip ${PS_CHIP[p.status] || ''}">${esc(label(PROJECT_STATUS, p.status))}</span>`, link: `#/projeto/${p.id}` }));
+  const nl = Array.isArray(cliNl[c.id]) ? cliNl[c.id] : [];
+  nl.forEach(x => {
+    const n = state.newsletters.find(y => y.id === x.newsletter_id);
+    ev.push({ date: x.sent_at || n?.send_date || '', kind: 'nl', title: `Newsletter: ${n?.name || '—'}`, sub: [x.name, x.email].filter(Boolean).join(' · '),
+      chip: `<span class="chip" style="color:${nlColor(x.status)}">${esc(label(NL_STATUS, x.status))}</span>`, link: n ? `#/newsletter/${n.id}` : '' });
+  });
+  ev.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const ICON = { crm: 'funnel', proj: 'folder', nl: 'send' };
+  const k = state.ui.cliHist || '';
+  const list = k ? ev.filter(e => e.kind === k) : ev;
+  const counts = { crm: ev.filter(e => e.kind === 'crm').length, proj: ev.filter(e => e.kind === 'proj').length, nl: ev.filter(e => e.kind === 'nl').length };
+  const show = state.ui.cliHistAll === c.id ? list : list.slice(0, 12);
+  return `<div class="card chist"><h3>${icon('list')}Histórico</h3>
+    <div style="margin:-2px 0 12px">${seg('cliHist', [['', `Tudo ${ev.length}`], ['crm', `Oportunidades ${counts.crm}`], ['proj', `Projetos ${counts.proj}`], ['nl', `Newsletters ${counts.nl}`]])}</div>
+    ${cliNl[c.id] === 'loading' ? '<div class="faint" style="font-size:13px;margin-bottom:8px">A procurar newsletters enviadas a este cliente…</div>' : ''}
+    ${show.length ? `<div class="tl">${show.map(e => `<div class="tl-i"><span class="tl-ic">${icon(ICON[e.kind])}</span>
+        <div class="t">${e.link ? `<a class="u" href="${e.link}">${esc(e.title)}</a>` : `<strong>${esc(e.title)}</strong>`}<div class="s">${e.date ? esc(fmtDate(e.date)) : 'Sem data'}${e.sub ? ` · ${esc(e.sub)}` : ''}</div></div>${e.chip}</div>`).join('')}</div>
+      ${list.length > show.length ? `<button class="btn sm ghost" data-act="ui" data-k="cliHistAll" data-v="${c.id}" style="margin-top:8px">Ver tudo (${list.length})</button>` : ''}`
+    : '<div class="empty">Ainda sem oportunidades, projetos ou newsletters com este cliente.</div>'}
+  </div>`;
+}
 function viewCliente(id){
   const c = client(id);
   if(!c) return `<a class="crumb" href="#/clientes">${icon('back')}Clientes</a><div class="card">Cliente não encontrado.</div>`;
@@ -1388,6 +1447,7 @@ function viewCliente(id){
     <button class="btn primary" data-act="new-project" data-client="${c.id}">${icon('plus')}Projeto</button></div>
   <div class="pd">
     <div>
+      ${clientHistoryCard(c)}
       <div class="card"><h3>${icon('folder')}Projetos <span class="faint" style="font-weight:500">${ps.length}</span></h3>
         ${rowsOrEmpty(ps, p => {
           const f = admin ? projFin(p.id) : null;
@@ -2237,8 +2297,8 @@ function taxData(year){
   const pendingRet = sum(state.supplier_payments.filter(x => x.status !== 'pago' && num(x.withholding_amount)), 'withholding_amount');
   return { rows, pendingRet };
 }
-function taxCard(){
-  const nowY = new Date().getFullYear(), year = +state.ui.taxYear || nowY, curM = new Date().getMonth();
+function taxCard(forceYear){
+  const nowY = new Date().getFullYear(), year = forceYear || +state.ui.taxYear || nowY, curM = new Date().getMonth();
   const { rows, pendingRet } = taxData(year);
   const cls = v => v > 0.004 ? '' : v < -0.004 ? 'pos' : 'faint';
   const cell = v => `<td class="r money ${cls(v)}">${Math.abs(v) < 0.005 ? '—' : eur(v)}</td>`;
@@ -2256,7 +2316,7 @@ function taxCard(){
   const tot = agg(rows), ivaYear = tot.liq - tot.ded;
   const qNow = Math.floor(curM/3), qRows = agg(rows.slice(qNow*3, qNow*3+3)), ivaQ = qRows.liq - qRows.ded;
   return `<div class="card taxcard"><h3>${icon('calc')}Impostos · IVA e retenções na fonte
-      <span style="margin-left:auto">${seg('taxYear', [[String(nowY-1), String(nowY-1)], [String(nowY), String(nowY)]])}</span></h3>
+      ${forceYear ? '' : `<span style="margin-left:auto">${seg('taxYear', [[String(nowY-1), String(nowY-1)], [String(nowY), String(nowY)]])}</span>`}</h3>
     <div class="kpis" style="margin-bottom:14px">
       ${year === nowY ? `<div class="kpi hl"><span>IVA do ${qNow+1}.º trimestre</span><strong>${ivaQ < 0 ? eur(-ivaQ) : eur(ivaQ)}</strong><small class="faint" style="font-family:var(--mono);font-size:11.5px">${ivaQ < 0 ? 'a recuperar' : 'a pagar (estimativa)'}</small></div>
       <div class="kpi"><span>Retenções de ${MONTHS[curM].toLowerCase()}</span><strong>${eur(rows[curM].ret)}</strong><small class="faint" style="font-family:var(--mono);font-size:11.5px">de faturas já pagas</small></div>` : ''}
@@ -2349,10 +2409,10 @@ function viewFinanceiro(){
   if(!state.ui.finYear) state.ui.finYear = String(nowY);
   const year = +state.ui.finYear || nowY, tab = state.ui.finTab || 'resumo';
   const years = [nowY - 1, nowY, nowY + 1].map(y => [String(y), String(y)]);
-  const body = tab === 'orcamento' ? finBudgetTab(year) : tab === 'fixos' ? finFixedTab(year) : finSummaryTab(year);
+  const body = tab === 'orcamento' ? finBudgetTab(year) : tab === 'fixos' ? finFixedTab(year) : tab === 'impostos' ? taxCard(year) : finSummaryTab(year);
   return `<div class="top"><div><div class="eyebrow">Só administradores</div><h1>Financeiro</h1><div class="sub">Vendas, despesas e orçamento · previsto vs real · valores sem IVA</div></div><span class="sp"></span>
       ${tab === 'fixos' ? `<button class="btn primary" data-act="new-fixed">${icon('plus')}Gasto fixo</button>` : ''}</div>
-    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['orcamento','Orçamento (previsto)'],['fixos','Gastos fixos']])}<span class="sp"></span>${seg('finYear', years)}</div>
+    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['orcamento','Orçamento (previsto)'],['fixos','Gastos fixos'],['impostos','IVA e retenções']])}<span class="sp"></span>${seg('finYear', years)}</div>
     ${body}`;
 }
 
