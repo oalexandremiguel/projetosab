@@ -392,6 +392,31 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 .tl-i .chip{flex:none}
 .chist .seg{max-width:100%}
 /* ---------- financeiro ---------- */
+.steps{display:flex;gap:6px;padding:0 20px 8px;flex-wrap:wrap}
+.steps span{font-family:var(--mono);font-size:12px;color:var(--muted);padding:4px 10px;border-radius:99px;border:1px solid var(--line)}
+.steps span.on{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}
+dialog.modal.fimp .body{display:block;overflow-y:auto}
+.fmap{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px 14px}
+.fmap .hint{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.fimp-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.fimp-bar .chk{display:inline-flex;gap:6px;align-items:center;font-size:13.5px}
+.fimp-bar select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 8px;color:var(--text)}
+.fimp-wrap{overflow:auto;max-height:calc(100vh - 330px);border:1px solid var(--line);border-radius:12px}
+.fimp-tbl{min-width:1050px;font-size:13px}
+.fimp-tbl thead th{position:sticky;top:0;background:var(--card);z-index:1}
+.fimp-tbl td{padding:4px 6px;vertical-align:top}
+.fimp-tbl input:not(.check),.fimp-tbl select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:5px 6px;color:var(--text);font-size:13px;min-width:90px}
+.fimp-tbl input.num{text-align:right;min-width:80px}.fimp-tbl input.num.sm{min-width:52px;width:60px}
+.fimp-tbl td:nth-child(3) input{min-width:200px}
+.fimp-tbl tr.off td{opacity:.55}
+.fimp-tbl tr.bad td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
+.fimp-tbl tr.warnr td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.vcell{min-width:170px;white-space:normal}
+.v-err,.v-warn,.v-ok{display:block;font-size:11.5px;line-height:1.35}
+.v-err{color:var(--danger)}.v-warn{color:var(--accent)}.v-ok{color:var(--ok)}
+.fentries td.wrap{white-space:normal;min-width:160px}
+.fentries tfoot td{font-weight:700}
+
 .finbar{margin-bottom:18px}
 .kpi small.fk{display:block;font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:6px;white-space:normal}
 .kpi .okc{color:var(--ok);font-weight:500}.kpi .badc{color:var(--danger);font-weight:500}
@@ -619,8 +644,8 @@ const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
-  deals:[], project_files:[], fixed_costs:[], fin_budget:[],
-  ui:{ projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'' }
+  deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[],
+  ui:{ projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'' }
 };
 try{ const s = JSON.parse(localStorage.getItem(UI_KEY)||'{}'); UI_SAVED.forEach(k => { if(typeof s[k]==='string') state.ui[k] = s[k]; }); }catch(e){}
 function persistUI(){ try{ localStorage.setItem(UI_KEY, JSON.stringify(Object.fromEntries(UI_SAVED.map(k=>[k,state.ui[k]])))); }catch(e){} }
@@ -810,11 +835,12 @@ async function loadAll(){
     sb.from('budget_items').select('*').order('position').order('created_at'),
     sb.from('fixed_costs').select('*').order('name'),
     fetchAll(() => sb.from('fin_budget').select('*').order('year').order('id')),
+    fetchAll(() => sb.from('fin_entries').select('*').order('entry_date').order('id')),
   );
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files] = res.slice(0,11).map(r => r.data||[]);
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget] = res.slice(11).map(r => r.data||[]);
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries] = res.slice(11).map(r => r.data||[]);
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
   me = state.profiles.find(p => p.id === me.id) || me;
@@ -2294,6 +2320,7 @@ function taxData(year){
     .forEach(x => put(x.invoice_date || x.paid_at || String(x.created_at).slice(0,10), 'ded', x.vat_amount));
   state.supplier_payments.filter(x => x.status === 'pago' && num(x.withholding_amount))
     .forEach(x => put(x.paid_at || x.invoice_date, 'ret', x.withholding_amount));
+  state.fin_entries.forEach(e => { put(e.entry_date, e.kind === 'venda' ? 'liq' : 'ded', e.vat_amount); if(e.kind === 'despesa' && num(e.withholding_amount)) put(e.entry_date, 'ret', e.withholding_amount); });
   const pendingRet = sum(state.supplier_payments.filter(x => x.status !== 'pago' && num(x.withholding_amount)), 'withholding_amount');
   return { rows, pendingRet };
 }
@@ -2376,6 +2403,12 @@ function finReal(year){
   state.supplier_payments.forEach(x => { const m = mOf(spDate(x)); if(m >= 0) fornecedores[m] += num(x.amount_net); });
   const el = finElapsed(year);
   FIXED_CATS.forEach(c => { fixos[c] = zeros(); });
+  state.fin_entries.forEach(e => {
+    const m = mOf(e.entry_date); if(m < 0) return;
+    if(e.kind === 'venda') vendas[m] += num(e.amount_net);
+    else if(FIXED_CATS.includes(e.category)) fixos[e.category][m] += num(e.amount_net);
+    else fornecedores[m] += num(e.amount_net);
+  });
   state.fixed_costs.forEach(fc => {
     const cat = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros';
     fixedCostMonths(fc, year).forEach((v, m) => { if(m < el) fixos[cat][m] += v; });
@@ -2409,10 +2442,10 @@ function viewFinanceiro(){
   if(!state.ui.finYear) state.ui.finYear = String(nowY);
   const year = +state.ui.finYear || nowY, tab = state.ui.finTab || 'resumo';
   const years = [nowY - 1, nowY, nowY + 1].map(y => [String(y), String(y)]);
-  const body = tab === 'orcamento' ? finBudgetTab(year) : tab === 'fixos' ? finFixedTab(year) : tab === 'impostos' ? taxCard(year) : finSummaryTab(year);
+  const body = tab === 'orcamento' ? finBudgetTab(year) : tab === 'fixos' ? finFixedTab(year) : tab === 'impostos' ? taxCard(year) : tab === 'vendas' ? finEntriesTab('venda', year) : tab === 'despesas' ? finEntriesTab('despesa', year) : finSummaryTab(year);
   return `<div class="top"><div><div class="eyebrow">Só administradores</div><h1>Financeiro</h1><div class="sub">Vendas, despesas e orçamento · previsto vs real · valores sem IVA</div></div><span class="sp"></span>
       ${tab === 'fixos' ? `<button class="btn primary" data-act="new-fixed">${icon('plus')}Gasto fixo</button>` : ''}</div>
-    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['orcamento','Orçamento (previsto)'],['fixos','Gastos fixos'],['impostos','IVA e retenções']])}<span class="sp"></span>${seg('finYear', years)}</div>
+    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['vendas','Vendas'],['despesas','Despesas'],['orcamento','Orçamento (previsto)'],['fixos','Gastos fixos'],['impostos','IVA e retenções']])}<span class="sp"></span>${seg('finYear', years)}</div>
     ${body}`;
 }
 
@@ -2450,7 +2483,7 @@ function finSummaryTab(year){
       ${finCostBreakdown(year, r, p, el)}
       ${finSalesList(year, r)}
     </div>
-    <div class="faint" style="font-size:12px;margin-top:14px">Vendas = oportunidades do CRM em "Adjudicado", pelo mês da adjudicação. Fornecedores = pagamentos a fornecedores registados (data da fatura ou, sem fatura, data prevista). Gastos fixos = os registados no separador "Gastos fixos", contados até ao mês atual. As oportunidades adjudicadas importadas do Bigin têm como data a última alteração no Bigin.</div>`;
+    <div class="faint" style="font-size:12px;margin-top:14px">Vendas = oportunidades do CRM em "Adjudicado" (pelo mês da adjudicação) + vendas registadas ou importadas no separador "Vendas". Fornecedores = pagamentos a fornecedores (data da fatura ou, sem fatura, data prevista) + despesas registadas ou importadas no separador "Despesas". Gastos fixos = os registados no separador "Gastos fixos", contados até ao mês atual. As oportunidades adjudicadas importadas do Bigin têm como data a última alteração no Bigin.</div>`;
 }
 
 function finChart(title, real, plan, el, color, planned){
@@ -2575,6 +2608,368 @@ function finFixedTab(year){
           <button class="icon-btn" data-act="edit-fixed" data-id="${fc.id}" title="Editar">${icon('edit')}</button></div>`;
       }).join('')}</div></div>`).join('')
     : `<div class="card"><div class="empty">Ainda não há gastos fixos. Regista aqui renda, salários, contabilista, software, seguros… Contam como despesa real todos os meses e podem preencher o orçamento automaticamente.<div style="margin-top:12px"><button class="btn primary" data-act="new-fixed">${icon('plus')}Gasto fixo</button></div></div></div>`}`;
+}
+
+/* ---------- Financeiro · registos de vendas e despesas (manuais e importados) ---------- */
+const VENDA_CATS = LINES;
+const DESP_CATS = [...BUDGET_CATS.filter(c => c !== 'Outro'), ...FIXED_CATS];
+const KIND_LBL = { venda: { one:'venda', many:'Vendas / faturação', party:'Cliente', cats: () => VENDA_CATS }, despesa: { one:'despesa', many:'Despesas', party:'Fornecedor', cats: () => DESP_CATS } };
+const r2 = n => Math.round(num(n) * 100) / 100;
+function entryCalc(v){
+  const net = r2(v.amount_net), rate = num(v.vat_rate);
+  const vat = v.vat_amount != null && v.vat_amount !== '' ? r2(v.vat_amount) : r2(net * rate / 100);
+  return { amount_net: net, vat_rate: rate, vat_amount: vat, total: r2(net + vat) };
+}
+// Todos os movimentos do ano (registos + CRM/pagamentos), só para mostrar
+function finRows(kind, year){
+  const y = String(year), rows = [];
+  state.fin_entries.filter(e => e.kind === kind && String(e.entry_date).startsWith(y)).forEach(e => rows.push({
+    id: e.id, src: e.source === 'importacao' ? 'imp' : 'man', date: e.entry_date, desc: e.description, party: e.party, cat: e.category,
+    net: num(e.amount_net), vat: num(e.vat_amount), total: num(e.total), inv: e.invoice_number, batch: e.import_batch }));
+  if(kind === 'venda'){
+    state.deals.filter(d => d.stage === 'adjudicado' && String(d.won_at || '').startsWith(y)).forEach(d => rows.push({
+      src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: '#/crm' }));
+  } else {
+    const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
+    state.supplier_payments.filter(x => String(spDate(x)).startsWith(y)).forEach(x => {
+      const sup = state.suppliers.find(s => s.id === x.supplier_id), p = project(x.project_id);
+      rows.push({ src: 'pag', date: spDate(x), desc: x.description || (p ? p.name : 'Pagamento a fornecedor'), party: sup?.name, cat: sup?.category,
+        net: num(x.amount_net), vat: num(x.vat_amount), total: num(x.total), inv: x.invoice_number, link: p ? `#/projeto/${p.id}` : '#/pagamentos' });
+    });
+  }
+  return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+const SRC = { imp:['Importado','info'], man:['Manual',''], crm:['CRM','warn'], pag:['Pagamentos','warn'] };
+
+function finEntriesTab(kind, year){
+  const K = KIND_LBL[kind], all = finRows(kind, year);
+  const q = norm(state.ui.finQ || ''), srcF = state.ui.finSrc || '';
+  let list = all;
+  if(srcF) list = list.filter(r => srcF === 'reg' ? ['imp','man'].includes(r.src) : ['crm','pag'].includes(r.src));
+  if(q) list = list.filter(r => norm(`${r.desc} ${r.party || ''} ${r.cat || ''} ${r.inv || ''}`).includes(q));
+  const totNet = list.reduce((s, r) => s + r.net, 0);
+  const byMonth = zeros(); all.forEach(r => { const m = +String(r.date).slice(5,7) - 1; if(m >= 0) byMonth[m] += r.net; });
+  const batches = {};
+  state.fin_entries.filter(e => e.kind === kind && e.import_batch).forEach(e => {
+    const b = batches[e.import_batch] ||= { id: e.import_batch, file: e.import_file, at: e.created_at, n: 0, net: 0, years: new Set() };
+    b.n++; b.net += num(e.amount_net); b.years.add(String(e.entry_date).slice(0,4));
+  });
+  const blist = Object.values(batches).filter(b => b.years.has(String(year))).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const lim = state.ui.finLim === kind + year ? Infinity : 150;
+  const crmLbl = kind === 'venda' ? 'Do CRM' : 'Dos pagamentos';
+  return `<div class="bar">
+      <button class="btn primary" data-act="fin-import" data-kind="${kind}">${icon('download')}Importar CSV / Excel</button>
+      <button class="btn" data-act="new-entry" data-kind="${kind}">${icon('plus')}${kind === 'venda' ? 'Venda' : 'Despesa'}</button>
+      <button class="btn ghost" data-act="fin-template" data-kind="${kind}">${icon('doc')}Modelo de ficheiro</button>
+      <span class="sp"></span>
+      ${seg('finSrc', [['','Tudo'],['reg','Registos'],['ext', crmLbl]])}
+      <label class="search">${icon('search')}<input id="finQ" data-ui="finQ" placeholder="Descrição, ${K.party.toLowerCase()}, categoria, fatura" value="${esc(state.ui.finQ || '')}"></label>
+    </div>
+    <div class="kpis">
+      <div class="kpi hl"><span>${K.many} ${year} · sem IVA</span><strong>${eur(all.reduce((s, r) => s + r.net, 0))}</strong><small class="fk">${all.length} movimento${all.length === 1 ? '' : 's'}</small></div>
+      <div class="kpi"><span>Registos (manuais e importados)</span><strong>${eur(all.filter(r => ['imp','man'].includes(r.src)).reduce((s, r) => s + r.net, 0))}</strong><small class="fk">${all.filter(r => ['imp','man'].includes(r.src)).length} registos</small></div>
+      <div class="kpi"><span>${kind === 'venda' ? 'Adjudicado no CRM' : 'Pagamentos a fornecedores'}</span><strong>${eur(all.filter(r => ['crm','pag'].includes(r.src)).reduce((s, r) => s + r.net, 0))}</strong><small class="fk">${all.filter(r => ['crm','pag'].includes(r.src)).length} movimentos</small></div>
+      <div class="kpi"><span>Mês com mais ${kind === 'venda' ? 'vendas' : 'despesas'}</span><strong>${Math.max(...byMonth) > 0 ? MONTHS[byMonth.indexOf(Math.max(...byMonth))] : '—'}</strong><small class="fk">${Math.max(...byMonth) > 0 ? eur(Math.max(...byMonth)) : 'sem movimentos'}</small></div>
+    </div>
+    ${blist.length ? `<div class="card" style="margin-bottom:16px"><h3>${icon('download')}Importações em ${year}</h3><div class="rows">${blist.map(b => `<div class="row"><div class="t"><strong>${esc(b.file || 'Ficheiro')}</strong><div class="s">${b.n} registo${b.n === 1 ? '' : 's'} · ${eur(b.net)} · importado a ${fmtShort(String(b.at).slice(0,10))}</div></div>
+      <button class="btn sm ghost" data-act="ui" data-k="finQ" data-v="">Ver</button><button class="btn sm ghost danger" data-act="fin-undo-import" data-batch="${b.id}" data-n="${b.n}">Anular importação</button></div>`).join('')}</div></div>` : ''}
+    <div class="card"><div style="overflow-x:auto"><table class="taxtbl fentries">
+      <thead><tr><th>Data</th><th>Descrição</th><th>${K.party}</th><th>Categoria</th><th class="r">Sem IVA</th><th class="r">IVA</th><th class="r">Total</th><th>Origem</th><th></th></tr></thead>
+      <tbody>${list.length ? list.slice(0, lim).map(r => `<tr>
+        <td>${esc(fmtShort(r.date))}</td>
+        <td class="wrap">${esc(r.desc)}${r.inv ? `<div class="faint" style="font-size:12px">Fatura ${esc(r.inv)}</div>` : ''}</td>
+        <td class="wrap">${esc(r.party || '—')}</td><td>${esc(r.cat || '—')}</td>
+        <td class="r money">${eur(r.net)}</td><td class="r money faint">${r.vat == null ? '—' : eur(r.vat)}</td><td class="r money">${r.total == null ? '—' : eur(r.total)}</td>
+        <td><span class="chip ${SRC[r.src][1]}">${SRC[r.src][0]}</span></td>
+        <td>${r.id ? `<button class="icon-btn" data-act="edit-entry" data-id="${r.id}" title="Editar">${icon('edit')}</button>` : r.link ? `<a class="icon-btn" href="${r.link}" title="Abrir">${icon('ext')}</a>` : ''}</td></tr>`).join('')
+        : `<tr><td colspan="9"><div class="empty">${q || srcF ? 'Nada encontrado com estes filtros.' : `Sem ${kind === 'venda' ? 'vendas' : 'despesas'} em ${year}. Importa um ficheiro CSV ou Excel, ou acrescenta à mão.`}</div></td></tr>`}</tbody>
+      ${list.length ? `<tfoot><tr class="trow"><td colspan="4">Total${q || srcF ? ' (filtrado)' : ''} · ${list.length}</td><td class="r money">${eur(totNet)}</td><td colspan="4"></td></tr></tfoot>` : ''}
+    </table></div>
+    ${list.length > lim ? `<button class="btn sm ghost" data-act="ui" data-k="finLim" data-v="${kind + year}" style="margin-top:10px">Mostrar todos (${list.length})</button>` : ''}
+    <div class="faint" style="font-size:12px;margin-top:10px">${kind === 'venda' ? 'As vendas do Resumo somam as oportunidades adjudicadas no CRM e os registos aqui (manuais ou importados). Se importares faturação de algo que já está adjudicado no CRM, a verificação avisa-te de possíveis duplicados.' : 'As despesas do Resumo somam os pagamentos a fornecedores, os gastos fixos e os registos aqui. Registos com categoria de gasto fixo (ex.: Software, Seguros) contam nessa linha do orçamento; os restantes contam em "Fornecedores".'}</div></div>`;
+}
+
+function finEntryForm(kind, e){
+  const K = KIND_LBL[kind || e.kind]; kind = kind || e.kind;
+  const parties = kind === 'venda' ? state.clients.map(c => c.name) : state.suppliers.map(s => s.name);
+  openForm({
+    title: e ? `Editar ${K.one}` : `Nova ${K.one}`, submitLabel: e ? 'Guardar' : 'Criar',
+    values: e ? { ...e, vat_rate: String(num(e.vat_rate)) } : { entry_date: todayISO(), vat_rate: '23' },
+    fields: [
+      { name:'entry_date', label:'Data', type:'date', required:true, half:true },
+      { name:'invoice_number', label:'N.º da fatura (opcional)', half:true },
+      { name:'description', label:'Descrição', required:true },
+      { name:'party', label:K.party, list:'dl-finparty', half:true },
+      { name:'category', label:'Categoria', type:'select', empty:'—', options:K.cats().map(c => [c, c]), half:true },
+      { name:'amount_net', label:'Valor sem IVA (€)', type:'number', required:true, half:true },
+      { name:'vat_rate', label:'IVA', type:'select', options:[['23','23%'],['13','13%'],['6','6%'],['0','Isento / sem IVA']], half:true },
+      ...(kind === 'despesa' ? [{ name:'withholding_amount', label:'Retenção na fonte (€, opcional)', type:'number', half:true }] : []),
+      { name:'notes', label:'Notas', type:'textarea' },
+    ],
+    calc: v => { const c = entryCalc({ amount_net: v.amount_net, vat_rate: v.vat_rate }); return v.amount_net != null ? `IVA ${eur(c.vat_amount)} · Total <b>${eur(c.total)}</b>` : ''; },
+    onSubmit: async v => {
+      const c = entryCalc({ amount_net: v.amount_net, vat_rate: v.vat_rate });
+      await save('fin_entries', { ...v, ...c, kind, withholding_amount: num(v.withholding_amount), source: e?.source || 'manual' }, e?.id);
+    },
+    onDelete: e ? async () => { await remove('fin_entries', e.id); } : null,
+    okMsg: e ? 'Registo atualizado.' : 'Registo criado.',
+  });
+  const dl = document.getElementById('dl-finparty') || Object.assign(document.createElement('datalist'), { id:'dl-finparty' });
+  dl.innerHTML = [...new Set(parties)].slice(0, 2000).map(n => `<option value="${esc(n)}">`).join(''); document.body.append(dl);
+}
+
+function finTemplate(kind){
+  const K = KIND_LBL[kind];
+  downloadCSV(`modelo-${kind === 'venda' ? 'vendas' : 'despesas'}-areandbe.csv`,
+    ['Data','Descrição',K.party,'Categoria','Valor sem IVA','IVA %','N.º fatura','Notas'],
+    kind === 'venda' ? [['15/03/2026','Streaming conferência anual','CM Palmela','Audiovisual','1500,00','23','FT 2026/12','']]
+                     : [['20/03/2026','Aluguer de som','Bigblind Audiovisuais','Som','650,00','23','FT A/45','']]);
+}
+
+/* ---------- importação em massa (CSV / Excel) com verificação ---------- */
+async function loadXLSX(){
+  if(window.XLSX) return window.XLSX;
+  await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = () => ko(new Error('Não foi possível carregar o leitor de Excel. Exporta o ficheiro como CSV e tenta de novo.')); document.head.append(s); });
+  return window.XLSX;
+}
+function parseAnyDate(v){
+  if(v == null || v === '') return null;
+  if(v instanceof Date && !isNaN(v)) { const d = new Date(v.getTime() - v.getTimezoneOffset() * 6e4); return d.toISOString().slice(0,10); }
+  if(typeof v === 'number' && v > 20000 && v < 80000){ const d = new Date(Date.UTC(1899, 11, 30) + v * 864e5); return d.toISOString().slice(0,10); }
+  const s = String(v).trim().slice(0, 10);
+  let m = s.match(/^([0-9]{4})[-/.]([0-9]{1,2})[-/.]([0-9]{1,2})/);
+  if(m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  m = s.match(/^([0-9]{1,2})[-/.]([0-9]{1,2})[-/.]([0-9]{2,4})/);
+  if(m){ const y = m[3].length === 2 ? '20' + m[3] : m[3]; if(+m[2] > 12) return null; return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; }
+  return null;
+}
+function parseAmount(v){
+  if(typeof v === 'number') return v;
+  let s = String(v ?? '').trim(); if(!s) return null;
+  const neg = s.startsWith('(') && s.endsWith(')');
+  s = s.split('(').join('').split(')').join('');
+  const n = parseNum(s);
+  if(!n && !/[0-9]/.test(s)) return null;
+  return neg ? -Math.abs(n) : n;
+}
+const IMP_FIELDS = [
+  ['date', 'Data', ['data','date','data fatura','data da fatura','data documento','data doc','data emissao','data de emissao','data movimento','data valor']],
+  ['desc', 'Descrição', ['descricao','description','designacao','descritivo','conceito','servico','produto','artigo','observacao','assunto','projeto']],
+  ['party', 'Cliente / fornecedor', ['cliente','fornecedor','entidade','nome','client','supplier','vendor','customer','contraparte','nome cliente','nome fornecedor','empresa','terceiro']],
+  ['cat', 'Categoria', ['categoria','category','tipo','rubrica','centro de custo','linha','linha de negocio','classificacao']],
+  ['net', 'Valor sem IVA', ['valor sem iva','sem iva','base','base tributavel','incidencia','valor liquido','liquido','subtotal','montante sem iva','valor base','net','amount net','valor']],
+  ['rate', 'Taxa de IVA (%)', ['iva','iva %','taxa iva','taxa de iva','taxa','vat','vat rate','% iva']],
+  ['vat', 'Valor do IVA', ['valor iva','valor do iva','iva valor','montante iva','vat amount','imposto']],
+  ['total', 'Total com IVA', ['total','total com iva','valor total','montante','total documento','valor com iva','amount','total eur','total (eur)']],
+  ['inv', 'N.º fatura', ['fatura','n fatura','numero fatura','n o fatura','documento','n documento','numero documento','doc','invoice','referencia','ref']],
+  ['notes', 'Notas', ['notas','nota','notes','obs','observacoes','comentario']],
+];
+function guessMap(header){
+  const H = header.map(h => norm(h).replace(/[^a-z0-9%]+/g, ' ').trim());
+  const map = {}, used = new Set();
+  // 1.º correspondências exatas, 2.º parciais
+  for(const pass of [0, 1]) for(const [k, , syn] of IMP_FIELDS){
+    if(map[k] != null) continue;
+    const i = H.findIndex((h, j) => !used.has(j) && h && (pass === 0 ? syn.includes(h) : syn.some(s => s.length > 3 && (h.includes(s) || s.includes(h)))));
+    if(i >= 0){ map[k] = i; used.add(i); }
+  }
+  // "iva" isolado costuma ser a taxa se tiver valores pequenos; resolvido na pré-visualização
+  return map;
+}
+function matchCat(raw, cats){
+  const n = norm(raw); if(!n) return '';
+  return cats.find(c => norm(c) === n) || cats.find(c => norm(c).includes(n) || n.includes(norm(c))) || '';
+}
+
+function finImportDialog(kind){
+  const K = KIND_LBL[kind], cats = K.cats();
+  const dlg = document.createElement('dialog'); dlg.className = 'modal mailed fimp';
+  const S = { step: 1, file: '', rows: [], header: [], map: {}, sheet: 0, sheets: [], wb: null, incVat: 'sem', defRate: 23, defCat: '', catMap: {}, items: [], hdrRow: 0 };
+  dlg.innerHTML = `<form novalidate><header><h2>Importar ${K.many.toLowerCase()}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+    <div class="steps"><span data-s="1">1 · Ficheiro</span><span data-s="2">2 · Colunas e categorias</span><span data-s="3">3 · Verificar</span></div>
+    <div class="body" data-body></div><div class="ferr" data-err></div>
+    <footer><span class="faint" style="font-size:12.5px" data-sum></span><span class="sp"></span><button type="button" class="btn ghost" data-close>Cancelar</button><button type="button" class="btn" data-back hidden>Voltar</button><button type="button" class="btn primary" data-next disabled>Continuar</button></footer></form>`;
+  document.body.append(dlg);
+  const $ = sel => dlg.querySelector(sel), body = $('[data-body]'), err = $('[data-err]'), next = $('[data-next]'), back = $('[data-back]'), sumEl = $('[data-sum]');
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); if(S.step === 1 || confirm('Cancelar a importação?')) close(); });
+  dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { if(S.step === 1 || confirm('Cancelar a importação?')) close(); }));
+  dlg.querySelector('form').addEventListener('submit', e => e.preventDefault());
+
+  const setRows = all => {
+    // primeira linha com 2+ células de texto = cabeçalho
+    let h = all.findIndex(r => r.filter(c => typeof c === 'string' && c.trim() && isNaN(parseNum(c) || NaN)).length >= 2);
+    if(h < 0) h = 0;
+    S.hdrRow = h; S.header = (all[h] || []).map(c => String(c ?? '').trim());
+    S.rows = all.slice(h + 1).filter(r => r.some(c => String(c ?? '').trim() !== ''));
+    S.map = guessMap(S.header);
+  };
+  const readFile = async file => {
+    err.textContent = ''; S.file = file.name; next.disabled = true;
+    try{
+      if(/\.(xlsx|xlsm|xls|ods)$/i.test(file.name)){
+        const X = await loadXLSX();
+        S.wb = X.read(await file.arrayBuffer(), { type:'array', cellDates:true });
+        S.sheets = S.wb.SheetNames; S.sheet = 0;
+        setRows(X.utils.sheet_to_json(S.wb.Sheets[S.sheets[0]], { header:1, raw:true, defval:'' }));
+      } else {
+        let text = await file.text();
+        if(text.includes(String.fromCharCode(65533))){ try{ text = new TextDecoder('windows-1252').decode(await file.arrayBuffer()); }catch(x){} }
+        S.wb = null; S.sheets = []; setRows(parseCSV(text));
+      }
+      if(!S.rows.length) throw new Error('Não encontrei linhas com dados neste ficheiro.');
+      draw();
+    }catch(e){ err.textContent = errMsg(e); draw(); }
+  };
+  const colOpts = cur => `<option value="">— não usar —</option>${S.header.map((h, i) => `<option value="${i}" ${String(cur) === String(i) ? 'selected' : ''}>${esc(h || `Coluna ${i + 1}`)}</option>`).join('')}`;
+  const cell = (r, k) => S.map[k] == null || S.map[k] === '' ? '' : r[S.map[k]];
+  const fileCats = () => [...new Set(S.rows.map(r => String(cell(r, 'cat') ?? '').trim()).filter(Boolean))];
+
+  const build = () => {
+    const existing = state.fin_entries.filter(e => e.kind === kind);
+    const key = (d, n, desc) => `${d}|${Math.round(num(n) * 100)}|${norm(desc).slice(0, 40)}`;
+    const have = new Set(existing.map(e => key(e.entry_date, e.amount_net, e.description)));
+    const seen = new Set();
+    S.items = S.rows.map((r, i) => {
+      const date = parseAnyDate(cell(r, 'date'));
+      let rate = S.map.rate != null && S.map.rate !== '' ? parseAmount(cell(r, 'rate')) : null;
+      if(rate != null && rate > 0 && rate < 1) rate = rate * 100;
+      if(rate == null || isNaN(rate)) rate = S.defRate;
+      let net = S.map.net != null && S.map.net !== '' ? parseAmount(cell(r, 'net')) : null;
+      const totalF = S.map.total != null && S.map.total !== '' ? parseAmount(cell(r, 'total')) : null;
+      let vat = S.map.vat != null && S.map.vat !== '' ? parseAmount(cell(r, 'vat')) : null;
+      if(net == null && totalF != null) net = S.incVat === 'com' ? (vat != null ? totalF - vat : totalF / (1 + rate / 100)) : totalF;
+      else if(net != null && S.incVat === 'com' && S.map.net != null && S.map.total == null) net = vat != null ? net - vat : net / (1 + rate / 100);
+      if(kind === 'despesa' && net != null) net = Math.abs(net);
+      if(kind === 'despesa' && vat != null) vat = Math.abs(vat);
+      const rawCat = String(cell(r, 'cat') ?? '').trim();
+      const cat = rawCat ? (S.catMap[rawCat] ?? matchCat(rawCat, cats)) : S.defCat;
+      const desc = String(cell(r, 'desc') ?? '').trim() || String(cell(r, 'party') ?? '').trim();
+      const it = { i, on: true, date, desc, party: String(cell(r, 'party') ?? '').trim(), cat: cat || S.defCat, rawCat,
+        net: net == null || isNaN(net) ? null : r2(net), rate: r2(rate), vat: vat == null || isNaN(vat) ? null : r2(vat),
+        inv: String(cell(r, 'inv') ?? '').trim(), notes: String(cell(r, 'notes') ?? '').trim(), warn: [] };
+      validate(it, have, seen, key);
+      if(it.err.length || it.warn.some(w => w.startsWith('Possível duplicado') || w.startsWith('Repetido'))) it.on = false;
+      return it;
+    });
+  };
+  const validate = (it, have, seen, key) => {
+    it.err = []; it.warn = [];
+    if(!it.date) it.err.push('Data em falta ou inválida');
+    if(it.net == null) it.err.push('Valor em falta ou inválido');
+    if(!it.desc) it.err.push('Sem descrição');
+    if(!it.err.length){
+      const k = key(it.date, it.net, it.desc);
+      if(have && have.has(k)) it.warn.push('Possível duplicado: já existe um registo igual');
+      if(seen){ if(seen.has(k)) it.warn.push('Repetido no ficheiro'); seen.add(k); }
+      const y = it.date.slice(0,4), pn = norm(it.party);
+      if(kind === 'venda' && pn && state.deals.some(d => d.stage === 'adjudicado' && String(d.won_at || '').startsWith(y) && Math.abs(num(d.value_estimate) - it.net) < 1 && (norm(d.client_name).includes(pn) || pn.includes(norm(d.client_name)))))
+        it.warn.push('Possível duplicado: adjudicação no CRM com o mesmo cliente e valor');
+      if(kind === 'despesa' && state.supplier_payments.some(x => Math.abs(num(x.amount_net) - it.net) < 0.01 && pn && norm(state.suppliers.find(s => s.id === x.supplier_id)?.name).includes(pn)))
+        it.warn.push('Possível duplicado: pagamento a fornecedor com o mesmo valor');
+    }
+    if(!it.cat) it.warn.push('Sem categoria');
+  };
+
+  const draw = () => {
+    dlg.querySelectorAll('.steps span').forEach(s => s.classList.toggle('on', +s.dataset.s === S.step));
+    back.hidden = S.step === 1; err.textContent = err.textContent || '';
+    if(S.step === 1){
+      body.innerHTML = `<p class="intro">Aceita <b>CSV</b> (separado por vírgula ou ponto e vírgula) e <b>Excel</b> (.xlsx, .xls). Uma ${K.one} por linha, com uma linha de títulos. As colunas não precisam de ter nomes certos: no passo seguinte confirmas qual é qual. Nada é gravado antes do último passo.</p>
+        <div class="fields"><div class="f"><label for="fimpf">Ficheiro</label><input type="file" id="fimpf" accept=".csv,.txt,.xlsx,.xls,.xlsm,.ods,text/csv"></div></div>
+        ${S.file && S.rows.length ? `<div class="calc">${esc(S.file)} · <b>${S.rows.length}</b> linha${S.rows.length === 1 ? '' : 's'} com dados · ${S.header.length} colunas${S.sheets.length > 1 ? '' : ''}</div>` : ''}
+        ${S.sheets.length > 1 ? `<div class="f" style="margin-top:10px"><label for="fimps">Folha do Excel</label><select id="fimps">${S.sheets.map((n, i) => `<option value="${i}" ${i === S.sheet ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : ''}
+        <p class="faint" style="font-size:12.5px;margin-top:14px">Não tens um ficheiro arrumado? <button type="button" class="link u" data-tpl>Descarrega o modelo</button> e cola lá os dados.</p>`;
+      body.querySelector('#fimpf').addEventListener('change', e => { const f = e.target.files[0]; if(f) readFile(f); });
+      body.querySelector('#fimps')?.addEventListener('change', async e => { S.sheet = +e.target.value; const X = await loadXLSX(); setRows(X.utils.sheet_to_json(S.wb.Sheets[S.sheets[S.sheet]], { header:1, raw:true, defval:'' })); draw(); });
+      body.querySelector('[data-tpl]').addEventListener('click', () => finTemplate(kind));
+      next.disabled = !S.rows.length; next.textContent = 'Continuar'; sumEl.textContent = '';
+    } else if(S.step === 2){
+      const fc = fileCats();
+      const sample = S.rows.slice(0, 3);
+      body.innerHTML = `<p class="intro">Confirma a que corresponde cada coluna do ficheiro. Os obrigatórios são a <b>data</b>, a <b>descrição</b> (ou o ${K.party.toLowerCase()}) e um <b>valor</b> (sem IVA ou total).</p>
+        <div class="fmap">${IMP_FIELDS.map(([k, lbl]) => `<div class="f"><label>${lbl}${['date','desc'].includes(k) || (k === 'net' && S.map.total == null) ? ' <i>*</i>' : ''}</label><select data-map="${k}">${colOpts(S.map[k])}</select>
+          <span class="hint">${S.map[k] != null && S.map[k] !== '' ? esc(sample.map(r => String(r[S.map[k]] instanceof Date ? parseAnyDate(r[S.map[k]]) : r[S.map[k]] ?? '').slice(0, 28)).filter(Boolean).join(' · ') || '(vazio)') : ''}</span></div>`).join('')}</div>
+        <div class="fields" style="margin-top:6px">
+          <div class="f half"><label for="fimpv">Os valores do ficheiro são…</label><select id="fimpv"><option value="sem" ${S.incVat === 'sem' ? 'selected' : ''}>sem IVA</option><option value="com" ${S.incVat === 'com' ? 'selected' : ''}>com IVA incluído</option></select><span class="hint">Se mapeares as duas colunas (sem IVA e total), usa-se a de sem IVA.</span></div>
+          <div class="f half"><label for="fimpr">Taxa de IVA quando não vem no ficheiro</label><select id="fimpr">${[23,13,6,0].map(v => `<option value="${v}" ${S.defRate === v ? 'selected' : ''}>${v}%</option>`).join('')}</select></div>
+          <div class="f"><label for="fimpc">Categoria para linhas sem categoria</label><select id="fimpc"><option value="">— deixar sem categoria —</option>${cats.map(c => `<option ${S.defCat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        </div>
+        ${fc.length ? `<h4 class="sec-title">Categorias do ficheiro → categorias da plataforma</h4><div class="fmap">${fc.slice(0, 60).map(c => {
+          const cur = S.catMap[c] ?? matchCat(c, cats);
+          return `<div class="f"><label>${esc(c)}</label><select data-catmap="${esc(c)}"><option value="">— usar a categoria por defeito —</option>${cats.map(x => `<option ${cur === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>`; }).join('')}</div>` : ''}`;
+      body.querySelectorAll('[data-map]').forEach(s => s.addEventListener('change', e => { S.map[e.target.dataset.map] = e.target.value === '' ? null : +e.target.value; draw(); }));
+      body.querySelectorAll('[data-catmap]').forEach(s => s.addEventListener('change', e => { S.catMap[e.target.dataset.catmap] = e.target.value; }));
+      body.querySelector('#fimpv').addEventListener('change', e => { S.incVat = e.target.value; });
+      body.querySelector('#fimpr').addEventListener('change', e => { S.defRate = +e.target.value; });
+      body.querySelector('#fimpc').addEventListener('change', e => { S.defCat = e.target.value; });
+      const ok = S.map.date != null && (S.map.desc != null || S.map.party != null) && (S.map.net != null || S.map.total != null);
+      next.disabled = !ok; next.textContent = 'Verificar linhas';
+      sumEl.textContent = ok ? '' : 'Falta indicar a data, a descrição e um valor.';
+    } else {
+      drawReview();
+    }
+  };
+  const drawReview = () => {
+    const on = S.items.filter(it => it.on), bad = S.items.filter(it => it.err.length).length, dup = S.items.filter(it => it.warn.some(w => w.includes('uplicado') || w.startsWith('Repetido'))).length;
+    body.innerHTML = `<p class="intro">Revê antes de gravar. Podes corrigir qualquer campo diretamente na tabela. Linhas com erro ou possível duplicado ficam desmarcadas; marca-as se quiseres mesmo importá-las.</p>
+      <div class="fimp-bar"><label class="chk"><input type="checkbox" class="check" data-all ${on.length === S.items.filter(it => !it.err.length).length && on.length ? 'checked' : ''}> Todas as válidas</label>
+        <span class="chip">${S.items.length} linhas</span>${bad ? `<span class="chip danger">${bad} com erro</span>` : ''}${dup ? `<span class="chip warn">${dup} possíveis duplicados</span>` : ''}
+        <span class="sp"></span><label class="faint" style="font-size:12.5px">Categoria das marcadas</label><select data-bulkcat><option value="">—</option>${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select></div>
+      <div class="fimp-wrap"><table class="taxtbl fimp-tbl"><thead><tr><th></th><th>Data</th><th>Descrição</th><th>${K.party}</th><th>Categoria</th><th class="r">Sem IVA</th><th class="r">IVA %</th><th class="r">Total</th><th>Verificação</th></tr></thead><tbody>
+      ${S.items.map(it => { const c = it.net == null ? null : entryCalc({ amount_net: it.net, vat_rate: it.rate, vat_amount: it.vat });
+        return `<tr class="${it.err.length ? 'bad' : it.warn.length ? 'warnr' : ''} ${it.on ? '' : 'off'}" data-i="${it.i}">
+        <td><input type="checkbox" class="check" data-on ${it.on ? 'checked' : ''} aria-label="Importar linha ${it.i + 1}"></td>
+        <td><input type="date" data-f="date" value="${esc(it.date || '')}"></td>
+        <td><input data-f="desc" value="${esc(it.desc)}"></td>
+        <td><input data-f="party" value="${esc(it.party)}"></td>
+        <td><select data-f="cat"><option value="">—</option>${cats.map(x => `<option ${it.cat === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>${it.rawCat && it.rawCat !== it.cat ? `<div class="faint" style="font-size:11px">ficheiro: ${esc(it.rawCat)}</div>` : ''}</td>
+        <td class="r"><input class="num" inputmode="decimal" data-f="net" value="${it.net == null ? '' : numIn(it.net) || '0'}"></td>
+        <td class="r"><input class="num sm" inputmode="decimal" data-f="rate" value="${numIn(it.rate) || '0'}"></td>
+        <td class="r money">${c ? eur(c.total) : '—'}</td>
+        <td class="vcell">${[...it.err.map(e => `<span class="v-err">${esc(e)}</span>`), ...it.warn.map(w => `<span class="v-warn">${esc(w)}</span>`)].join('') || '<span class="v-ok">OK</span>'}</td></tr>`; }).join('')}
+      </tbody></table></div>`;
+    const totNet = on.reduce((s, it) => s + num(it.net), 0);
+    sumEl.innerHTML = `${on.length} a importar · <b>${eur(totNet)}</b> sem IVA`;
+    next.disabled = !on.length || on.some(it => it.err.length); next.textContent = `Importar ${on.length}`;
+    if(on.some(it => it.err.length)) sumEl.innerHTML += ' · corrige ou desmarca as linhas com erro';
+    const tb = body.querySelector('tbody');
+    tb.addEventListener('change', e => {
+      const tr = e.target.closest('tr'); const it = S.items.find(x => x.i === +tr.dataset.i); if(!it) return;
+      if(e.target.dataset.on !== undefined){ it.on = e.target.checked; }
+      else { const f = e.target.dataset.f, v = e.target.value;
+        if(f === 'date') it.date = v || null; else if(f === 'net'){ const a = parseAmount(v); it.net = v.trim() === '' || a == null ? null : r2(kind === 'despesa' ? Math.abs(a) : a); } else if(f === 'rate'){ it.rate = r2(parseAmount(v) || 0); it.vat = null; } else it[f] = v;
+        if(f === 'net') it.vat = null;
+        validate(it); if(f === 'cat' && it.cat) it.warn = it.warn.filter(w => w !== 'Sem categoria');
+        if(it.err.length) it.on = false; }
+      const y = body.querySelector('.fimp-wrap').scrollTop; drawReview(); body.querySelector('.fimp-wrap').scrollTop = y;
+    });
+    body.querySelector('[data-all]').addEventListener('change', e => { S.items.forEach(it => { if(!it.err.length) it.on = e.target.checked; }); drawReview(); });
+    body.querySelector('[data-bulkcat]').addEventListener('change', e => { const v = e.target.value; if(!v) return; S.items.filter(it => it.on).forEach(it => { it.cat = v; it.warn = it.warn.filter(w => w !== 'Sem categoria'); }); drawReview(); });
+  };
+  next.addEventListener('click', async () => {
+    err.textContent = '';
+    if(S.step === 1){ S.step = 2; draw(); return; }
+    if(S.step === 2){ build(); S.step = 3; draw(); return; }
+    const on = S.items.filter(it => it.on);
+    if(!on.length) return;
+    next.disabled = true; next.textContent = 'A importar…';
+    try{
+      const batch = crypto.randomUUID();
+      const rows = on.map(it => ({ kind, entry_date: it.date, description: it.desc.slice(0, 500), party: it.party || null, category: it.cat || null,
+        ...entryCalc({ amount_net: it.net, vat_rate: it.rate, vat_amount: it.vat }), invoice_number: it.inv || null, notes: it.notes || null,
+        source: 'importacao', import_batch: batch, import_file: S.file }));
+      for(let i = 0; i < rows.length; i += 200){
+        const { data, error } = await sb.from('fin_entries').insert(rows.slice(i, i + 200)).select();
+        if(error) throw error;
+        state.fin_entries.push(...(data || []));
+      }
+      close(); render();
+      toast(`${rows.length} registo${rows.length === 1 ? '' : 's'} importado${rows.length === 1 ? '' : 's'}. Se algo não estiver certo, podes anular esta importação.`);
+    }catch(e){ err.textContent = errMsg(e); next.disabled = false; next.textContent = `Importar ${on.length}`; }
+  });
+  back.addEventListener('click', () => { err.textContent = ''; S.step = Math.max(1, S.step - 1); draw(); });
+  draw(); dlg.showModal();
 }
 
 function fixedCostForm(fc){
@@ -3400,6 +3795,18 @@ const ACTIONS = {
   'new-newsletter': () => newsletterForm(null),
   'new-deal': d => dealForm(null, { stage: d.stage }),
   'new-fixed': () => fixedCostForm(null),
+  'fin-import': d => finImportDialog(d.kind),
+  'new-entry': d => finEntryForm(d.kind, null),
+  'edit-entry': d => { const e = state.fin_entries.find(x => x.id === d.id); if(e) finEntryForm(e.kind, e); },
+  'fin-template': d => finTemplate(d.kind),
+  'fin-undo-import': (d, el) => {
+    if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = `Confirmar: apagar ${d.n} registos`; return; }
+    act(async () => {
+      const { error } = await sb.from('fin_entries').delete().eq('import_batch', d.batch);
+      if(error) throw error;
+      state.fin_entries = state.fin_entries.filter(e => e.import_batch !== d.batch); render();
+    }, 'Importação anulada.');
+  },
   'edit-fixed': d => fixedCostForm(state.fixed_costs.find(x => x.id === d.id)),
   'fin-copy-prev': (d, el) => {
     const y = +d.year, src = state.fin_budget.filter(b => b.year === y - 1);

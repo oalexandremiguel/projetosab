@@ -4,3 +4,5 @@
 -- Ambas só acessíveis a administradores (RLS com is_admin()).
 -- Também aplicado: deals_stage_flow só cria projeto quando a oportunidade PASSA a adjudicada
 -- (oportunidades históricas importadas com won_at preenchido não criam projeto).
+-- fin_entries (aplicado em 12/10/2026): vendas/faturação e despesas registadas à mão ou importadas (CSV/Excel),
+-- com import_batch para poder anular uma importação inteira. RLS só administradores.
