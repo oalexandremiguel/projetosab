@@ -731,18 +731,28 @@ async function boot(){
   }
 }
 
+// Lê todas as linhas (o servidor devolve no máximo 1000 de cada vez)
+async function fetchAll(build){
+  const out = []; const step = 1000;
+  for(let from = 0; ; from += step){
+    const r = await build().range(from, from + step - 1);
+    if(r.error) return r;
+    out.push(...(r.data || []));
+    if(!r.data || r.data.length < step) return { data: out, error: null };
+  }
+}
 async function loadAll(){
   const q = [
     sb.from('profiles').select('*').order('full_name'),
     sb.from('projects').select('*').order('event_date', { ascending:true, nullsFirst:false }),
     sb.from('tasks').select('*').order('due_date', { ascending:true, nullsFirst:false }),
     sb.from('feedback').select('*').order('created_at', { ascending:false }),
-    sb.from('clients').select('*').order('name'),
-    sb.from('client_contacts').select('*').order('name'),
+    fetchAll(() => sb.from('clients').select('*').order('name').order('id')),
+    fetchAll(() => sb.from('client_contacts').select('*').order('name').order('id')),
     sb.from('newsletters').select('*').order('send_date', { ascending:false, nullsFirst:false }),
     sb.from('nl_categories').select('*').order('name'),
     sb.from('newsletter_stats').select('*'),
-    sb.from('deals').select('*').order('updated_at', { ascending:false }),
+    fetchAll(() => sb.from('deals').select('*').order('updated_at', { ascending:false }).order('id')),
     sb.from('project_files').select('*').order('created_at', { ascending:false }),
   ];
   if(isAdmin()) q.push(
