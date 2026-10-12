@@ -3047,6 +3047,11 @@ const tourEntries = id => state.tour_entries.filter(e => e.tour_id === id)
 const signed = e => e.kind === 'credito' ? num(e.amount) : -num(e.amount);
 const tourNet = e => num(e.amount) / (1 + num(e.vat_rate) / 100);
 const tourLink = t => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}conta.html?t=${t.share_token}`;
+async function reloadTour(tid){
+  const r = await fetchAll(() => sb.from('tour_entries').select('*').eq('tour_id', tid).order('entry_date').order('id'));
+  if(r.error) throw r.error;
+  state.tour_entries = [...state.tour_entries.filter(e => e.tour_id !== tid), ...(r.data || [])]; render();
+}
 function tourBalanceAt(id, date){ return tourEntries(id).filter(e => e.entry_date <= date).reduce((s, e) => s + signed(e), 0); }
 
 // Movimentos da tour que entram no Financeiro (sem IVA nem % Are&Be)
@@ -3095,7 +3100,7 @@ function viewTour(id){
     const fut = e.entry_date > today;
     return `${sep}<tr class="${fut ? 'fut' : ''}">
       <td>${esc(fmtShort(e.entry_date))}${fut ? '<div><span class="chip warn">Previsto</span></div>' : ''}</td>
-      <td>${esc(e.category)}</td><td class="wrap">${esc(e.entity || '—')}</td>
+      <td>${esc(e.category)}${e.auto_calc ? `<div><span class="chip info" title="Calculado automaticamente">auto · ${num(t.arebe_pct)}%</span></div>` : ''}${e.kind === 'credito' && e.ticket_sale ? '<div class="fin-off">bilhetes</div>' : ''}</td><td class="wrap">${esc(e.entity || '—')}</td>
       <td class="wrap desc">${e.description ? esc(e.description).split('\n').join('<br>') : '<span class="faint">—</span>'}</td>
       <td class="r money pos">${e.kind === 'credito' ? eur(e.amount) : ''}</td>
       <td class="r money negc">${e.kind === 'debito' ? eur(e.amount) : ''}</td>
@@ -3147,16 +3152,17 @@ function viewTour(id){
 function tourForm(t){
   openForm({
     title: t ? 'Editar tour' : 'Nova conta corrente', submitLabel: t ? 'Guardar' : 'Criar',
-    values: t ? { ...t } : { fin_since: `${new Date().getFullYear()}-01-01` },
+    values: t ? { ...t } : { fin_since: `${new Date().getFullYear()}-01-01`, arebe_pct: 20 },
     fields: [
       { name:'name', label:'Nome', required:true, placeholder:'Ex.: Tour Vistoria' },
       { name:'artist_name', label:'Artista', required:true },
       { name:'start_date', label:'Início', type:'date', half:true },
       { name:'end_date', label:'Fim', type:'date', half:true },
       { name:'fin_since', label:'Entra no Financeiro a partir de', type:'date', half:true },
+      { name:'arebe_pct', label:'% Are&Be sobre a venda de bilhetes (com IVA)', type:'number', half:true },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
-    onSubmit: async v => { const r = await save('tours', v, t?.id); if(!t) location.hash = `#/tour/${r.id}`; },
+    onSubmit: async v => { const r = await save('tours', { ...v, arebe_pct: v.arebe_pct ?? 0 }, t?.id); if(!t) location.hash = `#/tour/${r.id}`; else await reloadTour(t.id); },
     okMsg: t ? 'Tour atualizada.' : 'Conta corrente criada.',
   });
 }
@@ -3165,32 +3171,37 @@ function tourEntryForm(tourId, e){
   const ents = [...new Set(state.tour_entries.filter(x => x.tour_id === tourId).map(x => x.entity).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
   const dl = document.getElementById('dl-tourent') || Object.assign(document.createElement('datalist'), { id:'dl-tourent' });
   dl.innerHTML = ents.map(n => `<option value="${esc(n)}">`).join(''); document.body.append(dl);
-  const t = tourOf(tourId);
+  const t = tourOf(tourId), auto = e?.auto_calc === 'arebe_pct';
   openForm({
     title: e ? 'Editar movimento' : 'Novo movimento', submitLabel: e ? 'Guardar' : 'Adicionar',
-    values: e ? { ...e, vat_rate: String(num(e.vat_rate)) } : { entry_date: todayISO(), kind: 'debito', category: 'Material', vat_rate: '23', in_finance: true },
+    intro: auto ? `Valor calculado automaticamente: <b>${num(t?.arebe_pct)}%</b> da venda de bilhetes (com IVA). Atualiza-se sozinho a cada venda. Para mudar a percentagem, usa "Editar" na tour.` : '',
+    values: e ? { ...e, vat_rate: String(num(e.vat_rate)) } : { entry_date: todayISO(), kind: 'debito', category: 'Material', vat_rate: '23', in_finance: true, ticket_sale: true },
     fields: [
       { name:'entry_date', label:'Data', type:'date', required:true, half:true },
       { name:'kind', label:'Movimento', type:'select', options:[['debito','Débito · despesa / saída'],['credito','Crédito · venda / entrada']], half:true },
       { name:'category', label:'Tipo', type:'select', options:TOUR_CATS.map(c => [c, c]), half:true },
       { name:'entity', label:'Entidade', list:'dl-tourent', half:true, placeholder:'Ex.: Etnaga, Booking, Amazon' },
       { name:'description', label:'Descrição', type:'textarea' },
-      { name:'amount', label:'Valor com IVA (€)', type:'number', required:true, half:true },
+      { name:'amount', label: auto ? 'Valor (calculado automaticamente)' : 'Valor com IVA (€)', type:'number', required:!auto, half:true },
       { name:'vat_rate', label:'Taxa de IVA', type:'select', options:VAT_OPTS, half:true },
+      { name:'ticket_sale', label:`Venda de bilhetes (conta para os ${num(t?.arebe_pct)}% da Are&Be)`, type:'checkbox', showIf: v => v.kind === 'credito' },
       { name:'in_finance', label:'Contar no Financeiro da Are&Be', type:'checkbox' },
       { name:'notes', label:'Notas internas', type:'textarea' },
     ],
     onChange: (form, v, ev) => {
       const n = ev?.target?.name;
-      if(n === 'kind' && v.kind === 'credito'){ form.elements.category.value = 'Vendas'; form.elements.vat_rate.value = '6'; }
+      if(n === 'kind' && v.kind === 'credito'){ form.elements.category.value = 'Vendas'; form.elements.vat_rate.value = '6'; form.elements.ticket_sale.checked = true; }
       if(n === 'category'){ form.elements.vat_rate.value = String(tourDefRate(v.category, v.kind)); if(v.category === 'Vendas') form.elements.kind.value = 'credito'; if(TOUR_NOFIN.includes(v.category)) form.elements.in_finance.checked = false; }
     },
     calc: v => { if(v.amount == null) return ''; const net = num(v.amount) / (1 + num(v.vat_rate) / 100); return `Sem IVA <b>${eur(net)}</b> · IVA ${eur(num(v.amount) - net)}${TOUR_NOFIN.includes(v.category) ? ' · este tipo não entra no Financeiro' : ''}${t?.fin_since && v.entry_date && v.entry_date < t.fin_since ? ' · data anterior ao início do Financeiro' : ''}`; },
     onSubmit: async v => {
       const pos = e ? e.position : Math.max(0, ...state.tour_entries.filter(x => x.tour_id === tourId).map(x => x.position || 0)) + 1;
-      await save('tour_entries', { ...v, tour_id: tourId, vat_rate: +v.vat_rate || 0, amount: Math.abs(num(v.amount)), position: pos }, e?.id);
+      const row = { ...v, tour_id: tourId, vat_rate: +v.vat_rate || 0, amount: Math.abs(num(v.amount)), position: pos, ticket_sale: v.kind === 'credito' && !!v.ticket_sale };
+      if(auto) delete row.amount;
+      await save('tour_entries', row, e?.id);
+      await reloadTour(tourId);
     },
-    onDelete: e ? async () => { await remove('tour_entries', e.id); } : null,
+    onDelete: e ? async () => { await remove('tour_entries', e.id); await reloadTour(tourId); } : null,
     okMsg: e ? 'Movimento atualizado.' : 'Movimento adicionado.',
   });
 }

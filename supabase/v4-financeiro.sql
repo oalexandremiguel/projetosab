@@ -9,3 +9,5 @@
 -- tours, tour_entries, tour_bank_balances + função tour_public(token) (aplicado em 12/10/2026):
 -- conta corrente por artista (Tour Vistoria · Rúben Branco), conciliação bancária (só equipa) e
 -- página de consulta para o artista (conta.html?t=<token>, só quando share_enabled = true).
+-- tours.arebe_pct (20), tour_entries.ticket_sale e auto_calc + função tour_recalc e triggers (12/10/2026):
+-- a linha "% Are&Be" passa a ser calculada sozinha = arebe_pct% da soma das vendas de bilhetes (com IVA).
