@@ -1,0 +1,4 @@
+# Netlify publica só a pasta "site". Sem build: são ficheiros estáticos.
+[build]
+  publish = "site"
+  command = ""
