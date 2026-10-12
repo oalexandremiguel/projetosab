@@ -216,6 +216,20 @@ dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;min-width:0;overflow-wrap:anywher
 
 /* ---------- formulários (modal) ---------- */
 dialog.modal{background:var(--card);color:var(--text);border:1px solid var(--line-strong);border-radius:var(--radius);padding:0;width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 32px)}
+dialog.modal.mailed{width:min(1280px,calc(100vw - 24px));height:calc(100vh - 32px)}
+dialog.modal.mailed form{height:100%}
+dialog.modal.mailed .body{display:flex;flex-direction:column;flex:1;min-height:0}
+.mtools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 10px}
+.mtools .linkbox{flex:1 1 360px;margin:0}
+.mtools .sp{flex:0 0 0}
+.msplit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;flex:1;min-height:420px}
+.mcode,.mprev{display:flex;flex-direction:column;min-height:0}
+.mlabel{display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:6px;min-height:30px}
+.mcode textarea{flex:1;min-height:380px;resize:none;font-family:var(--mono);font-size:12.5px;line-height:1.55;tab-size:2;white-space:pre;overflow:auto;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px}
+.mframe{flex:1;background:#e9e9e6;border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;justify-content:center;min-height:380px}
+.mframe iframe{width:100%;height:100%;border:0;background:#fff;transition:width .2s}
+.mframe.mob iframe{width:390px;max-width:100%}
+@media (max-width:860px){.msplit{grid-template-columns:minmax(0,1fr)}.mcode textarea,.mframe{min-height:340px}dialog.modal.mailed{height:auto}dialog.modal.mailed .body{display:block}dialog.modal.mailed footer{flex-wrap:wrap}dialog.modal.mailed footer .sp{flex-basis:100%;height:0}dialog.modal.mailed footer .btn{flex:1 1 auto;justify-content:center}}
 dialog.modal::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(3px)}
 dialog.modal form{display:flex;flex-direction:column;max-height:calc(100vh - 34px)}
 dialog.modal header{display:flex;align-items:center;padding:18px 20px 6px}
@@ -2241,7 +2255,7 @@ function brevoCard(n, st){
   } else if(s === 'agendada'){
     actions = `<button class="btn sm" data-act="brevo-sync" data-id="${n.id}">${icon('refresh')}Verificar estado</button>`;
   } else {
-    actions = `<button class="btn sm ${ready?'':'primary'}" data-act="brevo-setup" data-id="${n.id}">${icon('edit')}${ready?'Editar envio':'Preparar envio'}</button>
+    actions = `<button class="btn sm ${ready?'':'primary'}" data-act="brevo-setup" data-id="${n.id}">${icon('edit')}${ready?'Editar email':'Criar email'}</button>
       ${ready ? `<button class="btn sm" data-act="brevo-test" data-id="${n.id}">${icon('mail')}Enviar teste</button>
       <button class="btn sm" data-act="brevo-schedule" data-id="${n.id}">${icon('cal')}Agendar</button>
       <button class="btn sm primary" data-act="brevo-send" data-id="${n.id}" ${st.pending?'':'disabled'}>${icon('send')}Enviar agora para ${st.pending}</button>` : ''}`;
@@ -2249,7 +2263,7 @@ function brevoCard(n, st){
   return `<div class="card brevocard"><h3>${icon('send')}Envio pelo Brevo ${s ? `<span class="chip ${BREVO_STATUS[s]?.[1]||''}">${esc(BREVO_STATUS[s]?.[0]||s)}</span>` : ''}</h3>
     ${n.subject ? `<dl class="kv" style="margin-bottom:12px">
       <dt>Assunto</dt><dd>${esc(n.subject)}</dd>
-      <dt>Conteúdo</dt><dd>${n.html_url ? `<a class="u" href="${esc(n.html_url)}" target="_blank" rel="noopener">${esc(n.html_url)}</a>` : n.html_content ? 'HTML colado' : '—'}</dd>
+      <dt>Conteúdo</dt><dd>${n.html_content ? `HTML editado na plataforma · ${(n.html_content.length/1024).toFixed(1)} KB` : n.html_url ? `<a class="u" href="${esc(n.html_url)}" target="_blank" rel="noopener">${esc(n.html_url)}</a>` : '—'}</dd>
       ${s === 'agendada' && n.scheduled_at ? `<dt>Envio</dt><dd>${esc(new Date(n.scheduled_at).toLocaleString('pt-PT',{dateStyle:'medium',timeStyle:'short'}))}</dd>` : ''}
     </dl>` : '<p class="muted" style="margin:0 0 12px;font-size:14px">Envia esta newsletter diretamente pelo Brevo a todos os contactos "por enviar". As aberturas voltam para aqui com "Sincronizar".</p>'}
     ${s === 'enviada' && bs.sent != null ? `<div class="btot" style="justify-content:flex-start;border-top:0;margin:0 0 12px;padding:0">
@@ -2286,6 +2300,176 @@ async function brevoSetupForm(n){
     },
   });
 }
+/* ---------- Editor do email (HTML + pré-visualização) ---------- */
+const MAIL_TEMPLATE = `<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Are&amp;Be</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f4f2">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f2">
+    <tr><td align="center" style="padding:24px 12px">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff">
+        <tr><td style="background:#08080a;padding:28px 32px">
+          <span style="font-family:Arial Black,Arial,Helvetica,sans-serif;font-size:26px;font-weight:900;letter-spacing:1px;color:#FCCB00">ARE&amp;BE</span>
+        </td></tr>
+        <tr><td style="padding:32px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#1a1a1a">
+          <p style="margin:0 0 16px">Olá {{ contact.NOME }},</p>
+          <p style="margin:0 0 16px">Escreve aqui a mensagem.</p>
+          <p style="margin:28px 0">
+            <a href="https://areandbe.pt" style="background:#FCCB00;color:#08080a;text-decoration:none;font-weight:bold;padding:14px 26px;border-radius:100px;display:inline-block">Saber mais</a>
+          </p>
+          <p style="margin:0">Até breve,<br>Equipa Are&amp;Be</p>
+        </td></tr>
+        <tr><td style="padding:20px 32px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#888;text-align:center">
+          Are&amp;Be, LDA · <a href="{{ unsubscribe }}" style="color:#888">Cancelar subscrição</a>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+
+async function brevoEditor(n){
+  let senders = [];
+  try{ senders = await getSenders(); }
+  catch(e){ toast(errMsg(e), 'error'); return; }
+  if(!senders.length){ toast('Não há remetentes ativos no Brevo. Adiciona e verifica um remetente no Brevo primeiro.', 'error'); return; }
+  const firstName = (me.full_name || '').split(' ')[0] || 'Mariana';
+  const v0 = { subject: n.subject || n.name || '', preview_text: n.preview_text || '', sender_id: String(n.sender_id || senders[0].id), reply_to: n.reply_to || 'hello@areandbe.pt', html_url: n.html_url || n.link || '' };
+  const st = nlStatsFrom(nlCache[n.id] || []);
+  const dlg = document.createElement('dialog'); dlg.className = 'modal mailed';
+  dlg.innerHTML = `<form novalidate>
+    <header><h2>Editar email · ${esc(n.name)}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+    <div class="body">
+      <div class="fields">
+        <div class="f"><label for="me_subject">Assunto do email <i>*</i></label><input id="me_subject" name="subject" value="${esc(v0.subject)}"></div>
+        <div class="f"><label for="me_preview">Texto de pré-visualização (opcional)</label><input id="me_preview" name="preview_text" value="${esc(v0.preview_text)}" placeholder="Aparece ao lado do assunto na caixa de entrada"></div>
+        <div class="f half"><label for="me_sender">Remetente</label><select id="me_sender" name="sender_id">${senders.map(s => `<option value="${s.id}" ${String(s.id)===v0.sender_id?'selected':''}>${esc(s.name)} &lt;${esc(s.email)}&gt;</option>`).join('')}</select></div>
+        <div class="f half"><label for="me_reply">Responder para</label><input id="me_reply" name="reply_to" type="email" value="${esc(v0.reply_to)}"></div>
+      </div>
+      <div class="mtools">
+        <div class="linkbox"><input name="html_url" type="url" value="${esc(v0.html_url)}" placeholder="https://newsletter….areandbe.pt" aria-label="Link de uma página para importar"><button type="button" class="btn sm" data-import>${icon('download')}Importar HTML do link</button></div>
+        <span class="sp"></span>
+        <button type="button" class="btn sm ghost" data-ins="{{ contact.NOME }}" title="Primeiro nome de cada contacto">+ Nome</button>
+        <button type="button" class="btn sm ghost" data-ins='<a href="{{ unsubscribe }}">Cancelar subscrição</a>'>+ Cancelar subscrição</button>
+        <button type="button" class="btn sm ghost" data-tpl>Modelo Are&amp;Be</button>
+      </div>
+      <div class="msplit">
+        <div class="mcode"><div class="mlabel"><span>HTML</span><span data-size class="faint"></span></div>
+          <textarea name="html_content" spellcheck="false" aria-label="HTML do email" placeholder="Cola aqui o HTML do email, importa-o de um link ou começa pelo modelo Are&amp;Be.">${esc(n.html_content || '')}</textarea></div>
+        <div class="mprev"><div class="mlabel"><span>Pré-visualização</span>
+          <div class="seg" role="group" aria-label="Largura"><button type="button" class="on" data-w="desk">Computador</button><button type="button" data-w="mob">Telemóvel</button></div></div>
+          <div class="mframe"><iframe sandbox="" title="Pré-visualização do email" data-prev></iframe></div></div>
+      </div>
+      <p class="faint" style="font-size:12px;margin:10px 0 0">{{ contact.NOME }} é substituído pelo primeiro nome de cada contacto (na pré-visualização aparece "${esc(firstName)}"). Se o email não tiver link para cancelar a subscrição, é acrescentado um rodapé ao enviar.</p>
+    </div>
+    <div class="ferr" data-err></div>
+    <footer><span class="faint" style="font-size:12px" data-dirty></span><span class="sp"></span>
+      <button type="button" class="btn ghost" data-close>Fechar</button>
+      <button type="button" class="btn" data-save>${icon('check')}Guardar</button>
+      <button type="button" class="btn" data-test>${icon('mail')}Guardar e enviar teste</button>
+      <button type="button" class="btn primary" data-send ${st.pending?'':'disabled'}>${icon('send')}Guardar e enviar a ${st.pending}</button>
+    </footer>
+  </form>`;
+  document.body.append(dlg);
+  const form = dlg.querySelector('form'), errEl = dlg.querySelector('[data-err]'), ta = form.elements.html_content;
+  const frame = dlg.querySelector('[data-prev]'), sizeEl = dlg.querySelector('[data-size]'), dirtyEl = dlg.querySelector('[data-dirty]');
+  let dirty = false, timer = 0;
+  const preview = () => {
+    const html = ta.value.split('{{ contact.NOME }}').join(esc(firstName)).split('{{contact.NOME}}').join(esc(firstName));
+    frame.srcdoc = html.trim() ? html : '<p style="font-family:Arial,sans-serif;color:#999;padding:24px">A pré-visualização aparece aqui.</p>';
+    sizeEl.textContent = ta.value ? `${(ta.value.length/1024).toFixed(1)} KB` : '';
+  };
+  const markDirty = () => { dirty = true; dirtyEl.textContent = 'Alterações por guardar'; };
+  ta.addEventListener('input', () => { markDirty(); clearTimeout(timer); timer = setTimeout(preview, 250); });
+  form.addEventListener('input', e => { if(e.target !== ta) markDirty(); });
+  ta.addEventListener('keydown', e => {
+    if(e.key === 'Tab' && !e.shiftKey){ e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); }
+    if((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's'){ e.preventDefault(); dlg.querySelector('[data-save]').click(); }
+  });
+  const insert = txt => { ta.focus(); ta.setRangeText(txt, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input')); };
+  dlg.querySelectorAll('[data-ins]').forEach(b => b.addEventListener('click', () => insert(b.dataset.ins)));
+  dlg.querySelector('[data-tpl]').addEventListener('click', () => {
+    if(ta.value.trim() && !confirm('Substituir o HTML atual pelo modelo Are&Be?')) return;
+    ta.value = MAIL_TEMPLATE; ta.dispatchEvent(new Event('input'));
+  });
+  dlg.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', () => {
+    dlg.querySelectorAll('[data-w]').forEach(x => x.classList.toggle('on', x === b));
+    dlg.querySelector('.mframe').classList.toggle('mob', b.dataset.w === 'mob');
+  }));
+  const importBtn = dlg.querySelector('[data-import]');
+  const doImport = async (quiet) => {
+    const url = form.elements.html_url.value.trim();
+    if(!/^https?:[/][/]/i.test(url)){ if(!quiet) errEl.textContent = 'Indica um link que comece por https://'; return; }
+    if(!quiet && ta.value.trim() && !confirm('Substituir o HTML atual pelo conteúdo do link?')) return;
+    importBtn.disabled = true; errEl.textContent = '';
+    try{
+      const r = await callBrevo({ action:'fetch_html', url });
+      ta.value = r.html || ''; ta.dispatchEvent(new Event('input'));
+      if(!quiet) toast('HTML importado. Já podes editar.');
+    }catch(e){ if(!quiet) errEl.textContent = errMsg(e); }
+    finally{ importBtn.disabled = false; }
+  };
+  importBtn.addEventListener('click', () => doImport(false));
+  const close = () => { dlg.close(); dlg.remove(); };
+  const tryClose = () => { if(dirty && !confirm('Tens alterações por guardar. Fechar mesmo assim?')) return; close(); };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); tryClose(); });
+  dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', tryClose));
+  form.addEventListener('submit', e => e.preventDefault());
+
+  const collect = () => {
+    const f = form.elements;
+    return { subject: f.subject.value.trim(), preview_text: f.preview_text.value.trim(), sender_id: +f.sender_id.value,
+      reply_to: f.reply_to.value.trim(), html_url: f.html_url.value.trim(), html_content: ta.value.trim() };
+  };
+  const check = v => !v.subject ? 'Falta o assunto do email.' : (!v.html_content && !v.html_url) ? 'Falta o conteúdo: escreve ou cola o HTML, ou importa-o de um link.' : null;
+  const busy = on => dlg.querySelectorAll('footer .btn').forEach(b => { if(on){ b.dataset.was = b.disabled ? '1' : ''; b.disabled = true; } else b.disabled = b.dataset.was === '1'; });
+  const save = async () => {
+    const v = collect(); const m = check(v); if(m){ errEl.textContent = m; return null; }
+    errEl.textContent = ''; busy(true);
+    try{
+      const r = await callBrevo({ action:'prepare', newsletter_id:n.id, fields:v });
+      dirty = false; dirtyEl.textContent = 'Guardado';
+      await reloadNewsletter(n.id);
+      return r;
+    }catch(e){ errEl.textContent = errMsg(e); return null; }
+    finally{ busy(false); }
+  };
+  dlg.querySelector('[data-save]').addEventListener('click', async () => {
+    const r = await save(); if(r) toast(`Guardado. Rascunho atualizado no Brevo (${r.recipients} contacto${r.recipients===1?'':'s'}).`);
+  });
+  dlg.querySelector('[data-test]').addEventListener('click', async () => {
+    const r = await save(); if(!r) return;
+    const to = prompt('Enviar o teste para (separa vários emails por vírgulas):', me.email || '');
+    if(!to) return;
+    const emails = to.split(/[,; ]+/).filter(Boolean);
+    busy(true);
+    try{ await callBrevo({ action:'test', newsletter_id:n.id, emails }); toast(`Teste enviado para ${emails.join(', ')}.`); }
+    catch(e){ errEl.textContent = errMsg(e); }
+    finally{ busy(false); }
+  });
+  const sendBtn = dlg.querySelector('[data-send]');
+  sendBtn.addEventListener('click', async () => {
+    const k = st.pending;
+    if(sendBtn.dataset.armed !== '1'){ sendBtn.dataset.armed = '1'; sendBtn.innerHTML = `Confirmar: enviar já a ${k} contacto${k===1?'':'s'}`; return; }
+    const v = collect(); const m = check(v); if(m){ errEl.textContent = m; return; }
+    errEl.textContent = ''; busy(true);
+    try{
+      const r = await callBrevo({ action:'send', newsletter_id:n.id, fields:v });
+      dirty = false; close();
+      await reloadNewsletter(n.id);
+      toast(`Enviada pelo Brevo a ${r.sent} contacto${r.sent===1?'':'s'}.`);
+    }catch(e){ errEl.textContent = errMsg(e); busy(false); }
+  });
+
+  dlg.showModal();
+  preview();
+  if(!ta.value.trim() && form.elements.html_url.value.trim()) doImport(true);
+}
+
 function brevoTestForm(n){
   openForm({
     title: 'Enviar email de teste', submitLabel: 'Enviar teste',
@@ -2836,7 +3020,7 @@ const ACTIONS = {
     act(() => save('projects', { upload_token: crypto.randomUUID(), upload_enabled: true }, d.id), 'Link de envio criado. Copia-o e partilha-o.');
   },
   'upload-link-off': d => act(() => save('projects', { upload_enabled: false }, d.id), 'Link desativado.'),
-  'brevo-setup': d => brevoSetupForm(byId('newsletters', d.id)),
+  'brevo-setup': d => brevoEditor(byId('newsletters', d.id)),
   'brevo-test': d => brevoTestForm(byId('newsletters', d.id)),
   'brevo-schedule': d => brevoScheduleForm(byId('newsletters', d.id)),
   'brevo-send': (d, el) => {

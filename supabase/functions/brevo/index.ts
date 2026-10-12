@@ -1,6 +1,6 @@
 // Are&Be · Plataforma interna — ligação segura ao Brevo
 // A chave do Brevo fica guardada no Supabase (segredo BREVO_API_KEY) e nunca chega ao browser.
-// Ações: senders · prepare · test · send · sync
+// Ações: senders · fetch_html · prepare · test · send · sync
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const BREVO = "https://api.brevo.com/v3";
@@ -99,6 +99,16 @@ Deno.serve(async (req) => {
     if (action === "senders") {
       const { data } = await brevo("/senders");
       return json({ senders: (data?.senders || []).filter((s: any) => s.active).map((s: any) => ({ id: s.id, name: s.name, email: s.email })) });
+    }
+
+    if (action === "fetch_html") {
+      const link = String(body.url || "").trim();
+      if (!(link.startsWith("http://") || link.startsWith("https://"))) throw new HttpError(400, "O link tem de começar por http:// ou https://");
+      const r = await fetch(link, { redirect: "follow" });
+      if (!r.ok) throw new HttpError(400, `Não foi possível abrir o link (${r.status}).`);
+      const html = await r.text();
+      if (html.length > 2_000_000) throw new HttpError(400, "A página é demasiado grande para um email.");
+      return json({ html });
     }
 
     const nid = body.newsletter_id;
