@@ -391,6 +391,25 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 .tl-i .t .s{font-size:12.5px;color:var(--muted);margin-top:2px}
 .tl-i .chip{flex:none}
 .chist .seg{max-width:100%}
+/* ---------- tours ---------- */
+.recon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.recon-grid>div{background:var(--card-2);border-radius:12px;padding:12px}
+.recon-grid span{display:block;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.recon-grid strong{display:block;font-family:var(--display);font-size:18px;margin-top:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.recon-grid small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.recon-grid .ok strong{color:var(--ok)}.recon-grid .bad strong{color:var(--danger)}
+.catbars{display:flex;flex-direction:column;gap:8px}
+.cb{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13.5px}
+.cb span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cb .fbar{margin:0}
+.tourtbl td.wrap{white-space:normal;min-width:120px}
+.tourtbl td.desc{min-width:220px;max-width:380px}
+.tourtbl td.pos{color:var(--ok)}.tourtbl td.negc{color:var(--danger)}
+.tourtbl tr.ysep td{font-family:var(--mono);font-size:12px;color:var(--accent);background:transparent;padding-top:14px}
+.tourtbl tr.fut td{background:rgba(252,203,0,.04)}
+.tourtbl tfoot td{font-weight:700}
+.fin-off{font-size:10.5px;color:var(--muted)}
+@media (max-width:860px){.recon-grid{grid-template-columns:minmax(0,1fr)}}
 /* ---------- financeiro ---------- */
 .steps{display:flex;gap:6px;padding:0 20px 8px;flex-wrap:wrap}
 .steps span{font-family:var(--mono);font-size:12px;color:var(--muted);padding:4px 10px;border-radius:99px;border:1px solid var(--line)}
@@ -598,6 +617,7 @@ const ICONS = {
   send:'<path d="M21 3 10 14"/><path d="M21 3 14.5 21l-4.5-7-7-4.5z"/>',
   funnel:'<path d="M3 4h18l-7 9v6l-4 2v-8z"/>',
   chart:'<path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/>',
+  ticket:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M15 7v10"/>',
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
 
@@ -644,8 +664,8 @@ const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
-  deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[],
-  ui:{ projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'' }
+  deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
+  ui:{ projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
 try{ const s = JSON.parse(localStorage.getItem(UI_KEY)||'{}'); UI_SAVED.forEach(k => { if(typeof s[k]==='string') state.ui[k] = s[k]; }); }catch(e){}
 function persistUI(){ try{ localStorage.setItem(UI_KEY, JSON.stringify(Object.fromEntries(UI_SAVED.map(k=>[k,state.ui[k]])))); }catch(e){} }
@@ -836,11 +856,14 @@ async function loadAll(){
     sb.from('fixed_costs').select('*').order('name'),
     fetchAll(() => sb.from('fin_budget').select('*').order('year').order('id')),
     fetchAll(() => sb.from('fin_entries').select('*').order('entry_date').order('id')),
+    sb.from('tours').select('*').order('start_date'),
+    fetchAll(() => sb.from('tour_entries').select('*').order('entry_date').order('id')),
+    sb.from('tour_bank_balances').select('*').order('balance_date'),
   );
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files] = res.slice(0,11).map(r => r.data||[]);
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries] = res.slice(11).map(r => r.data||[]);
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances] = res.slice(11).map(r => r.data||[]);
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
   me = state.profiles.find(p => p.id === me.id) || me;
@@ -962,9 +985,9 @@ function render(){
   updateNav(page);
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id),
-                  financeiro:viewFinanceiro, pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa };
+                  financeiro:viewFinanceiro, tour:()=>viewTour(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa };
   let fn = views[page] || viewHoje;
-  if(!isAdmin() && ['financeiro','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
+  if(!isAdmin() && ['financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
   document.getElementById('view').innerHTML = fn();
   if(focusId){ const el = document.getElementById(focusId); if(el && el.tagName==='INPUT'){ el.focus(); try{ el.setSelectionRange(caret,caret); }catch(e){} } }
 }
@@ -983,6 +1006,7 @@ function shell(){
         <a href="#/newsletters" data-p="newsletters">${icon('send')}<span class="lbl">Newsletters</span></a>
         ${admin?`<div class="sep"></div>
         <a href="#/financeiro" data-p="financeiro">${icon('chart')}<span class="lbl">Financeiro</span></a>
+        <a href="#/tour" data-p="tour">${icon('ticket')}<span class="lbl">${state.tours.length === 1 ? esc(state.tours[0].name) : state.tours.length ? 'Tours' : 'Tour Vistoria'}</span></a>
         <a href="#/pagamentos" data-p="pagamentos">${icon('out')}<span class="lbl">Pagamentos</span><span class="count" data-c="pagamentos"></span></a>
         <a href="#/recebimentos" data-p="recebimentos">${icon('inn')}<span class="lbl">Recebimentos</span><span class="count" data-c="recebimentos"></span></a>
         <a href="#/fornecedores" data-p="fornecedores">${icon('truck')}<span class="lbl">Fornecedores</span></a>`:''}
@@ -2320,6 +2344,7 @@ function taxData(year){
     .forEach(x => put(x.invoice_date || x.paid_at || String(x.created_at).slice(0,10), 'ded', x.vat_amount));
   state.supplier_payments.filter(x => x.status === 'pago' && num(x.withholding_amount))
     .forEach(x => put(x.paid_at || x.invoice_date, 'ret', x.withholding_amount));
+  tourFinItems(year).forEach(it => put(it.date, it.kind === 'venda' ? 'liq' : 'ded', it.vat));
   state.fin_entries.forEach(e => { put(e.entry_date, e.kind === 'venda' ? 'liq' : 'ded', e.vat_amount); if(e.kind === 'despesa' && num(e.withholding_amount)) put(e.entry_date, 'ret', e.withholding_amount); });
   const pendingRet = sum(state.supplier_payments.filter(x => x.status !== 'pago' && num(x.withholding_amount)), 'withholding_amount');
   return { rows, pendingRet };
@@ -2409,6 +2434,7 @@ function finReal(year){
     else if(FIXED_CATS.includes(e.category)) fixos[e.category][m] += num(e.amount_net);
     else fornecedores[m] += num(e.amount_net);
   });
+  tourFinItems(year).forEach(it => { const m = +it.date.slice(5,7) - 1; if(it.kind === 'venda') vendas[m] += it.net; else fornecedores[m] += it.net; });
   state.fixed_costs.forEach(fc => {
     const cat = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros';
     fixedCostMonths(fc, year).forEach((v, m) => { if(m < el) fixos[cat][m] += v; });
@@ -2637,15 +2663,17 @@ function finRows(kind, year){
         net: num(x.amount_net), vat: num(x.vat_amount), total: num(x.total), inv: x.invoice_number, link: p ? `#/projeto/${p.id}` : '#/pagamentos' });
     });
   }
+  tourFinItems(year).filter(it => it.kind === kind).forEach(it => rows.push({ src: 'tour', date: it.date, desc: it.desc, party: it.party, cat: `${it.cat} · ${it.tour.name}`,
+    net: it.net, vat: it.vat, total: it.total, link: `#/tour/${it.tour.id}` }));
   return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
-const SRC = { imp:['Importado','info'], man:['Manual',''], crm:['CRM','warn'], pag:['Pagamentos','warn'] };
+const SRC = { imp:['Importado','info'], man:['Manual',''], crm:['CRM','warn'], pag:['Pagamentos','warn'], tour:['Tour','ok'] };
 
 function finEntriesTab(kind, year){
   const K = KIND_LBL[kind], all = finRows(kind, year);
   const q = norm(state.ui.finQ || ''), srcF = state.ui.finSrc || '';
   let list = all;
-  if(srcF) list = list.filter(r => srcF === 'reg' ? ['imp','man'].includes(r.src) : ['crm','pag'].includes(r.src));
+  if(srcF) list = list.filter(r => srcF === 'reg' ? ['imp','man'].includes(r.src) : ['crm','pag','tour'].includes(r.src));
   if(q) list = list.filter(r => norm(`${r.desc} ${r.party || ''} ${r.cat || ''} ${r.inv || ''}`).includes(q));
   const totNet = list.reduce((s, r) => s + r.net, 0);
   const byMonth = zeros(); all.forEach(r => { const m = +String(r.date).slice(5,7) - 1; if(m >= 0) byMonth[m] += r.net; });
@@ -2656,7 +2684,7 @@ function finEntriesTab(kind, year){
   });
   const blist = Object.values(batches).filter(b => b.years.has(String(year))).sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const lim = state.ui.finLim === kind + year ? Infinity : 150;
-  const crmLbl = kind === 'venda' ? 'Do CRM' : 'Dos pagamentos';
+  const crmLbl = kind === 'venda' ? 'Do CRM e tours' : 'Dos pagamentos e tours';
   return `<div class="bar">
       <button class="btn primary" data-act="fin-import" data-kind="${kind}">${icon('download')}Importar CSV / Excel</button>
       <button class="btn" data-act="new-entry" data-kind="${kind}">${icon('plus')}${kind === 'venda' ? 'Venda' : 'Despesa'}</button>
@@ -3004,6 +3032,207 @@ async function finSet(rows){
     if(i >= 0) state.fin_budget[i] = { ...state.fin_budget[i], ...d }; else state.fin_budget.push(d);
   });
   render();
+}
+
+/* =====================================================================
+   TOURS · conta corrente do artista, conciliação bancária e link de consulta
+   ===================================================================== */
+const TOUR_CATS = ['Vendas','Alimentação','Alojamento','Cachets','Deslocações','Material','Aluguer de Salas','Publicidade','Despesas Bancárias','IVA','% Are&Be','Outros'];
+const TOUR_NOFIN = ['IVA','% Are&Be'];
+const VAT_OPTS = [['23','23%'],['13','13%'],['6','6%'],['0','Isento']];
+const tourDefRate = (cat, kind) => cat === 'Vendas' || kind === 'credito' ? 6 : TOUR_NOFIN.includes(cat) ? 0 : 23;
+const tourOf = id => state.tours.find(t => t.id === id);
+const tourEntries = id => state.tour_entries.filter(e => e.tour_id === id)
+  .sort((a, b) => String(a.entry_date).localeCompare(String(b.entry_date)) || a.position - b.position || String(a.created_at).localeCompare(String(b.created_at)));
+const signed = e => e.kind === 'credito' ? num(e.amount) : -num(e.amount);
+const tourNet = e => num(e.amount) / (1 + num(e.vat_rate) / 100);
+const tourLink = t => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}conta.html?t=${t.share_token}`;
+function tourBalanceAt(id, date){ return tourEntries(id).filter(e => e.entry_date <= date).reduce((s, e) => s + signed(e), 0); }
+
+// Movimentos da tour que entram no Financeiro (sem IVA nem % Are&Be)
+function tourFinItems(year){
+  const y = String(year), out = [];
+  state.tours.forEach(t => tourEntries(t.id).forEach(e => {
+    if(!e.in_finance || TOUR_NOFIN.includes(e.category) || !String(e.entry_date).startsWith(y)) return;
+    if(t.fin_since && e.entry_date < t.fin_since) return;
+    const net = tourNet(e);
+    out.push({ kind: e.kind === 'credito' ? 'venda' : 'despesa', date: e.entry_date, net, vat: num(e.amount) - net, total: num(e.amount),
+      desc: e.description || e.category, party: e.entity, cat: e.category, tour: t });
+  }));
+  return out;
+}
+
+function viewTour(id){
+  const tours = [...state.tours].sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')));
+  if(!tours.length) return `<div class="top"><div><h1>Tours</h1><div class="sub">Contas correntes de artistas em digressão.</div></div><span class="sp"></span><button class="btn primary" data-act="new-tour">${icon('plus')}Nova conta corrente</button></div><div class="card"><div class="empty">Ainda não há nenhuma tour.</div></div>`;
+  const t = tourOf(id) || tours.find(x => !x.end_date || x.end_date >= todayISO()) || tours[0];
+  const all = tourEntries(t.id), today = todayISO();
+  const ui = state.ui, f = ui.tourF || '', cf = ui.tourCat || '', q = norm(ui.tourQ || '');
+  const cred = all.filter(e => e.kind === 'credito').reduce((s, e) => s + num(e.amount), 0);
+  const debAll = all.filter(e => e.kind === 'debito').reduce((s, e) => s + num(e.amount), 0);
+  const past = all.filter(e => e.entry_date <= today), future = all.filter(e => e.entry_date > today);
+  const balNow = past.reduce((s, e) => s + signed(e), 0), balEnd = cred - debAll;
+  const daysLeft = t.end_date ? daysBetween(today, t.end_date) : null;
+  // conciliação bancária
+  const banks = state.tour_bank_balances.filter(b => b.tour_id === t.id).sort((a, b) => String(b.balance_date).localeCompare(String(a.balance_date)) || String(b.created_at).localeCompare(String(a.created_at)));
+  const bank = banks[0];
+  const recon = b => { const cc = tourBalanceAt(t.id, b.balance_date); return { cc, diff: num(b.balance) - cc }; };
+  const rc = bank ? recon(bank) : null;
+  // categorias
+  const byCat = {}; all.filter(e => e.kind === 'debito').forEach(e => { byCat[e.category] = (byCat[e.category] || 0) + num(e.amount); });
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const byEnt = {}; all.filter(e => e.kind === 'credito').forEach(e => { const k = e.entity || '—'; byEnt[k] = (byEnt[k] || 0) + num(e.amount); });
+  const ents = Object.entries(byEnt).sort((a, b) => b[1] - a[1]);
+  // tabela com saldo corrido
+  let run = 0; const rows = all.map(e => { run += signed(e); return { e, bal: run }; });
+  let list = rows;
+  if(f) list = list.filter(r => r.e.kind === f);
+  if(cf) list = list.filter(r => r.e.category === cf);
+  if(q) list = list.filter(r => norm(`${r.e.category} ${r.e.entity || ''} ${r.e.description || ''}`).includes(q));
+  let lastY = '';
+  const body = list.map(({ e, bal }) => {
+    const y = String(e.entry_date).slice(0, 4), sep = y !== lastY ? `<tr class="ysep"><td colspan="9">${y}</td></tr>` : ''; lastY = y;
+    const fut = e.entry_date > today;
+    return `${sep}<tr class="${fut ? 'fut' : ''}">
+      <td>${esc(fmtShort(e.entry_date))}${fut ? '<div><span class="chip warn">Previsto</span></div>' : ''}</td>
+      <td>${esc(e.category)}</td><td class="wrap">${esc(e.entity || '—')}</td>
+      <td class="wrap desc">${e.description ? esc(e.description).split('\n').join('<br>') : '<span class="faint">—</span>'}</td>
+      <td class="r money pos">${e.kind === 'credito' ? eur(e.amount) : ''}</td>
+      <td class="r money negc">${e.kind === 'debito' ? eur(e.amount) : ''}</td>
+      <td class="r money ${bal < 0 ? 'negc' : ''}">${eur(bal)}</td>
+      <td class="r faint">${num(e.vat_rate) ? pct(num(e.vat_rate)) : 'isento'}${e.in_finance && !TOUR_NOFIN.includes(e.category) && (!t.fin_since || e.entry_date >= t.fin_since) ? '' : '<div class="fin-off" title="Não entra no Financeiro">fora do Financeiro</div>'}</td>
+      <td><button class="icon-btn" data-act="edit-tour-entry" data-id="${e.id}" title="Editar">${icon('edit')}</button></td></tr>`;
+  }).join('');
+  const usedCats = [...new Set(all.map(e => e.category))];
+  return `<div class="top"><div><div class="eyebrow">Conta corrente · ${esc(t.artist_name || 'Artista')}</div><h1>${esc(t.name)}</h1>
+      <div class="sub">${t.start_date ? esc(fmtDate(t.start_date)) : ''}${t.end_date ? ` → ${esc(fmtDate(t.end_date))}` : ''}${daysLeft != null ? (daysLeft >= 0 ? ` · faltam ${daysLeft} dia${daysLeft === 1 ? '' : 's'}` : ' · terminada') : ''}</div></div><span class="sp"></span>
+      <button class="btn" data-act="tour-share" data-id="${t.id}">${icon('users')}${t.share_enabled ? 'Link do artista' : 'Partilhar com o artista'}</button>
+      <button class="btn" data-act="edit-tour" data-id="${t.id}">${icon('edit')}Editar</button>
+      <button class="btn primary" data-act="new-tour-entry" data-id="${t.id}">${icon('plus')}Movimento</button></div>
+    ${tours.length > 1 ? `<div class="bar">${tours.map(x => `<a class="btn sm ${x.id === t.id ? 'primary' : ''}" href="#/tour/${x.id}">${esc(x.name)}</a>`).join('')}<span class="sp"></span><button class="btn sm ghost" data-act="new-tour">${icon('plus')}Nova conta corrente</button></div>` : ''}
+    <div class="kpis">
+      <div class="kpi"><span>Faturação (créditos)</span><strong>${eur(cred)}</strong><small class="fk">${all.filter(e => e.kind === 'credito').length} entradas</small></div>
+      <div class="kpi"><span>Despesas (débitos)</span><strong>${eur(debAll)}</strong><small class="fk">${future.length ? `inclui ${eur(future.filter(e => e.kind === 'debito').reduce((s, e) => s + num(e.amount), 0))} previstos` : `${all.filter(e => e.kind === 'debito').length} saídas`}</small></div>
+      <div class="kpi hl"><span>Saldo hoje</span><strong>${eur(balNow)}</strong><small class="fk">movimentos até ${esc(fmtShort(today))}</small></div>
+      <div class="kpi ${balEnd < 0 ? 'bad' : ''}"><span>Saldo final previsto</span><strong>${eur(balEnd)}</strong><small class="fk">${future.length ? `depois de ${future.length} movimento${future.length === 1 ? '' : 's'} previsto${future.length === 1 ? '' : 's'} (${future.map(e => esc(e.category)).join(', ')})` : 'igual ao saldo de hoje'}</small></div>
+    </div>
+    <div class="grid g2" style="margin-bottom:20px">
+      <div class="card recon"><h3>${icon('calc')}Conciliação bancária <span class="chip" style="margin-left:auto">Só equipa · o artista não vê</span></h3>
+        ${bank ? `<div class="recon-grid">
+            <div><span>Saldo no banco</span><strong>${eur(bank.balance)}</strong><small>em ${esc(fmtDate(bank.balance_date))}</small></div>
+            <div><span>Conta corrente</span><strong>${eur(rc.cc)}</strong><small>movimentos até ${esc(fmtShort(bank.balance_date))}</small></div>
+            <div class="${Math.abs(rc.diff) < 0.01 ? 'ok' : 'bad'}"><span>Diferença</span><strong>${Math.abs(rc.diff) < 0.01 ? 'Bate certo' : (rc.diff > 0 ? '+' : '−') + eur(Math.abs(rc.diff))}</strong><small>${Math.abs(rc.diff) < 0.01 ? 'banco = conta corrente' : rc.diff < 0 ? 'o banco tem menos do que a conta corrente' : 'o banco tem mais do que a conta corrente'}</small></div>
+          </div>
+          ${Math.abs(rc.diff) >= 0.01 ? `<p class="muted" style="font-size:13.5px;margin:12px 0 0">${rc.diff < 0 ? 'Pode faltar registar despesas já pagas, ou há vendas registadas que ainda não entraram no banco.' : 'Pode faltar registar vendas já recebidas, ou há despesas registadas que ainda não saíram do banco.'}</p>` : ''}`
+          : '<div class="empty">Ainda sem saldo bancário registado.</div>'}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px"><button class="btn sm primary" data-act="tour-bank" data-id="${t.id}">${icon('refresh')}Atualizar saldo do banco</button></div>
+        ${banks.length > 1 ? `<div class="sec-title">Histórico</div><div class="rows">${banks.slice(0, 6).map(b => { const r = recon(b); return `<div class="row"><div class="t"><strong>${eur(b.balance)}</strong><div class="s">${esc(fmtDate(b.balance_date))}${b.note ? ` · ${esc(b.note)}` : ''}</div></div><span class="money ${Math.abs(r.diff) < 0.01 ? 'pos' : 'negc'}">${Math.abs(r.diff) < 0.01 ? 'ok' : (r.diff > 0 ? '+' : '−') + eur(Math.abs(r.diff))}</span><button class="icon-btn" data-act="del-tour-bank" data-id="${b.id}" title="Apagar este registo">✕</button></div>`; }).join('')}</div>` : ''}
+      </div>
+      <div class="card"><h3>${icon('out')}Despesas por categoria</h3>
+        ${cats.length ? `<div class="catbars">${cats.map(([c, v]) => `<div class="cb"><span>${esc(c)}</span><div class="fbar"><i style="width:${Math.max(2, v / cats[0][1] * 100)}%"></i></div><b class="money">${eur(v)}</b></div>`).join('')}</div>` : '<div class="empty">Sem despesas.</div>'}
+        ${ents.length ? `<div class="sec-title" style="margin-top:16px">Faturação por entidade</div><div class="catbars">${ents.slice(0, 6).map(([c, v]) => `<div class="cb"><span>${esc(c)}</span><div class="fbar"><i style="width:${Math.max(2, v / ents[0][1] * 100)}%;background:var(--ok)"></i></div><b class="money">${eur(v)}</b></div>`).join('')}</div>` : ''}
+      </div>
+    </div>
+    <div class="bar">${seg('tourF', [['','Tudo'],['credito','Créditos'],['debito','Débitos']])}
+      <select class="plain" data-uisel="tourCat"><option value="">Todas as categorias</option>${usedCats.map(c => `<option ${cf === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+      <label class="search">${icon('search')}<input id="tourQ" data-ui="tourQ" placeholder="Entidade ou descrição" value="${esc(ui.tourQ || '')}"></label></div>
+    <div class="card"><div style="overflow-x:auto"><table class="taxtbl tourtbl">
+      <thead><tr><th>Data</th><th>Tipo</th><th>Entidade</th><th>Descrição</th><th class="r">Crédito</th><th class="r">Débito</th><th class="r">Saldo</th><th class="r">IVA</th><th></th></tr></thead>
+      <tbody>${body || '<tr><td colspan="9"><div class="empty">Sem movimentos com estes filtros.</div></td></tr>'}</tbody>
+      <tfoot><tr class="trow"><td colspan="4">Total${f || cf || q ? ' (filtrado)' : ''}</td><td class="r money">${eur(list.filter(r => r.e.kind === 'credito').reduce((s, r) => s + num(r.e.amount), 0))}</td><td class="r money">${eur(list.filter(r => r.e.kind === 'debito').reduce((s, r) => s + num(r.e.amount), 0))}</td><td class="r money">${f || cf || q ? '' : eur(balEnd)}</td><td colspan="2"></td></tr></tfoot>
+    </table></div>
+    <div class="faint" style="font-size:12px;margin-top:10px">Valores com IVA, tal como pagos/recebidos. Os movimentos desde ${t.fin_since ? esc(fmtDate(t.fin_since)) : 'o início'} entram no Financeiro da Are&amp;Be (vendas a ${'6%'} e despesas com a taxa de cada movimento), exceto IVA e % Are&amp;Be. Movimentos com data futura contam como previstos.</div></div>`;
+}
+
+function tourForm(t){
+  openForm({
+    title: t ? 'Editar tour' : 'Nova conta corrente', submitLabel: t ? 'Guardar' : 'Criar',
+    values: t ? { ...t } : { fin_since: `${new Date().getFullYear()}-01-01` },
+    fields: [
+      { name:'name', label:'Nome', required:true, placeholder:'Ex.: Tour Vistoria' },
+      { name:'artist_name', label:'Artista', required:true },
+      { name:'start_date', label:'Início', type:'date', half:true },
+      { name:'end_date', label:'Fim', type:'date', half:true },
+      { name:'fin_since', label:'Entra no Financeiro a partir de', type:'date', half:true },
+      { name:'notes', label:'Notas', type:'textarea' },
+    ],
+    onSubmit: async v => { const r = await save('tours', v, t?.id); if(!t) location.hash = `#/tour/${r.id}`; },
+    okMsg: t ? 'Tour atualizada.' : 'Conta corrente criada.',
+  });
+}
+
+function tourEntryForm(tourId, e){
+  const ents = [...new Set(state.tour_entries.filter(x => x.tour_id === tourId).map(x => x.entity).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const dl = document.getElementById('dl-tourent') || Object.assign(document.createElement('datalist'), { id:'dl-tourent' });
+  dl.innerHTML = ents.map(n => `<option value="${esc(n)}">`).join(''); document.body.append(dl);
+  const t = tourOf(tourId);
+  openForm({
+    title: e ? 'Editar movimento' : 'Novo movimento', submitLabel: e ? 'Guardar' : 'Adicionar',
+    values: e ? { ...e, vat_rate: String(num(e.vat_rate)) } : { entry_date: todayISO(), kind: 'debito', category: 'Material', vat_rate: '23', in_finance: true },
+    fields: [
+      { name:'entry_date', label:'Data', type:'date', required:true, half:true },
+      { name:'kind', label:'Movimento', type:'select', options:[['debito','Débito · despesa / saída'],['credito','Crédito · venda / entrada']], half:true },
+      { name:'category', label:'Tipo', type:'select', options:TOUR_CATS.map(c => [c, c]), half:true },
+      { name:'entity', label:'Entidade', list:'dl-tourent', half:true, placeholder:'Ex.: Etnaga, Booking, Amazon' },
+      { name:'description', label:'Descrição', type:'textarea' },
+      { name:'amount', label:'Valor com IVA (€)', type:'number', required:true, half:true },
+      { name:'vat_rate', label:'Taxa de IVA', type:'select', options:VAT_OPTS, half:true },
+      { name:'in_finance', label:'Contar no Financeiro da Are&Be', type:'checkbox' },
+      { name:'notes', label:'Notas internas', type:'textarea' },
+    ],
+    onChange: (form, v, ev) => {
+      const n = ev?.target?.name;
+      if(n === 'kind' && v.kind === 'credito'){ form.elements.category.value = 'Vendas'; form.elements.vat_rate.value = '6'; }
+      if(n === 'category'){ form.elements.vat_rate.value = String(tourDefRate(v.category, v.kind)); if(v.category === 'Vendas') form.elements.kind.value = 'credito'; if(TOUR_NOFIN.includes(v.category)) form.elements.in_finance.checked = false; }
+    },
+    calc: v => { if(v.amount == null) return ''; const net = num(v.amount) / (1 + num(v.vat_rate) / 100); return `Sem IVA <b>${eur(net)}</b> · IVA ${eur(num(v.amount) - net)}${TOUR_NOFIN.includes(v.category) ? ' · este tipo não entra no Financeiro' : ''}${t?.fin_since && v.entry_date && v.entry_date < t.fin_since ? ' · data anterior ao início do Financeiro' : ''}`; },
+    onSubmit: async v => {
+      const pos = e ? e.position : Math.max(0, ...state.tour_entries.filter(x => x.tour_id === tourId).map(x => x.position || 0)) + 1;
+      await save('tour_entries', { ...v, tour_id: tourId, vat_rate: +v.vat_rate || 0, amount: Math.abs(num(v.amount)), position: pos }, e?.id);
+    },
+    onDelete: e ? async () => { await remove('tour_entries', e.id); } : null,
+    okMsg: e ? 'Movimento atualizado.' : 'Movimento adicionado.',
+  });
+}
+
+function tourBankForm(tourId){
+  const last = state.tour_bank_balances.filter(b => b.tour_id === tourId).sort((a, b) => String(b.balance_date).localeCompare(String(a.balance_date)))[0];
+  openForm({
+    title: 'Atualizar saldo do banco', submitLabel: 'Guardar saldo',
+    intro: 'Indica o saldo da conta bancária da tour numa data. A plataforma compara com a conta corrente até essa data. O artista não vê esta informação.',
+    values: { balance_date: todayISO() },
+    fields: [
+      { name:'balance_date', label:'Data do saldo', type:'date', required:true, half:true },
+      { name:'balance', label:'Saldo (€)', type:'number', required:true, half:true },
+      { name:'note', label:'Nota (opcional)', placeholder:'Ex.: extrato de hoje' },
+    ],
+    calc: v => { if(v.balance == null || !v.balance_date) return last ? `Último saldo: ${eur(last.balance)} em ${fmtDate(last.balance_date)}` : ''; const d = num(v.balance) - tourBalanceAt(tourId, v.balance_date); return `Conta corrente nessa data: <b>${eur(tourBalanceAt(tourId, v.balance_date))}</b> · diferença <b>${Math.abs(d) < 0.01 ? 'nenhuma' : (d > 0 ? '+' : '−') + eur(Math.abs(d))}</b>`; },
+    onSubmit: async v => { await save('tour_bank_balances', { ...v, tour_id: tourId }); },
+    okMsg: 'Saldo bancário registado.',
+  });
+}
+
+function tourShareDialog(t){
+  const dlg = document.createElement('dialog'); dlg.className = 'modal';
+  const draw = () => {
+    const tt = tourOf(t.id), link = tourLink(tt);
+    dlg.innerHTML = `<form novalidate><header><h2>Acesso do artista</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+      <div class="body"><p class="intro">O artista abre um link e consulta a conta corrente a qualquer momento, sempre atualizada: movimentos, totais por categoria e saldo. <b>Não vê</b> a conciliação bancária, as taxas de IVA nem as notas internas, e não consegue alterar nada.</p>
+        ${tt.share_enabled ? `<div class="linkbox"><input readonly value="${esc(link)}" aria-label="Link do artista"><button type="button" class="btn sm" data-copy>${icon('copy')}Copiar</button></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"><a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}Ver como o artista</a>
+          <a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(`Olá! Aqui podes consultar a conta corrente da ${tt.name}, sempre atualizada: ${link}`)}" target="_blank" rel="noopener">WhatsApp</a>
+          <button type="button" class="btn sm ghost" data-regen>Gerar novo link</button><button type="button" class="btn sm ghost danger" data-off>Desativar acesso</button></div>
+          <p class="faint" style="font-size:12.5px;margin-top:12px">"Gerar novo link" invalida o link anterior. Útil se o link tiver sido partilhado com quem não devia.</p>`
+        : `<button type="button" class="btn primary" data-on>${icon('users')}Ativar link de consulta</button>`}
+      </div><div class="ferr" data-err></div><footer><span class="sp"></span><button type="button" class="btn ghost" data-close>Fechar</button></footer></form>`;
+    dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { dlg.close(); dlg.remove(); }));
+    const run = async patch => { try{ await save('tours', patch, t.id); draw(); }catch(e){ dlg.querySelector('[data-err]').textContent = errMsg(e); } };
+    dlg.querySelector('[data-on]')?.addEventListener('click', () => run({ share_enabled: true }));
+    dlg.querySelector('[data-off]')?.addEventListener('click', () => run({ share_enabled: false }));
+    dlg.querySelector('[data-regen]')?.addEventListener('click', () => { if(confirm('Gerar um novo link? O link atual deixa de funcionar.')) run({ share_token: crypto.randomUUID() }); });
+    dlg.querySelector('[data-copy]')?.addEventListener('click', async () => { try{ await navigator.clipboard.writeText(link); toast('Link copiado.'); }catch(e){ dlg.querySelector('.linkbox input').select(); } });
+  };
+  document.body.append(dlg); draw(); dlg.addEventListener('cancel', e => { e.preventDefault(); dlg.close(); dlg.remove(); }); dlg.showModal();
 }
 
 /* =====================================================================
@@ -3795,6 +4024,13 @@ const ACTIONS = {
   'new-newsletter': () => newsletterForm(null),
   'new-deal': d => dealForm(null, { stage: d.stage }),
   'new-fixed': () => fixedCostForm(null),
+  'new-tour': () => tourForm(null),
+  'edit-tour': d => tourForm(tourOf(d.id)),
+  'new-tour-entry': d => tourEntryForm(d.id, null),
+  'edit-tour-entry': d => { const e = state.tour_entries.find(x => x.id === d.id); if(e) tourEntryForm(e.tour_id, e); },
+  'tour-bank': d => tourBankForm(d.id),
+  'del-tour-bank': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Apagar?'; return; } act(() => remove('tour_bank_balances', d.id), 'Registo apagado.'); },
+  'tour-share': d => tourShareDialog(tourOf(d.id)),
   'fin-import': d => finImportDialog(d.kind),
   'new-entry': d => finEntryForm(d.kind, null),
   'edit-entry': d => { const e = state.fin_entries.find(x => x.id === d.id); if(e) finEntryForm(e.kind, e); },

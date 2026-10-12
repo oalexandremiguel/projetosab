@@ -6,3 +6,6 @@
 -- (oportunidades históricas importadas com won_at preenchido não criam projeto).
 -- fin_entries (aplicado em 12/10/2026): vendas/faturação e despesas registadas à mão ou importadas (CSV/Excel),
 -- com import_batch para poder anular uma importação inteira. RLS só administradores.
+-- tours, tour_entries, tour_bank_balances + função tour_public(token) (aplicado em 12/10/2026):
+-- conta corrente por artista (Tour Vistoria · Rúben Branco), conciliação bancária (só equipa) e
+-- página de consulta para o artista (conta.html?t=<token>, só quando share_enabled = true).
