@@ -382,6 +382,44 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 .taxtbl td.pos{color:var(--ok)}
 .brevocard{border-color:var(--accent-line)}
 @media (max-width:860px){ .kanban.crm{grid-auto-flow:row;grid-auto-columns:auto} }
+/* ---------- financeiro ---------- */
+.finbar{margin-bottom:18px}
+.kpi small.fk{display:block;font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-top:6px;white-space:normal}
+.kpi .okc{color:var(--ok);font-weight:500}.kpi .badc{color:var(--danger);font-weight:500}
+.fbar{height:6px;border-radius:99px;background:var(--card-2);margin-top:10px;overflow:hidden}
+.fbar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.kpi:not(.hl) .fbar i{background:var(--info)}
+.fincharts{margin-bottom:0}
+.fchart h3{flex-wrap:wrap}
+.flegend{margin-left:auto;display:flex;gap:12px;font-family:var(--mono);font-size:11.5px;font-weight:400;color:var(--muted)}
+.flegend span{display:inline-flex;align-items:center;gap:6px}
+.flegend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.flegend i.ft{width:14px;height:0;border-top:2px solid var(--text);border-radius:0}
+.fcols{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;height:180px;align-items:end}
+.fcol{display:flex;flex-direction:column;height:100%;min-width:0}
+.fcol span{font-family:var(--mono);font-size:10.5px;color:var(--muted);text-align:center;margin-top:6px}
+.fplot{position:relative;flex:1;border-bottom:1px solid var(--line)}
+.fplot .fr{position:absolute;left:18%;right:18%;bottom:0;border-radius:4px 4px 0 0;min-height:2px}
+.fplot .fp{position:absolute;left:6%;right:6%;height:0;border-top:2px solid var(--text);opacity:.85}
+.fcol.future .fplot .fp{opacity:.5;border-top-style:dashed}
+.fcol:hover .fplot{background:var(--card-2);border-radius:4px 4px 0 0}
+.fmax{font-family:var(--mono);font-size:11px;margin-top:8px}
+.fintbl th.grp{text-align:center;color:var(--text)}
+.fintbl td.negc{color:var(--danger)}
+.fexec{display:inline-block;width:56px;height:5px;border-radius:99px;background:var(--card-2);margin-right:8px;vertical-align:middle;overflow:hidden}
+.fexec i{display:block;height:100%;background:var(--info)}
+.fexec.over i{background:var(--danger)}
+.fbudget-wrap{overflow-x:auto;margin:0 -4px;padding:0 4px}
+.fbudget{min-width:1180px}
+.fbudget td.bl,.fbudget th.bl{position:sticky;left:0;background:var(--card);z-index:1;min-width:190px;white-space:normal}
+.fbudget td.bin{padding:4px 3px}
+.fin-in{width:100%;min-width:64px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 7px;text-align:right;font-variant-numeric:tabular-nums;font-size:13px;color:var(--text)}
+.fin-in:focus{border-color:var(--accent);outline:none}
+.fin-in.fill{border-style:dashed}
+.fbudget tr.sec td{font-family:var(--mono);font-size:11.5px;color:var(--accent);padding-top:14px;border-top:0;background:transparent}
+.fbudget tr.sub td{font-family:var(--mono);font-size:11.5px;color:var(--muted);border-top:0;padding-top:10px}
+.fbudget td.tot{font-weight:700}
+
 /* ---------- v2: mensagens, homepage, pesquisa, orçamento ---------- */
 .msg{font-size:14px;padding:10px 12px;background:var(--card-2)}
 .msg.err{background:var(--danger-soft);color:var(--danger)}
@@ -525,6 +563,7 @@ const ICONS = {
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   send:'<path d="M21 3 10 14"/><path d="M21 3 14.5 21l-4.5-7-7-4.5z"/>',
   funnel:'<path d="M3 4h18l-7 9v6l-4 2v-8z"/>',
+  chart:'<path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/>',
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
 
@@ -566,13 +605,13 @@ const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persi
 
 let me = null, booted = false, lastLoad = 0, signingUp = false;
 const UI_KEY = 'areandbe-interno-ui';
-const UI_SAVED = ['projWho','projFilter','taskWho','taskView','cliType','crmWho'];
+const UI_SAVED = ['projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
-  deals:[], project_files:[],
-  ui:{ projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'' }
+  deals:[], project_files:[], fixed_costs:[], fin_budget:[],
+  ui:{ projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'' }
 };
 try{ const s = JSON.parse(localStorage.getItem(UI_KEY)||'{}'); UI_SAVED.forEach(k => { if(typeof s[k]==='string') state.ui[k] = s[k]; }); }catch(e){}
 function persistUI(){ try{ localStorage.setItem(UI_KEY, JSON.stringify(Object.fromEntries(UI_SAVED.map(k=>[k,state.ui[k]])))); }catch(e){} }
@@ -760,11 +799,13 @@ async function loadAll(){
     sb.from('supplier_payments').select('*').order('due_date', { ascending:true, nullsFirst:false }),
     sb.from('client_payments').select('*').order('due_date', { ascending:true, nullsFirst:false }),
     sb.from('budget_items').select('*').order('position').order('created_at'),
+    sb.from('fixed_costs').select('*').order('name'),
+    fetchAll(() => sb.from('fin_budget').select('*').order('year').order('id')),
   );
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files] = res.slice(0,11).map(r => r.data||[]);
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items] = res.slice(11).map(r => r.data||[]);
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget] = res.slice(11).map(r => r.data||[]);
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   me = state.profiles.find(p => p.id === me.id) || me;
   lastLoad = Date.now();
@@ -885,9 +926,9 @@ function render(){
   updateNav(page);
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id),
-                  pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa };
+                  financeiro:viewFinanceiro, pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa };
   let fn = views[page] || viewHoje;
-  if(!isAdmin() && ['pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
+  if(!isAdmin() && ['financeiro','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
   document.getElementById('view').innerHTML = fn();
   if(focusId){ const el = document.getElementById(focusId); if(el && el.tagName==='INPUT'){ el.focus(); try{ el.setSelectionRange(caret,caret); }catch(e){} } }
 }
@@ -905,6 +946,7 @@ function shell(){
         <a href="#/clientes" data-p="clientes">${icon('building')}<span class="lbl">Clientes</span></a>
         <a href="#/newsletters" data-p="newsletters">${icon('send')}<span class="lbl">Newsletters</span></a>
         ${admin?`<div class="sep"></div>
+        <a href="#/financeiro" data-p="financeiro">${icon('chart')}<span class="lbl">Financeiro</span></a>
         <a href="#/pagamentos" data-p="pagamentos">${icon('out')}<span class="lbl">Pagamentos</span><span class="count" data-c="pagamentos"></span></a>
         <a href="#/recebimentos" data-p="recebimentos">${icon('inn')}<span class="lbl">Recebimentos</span><span class="count" data-c="recebimentos"></span></a>
         <a href="#/fornecedores" data-p="fornecedores">${icon('truck')}<span class="lbl">Fornecedores</span></a>`:''}
@@ -2230,6 +2272,286 @@ function taxCard(){
 }
 
 /* =====================================================================
+   FINANCEIRO · vendas, despesas e orçamento (previsto vs real)
+   ===================================================================== */
+const FIXED_CATS = ['Espaço / renda','Salários e honorários','Contabilidade e jurídico','Software e subscrições','Telecomunicações e internet','Seguros','Viaturas e deslocações','Marketing e publicidade','Equipamento','Bancos e comissões','Outros'];
+const FREQ = [['mensal','Mensal'],['trimestral','Trimestral'],['semestral','Semestral'],['anual','Anual'],['pontual','Pontual (uma vez)']];
+const FREQ_N = { mensal:1, trimestral:3, semestral:6, anual:12 };
+const MONTHS_S = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const FIN_LINES = () => [['vendas','Vendas (adjudicado)','in'], ['fornecedores','Fornecedores','out'], ...FIXED_CATS.map(c => ['fixo:'+c, c, 'out'])];
+const zeros = () => Array(12).fill(0);
+
+// Valor de um gasto fixo em cada mês do ano
+function fixedCostMonths(fc, year){
+  const out = zeros();
+  if(!fc.start_date) return out;
+  const sy = +fc.start_date.slice(0,4), sm = +fc.start_date.slice(5,7) - 1;
+  for(let m = 0; m < 12; m++){
+    const first = `${year}-${String(m+1).padStart(2,'0')}-01`;
+    const last = `${year}-${String(m+1).padStart(2,'0')}-31`;
+    if(fc.start_date > last) continue;
+    if(fc.end_date && fc.end_date < first) continue;
+    const diff = (year*12 + m) - (sy*12 + sm);
+    if(diff < 0) continue;
+    const ok = fc.frequency === 'pontual' ? diff === 0 : diff % (FREQ_N[fc.frequency] || 1) === 0;
+    if(ok) out[m] = num(fc.amount_net);
+  }
+  return out;
+}
+const monthlyEq = fc => fc.frequency === 'pontual' ? 0 : num(fc.amount_net) / (FREQ_N[fc.frequency] || 1);
+
+// Meses já decorridos (o "real" só conta até ao mês atual)
+function finElapsed(year){
+  const nowY = new Date().getFullYear();
+  return year < nowY ? 12 : year > nowY ? 0 : new Date().getMonth() + 1;
+}
+
+function finReal(year){
+  const y = String(year), mOf = d => d && String(d).slice(0,4) === y ? +String(d).slice(5,7) - 1 : -1;
+  const vendas = zeros(), faturado = zeros(), fornecedores = zeros(), fixos = {};
+  const won = state.deals.filter(d => d.stage === 'adjudicado' && mOf(d.won_at) >= 0);
+  won.forEach(d => { vendas[mOf(d.won_at)] += num(d.value_estimate); });
+  state.client_payments.filter(x => ['faturado','recebido'].includes(x.status)).forEach(x => { const m = mOf(x.invoice_date); if(m >= 0) faturado[m] += num(x.amount_net); });
+  const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
+  state.supplier_payments.forEach(x => { const m = mOf(spDate(x)); if(m >= 0) fornecedores[m] += num(x.amount_net); });
+  const el = finElapsed(year);
+  FIXED_CATS.forEach(c => { fixos[c] = zeros(); });
+  state.fixed_costs.forEach(fc => {
+    const cat = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros';
+    fixedCostMonths(fc, year).forEach((v, m) => { if(m < el) fixos[cat][m] += v; });
+  });
+  const fixosTot = zeros(); Object.values(fixos).forEach(a => a.forEach((v, m) => { fixosTot[m] += v; }));
+  const despesas = fornecedores.map((v, m) => v + fixosTot[m]);
+  return { vendas, faturado, fornecedores, fixos, fixosTot, despesas, won };
+}
+
+function finPlan(year){
+  const lines = {}; FIN_LINES().forEach(([k]) => { lines[k] = zeros(); });
+  state.fin_budget.filter(b => b.year === year).forEach(b => { if(lines[b.line]) lines[b.line][b.month - 1] = num(b.amount); });
+  const despesas = zeros();
+  Object.entries(lines).forEach(([k, a]) => { if(k !== 'vendas') a.forEach((v, m) => { despesas[m] += v; }); });
+  const fixosTot = zeros();
+  Object.entries(lines).forEach(([k, a]) => { if(k.startsWith('fixo:')) a.forEach((v, m) => { fixosTot[m] += v; }); });
+  return { lines, vendas: lines.vendas, fornecedores: lines.fornecedores, fixosTot, despesas };
+}
+const tot = (a, n = 12) => a.slice(0, n).reduce((s, v) => s + v, 0);
+const hasPlan = year => state.fin_budget.some(b => b.year === year && num(b.amount));
+const parseNum = s => {
+  let t = String(s ?? '').trim().split(' ').join('').split('€').join('');
+  if(t.includes(',')) t = t.split('.').join('').replace(',', '.');
+  else if(t.split('.').length > 2 || (t.split('.').length === 2 && t.split('.')[1].length === 3)) t = t.split('.').join('');
+  const n = parseFloat(t); return isNaN(n) ? 0 : n;
+};
+const numIn = v => v ? String(Math.round(v * 100) / 100).replace('.', ',') : '';
+
+function viewFinanceiro(){
+  const nowY = new Date().getFullYear();
+  if(!state.ui.finYear) state.ui.finYear = String(nowY);
+  const year = +state.ui.finYear || nowY, tab = state.ui.finTab || 'resumo';
+  const years = [nowY - 1, nowY, nowY + 1].map(y => [String(y), String(y)]);
+  const body = tab === 'orcamento' ? finBudgetTab(year) : tab === 'fixos' ? finFixedTab(year) : finSummaryTab(year);
+  return `<div class="top"><div><div class="eyebrow">Só administradores</div><h1>Financeiro</h1><div class="sub">Vendas, despesas e orçamento · previsto vs real · valores sem IVA</div></div><span class="sp"></span>
+      ${tab === 'fixos' ? `<button class="btn primary" data-act="new-fixed">${icon('plus')}Gasto fixo</button>` : ''}</div>
+    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['orcamento','Orçamento (previsto)'],['fixos','Gastos fixos']])}<span class="sp"></span>${seg('finYear', years)}</div>
+    ${body}`;
+}
+
+function finSummaryTab(year){
+  const r = finReal(year), p = finPlan(year), el = finElapsed(year), planned = hasPlan(year);
+  const nowY = new Date().getFullYear();
+  const upto = year === nowY ? `até ${MONTHS[el - 1].toLowerCase()}` : year < nowY ? 'do ano' : '';
+  const vR = tot(r.vendas), dR = tot(r.despesas), resR = vR - dR;
+  const vP = tot(p.vendas, el), dP = tot(p.despesas, el), resP = vP - dP;
+  const vPY = tot(p.vendas), dPY = tot(p.despesas), resPY = vPY - dPY;
+  const execP = (a, b) => b ? Math.round(a / b * 100) : null;
+  const kpi = (lbl, real, plan, planYear, cls = '', good = 'up') => {
+    const d = real - plan, show = planned && el > 0;
+    const goodSide = good === 'up' ? d >= 0 : d <= 0;
+    return `<div class="kpi ${cls}"><span>${lbl}${upto ? ` · ${upto}` : ''}</span><strong>${el ? eur(real) : '—'}</strong>
+      <small class="fk">${show ? `Previsto ${eur(plan)} · <b class="${goodSide ? 'okc' : 'badc'}">${d >= 0 ? '+' : '−'}${eur(Math.abs(d))}</b>` : planned ? `Previsto ${year}: ${eur(planYear)}` : 'Sem orçamento para este ano'}</small>
+      ${planned && planYear ? `<div class="fbar" title="${execP(real, planYear) ?? 0}% do previsto para ${year}"><i style="width:${Math.min(100, Math.max(0, execP(real, planYear) || 0))}%"></i></div><small class="fk">${execP(real, planYear) ?? 0}% do previsto para ${year} (${eur(planYear)})</small>` : ''}
+    </div>`;
+  };
+  const marginR = vR ? resR / vR * 100 : null, marginP = vP ? resP / vP * 100 : null;
+  const noPlanNote = !planned ? `<div class="note" style="margin-bottom:16px">Ainda não há orçamento previsto para ${year}. Preenche-o em <button class="link u" data-act="ui" data-k="finTab" data-v="orcamento">Orçamento (previsto)</button> para veres a comparação com o real.</div>` : '';
+  return `${noPlanNote}
+    <div class="kpis">
+      ${kpi('Vendas', vR, vP, vPY, 'hl', 'up')}
+      ${kpi('Despesas', dR, dP, dPY, '', 'down')}
+      ${kpi('Resultado', resR, resP, resPY, resR < 0 ? 'bad' : '', 'up')}
+      <div class="kpi"><span>Margem${upto ? ` · ${upto}` : ''}</span><strong>${marginR == null ? '—' : pct(marginR)}</strong><small class="fk">${planned && marginP != null ? `Prevista ${pct(marginP)}` : 'Resultado ÷ vendas'}</small></div>
+    </div>
+    <div class="grid g2 fincharts">
+      ${finChart('Vendas por mês', r.vendas, p.vendas, el, 'var(--accent)', planned)}
+      ${finChart('Despesas por mês', r.despesas, p.despesas, el, 'var(--info)', planned)}
+    </div>
+    ${finMonthTable(year, r, p, el)}
+    <div class="grid g2" style="margin-top:20px">
+      ${finCostBreakdown(year, r, p, el)}
+      ${finSalesList(year, r)}
+    </div>
+    <div class="faint" style="font-size:12px;margin-top:14px">Vendas = oportunidades do CRM em "Adjudicado", pelo mês da adjudicação. Fornecedores = pagamentos a fornecedores registados (data da fatura ou, sem fatura, data prevista). Gastos fixos = os registados no separador "Gastos fixos", contados até ao mês atual. As oportunidades adjudicadas importadas do Bigin têm como data a última alteração no Bigin.</div>`;
+}
+
+function finChart(title, real, plan, el, color, planned){
+  const top = Math.max(1, ...real, ...(planned ? plan : [0])), max = top * 1.1;
+  const cols = MONTHS_S.map((m, i) => {
+    const h = real[i] / max * 100, ph = plan[i] / max * 100, future = i >= el;
+    const tip = `${MONTHS[i]}: real ${future ? '—' : eur(real[i])}${planned ? ` · previsto ${eur(plan[i])}` : ''}`;
+    return `<div class="fcol ${future ? 'future' : ''}" title="${esc(tip)}" aria-label="${esc(tip)}">
+      <div class="fplot">${real[i] > 0 ? `<i class="fr" style="height:${h}%;background:${color}"></i>` : ''}${planned && plan[i] > 0 ? `<i class="fp" style="bottom:${ph}%"></i>` : ''}</div>
+      <span>${m}</span></div>`;
+  }).join('');
+  return `<div class="card fchart"><h3>${esc(title)}<span class="flegend"><span><i style="background:${color}"></i>Real</span>${planned ? '<span><i class="ft"></i>Previsto</span>' : ''}</span></h3>
+    <div class="fcols" role="img" aria-label="${esc(title)}: barras com o valor real por mês${planned ? '; traço com o valor previsto' : ''}">${cols}</div>
+    <div class="faint fmax">Máximo: ${eur(top)}</div></div>`;
+}
+
+function finMonthTable(year, r, p, el){
+  const nowY = new Date().getFullYear(), curM = new Date().getMonth();
+  const cell = (v, faint) => `<td class="r money ${faint ? 'faint' : ''}">${Math.abs(v) < 0.005 ? '—' : eur(v)}</td>`;
+  const dcell = (real, plan, good, live) => {
+    if(!live) return '<td class="r faint">—</td>';
+    const d = real - plan; if(Math.abs(d) < 0.005) return '<td class="r faint">0</td>';
+    const ok = good === 'up' ? d > 0 : d < 0;
+    return `<td class="r money ${ok ? 'pos' : 'negc'}">${d > 0 ? '+' : '−'}${eur(Math.abs(d))}</td>`;
+  };
+  const row = (lbl, idx, cls = '') => {
+    const s = (a) => idx.reduce((t, i) => t + a[i], 0);
+    const live = idx.some(i => i < el);
+    const vR = s(r.vendas), vP = s(p.vendas), dR = s(r.despesas), dP = s(p.despesas);
+    return `<tr class="${cls}"><td>${lbl}</td>${cell(vP, true)}${cell(live ? vR : 0)}${dcell(vR, vP, 'up', live)}${cell(dP, true)}${cell(live ? dR : 0)}${dcell(dR, dP, 'down', live)}${cell(vP - dP, true)}${live ? cell(vR - dR) : '<td class="r faint">—</td>'}</tr>`;
+  };
+  let body = '';
+  for(let q = 0; q < 4; q++){
+    for(let m = q*3; m < q*3 + 3; m++) body += row(MONTHS[m], [m], year === nowY && m === curM ? 'cur' : '');
+    body += row(`<strong>${q+1}.º trimestre</strong>`, [q*3, q*3+1, q*3+2], 'qrow');
+  }
+  body += row('<strong>Total do ano</strong>', [...Array(12).keys()], 'trow');
+  return `<div class="card" style="margin-top:20px"><h3>${icon('calc')}Previsto vs real · ${year}</h3>
+    <div style="overflow-x:auto"><table class="taxtbl fintbl">
+      <thead><tr><th rowspan="2">Mês</th><th class="r grp" colspan="3">Vendas</th><th class="r grp" colspan="3">Despesas</th><th class="r grp" colspan="2">Resultado</th></tr>
+      <tr><th class="r">Previsto</th><th class="r">Real</th><th class="r">Desvio</th><th class="r">Previsto</th><th class="r">Real</th><th class="r">Desvio</th><th class="r">Previsto</th><th class="r">Real</th></tr></thead>
+      <tbody>${body}</tbody></table></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">Desvio a verde = melhor do que o previsto (mais vendas ou menos despesas); a vermelho = pior.${tot(r.faturado) ? ` Faturado a clientes em ${year}: <b>${eur(tot(r.faturado))}</b>.` : ''}</div></div>`;
+}
+
+function finCostBreakdown(year, r, p, el){
+  const rows = [['Fornecedores', tot(r.fornecedores), tot(p.fornecedores)], ...FIXED_CATS.map(c => [c, tot(r.fixos[c]), tot(p.lines['fixo:'+c])])].filter(x => x[1] || x[2]);
+  const real = rows.reduce((s, x) => s + x[1], 0), plan = rows.reduce((s, x) => s + x[2], 0);
+  return `<div class="card"><h3>${icon('out')}Despesas por categoria · ${year}</h3>
+    ${rows.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Categoria</th><th class="r">Previsto (ano)</th><th class="r">Real${el < 12 && el > 0 ? ' (até agora)' : ''}</th><th class="r">Execução</th></tr></thead><tbody>
+      ${rows.map(([n, rv, pv]) => { const e = pv ? Math.round(rv / pv * 100) : null; return `<tr><td>${esc(n)}</td><td class="r money faint">${pv ? eur(pv) : '—'}</td><td class="r money">${rv ? eur(rv) : '—'}</td><td class="r">${e == null ? '<span class="faint">—</span>' : `<span class="fexec ${e > 100 ? 'over' : ''}"><i style="width:${Math.min(100, e)}%"></i></span>${e}%`}</td></tr>`; }).join('')}
+      <tr class="trow"><td>Total</td><td class="r money">${eur(plan)}</td><td class="r money">${eur(real)}</td><td class="r">${plan ? Math.round(real / plan * 100) + '%' : '—'}</td></tr></tbody></table></div>`
+    : `<div class="empty">Sem despesas registadas nem previstas para ${year}. Regista os gastos fixos no separador "Gastos fixos" e os custos de fornecedores em Pagamentos.</div>`}</div>`;
+}
+
+function finSalesList(year, r){
+  const won = [...r.won].sort((a, b) => String(b.won_at).localeCompare(String(a.won_at)));
+  const total = won.reduce((s, d) => s + num(d.value_estimate), 0);
+  return `<div class="card"><h3>${icon('funnel')}Vendas adjudicadas · ${year}<a class="u" href="#/crm" style="margin-left:auto;font-size:13px;font-family:var(--mono);font-weight:400">Ver CRM</a></h3>
+    ${won.length ? `<div class="faint" style="font-family:var(--mono);font-size:12px;margin:-4px 0 10px">${won.length} adjudicaç${won.length === 1 ? 'ão' : 'ões'} · ${eur(total)}</div>
+    <div class="rows">${won.slice(0, 12).map(d => `<div class="row"><div class="t"><strong>${esc(d.name)}</strong><div class="s">${esc(d.client_name || '—')} · ${fmtShort(d.won_at)}</div></div><span class="money">${d.value_estimate != null ? eur(d.value_estimate) : '<span class="faint">sem valor</span>'}</span></div>`).join('')}</div>
+    ${won.length > 12 ? `<div class="faint" style="font-size:12px;margin-top:8px">E mais ${won.length - 12}.</div>` : ''}`
+    : `<div class="empty">Sem oportunidades adjudicadas em ${year}.</div>`}</div>`;
+}
+
+function finBudgetTab(year){
+  const p = finPlan(year);
+  const fixedProj = zeros(); state.fixed_costs.forEach(fc => fixedCostMonths(fc, year).forEach((v, m) => { fixedProj[m] += v; }));
+  const prevHas = hasPlan(year - 1);
+  const inputRow = ([k, lbl], cls = '') => {
+    const a = p.lines[k], same = a.every(v => v === a[0]);
+    return `<tr class="${cls}"><td class="bl">${esc(lbl)}</td>
+      <td class="bin"><input class="fin-in fill" inputmode="decimal" data-finfill="${esc(k)}" value="${same && a[0] ? numIn(a[0]) : ''}" placeholder="${same ? '0' : 'vários'}" aria-label="${esc(lbl)}: valor mensal para todos os meses"></td>
+      ${a.map((v, m) => `<td class="bin"><input class="fin-in" inputmode="decimal" data-finb="${esc(k)}|${m+1}" value="${numIn(v)}" placeholder="0" aria-label="${esc(lbl)} · ${MONTHS[m]}"></td>`).join('')}
+      <td class="r money tot">${eur(tot(a))}</td></tr>`;
+  };
+  const sumRow = (lbl, a, cls) => `<tr class="${cls}"><td class="bl">${lbl}</td><td></td>${a.map(v => `<td class="r money">${Math.abs(v) < 0.005 ? '—' : eur(v)}</td>`).join('')}<td class="r money tot">${eur(tot(a))}</td></tr>`;
+  const res = p.vendas.map((v, m) => v - p.despesas[m]);
+  const L = FIN_LINES();
+  return `<div class="card">
+    <h3>${icon('calc')}Orçamento previsto · ${year}
+      <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+        ${state.fixed_costs.length ? `<button class="btn sm" data-act="fin-fill-fixed" data-year="${year}" title="Preenche as linhas de gastos fixos com os gastos fixos registados">${icon('refresh')}Usar gastos fixos registados</button>` : ''}
+        ${prevHas ? `<button class="btn sm" data-act="fin-copy-prev" data-year="${year}">${icon('copy')}Copiar de ${year - 1}</button>` : ''}
+      </span></h3>
+    <p class="muted" style="margin:0 0 12px;font-size:14px">Introduz os valores previstos sem IVA. Grava sozinho ao sair de cada campo. Para repetir o mesmo valor em todos os meses, usa a coluna <b>Mensal</b>. Aceita "1500", "1.500" ou "1500,50".</p>
+    <div class="fbudget-wrap"><table class="taxtbl fbudget">
+      <thead><tr><th class="bl">Linha</th><th class="r">Mensal</th>${MONTHS_S.map(m => `<th class="r">${m}</th>`).join('')}<th class="r">Total</th></tr></thead>
+      <tbody>
+        <tr class="sec"><td colspan="15">Receitas</td></tr>
+        ${inputRow(L[0])}
+        <tr class="sec"><td colspan="15">Despesas</td></tr>
+        ${inputRow(L[1])}
+        <tr class="sub"><td colspan="15">Gastos fixos${fixedProj.some(Boolean) ? ` <span class="faint">· registados: ${eur(tot(fixedProj))}/ano</span>` : ''}</td></tr>
+        ${L.slice(2).map(l => inputRow(l)).join('')}
+        ${sumRow('Total de despesas', p.despesas, 'qrow')}
+        ${sumRow('<strong>Resultado previsto</strong>', res, 'trow')}
+      </tbody></table></div>
+    <div class="faint" style="font-size:12px;margin-top:10px">Margem prevista para ${year}: <b>${tot(p.vendas) ? pct(tot(res) / tot(p.vendas) * 100) : '—'}</b>. O "real" de cada linha é calculado automaticamente no Resumo.</div>
+  </div>`;
+}
+
+function finFixedTab(year){
+  const list = [...state.fixed_costs].sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name));
+  const today = todayISO();
+  const active = list.filter(fc => (!fc.end_date || fc.end_date >= today) && fc.start_date <= today);
+  const monthly = active.reduce((s, fc) => s + monthlyEq(fc), 0);
+  const yearTot = list.reduce((s, fc) => s + tot(fixedCostMonths(fc, year)), 0);
+  const groups = FIXED_CATS.map(c => [c, list.filter(fc => (FIXED_CATS.includes(fc.category) ? fc.category : 'Outros') === c)]).filter(g => g[1].length);
+  return `<div class="kpis">
+      <div class="kpi hl"><span>Gastos fixos por mês (ativos)</span><strong>${eur(monthly)}</strong><small class="fk">sem IVA · equivalente mensal</small></div>
+      <div class="kpi"><span>Total em ${year}</span><strong>${eur(yearTot)}</strong><small class="fk">${list.length} gasto${list.length === 1 ? '' : 's'} registado${list.length === 1 ? '' : 's'}</small></div>
+      <div class="kpi"><span>Por ano (ritmo atual)</span><strong>${eur(monthly * 12)}</strong><small class="fk">equivalente mensal × 12</small></div>
+    </div>
+    ${groups.length ? groups.map(([c, items]) => `<div class="card" style="margin-bottom:14px"><h3>${esc(c)}<span class="faint" style="margin-left:auto;font-family:var(--mono);font-size:12px;font-weight:400">${eur(items.reduce((s, fc) => s + tot(fixedCostMonths(fc, year)), 0))} em ${year}</span></h3>
+      <div class="rows">${items.map(fc => {
+        const ended = fc.end_date && fc.end_date < today, future = fc.start_date > today;
+        const sup = fc.supplier_id ? state.suppliers.find(s => s.id === fc.supplier_id) : null;
+        return `<div class="row ${ended ? 'done' : ''}"><div class="t"><button class="link" data-act="edit-fixed" data-id="${fc.id}">${esc(fc.name)}</button>
+          <div class="s"><span>${esc(label(FREQ, fc.frequency))}</span><span>desde ${fmtDate(fc.start_date)}</span>${fc.end_date ? `<span>até ${fmtDate(fc.end_date)}</span>` : ''}${sup ? `<span>${esc(sup.name)}</span>` : ''}${ended ? '<span class="chip">Terminado</span>' : future ? '<span class="chip info">Ainda não começou</span>' : ''}</div></div>
+          <div style="text-align:right"><div class="money"><strong>${eur(fc.amount_net)}</strong></div><div class="faint" style="font-size:12px;font-family:var(--mono)">${fc.frequency === 'pontual' ? 'uma vez' : fc.frequency === 'mensal' ? 'por mês' : `≈ ${eur(monthlyEq(fc))}/mês`}</div></div>
+          <button class="icon-btn" data-act="edit-fixed" data-id="${fc.id}" title="Editar">${icon('edit')}</button></div>`;
+      }).join('')}</div></div>`).join('')
+    : `<div class="card"><div class="empty">Ainda não há gastos fixos. Regista aqui renda, salários, contabilista, software, seguros… Contam como despesa real todos os meses e podem preencher o orçamento automaticamente.<div style="margin-top:12px"><button class="btn primary" data-act="new-fixed">${icon('plus')}Gasto fixo</button></div></div></div>`}`;
+}
+
+function fixedCostForm(fc){
+  openForm({
+    title: fc ? 'Editar gasto fixo' : 'Novo gasto fixo', submitLabel: fc ? 'Guardar' : 'Criar',
+    values: fc ? { ...fc, supplier_id: fc.supplier_id || '' } : { frequency:'mensal', vat_rate:23, start_date: todayISO().slice(0,8) + '01', category: FIXED_CATS[0] },
+    fields: [
+      { name:'name', label:'Descrição', required:true, placeholder:'Ex.: Renda do escritório, Contabilista, Adobe…' },
+      { name:'category', label:'Categoria', type:'select', options: FIXED_CATS.map(c => [c, c]), half:true },
+      { name:'frequency', label:'Periodicidade', type:'select', options: FREQ, half:true },
+      { name:'amount_net', label:'Valor sem IVA (€)', type:'number', required:true, half:true },
+      { name:'vat_rate', label:'IVA', type:'select', options: [['23','23%'],['13','13%'],['6','6%'],['0','Isento / sem IVA']], half:true },
+      { name:'start_date', label:'Começa em', type:'date', required:true, half:true },
+      { name:'end_date', label:'Termina em (opcional)', type:'date', half:true },
+      { name:'supplier_id', label:'Fornecedor (opcional)', type:'select', empty:'—', options: state.suppliers.map(s => [s.id, s.name]) },
+      { name:'notes', label:'Notas', type:'textarea' },
+    ],
+    calc: v => { const m = monthlyEq({ ...v, amount_net: v.amount_net }); return v.amount_net ? `Equivale a <b>${eur(m)}</b> por mês · <b>${eur(m * 12)}</b> por ano${v.frequency === 'pontual' ? ' (pontual: conta só no mês de início)' : ''}.` : ''; },
+    validate: v => v.end_date && v.end_date < v.start_date ? 'A data de fim é anterior à de início.' : null,
+    onSubmit: async v => { await save('fixed_costs', { ...v, vat_rate: +v.vat_rate || 0, supplier_id: v.supplier_id || null }, fc?.id); },
+    onDelete: fc ? async () => { await remove('fixed_costs', fc.id); } : null,
+    okMsg: fc ? 'Gasto fixo atualizado.' : 'Gasto fixo criado.',
+  });
+}
+
+async function finSet(rows){
+  if(!rows.length) return;
+  const { data, error } = await sb.from('fin_budget').upsert(rows, { onConflict: 'year,month,line' }).select();
+  if(error) throw error;
+  (data || rows).forEach(d => {
+    const i = state.fin_budget.findIndex(b => b.year === d.year && b.month === d.month && b.line === d.line);
+    if(i >= 0) state.fin_budget[i] = { ...state.fin_budget[i], ...d }; else state.fin_budget.push(d);
+  });
+  render();
+}
+
+/* =====================================================================
    NEWSLETTERS · ENVIO PELO BREVO
    ===================================================================== */
 async function callBrevo(body){
@@ -3017,6 +3339,20 @@ const ACTIONS = {
   'export-projects': exportProjects, 'export-clients': exportClients, 'export-suppliers': exportSuppliers,
   'new-newsletter': () => newsletterForm(null),
   'new-deal': d => dealForm(null, { stage: d.stage }),
+  'new-fixed': () => fixedCostForm(null),
+  'edit-fixed': d => fixedCostForm(state.fixed_costs.find(x => x.id === d.id)),
+  'fin-copy-prev': (d, el) => {
+    const y = +d.year, src = state.fin_budget.filter(b => b.year === y - 1);
+    if(state.fin_budget.some(b => b.year === y && num(b.amount)) && el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = `Confirmar: substituir ${y} pelos valores de ${y-1}`; return; }
+    act(() => finSet(src.map(b => ({ year:y, month:b.month, line:b.line, amount:num(b.amount) }))), `Orçamento de ${y-1} copiado para ${y}.`);
+  },
+  'fin-fill-fixed': d => {
+    const y = +d.year, by = {};
+    FIXED_CATS.forEach(c => { by[c] = zeros(); });
+    state.fixed_costs.forEach(fc => { const c = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros'; fixedCostMonths(fc, y).forEach((v, m) => { by[c][m] += v; }); });
+    const rows = []; FIXED_CATS.forEach(c => by[c].forEach((v, m) => { rows.push({ year:y, month:m+1, line:'fixo:'+c, amount:Math.round(v*100)/100 }); }));
+    act(() => finSet(rows), 'Gastos fixos copiados para o orçamento.');
+  },
   'edit-deal': d => dealForm(byId('deals', d.id)),
   'file-open': d => act(() => openFile(byId('project_files', d.id))),
   'file-del': (d, el) => {
@@ -3084,6 +3420,13 @@ document.addEventListener('change', e => {
   } else if(el.dataset.nlfield){
     const id = el.dataset.id, f = el.dataset.nlfield;
     act(() => nlUpdate([id], r => f === 'status' ? nlStatusPatch(r, el.value) : { [f]: el.value || null }));
+  } else if(el.dataset.finb){
+    const [line, month] = el.dataset.finb.split('|'), y = +state.ui.finYear || new Date().getFullYear();
+    act(() => finSet([{ year:y, month:+month, line, amount:parseNum(el.value) }]));
+  } else if(el.dataset.finfill){
+    if(el.value.trim() === '') return;
+    const line = el.dataset.finfill, y = +state.ui.finYear || new Date().getFullYear(), v = parseNum(el.value);
+    act(() => finSet([...Array(12).keys()].map(m => ({ year:y, month:m+1, line, amount:v }))), 'Valor aplicado aos 12 meses.');
   } else if(el.dataset.nlsel){
     el.checked ? state.nlSel.add(el.dataset.nlsel) : state.nlSel.delete(el.dataset.nlsel); render();
   } else if(el.dataset.nlselall){

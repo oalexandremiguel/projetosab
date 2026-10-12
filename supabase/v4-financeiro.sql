@@ -1,0 +1,6 @@
+-- v4 · Financeiro (aplicado em 12/10/2026). Só acrescenta tabelas; não altera dados existentes.
+-- fixed_costs: gastos fixos (renda, salários, software…) com periodicidade.
+-- fin_budget: orçamento previsto por ano/mês/linha ('vendas', 'fornecedores', 'fixo:<categoria>').
+-- Ambas só acessíveis a administradores (RLS com is_admin()).
+-- Também aplicado: deals_stage_flow só cria projeto quando a oportunidade PASSA a adjudicada
+-- (oportunidades históricas importadas com won_at preenchido não criam projeto).
