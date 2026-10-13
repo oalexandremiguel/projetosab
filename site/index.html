@@ -402,12 +402,19 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 .seg.mini{padding:2px}.seg.mini button{padding:4px 9px;font-size:11.5px}
 .bc-row.rec b{font-size:17px;color:var(--accent)}
 .bc-row.cli{border-bottom:0}
-.bc-res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
+.bc-res{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:6px}
+.bc-res strong.plain{color:var(--text)}
+.bc-two{display:inline-flex;gap:22px;flex-wrap:wrap;justify-content:flex-end}
+.bc-two>span{display:flex;flex-direction:column;align-items:flex-end}
+.bc-two small{margin:0}
+.bc-row.rec .bc-two b{font-size:17px;color:var(--accent)}
+.bc-row.rec .bc-two span+span b{color:var(--text)}
 .bc-res>div{background:var(--card-2);border-radius:10px;padding:10px 12px}
 .bc-res span{display:block;font-family:var(--mono);font-size:11px;color:var(--muted)}
 .bc-res strong{display:block;font-family:var(--display);font-size:18px;margin-top:4px;color:var(--ok);white-space:nowrap;font-variant-numeric:tabular-nums}
 .bc-res.bad strong{color:var(--danger)}
 .bc-res strong.neg{color:var(--danger)}.bc-res strong.pos{color:var(--ok)}
+@media (max-width:860px){.bc-res{grid-template-columns:1fr 1fr}}
 @media (max-width:560px){.bc-res{grid-template-columns:1fr 1fr}.bc-row>b{min-width:0;margin-left:auto}}
 /* ---------- tours ---------- */
 .recon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -1267,17 +1274,19 @@ function budgetCard(p, f){
   const toBill = Math.max(0, f.bPrice - f.rev);
   const bc = budgetCalc(p, f.bCost), legacy = sum(lines, 'price_total');
   const numv = v => v == null ? '' : String(Math.round(num(v) * 100) / 100).replace('.', ',');
-  const mPlace = lastMargin();
+  const mPlace = lastMargin(), vat = num(p.budget_vat_rate ?? 23);
   const calcBox = `<div class="bcalc">
       <div class="bc-row"><span>Total de custos</span><b class="money">${eur(f.bCost)}</b></div>
       <div class="bc-row"><label for="bud-s">Margem de segurança</label><span class="bc-in"><span class="seg mini">${[0,10,15].map(v => `<button type="button" data-act="bud-safety" data-id="${p.id}" data-v="${v}" class="${bc.safety === v ? 'on' : ''}">${v}%</button>`).join('')}</span><input id="bud-s" class="fin-in pc" inputmode="decimal" data-bud="budget_safety_pct" data-id="${p.id}" value="${numv(bc.safety)}" aria-label="Margem de segurança em %"><i>%</i></span><b class="money faint">+ ${eur(bc.safetyVal)}</b></div>
       <div class="bc-row"><span>Custo com margem de segurança</span><b class="money">${eur(bc.base)}</b></div>
       <div class="bc-row"><label for="bud-m">Margem de negócio</label><span class="bc-in"><select class="fin-in md" data-bud="budget_margin_mode" data-id="${p.id}" aria-label="Como aplicar a margem"><option value="venda" ${p.budget_margin_mode !== 'custo' ? 'selected' : ''}>sobre o preço de venda</option><option value="custo" ${p.budget_margin_mode === 'custo' ? 'selected' : ''}>acréscimo sobre o custo</option></select><input id="bud-m" class="fin-in pc" inputmode="decimal" data-bud="budget_margin_pct" data-id="${p.id}" value="${numv(bc.m)}" placeholder="${numv(mPlace)}" aria-label="Margem de negócio em %"><i>%</i></span><b class="money faint">${bc.rec != null ? '+ ' + eur(bc.rec - bc.base) : '—'}</b></div>
-      <div class="bc-row rec"><span>Preço recomendado <small>sem IVA</small></span><b class="money">${bc.rec != null ? eur(bc.rec) : '<span class="faint" style="font-size:13px;font-weight:400">define a margem de negócio</span>'}</b></div>
+      <div class="bc-row"><label for="bud-v">IVA a aplicar ao cliente</label><span class="bc-in"><select id="bud-v" class="fin-in md" data-bud="budget_vat_rate" data-id="${p.id}">${[23,13,6,0].map(r => `<option value="${r}" ${num(p.budget_vat_rate ?? 23) === r ? 'selected' : ''}>${r ? r + '%' : 'Isento'}</option>`).join('')}</select></span></div>
+      <div class="bc-row rec"><span>Preço recomendado</span><span class="bc-two">${bc.rec != null ? `<span><small>sem IVA</small><b class="money">${eur(bc.rec)}</b></span><span><small>com IVA</small><b class="money">${eur(bc.rec * (1 + vat / 100))}</b></span>` : '<span class="faint" style="font-size:13px">define a margem de negócio</span>'}</span></div>
       <div class="bc-row cli"><label for="bud-c">Valor apresentado ao cliente <small>sem IVA</small></label><span class="bc-in">${bc.rec != null ? `<button type="button" class="btn sm ghost" data-act="bud-use-rec" data-id="${p.id}" data-v="${Math.round(bc.rec * 100) / 100}">Usar recomendado</button>` : ''}<input id="bud-c" class="fin-in big" inputmode="decimal" data-bud="budget_client_price" data-id="${p.id}" value="${bc.client == null ? '' : bc.client.toFixed(2).replace('.', ',')}" placeholder="0,00" aria-label="Valor apresentado ao cliente"><i>€</i></span></div>
       ${bc.client != null ? `<div class="bc-res ${bc.gm < 0 ? 'bad' : ''}">
         <div><span>Margem bruta</span><strong>${eur(bc.gm)}</strong></div>
         <div><span>Margem bruta %</span><strong>${bc.gmPct == null ? '—' : pct(bc.gmPct)}</strong></div>
+        <div><span>Valor ao cliente com IVA (${vat ? vat + '%' : 'isento'})</span><strong class="plain">${eur(bc.client * (1 + vat / 100))}</strong></div>
         <div><span>vs. recomendado</span><strong class="${bc.diff == null ? '' : bc.diff < -0.005 ? 'neg' : 'pos'}">${bc.diff == null ? '—' : (bc.diff >= 0 ? '+' : '−') + eur(Math.abs(bc.diff))}</strong></div>
       </div>` : ''}
       ${bc.client == null && legacy > 0 ? `<div class="note">Este orçamento foi feito com preços por linha (total ${eur(legacy)}).<button class="btn sm" data-act="bud-use-rec" data-id="${p.id}" data-v="${legacy}">Usar como valor ao cliente</button></div>` : ''}
