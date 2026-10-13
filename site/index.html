@@ -430,6 +430,21 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 .nf-prefs{display:flex;flex-direction:column;gap:8px}
 .nf-pref{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer}
 .nf-pref .check{margin-top:2px}
+.bcalc.hidecost .cr{display:none}
+.bcalc.hidecost .bc-res{grid-template-columns:repeat(2,minmax(0,1fr))}
+dialog.modal.propd{width:min(1360px,calc(100vw - 24px))}
+.psplit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;flex:1;min-height:0}
+.pform{overflow-y:auto;padding-right:6px;min-height:0}
+.pprev{min-height:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#e9e8e4}
+.pprev iframe{width:100%;height:100%;border:0;min-height:520px}
+.pitems{display:flex;flex-direction:column;gap:8px}
+.pit{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:6px;align-items:center}
+.pit input{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:var(--text);font-size:13.5px;min-width:0}
+.pit input.num{text-align:right}.pit input:disabled{opacity:.45}
+.pit input.det{grid-column:1 / 3;font-size:12.5px;color:var(--muted)}
+.codet{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.codet summary{cursor:pointer;font-size:14px}
+@media (max-width:980px){.psplit{grid-template-columns:minmax(0,1fr)}.pprev iframe{min-height:640px}dialog.modal.propd{height:auto}dialog.modal.propd .body{display:block}}
 /* ---------- tours ---------- */
 .recon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .recon-grid>div{background:var(--card-2);border-radius:12px;padding:12px}
@@ -656,6 +671,8 @@ const ICONS = {
   send:'<path d="M21 3 10 14"/><path d="M21 3 14.5 21l-4.5-7-7-4.5z"/>',
   funnel:'<path d="M3 4h18l-7 9v6l-4 2v-8z"/>',
   chart:'<path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff:'<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   ticket:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M15 7v10"/>',
 };
@@ -699,12 +716,12 @@ const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persi
 
 let me = null, booted = false, lastLoad = 0, signingUp = false;
 const UI_KEY = 'areandbe-interno-ui';
-const UI_SAVED = ['projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear'];
+const UI_SAVED = ['projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear','budHide'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
-  unread:0, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
+  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
   ui:{ projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
 try{ const s = JSON.parse(localStorage.getItem(UI_KEY)||'{}'); UI_SAVED.forEach(k => { if(typeof s[k]==='string') state.ui[k] = s[k]; }); }catch(e){}
@@ -900,11 +917,14 @@ async function loadAll(){
     sb.from('tours').select('*').order('start_date'),
     fetchAll(() => sb.from('tour_entries').select('*').order('entry_date').order('id')),
     sb.from('tour_bank_balances').select('*').order('balance_date'),
+    sb.from('proposals').select('*').order('created_at'),
+    sb.from('company_settings').select('*').eq('id', 1).maybeSingle(),
   );
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files] = res.slice(0,11).map(r => r.data||[]);
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances] = res.slice(11).map(r => r.data||[]);
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.proposals] = res.slice(11).map(r => r.data||[]);
+  if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
   me = state.profiles.find(p => p.id === me.id) || me;
@@ -1290,28 +1310,34 @@ function budgetCard(p, f){
   const toBill = Math.max(0, f.bPrice - f.rev);
   const bc = budgetCalc(p, f.bCost), legacy = sum(lines, 'price_total');
   const numv = v => v == null ? '' : String(Math.round(num(v) * 100) / 100).replace('.', ',');
-  const mPlace = lastMargin(), vat = num(p.budget_vat_rate ?? 23);
-  const calcBox = `<div class="bcalc">
-      <div class="bc-row"><span>Total de custos</span><b class="money">${eur(f.bCost)}</b></div>
-      <div class="bc-row"><label for="bud-s">Margem de segurança</label><span class="bc-in"><span class="seg mini">${[0,10,15].map(v => `<button type="button" data-act="bud-safety" data-id="${p.id}" data-v="${v}" class="${bc.safety === v ? 'on' : ''}">${v}%</button>`).join('')}</span><input id="bud-s" class="fin-in pc" inputmode="decimal" data-bud="budget_safety_pct" data-id="${p.id}" value="${numv(bc.safety)}" aria-label="Margem de segurança em %"><i>%</i></span><b class="money faint">+ ${eur(bc.safetyVal)}</b></div>
-      <div class="bc-row"><span>Custo com margem de segurança</span><b class="money">${eur(bc.base)}</b></div>
-      <div class="bc-row"><label for="bud-m">Margem de negócio</label><span class="bc-in"><select class="fin-in md" data-bud="budget_margin_mode" data-id="${p.id}" aria-label="Como aplicar a margem"><option value="venda" ${p.budget_margin_mode !== 'custo' ? 'selected' : ''}>sobre o preço de venda</option><option value="custo" ${p.budget_margin_mode === 'custo' ? 'selected' : ''}>acréscimo sobre o custo</option></select><input id="bud-m" class="fin-in pc" inputmode="decimal" data-bud="budget_margin_pct" data-id="${p.id}" value="${numv(bc.m)}" placeholder="${numv(mPlace)}" aria-label="Margem de negócio em %"><i>%</i></span><b class="money faint">${bc.rec != null ? '+ ' + eur(bc.rec - bc.base) : '—'}</b></div>
+  const mPlace = lastMargin(), vat = num(p.budget_vat_rate ?? 23), hideC = state.ui.budHide === '1';
+  const calcBox = `<div class="bcalc ${hideC ? 'hidecost' : ''}">
+      <div class="bc-row cr"><span>Total de custos</span><b class="money">${eur(f.bCost)}</b></div>
+      <div class="bc-row cr"><label for="bud-s">Margem de segurança</label><span class="bc-in"><span class="seg mini">${[0,10,15].map(v => `<button type="button" data-act="bud-safety" data-id="${p.id}" data-v="${v}" class="${bc.safety === v ? 'on' : ''}">${v}%</button>`).join('')}</span><input id="bud-s" class="fin-in pc" inputmode="decimal" data-bud="budget_safety_pct" data-id="${p.id}" value="${numv(bc.safety)}" aria-label="Margem de segurança em %"><i>%</i></span><b class="money faint">+ ${eur(bc.safetyVal)}</b></div>
+      <div class="bc-row cr"><span>Custo com margem de segurança</span><b class="money">${eur(bc.base)}</b></div>
+      <div class="bc-row cr"><label for="bud-m">Margem de negócio</label><span class="bc-in"><select class="fin-in md" data-bud="budget_margin_mode" data-id="${p.id}" aria-label="Como aplicar a margem"><option value="venda" ${p.budget_margin_mode !== 'custo' ? 'selected' : ''}>sobre o preço de venda</option><option value="custo" ${p.budget_margin_mode === 'custo' ? 'selected' : ''}>acréscimo sobre o custo</option></select><input id="bud-m" class="fin-in pc" inputmode="decimal" data-bud="budget_margin_pct" data-id="${p.id}" value="${numv(bc.m)}" placeholder="${numv(mPlace)}" aria-label="Margem de negócio em %"><i>%</i></span><b class="money faint">${bc.rec != null ? '+ ' + eur(bc.rec - bc.base) : '—'}</b></div>
       <div class="bc-row"><label for="bud-v">IVA a aplicar ao cliente</label><span class="bc-in"><select id="bud-v" class="fin-in md" data-bud="budget_vat_rate" data-id="${p.id}">${[23,13,6,0].map(r => `<option value="${r}" ${num(p.budget_vat_rate ?? 23) === r ? 'selected' : ''}>${r ? r + '%' : 'Isento'}</option>`).join('')}</select></span></div>
       <div class="bc-row rec"><span>Preço recomendado</span><span class="bc-two">${bc.rec != null ? `<span><small>sem IVA</small><b class="money">${eur(bc.rec)}</b></span><span><small>com IVA</small><b class="money">${eur(bc.rec * (1 + vat / 100))}</b></span>` : '<span class="faint" style="font-size:13px">define a margem de negócio</span>'}</span></div>
       <div class="bc-row cli"><label for="bud-c">Valor apresentado ao cliente <small>sem IVA</small></label><span class="bc-in">${bc.rec != null ? `<button type="button" class="btn sm ghost" data-act="bud-use-rec" data-id="${p.id}" data-v="${Math.round(bc.rec * 100) / 100}">Usar recomendado</button>` : ''}<input id="bud-c" class="fin-in big" inputmode="decimal" data-bud="budget_client_price" data-id="${p.id}" value="${bc.client == null ? '' : bc.client.toFixed(2).replace('.', ',')}" placeholder="0,00" aria-label="Valor apresentado ao cliente"><i>€</i></span></div>
       ${bc.client != null ? `<div class="bc-res ${bc.gm < 0 ? 'bad' : ''}">
-        <div><span>Margem bruta</span><strong>${eur(bc.gm)}</strong></div>
-        <div><span>Margem bruta %</span><strong>${bc.gmPct == null ? '—' : pct(bc.gmPct)}</strong></div>
+        <div class="cr"><span>Margem bruta</span><strong>${eur(bc.gm)}</strong></div>
+        <div class="cr"><span>Margem bruta %</span><strong>${bc.gmPct == null ? '—' : pct(bc.gmPct)}</strong></div>
         <div><span>Valor ao cliente com IVA (${vat ? vat + '%' : 'isento'})</span><strong class="plain">${eur(bc.client * (1 + vat / 100))}</strong></div>
         <div><span>vs. recomendado</span><strong class="${bc.diff == null ? '' : bc.diff < -0.005 ? 'neg' : 'pos'}">${bc.diff == null ? '—' : (bc.diff >= 0 ? '+' : '−') + eur(Math.abs(bc.diff))}</strong></div>
       </div>` : ''}
       ${bc.client == null && legacy > 0 ? `<div class="note">Este orçamento foi feito com preços por linha (total ${eur(legacy)}).<button class="btn sm" data-act="bud-use-rec" data-id="${p.id}" data-v="${legacy}">Usar como valor ao cliente</button></div>` : ''}
     </div>`;
-  return `<div class="card"><h3>${icon('calc')}Orçamento<button class="btn sm" data-act="new-budget" data-project="${p.id}">${icon('plus')}Custo</button></h3>
-    ${lines.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Custo</th><th class="r">Qtd</th><th class="r">Unitário</th><th class="r">Total</th><th class="r">Pagamento</th></tr></thead><tbody>${lineRows}</tbody></table></div>
+  const hide = state.ui.budHide === '1';
+  const props = state.proposals.filter(x => x.project_id === p.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  return `<div class="card"><h3>${icon('calc')}Orçamento<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn sm ghost" data-act="bud-hide" title="${hide ? 'Mostrar custos e margens' : 'Ocultar custos e margens (por exemplo, ao mostrar o ecrã ao cliente)'}">${icon(hide ? 'eye' : 'eyeoff')}${hide ? 'Mostrar custos' : 'Ocultar custos'}</button>
+      <button class="btn sm" data-act="new-proposal" data-id="${p.id}">${icon('doc')}Gerar proposta</button>
+      ${hide ? '' : `<button class="btn sm" data-act="new-budget" data-project="${p.id}">${icon('plus')}Custo</button>`}</span></h3>
+    ${hide ? `<div class="empty" style="padding:14px">${lines.length} custo${lines.length === 1 ? '' : 's'} oculto${lines.length === 1 ? '' : 's'}. Só são mostrados os valores de venda.</div>` : lines.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Custo</th><th class="r">Qtd</th><th class="r">Unitário</th><th class="r">Total</th><th class="r">Pagamento</th></tr></thead><tbody>${lineRows}</tbody></table></div>
       ${needPay.length?`<div class="note">${needPay.length} linha${needPay.length>1?'s':''} com fornecedor ainda sem pagamento criado.<button class="btn sm primary" data-act="budget-pay-all" data-project="${p.id}">Criar pagamento${needPay.length>1?'s':''}</button></div>`:''}`
     : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
     ${calcBox}
+    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button><div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
     <div class="subhead">Fornecedores a pagar <span class="faint">${f.sp.length?eur(f.payable)+' por pagar':''}</span><button class="btn sm" data-act="new-spay" data-project="${p.id}">${icon('plus')}Pagamento</button></div>
     ${f.sp.length?`<div style="overflow-x:auto"><table class="minitbl">${spRows}</table></div>`:'<div class="empty">Sem pagamentos. Cria-os a partir das linhas do orçamento ou com "+ Pagamento".</div>'}
     <div class="subhead">Faturação ao cliente <span class="faint">${f.bPrice?`${eur(f.rev)} de ${eur(f.bPrice)} orçamentado`:''}</span><button class="btn sm" data-act="bill-client" data-project="${p.id}" data-amount="${toBill}">${icon('plus')}Faturar ao cliente</button></div>
@@ -3430,6 +3456,200 @@ async function notifDialog(){
 }
 
 /* =====================================================================
+   PROPOSTAS FORMAIS (orçamento para o cliente)
+   ===================================================================== */
+const r2c = n => Math.round(num(n) * 100) / 100;
+function nextProposalNumber(){
+  const y = new Date().getFullYear(), pre = `PROP-${y}-`;
+  const ns = state.proposals.map(p => p.number).filter(n => String(n).startsWith(pre)).map(n => parseInt(String(n).slice(pre.length), 10) || 0);
+  return pre + String((ns.length ? Math.max(...ns) : 0) + 1).padStart(3, '0');
+}
+// Distribui o valor ao cliente pelas linhas, na proporção do custo (a última linha acerta os cêntimos)
+function spreadPrice(lines, total){
+  const cost = lines.reduce((s, l) => s + num(l.cost_total), 0);
+  let acc = 0;
+  return lines.map((l, i) => {
+    let v = i === lines.length - 1 ? r2c(total - acc) : r2c(cost ? total * num(l.cost_total) / cost : total / lines.length);
+    acc += v; return v;
+  });
+}
+function proposalHTML(d, co, inPreview){
+  const e = esc, money = n => eur(n);
+  const items = d.items.filter(it => (it.desc || '').trim());
+  const net = d.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : num(d.net);
+  const vat = r2c(net * num(d.vat_rate) / 100), total = r2c(net + vat);
+  const cl = d.client_block || {};
+  return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><title>${e(d.number)} · ${e(d.title || 'Proposta')}</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Work+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+@page{size:A4;margin:14mm 14mm 16mm}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#e9e8e4;font-family:"Work Sans",Arial,sans-serif;color:#141414;font-size:13px;line-height:1.55}
+.page{background:#fff;max-width:794px;margin:24px auto;padding:44px 48px 40px;box-shadow:0 8px 30px rgba(0,0,0,.12)}
+@media print{body{background:#fff}.page{margin:0;padding:0;box-shadow:none;max-width:none}.noprint{display:none!important}}
+.top{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;padding-bottom:22px;border-bottom:3px solid #FCCB00}
+.top img{height:74px;width:auto}
+.co{text-align:right;font-size:11.5px;color:#555;line-height:1.5;max-width:300px}
+.co b{color:#141414;font-size:13px}
+.ttl{display:flex;justify-content:space-between;gap:20px;align-items:flex-end;margin:28px 0 22px}
+h1{font-family:Unbounded,Arial,sans-serif;font-size:26px;letter-spacing:-.02em;margin:0 0 4px;font-weight:700}
+.sub{font-family:"JetBrains Mono",monospace;font-size:11px;color:#777;text-transform:uppercase;letter-spacing:.06em}
+.meta{font-size:12px;text-align:right;color:#444;white-space:nowrap}.meta b{color:#141414}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:22px}
+.box{background:#f6f5f1;padding:14px 16px;border-radius:8px}
+.box .lbl{font-family:"JetBrains Mono",monospace;font-size:10px;color:#8a7400;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}
+.box b{font-size:14px}
+.intro{margin:0 0 20px;white-space:pre-wrap}
+table{width:100%;border-collapse:collapse;margin-bottom:6px}
+th{font-family:"JetBrains Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#777;text-align:left;padding:8px 10px;border-bottom:1.5px solid #141414}
+td{padding:10px;border-bottom:1px solid #e6e4dd;vertical-align:top}
+td.n{width:28px;color:#999;font-family:"JetBrains Mono",monospace;font-size:11px}
+.r{text-align:right;white-space:nowrap}
+.tot{margin-left:auto;width:290px;margin-top:10px}
+.tot div{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
+.tot .g{border-top:2px solid #141414;margin-top:4px;padding-top:10px;font-family:Unbounded,Arial,sans-serif;font-size:17px;font-weight:700}
+.tot .g span:last-child{background:#FCCB00;padding:2px 8px;border-radius:4px}
+.sec{margin-top:26px}
+.sec h3{font-family:Unbounded,Arial,sans-serif;font-size:13px;margin:0 0 6px;font-weight:600}
+.sec p{margin:0;white-space:pre-wrap;color:#333}
+.sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:44px}
+.sign div{border-top:1px solid #999;padding-top:6px;font-size:11px;color:#666}
+.foot{margin-top:30px;padding-top:12px;border-top:1px solid #e6e4dd;font-size:10.5px;color:#888;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.bar{position:sticky;top:0;background:#08080a;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center;justify-content:center;font-family:"Work Sans",Arial,sans-serif;z-index:5}
+.bar button{background:#FCCB00;color:#08080a;border:0;border-radius:99px;padding:9px 18px;font-weight:600;cursor:pointer;font-family:inherit}
+@media (max-width:640px){.page{padding:26px 18px}.cols{grid-template-columns:1fr}.top{flex-direction:column}.co{text-align:left}.ttl{flex-direction:column;align-items:flex-start}.meta{text-align:left}.tot{width:100%}}
+</style></head><body>
+${inPreview ? '' : `<div class="bar noprint"><span>Proposta ${e(d.number)}</span><button onclick="window.print()">Imprimir / guardar PDF</button></div>`}
+<div class="page">
+  <div class="top"><img src="${LOGO}" alt="Are&amp;Be"><div class="co"><b>${e(co.name || 'Are&Be, LDA')}</b><br>${co.nif ? `NIF ${e(co.nif)}<br>` : ''}${e(co.address || '')}<br>${[co.email, co.phone].filter(Boolean).map(e).join(' · ')}${co.website ? `<br>${e(co.website)}` : ''}</div></div>
+  <div class="ttl"><div><div class="sub">Proposta de orçamento</div><h1>${e(d.title || 'Proposta')}</h1></div>
+    <div class="meta">N.º <b>${e(d.number)}</b><br>Data <b>${e(fmtDate(d.issue_date))}</b>${d.valid_until ? `<br>Válida até <b>${e(fmtDate(d.valid_until))}</b>` : ''}</div></div>
+  <div class="cols">
+    <div class="box"><div class="lbl">Cliente</div><b>${e(cl.name || '—')}</b>${cl.nif ? `<br>NIF ${e(cl.nif)}` : ''}${cl.address ? `<br>${e(cl.address)}` : ''}${cl.contact ? `<br>A/C ${e(cl.contact)}` : ''}${[cl.email, cl.phone].filter(Boolean).length ? `<br>${[cl.email, cl.phone].filter(Boolean).map(e).join(' · ')}` : ''}</div>
+    <div class="box"><div class="lbl">Projeto</div><b>${e(d.title || '—')}</b>${d.event_date ? `<br>Data: ${e(fmtDate(d.event_date))}` : ''}${d.location ? `<br>Local: ${e(d.location)}` : ''}</div>
+  </div>
+  ${d.intro ? `<p class="intro">${e(d.intro)}</p>` : ''}
+  <table><thead><tr><th>#</th><th>Descrição</th>${d.show_line_prices ? '<th class="r">Valor</th>' : ''}</tr></thead><tbody>
+    ${items.map((it, i) => `<tr><td class="n">${String(i + 1).padStart(2, '0')}</td><td>${e(it.desc)}${it.detail ? `<div style="color:#666;font-size:12px">${e(it.detail)}</div>` : ''}</td>${d.show_line_prices ? `<td class="r">${num(it.price) ? money(it.price) : '<span style="color:#888">incluído</span>'}</td>` : ''}</tr>`).join('')}
+  </tbody></table>
+  <div class="tot"><div><span>Subtotal (sem IVA)</span><span>${money(net)}</span></div><div><span>IVA ${num(d.vat_rate) ? num(d.vat_rate) + '%' : '(isento)'}</span><span>${money(vat)}</span></div><div class="g"><span>Total</span><span>${money(total)}</span></div></div>
+  ${d.payment_terms ? `<div class="sec"><h3>Condições de pagamento</h3><p>${e(d.payment_terms)}</p>${co.iban ? `<p style="margin-top:4px">IBAN: ${e(co.iban)}</p>` : ''}</div>` : ''}
+  ${d.notes ? `<div class="sec"><h3>Observações</h3><p>${e(d.notes)}</p></div>` : ''}
+  <div class="sign"><div>Pela ${e(co.name || 'Are&Be, LDA')}</div><div>Aceitação do cliente (data e assinatura)</div></div>
+  <div class="foot"><span>${e(co.footer_note || '')}</span><span>${e(d.number)}</span></div>
+</div></body></html>`;
+}
+function openProposalPrint(d){
+  const w = window.open('', '_blank');
+  if(!w){ toast('O browser bloqueou a nova janela. Permite pop-ups para este site.', 'error'); return; }
+  w.document.open(); w.document.write(proposalHTML(d, state.company || {})); w.document.close();
+}
+
+function proposalDialog(p, existing){
+  const f = projFin(p.id), co = state.company || {};
+  const lines = f.bi.slice().sort((a, b) => (a.position - b.position) || String(a.created_at).localeCompare(String(b.created_at)));
+  const cl = client(p.client_id) || {}, ct = contact(p.contact_id) || {};
+  const clientPrice = p.budget_client_price != null ? num(p.budget_client_price) : f.bPrice;
+  const prices = spreadPrice(lines, clientPrice);
+  const today = todayISO();
+  const D = existing ? JSON.parse(JSON.stringify({ ...existing, event_date: p.event_date, location: p.location })) : {
+    number: nextProposalNumber(), issue_date: today, valid_until: addDays(today, 30), title: p.name,
+    event_date: p.event_date, location: p.location,
+    client_block: { name: cl.name || p.client_name || '', nif: cl.nif || '', address: cl.address || '', contact: p.client_contact || ct.name || '', email: p.client_email || ct.email || cl.email || '', phone: p.client_phone || ct.phone || cl.phone || '' },
+    intro: `Na sequência do vosso contacto, apresentamos a nossa proposta para ${p.name}${p.event_date ? `, a realizar a ${fmtDate(p.event_date)}` : ''}${p.location ? `, em ${p.location}` : ''}.`,
+    items: lines.length ? lines.map((l, i) => ({ desc: l.description, detail: '', price: prices[i] })) : [{ desc: p.name, detail: '', price: clientPrice }],
+    show_line_prices: false, vat_rate: num(p.budget_vat_rate ?? 23), net: clientPrice,
+    payment_terms: co.payment_terms || '', notes: '',
+  };
+  const dlg = document.createElement('dialog'); dlg.className = 'modal mailed propd';
+  document.body.append(dlg);
+  const CO = { ...co };
+  const field = (k, lbl, v, type = 'text', cls = '') => `<div class="f ${cls}"><label>${lbl}</label><input type="${type}" data-k="${k}" value="${esc(v ?? '')}"></div>`;
+  const draw = () => {
+    const sumLines = D.items.reduce((s, it) => s + num(it.price), 0);
+    dlg.innerHTML = `<form novalidate><header><h2>${existing ? 'Proposta ' + esc(D.number) : 'Nova proposta'} · ${esc(p.name)}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+      <div class="body"><div class="psplit">
+        <div class="pform">
+          <div class="fields">
+            ${field('number', 'N.º da proposta', D.number, 'text', 'half')}${field('issue_date', 'Data', D.issue_date, 'date', 'half')}
+            ${field('title', 'Título', D.title, 'text', 'half')}${field('valid_until', 'Válida até', D.valid_until, 'date', 'half')}
+          </div>
+          <div class="sec-title">Cliente</div>
+          <div class="fields">
+            ${field('c.name', 'Nome / entidade', D.client_block.name)}
+            ${field('c.nif', 'NIF', D.client_block.nif, 'text', 'half')}${field('c.contact', 'A/C (pessoa de contacto)', D.client_block.contact, 'text', 'half')}
+            ${field('c.address', 'Morada', D.client_block.address)}
+            ${field('c.email', 'Email', D.client_block.email, 'text', 'half')}${field('c.phone', 'Telefone', D.client_block.phone, 'text', 'half')}
+          </div>
+          <div class="sec-title">Texto inicial</div>
+          <div class="f"><textarea data-k="intro" rows="3">${esc(D.intro || '')}</textarea></div>
+          <div class="sec-title">Serviços incluídos <span class="faint" style="font-family:var(--font)">· a partir das linhas do orçamento, editáveis</span></div>
+          <div class="pitems">${D.items.map((it, i) => `<div class="pit"><input data-i="${i}" data-f="desc" value="${esc(it.desc)}" placeholder="Descrição"><input class="num" data-i="${i}" data-f="price" inputmode="decimal" value="${String(r2c(it.price)).replace('.', ',')}" ${D.show_line_prices ? '' : 'disabled title="Ative “mostrar valores por linha” para editar"'}><button type="button" class="icon-btn" data-rm="${i}" title="Remover">✕</button><input class="det" data-i="${i}" data-f="detail" value="${esc(it.detail || '')}" placeholder="Detalhe (opcional)"></div>`).join('')}
+            <button type="button" class="btn sm ghost" data-add>${icon('plus')}Linha</button></div>
+          <div class="fields" style="margin-top:8px">
+            <div class="f half"><label>Valores na proposta</label><select data-k="show_line_prices"><option value="0" ${D.show_line_prices ? '' : 'selected'}>Só o valor total</option><option value="1" ${D.show_line_prices ? 'selected' : ''}>Mostrar valor por linha</option></select></div>
+            <div class="f half"><label>IVA</label><select data-k="vat_rate">${[23, 13, 6, 0].map(r => `<option value="${r}" ${num(D.vat_rate) === r ? 'selected' : ''}>${r ? r + '%' : 'Isento'}</option>`).join('')}</select></div>
+            ${D.show_line_prices ? `<div class="f"><span class="hint">Soma das linhas: <b>${eur(sumLines)}</b>${Math.abs(sumLines - clientPrice) > 0.01 ? ` · valor ao cliente no orçamento: ${eur(clientPrice)}` : ''}</span></div>` : field('net', 'Valor total sem IVA (€)', String(r2c(D.net)).replace('.', ','), 'text', '')}
+          </div>
+          <div class="sec-title">Condições e observações</div>
+          <div class="f"><label>Condições de pagamento</label><textarea data-k="payment_terms" rows="2">${esc(D.payment_terms || '')}</textarea></div>
+          <div class="f"><label>Observações</label><textarea data-k="notes" rows="2" placeholder="Ex.: inclui montagem e desmontagem; não inclui alojamento da equipa">${esc(D.notes || '')}</textarea></div>
+          <details class="codet"><summary>Dados da Are&amp;Be na proposta${!CO.nif ? ' <span class="chip warn">falta o NIF</span>' : ''}</summary>
+            <div class="fields">${field('co.name', 'Nome', CO.name)}${field('co.nif', 'NIF', CO.nif, 'text', 'half')}${field('co.phone', 'Telefone', CO.phone, 'text', 'half')}${field('co.address', 'Morada', CO.address)}${field('co.email', 'Email', CO.email, 'text', 'half')}${field('co.website', 'Site', CO.website, 'text', 'half')}${field('co.iban', 'IBAN (aparece nas condições de pagamento)', CO.iban)}${field('co.footer_note', 'Nota de rodapé', CO.footer_note)}</div>
+            <span class="hint">Ficam guardados para todas as propostas.</span></details>
+        </div>
+        <div class="pprev"><iframe title="Pré-visualização da proposta" data-prev></iframe></div>
+      </div></div>
+      <div class="ferr" data-err></div>
+      <footer><span class="faint" style="font-size:12.5px">${existing ? 'Guardar atualiza esta proposta.' : 'Fica guardada no projeto para consultar ou imprimir mais tarde.'}</span><span class="sp"></span>
+        <button type="button" class="btn ghost" data-close>Fechar</button><button type="button" class="btn" data-save>${icon('check')}Guardar</button><button type="button" class="btn primary" data-print>${icon('download')}Guardar e imprimir / PDF</button></footer></form>`;
+    preview();
+    dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { dlg.close(); dlg.remove(); }));
+    dlg.querySelector('form').addEventListener('submit', ev => ev.preventDefault());
+    dlg.querySelectorAll('[data-k]').forEach(el => el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+      const k = el.dataset.k, v = el.value;
+      if(k.startsWith('c.')) D.client_block[k.slice(2)] = v;
+      else if(k.startsWith('co.')) CO[k.slice(3)] = v;
+      else if(k === 'show_line_prices'){ D.show_line_prices = v === '1'; draw(); return; }
+      else if(k === 'vat_rate') D.vat_rate = +v;
+      else if(k === 'net') D.net = parseNum(v);
+      else D[k] = v;
+      preview();
+    }));
+    dlg.querySelectorAll('[data-i]').forEach(el => el.addEventListener('input', () => { const it = D.items[+el.dataset.i]; it[el.dataset.f] = el.dataset.f === 'price' ? parseNum(el.value) : el.value; preview(); }));
+    dlg.querySelectorAll('[data-i][data-f=price]').forEach(el => el.addEventListener('change', () => draw()));
+    dlg.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { D.items.splice(+b.dataset.rm, 1); draw(); }));
+    dlg.querySelector('[data-add]').addEventListener('click', () => { D.items.push({ desc: '', detail: '', price: 0 }); draw(); });
+    dlg.querySelector('[data-save]').addEventListener('click', () => doSave(false));
+    dlg.querySelector('[data-print]').addEventListener('click', () => doSave(true));
+  };
+  let pt = 0;
+  const preview = () => { clearTimeout(pt); pt = setTimeout(() => { const fr = dlg.querySelector('[data-prev]'); if(fr) fr.srcdoc = proposalHTML(D, CO, true); }, 150); };
+  const doSave = async print => {
+    const err = dlg.querySelector('[data-err]'); err.textContent = '';
+    const items = D.items.filter(it => (it.desc || '').trim());
+    if(!items.length){ err.textContent = 'Acrescenta pelo menos um serviço.'; return; }
+    const net = r2c(D.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : D.net);
+    if(!(net > 0)){ err.textContent = 'Indica o valor da proposta.'; return; }
+    const w = print ? window.open('', '_blank') : null;
+    try{
+      const changedCo = ['name','nif','address','email','phone','website','iban','footer_note'].some(k => (CO[k] || '') !== (co[k] || ''));
+      if(changedCo){ const { data, error } = await sb.from('company_settings').update({ name: CO.name, nif: CO.nif || null, address: CO.address, email: CO.email, phone: CO.phone || null, website: CO.website, iban: CO.iban || null, footer_note: CO.footer_note }).eq('id', 1).select().single(); if(error) throw error; state.company = data; }
+      const row = { project_id: p.id, number: D.number, issue_date: D.issue_date, valid_until: D.valid_until || null, title: D.title, client_block: D.client_block, intro: D.intro,
+        items: items.map(it => ({ desc: it.desc, detail: it.detail || '', price: r2c(it.price) })), show_line_prices: D.show_line_prices, vat_rate: num(D.vat_rate),
+        net, vat: r2c(net * num(D.vat_rate) / 100), total: r2c(net * (1 + num(D.vat_rate) / 100)), payment_terms: D.payment_terms, notes: D.notes };
+      const saved = await save('proposals', row, existing?.id || D.id);
+      D.id = saved.id; existing = saved;
+      if(w){ w.document.open(); w.document.write(proposalHTML({ ...saved, event_date: p.event_date, location: p.location }, state.company || CO)); w.document.close(); }
+      toast(`Proposta ${saved.number} guardada.`);
+      dlg.close(); dlg.remove();
+    }catch(e){ if(w) w.close(); err.textContent = errMsg(e); }
+  };
+  dlg.addEventListener('cancel', ev => { ev.preventDefault(); dlg.close(); dlg.remove(); });
+  draw(); dlg.showModal();
+}
+
+/* =====================================================================
    NEWSLETTERS · ENVIO PELO BREVO
    ===================================================================== */
 async function callBrevo(body){
@@ -4219,6 +4439,11 @@ const ACTIONS = {
   'new-newsletter': () => newsletterForm(null),
   'new-deal': d => dealForm(null, { stage: d.stage }),
   'new-fixed': () => fixedCostForm(null),
+  'bud-hide': () => { state.ui.budHide = state.ui.budHide === '1' ? '' : '1'; persistUI(); render(); },
+  'new-proposal': d => proposalDialog(project(d.id), null),
+  'open-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x) proposalDialog(project(x.project_id), x); },
+  'print-proposal': d => { const x = state.proposals.find(y => y.id === d.id); const pj = x && project(x.project_id); if(x) openProposalPrint({ ...x, event_date: pj?.event_date, location: pj?.location }); },
+  'del-proposal': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Apagar?'; return; } act(() => remove('proposals', d.id), 'Proposta apagada.'); },
   'bud-safety': d => act(() => save('projects', { budget_safety_pct: +d.v }, d.id)),
   'bud-use-rec': d => act(() => save('projects', { budget_client_price: Math.round(num(d.v) * 100) / 100 }, d.id), 'Valor ao cliente atualizado.'),
   'new-tour': () => tourForm(null),

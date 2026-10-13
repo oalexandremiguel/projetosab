@@ -5,3 +5,4 @@
 -- Gatilhos: tarefas (nova/atribuída), projetos (novo/atribuído), documentos externos, pedidos de acesso.
 -- Agendamento "push-digest" de hora a hora; a função só envia o resumo às 9h de Lisboa (uma vez por dia).
 -- Função Edge: supabase/functions/push (verify_jwt = false; ações internas protegidas por x-push-secret).
+-- Propostas (13/10/2026): company_settings (dados da Are&Be, 1 linha) e proposals (propostas formais por projeto). Só acrescenta.
