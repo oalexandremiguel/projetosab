@@ -1,0 +1,7 @@
+-- v5 · Notificações push (aplicado em 13/10/2026). Só acrescenta.
+-- Extensões: pg_net (chamadas HTTP a partir da base de dados) e pg_cron (agendamento).
+-- Tabelas: push_config (privada: chaves VAPID e segredo interno), push_subscriptions (dispositivos de cada pessoa),
+--          notifications (histórico; o envio é feito pela função "push"). profiles.notif_prefs guarda as preferências.
+-- Gatilhos: tarefas (nova/atribuída), projetos (novo/atribuído), documentos externos, pedidos de acesso.
+-- Agendamento "push-digest" de hora a hora; a função só envia o resumo às 9h de Lisboa (uma vez por dia).
+-- Função Edge: supabase/functions/push (verify_jwt = false; ações internas protegidas por x-push-secret).
