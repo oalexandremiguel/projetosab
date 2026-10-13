@@ -391,6 +391,24 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 .tl-i .t .s{font-size:12.5px;color:var(--muted);margin-top:2px}
 .tl-i .chip{flex:none}
 .chist .seg{max-width:100%}
+.bcalc{margin-top:14px;border:1px solid var(--accent-line);border-radius:14px;padding:6px 14px 14px;background:linear-gradient(160deg,rgba(252,203,0,.05),transparent 60%)}
+.bc-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px dashed var(--line)}
+.bc-row>span:first-child,.bc-row>label{flex:1 1 180px;font-size:14px}
+.bc-row small{font-family:var(--mono);font-size:11px;color:var(--muted);margin-left:4px}
+.bc-row>b{min-width:110px;text-align:right}
+.bc-in{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bc-in i{font-style:normal;color:var(--muted);font-family:var(--mono);font-size:12px}
+.fin-in.pc{width:72px;min-width:0}.fin-in.big{width:150px;font-size:16px;font-weight:700;padding:8px 10px}.fin-in.md{width:auto;text-align:left}
+.seg.mini{padding:2px}.seg.mini button{padding:4px 9px;font-size:11.5px}
+.bc-row.rec b{font-size:17px;color:var(--accent)}
+.bc-row.cli{border-bottom:0}
+.bc-res{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
+.bc-res>div{background:var(--card-2);border-radius:10px;padding:10px 12px}
+.bc-res span{display:block;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.bc-res strong{display:block;font-family:var(--display);font-size:18px;margin-top:4px;color:var(--ok);white-space:nowrap;font-variant-numeric:tabular-nums}
+.bc-res.bad strong{color:var(--danger)}
+.bc-res strong.neg{color:var(--danger)}.bc-res strong.pos{color:var(--ok)}
+@media (max-width:560px){.bc-res{grid-template-columns:1fr 1fr}.bc-row>b{min-width:0;margin-left:auto}}
 /* ---------- tours ---------- */
 .recon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .recon-grid>div{background:var(--card-2);border-radius:12px;padding:12px}
@@ -949,7 +967,8 @@ function projFin(pid){
   const sp = state.supplier_payments.filter(x => x.project_id === pid);
   const cp = state.client_payments.filter(x => x.project_id === pid);
   const bi = state.budget_items.filter(x => x.project_id === pid);
-  const bPrice = sum(bi,'price_total'), bCost = sum(bi,'cost_total');
+  const pr = project(pid), legacyPrice = sum(bi,'price_total');
+  const bCost = sum(bi,'cost_total'), bPrice = pr?.budget_client_price != null ? num(pr.budget_client_price) : legacyPrice;
   const rev = sum(cp,'amount_net'), cost = sum(sp,'amount_net');
   return { sp, cp, bi, bPrice, bCost, bMargin:bPrice-bCost, bPct: bPrice ? (bPrice-bCost)/bPrice*100 : null,
     rev, cost, margin:rev-cost, pct: rev ? (rev-cost)/rev*100 : null,
@@ -1231,8 +1250,8 @@ function budgetCard(p, f){
       <td><button class="link" data-act="edit-budget" data-id="${l.id}">${esc(l.description)}</button>
         <div class="tsm">${[l.category, s?.name || (num(l.cost_total)?'Sem fornecedor':'')].filter(Boolean).map(esc).join(' · ')}</div></td>
       <td class="r tsm">${num(l.quantity)!==1?`${num(l.quantity).toLocaleString('pt-PT')} ×`:''}</td>
+      <td class="r tsm">${num(l.quantity)!==1?eur(l.unit_cost):''}</td>
       <td class="r"><span class="money">${eur(l.cost_total)}</span></td>
-      <td class="r"><span class="money">${eur(l.price_total)}</span></td>
       <td class="r">${action}</td></tr>`;
   }).join('');
   const spRows = f.sp.map(x => `<tr>
@@ -1246,11 +1265,28 @@ function budgetCard(p, f){
       <td class="r"><span class="money">${eur(x.amount_net)}</span><div class="tsm">${eur(x.total)} c/ IVA</div></td>
       <td class="r">${cpAction(x)}</td></tr>`).join('');
   const toBill = Math.max(0, f.bPrice - f.rev);
-  return `<div class="card"><h3>${icon('calc')}Orçamento<button class="btn sm" data-act="new-budget" data-project="${p.id}">${icon('plus')}Linha</button></h3>
-    ${lines.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Descrição</th><th class="r">Qtd</th><th class="r">Custo</th><th class="r">Venda</th><th class="r">Pagamento</th></tr></thead><tbody>${lineRows}</tbody></table></div>
-      <div class="btot"><span>Custo previsto<b>${eur(f.bCost)}</b></span><span>Venda prevista<b>${eur(f.bPrice)}</b></span><span>Margem prevista<b class="${f.bMargin<0?'neg':'pos'}">${eur(f.bMargin)}${f.bPct!=null?` · ${pct(f.bPct)}`:''}</b></span></div>
+  const bc = budgetCalc(p, f.bCost), legacy = sum(lines, 'price_total');
+  const numv = v => v == null ? '' : String(Math.round(num(v) * 100) / 100).replace('.', ',');
+  const mPlace = lastMargin();
+  const calcBox = `<div class="bcalc">
+      <div class="bc-row"><span>Total de custos</span><b class="money">${eur(f.bCost)}</b></div>
+      <div class="bc-row"><label for="bud-s">Margem de segurança</label><span class="bc-in"><span class="seg mini">${[0,10,15].map(v => `<button type="button" data-act="bud-safety" data-id="${p.id}" data-v="${v}" class="${bc.safety === v ? 'on' : ''}">${v}%</button>`).join('')}</span><input id="bud-s" class="fin-in pc" inputmode="decimal" data-bud="budget_safety_pct" data-id="${p.id}" value="${numv(bc.safety)}" aria-label="Margem de segurança em %"><i>%</i></span><b class="money faint">+ ${eur(bc.safetyVal)}</b></div>
+      <div class="bc-row"><span>Custo com margem de segurança</span><b class="money">${eur(bc.base)}</b></div>
+      <div class="bc-row"><label for="bud-m">Margem de negócio</label><span class="bc-in"><select class="fin-in md" data-bud="budget_margin_mode" data-id="${p.id}" aria-label="Como aplicar a margem"><option value="venda" ${p.budget_margin_mode !== 'custo' ? 'selected' : ''}>sobre o preço de venda</option><option value="custo" ${p.budget_margin_mode === 'custo' ? 'selected' : ''}>acréscimo sobre o custo</option></select><input id="bud-m" class="fin-in pc" inputmode="decimal" data-bud="budget_margin_pct" data-id="${p.id}" value="${numv(bc.m)}" placeholder="${numv(mPlace)}" aria-label="Margem de negócio em %"><i>%</i></span><b class="money faint">${bc.rec != null ? '+ ' + eur(bc.rec - bc.base) : '—'}</b></div>
+      <div class="bc-row rec"><span>Preço recomendado <small>sem IVA</small></span><b class="money">${bc.rec != null ? eur(bc.rec) : '<span class="faint" style="font-size:13px;font-weight:400">define a margem de negócio</span>'}</b></div>
+      <div class="bc-row cli"><label for="bud-c">Valor apresentado ao cliente <small>sem IVA</small></label><span class="bc-in">${bc.rec != null ? `<button type="button" class="btn sm ghost" data-act="bud-use-rec" data-id="${p.id}" data-v="${Math.round(bc.rec * 100) / 100}">Usar recomendado</button>` : ''}<input id="bud-c" class="fin-in big" inputmode="decimal" data-bud="budget_client_price" data-id="${p.id}" value="${bc.client == null ? '' : bc.client.toFixed(2).replace('.', ',')}" placeholder="0,00" aria-label="Valor apresentado ao cliente"><i>€</i></span></div>
+      ${bc.client != null ? `<div class="bc-res ${bc.gm < 0 ? 'bad' : ''}">
+        <div><span>Margem bruta</span><strong>${eur(bc.gm)}</strong></div>
+        <div><span>Margem bruta %</span><strong>${bc.gmPct == null ? '—' : pct(bc.gmPct)}</strong></div>
+        <div><span>vs. recomendado</span><strong class="${bc.diff == null ? '' : bc.diff < -0.005 ? 'neg' : 'pos'}">${bc.diff == null ? '—' : (bc.diff >= 0 ? '+' : '−') + eur(Math.abs(bc.diff))}</strong></div>
+      </div>` : ''}
+      ${bc.client == null && legacy > 0 ? `<div class="note">Este orçamento foi feito com preços por linha (total ${eur(legacy)}).<button class="btn sm" data-act="bud-use-rec" data-id="${p.id}" data-v="${legacy}">Usar como valor ao cliente</button></div>` : ''}
+    </div>`;
+  return `<div class="card"><h3>${icon('calc')}Orçamento<button class="btn sm" data-act="new-budget" data-project="${p.id}">${icon('plus')}Custo</button></h3>
+    ${lines.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Custo</th><th class="r">Qtd</th><th class="r">Unitário</th><th class="r">Total</th><th class="r">Pagamento</th></tr></thead><tbody>${lineRows}</tbody></table></div>
       ${needPay.length?`<div class="note">${needPay.length} linha${needPay.length>1?'s':''} com fornecedor ainda sem pagamento criado.<button class="btn sm primary" data-act="budget-pay-all" data-project="${p.id}">Criar pagamento${needPay.length>1?'s':''}</button></div>`:''}`
-    : '<div class="empty">Ainda sem orçamento. Adiciona uma linha por cada serviço: o custo do fornecedor e o preço ao cliente (sem IVA).</div>'}
+    : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
+    ${calcBox}
     <div class="subhead">Fornecedores a pagar <span class="faint">${f.sp.length?eur(f.payable)+' por pagar':''}</span><button class="btn sm" data-act="new-spay" data-project="${p.id}">${icon('plus')}Pagamento</button></div>
     ${f.sp.length?`<div style="overflow-x:auto"><table class="minitbl">${spRows}</table></div>`:'<div class="empty">Sem pagamentos. Cria-os a partir das linhas do orçamento ou com "+ Pagamento".</div>'}
     <div class="subhead">Faturação ao cliente <span class="faint">${f.bPrice?`${eur(f.rev)} de ${eur(f.bPrice)} orçamentado`:''}</span><button class="btn sm" data-act="bill-client" data-project="${p.id}" data-amount="${toBill}">${icon('plus')}Faturar ao cliente</button></div>
@@ -2080,23 +2116,31 @@ function cpayReceivedForm(x){
 }
 
 /* ---------- orçamento ---------- */
-const calcBudget = v => {
-  const q = v.quantity ?? 1, c = q*num(v.unit_cost), p = q*num(v.unit_price), m = p - c;
-  return `Custo <strong>${eur(c)}</strong> · Venda <strong>${eur(p)}</strong> · Margem <strong>${eur(m)}</strong>${p?` (${pct(m/p*100)})`:''}`;
-};
+const calcBudget = v => { const q = v.quantity ?? 1; return `Custo desta linha: <strong>${eur(q*num(v.unit_cost))}</strong> (sem IVA)`; };
+// Preço recomendado a partir dos custos, da margem de segurança e da margem de negócio
+function budgetCalc(p, cost){
+  const safety = num(p.budget_safety_pct), m = p.budget_margin_pct == null ? null : num(p.budget_margin_pct);
+  const base = cost * (1 + safety / 100);
+  let rec = null;
+  if(m != null){ rec = p.budget_margin_mode === 'custo' ? base * (1 + m / 100) : (m < 100 ? base / (1 - m / 100) : null); }
+  const client = p.budget_client_price == null ? null : num(p.budget_client_price);
+  const gm = client == null ? null : client - cost;
+  return { safety, m, safetyVal: base - cost, base, rec, client, gm, gmPct: client ? gm / client * 100 : null, diff: client != null && rec != null ? client - rec : null };
+}
+const p_margin_bad = v => v >= 100 && document.querySelector('[data-bud="budget_margin_mode"]')?.value !== 'custo';
+const lastMargin = () => { const xs = state.projects.filter(x => x.budget_margin_pct != null).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at))); return xs.length ? num(xs[0].budget_margin_pct) : 30; };
 function budgetForm(line, projectId){
   const s0 = supplier(line?.supplier_id);
   openForm({
     title: line ? 'Editar linha do orçamento' : 'Nova linha do orçamento',
-    intro: 'Valores sem IVA. Com fornecedor e custo, a linha gera o pagamento ao fornecedor num clique.',
+    intro: 'Cada linha é um custo do projeto (sem IVA). O preço ao cliente é calculado no fim do orçamento, com a margem definida. Com fornecedor, a linha gera o pagamento num clique.',
     values: line ? { ...line, supplier_name: s0?.name || '' } : { quantity:1 },
     fields: [
       { name:'description', label:'Descrição', required:true, placeholder:'Ex.: Sistema de som para 300 pessoas' },
       { name:'category', label:'Categoria', type:'select', empty:'—', options:BUDGET_CATS.map(c=>[c,c]), half:true },
       { name:'supplier_name', idField:'supplier_id', type:'combo', label:'Fornecedor (opcional)', half:true, source: supplierSource, createLabel:'Criar fornecedor', placeholder:'Vazio = custo interno' },
       { name:'quantity', label:'Quantidade', type:'number', step:'0.5', half:true },
-      { name:'unit_cost', label:'Custo unitário (€)', type:'number', half:true, hint:'O que pagamos ao fornecedor' },
-      { name:'unit_price', label:'Preço de venda unitário (€)', type:'number', half:true, hint:'O que cobramos ao cliente' },
+      { name:'unit_cost', label:'Custo unitário (€)', type:'number', half:true, hint:'O que pagamos (sem IVA)' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     calc: calcBudget,
@@ -2104,7 +2148,7 @@ function budgetForm(line, projectId){
       const s = await ensureSupplier(v.supplier_id, v.supplier_name);
       const pid = line?.project_id || projectId;
       const vals = { project_id: pid, description:v.description, category:v.category, supplier_id: s?.id || null,
-        quantity: v.quantity ?? 1, unit_cost: v.unit_cost ?? 0, unit_price: v.unit_price ?? 0, notes:v.notes };
+        quantity: v.quantity ?? 1, unit_cost: v.unit_cost ?? 0, unit_price: line ? num(line.unit_price) : 0, notes:v.notes };
       if(!line) vals.position = Math.max(0, ...state.budget_items.filter(b => b.project_id === pid).map(b => b.position||0)) + 1;
       const r = await save('budget_items', vals, line?.id);
       const pay = state.supplier_payments.find(x => x.budget_item_id === r.id);
@@ -4035,6 +4079,8 @@ const ACTIONS = {
   'new-newsletter': () => newsletterForm(null),
   'new-deal': d => dealForm(null, { stage: d.stage }),
   'new-fixed': () => fixedCostForm(null),
+  'bud-safety': d => act(() => save('projects', { budget_safety_pct: +d.v }, d.id)),
+  'bud-use-rec': d => act(() => save('projects', { budget_client_price: Math.round(num(d.v) * 100) / 100 }, d.id), 'Valor ao cliente atualizado.'),
   'new-tour': () => tourForm(null),
   'edit-tour': d => tourForm(tourOf(d.id)),
   'new-tour-entry': d => tourEntryForm(d.id, null),
@@ -4134,6 +4180,11 @@ document.addEventListener('change', e => {
   } else if(el.dataset.nlfield){
     const id = el.dataset.id, f = el.dataset.nlfield;
     act(() => nlUpdate([id], r => f === 'status' ? nlStatusPatch(r, el.value) : { [f]: el.value || null }));
+  } else if(el.dataset.bud){
+    const k = el.dataset.bud, raw = el.value.trim();
+    const v = k === 'budget_margin_mode' ? el.value : raw === '' ? (k === 'budget_safety_pct' ? 0 : null) : parseNum(raw);
+    if(k === 'budget_margin_pct' && v != null && p_margin_bad(v)){ toast('A margem sobre o preço de venda tem de ser inferior a 100%.', 'error'); el.value = ''; return; }
+    act(() => save('projects', { [k]: v }, el.dataset.id));
   } else if(el.dataset.finb){
     const [line, month] = el.dataset.finb.split('|'), y = +state.ui.finYear || new Date().getFullYear();
     act(() => finSet([{ year:y, month:+month, line, amount:parseNum(el.value) }]));
