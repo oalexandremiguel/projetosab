@@ -8,6 +8,11 @@
 <title>Are&amp;Be · Interno</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Are&amp;Be">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <!-- Miniatura dos links partilhados (WhatsApp, email, LinkedIn…). Se o domínio não for projetosab.areandbe.pt, troca-o nas linhas abaixo. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Are&amp;Be">
@@ -416,6 +421,15 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 .bc-res strong.neg{color:var(--danger)}.bc-res strong.pos{color:var(--ok)}
 @media (max-width:860px){.bc-res{grid-template-columns:1fr 1fr}}
 @media (max-width:560px){.bc-res{grid-template-columns:1fr 1fr}.bc-row>b{min-width:0;margin-left:auto}}
+.icon-btn.bell{position:relative}
+.icon-btn.bell .dot{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:99px;background:var(--accent);box-shadow:0 0 0 2px var(--card)}
+.btn.wrapbtn{white-space:normal;text-align:left;max-width:100%}
+.nf-on{display:flex;gap:10px;align-items:flex-start;color:var(--ok)}
+.nf-on .i{flex:none;margin-top:3px}
+.nf-on b{color:var(--text)}
+.nf-prefs{display:flex;flex-direction:column;gap:8px}
+.nf-pref{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer}
+.nf-pref .check{margin-top:2px}
 /* ---------- tours ---------- */
 .recon-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .recon-grid>div{background:var(--card-2);border-radius:12px;padding:12px}
@@ -642,6 +656,7 @@ const ICONS = {
   send:'<path d="M21 3 10 14"/><path d="M21 3 14.5 21l-4.5-7-7-4.5z"/>',
   funnel:'<path d="M3 4h18l-7 9v6l-4 2v-8z"/>',
   chart:'<path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/>',
+  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   ticket:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M15 7v10"/>',
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
@@ -689,7 +704,7 @@ const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
-  deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
+  unread:0, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
   ui:{ projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
 try{ const s = JSON.parse(localStorage.getItem(UI_KEY)||'{}'); UI_SAVED.forEach(k => { if(typeof s[k]==='string') state.ui[k] = s[k]; }); }catch(e){}
@@ -843,6 +858,7 @@ async function boot(){
     if(/access_token|type=/.test(location.hash) || !location.hash || location.hash === '#') history.replaceState(null,'',location.pathname+'#/hoje');
     root.innerHTML = '';
     render();
+    setupSW(); loadUnread();
   }catch(e){
     booted = false;
     gateBox(`<div class="msg err">${esc(errMsg(e))}</div><p></p><button class="btn" data-gate="retry">Tentar de novo</button>`);
@@ -897,7 +913,7 @@ async function loadAll(){
 
 window.addEventListener('focus', async () => {
   if(!me || Date.now()-lastLoad < 30000 || document.querySelector('dialog[open]')) return;
-  try{ await loadAll(); render(); }catch(e){}
+  try{ await loadAll(); render(); loadUnread(); }catch(e){}
 });
 
 /* ---------- gravar / eliminar ---------- */
@@ -1058,7 +1074,7 @@ function updateNav(page){
   };
   document.querySelectorAll('#nav [data-c]').forEach(el => { const v = c[el.dataset.c]; el.textContent = v || ''; el.style.display = v ? '' : 'none'; });
   document.getElementById('mebox').innerHTML = `<button class="me-btn" data-act="edit-profile" data-id="${me.id}" title="O meu perfil">${avatar(me.id)}<div class="who"><div>${esc(me.full_name||me.email)}</div><span>${me.role==='admin'?'Administrador':'Membro'}</span></div></button>
-    <button class="icon-btn" data-act="refresh" title="Atualizar">${icon('refresh')}</button><button class="icon-btn" data-act="logout" title="Sair">${icon('logout')}</button>`;
+    <button class="icon-btn bell" data-act="notif" title="Notificações" aria-label="Notificações">${icon('bell')}<i class="dot" ${state.unread ? '' : 'hidden'}></i></button><button class="icon-btn" data-act="refresh" title="Atualizar">${icon('refresh')}</button><button class="icon-btn" data-act="logout" title="Sair">${icon('logout')}</button>`;
 }
 
 /* ---------- componentes ---------- */
@@ -3300,6 +3316,120 @@ function tourShareDialog(t){
 }
 
 /* =====================================================================
+   NOTIFICAÇÕES PUSH
+   ===================================================================== */
+const NOTIF_KINDS = [
+  ['task', 'Nova tarefa atribuída a mim (ou a "Todos")'],
+  ['project', 'Novo projeto criado ou atribuído a mim'],
+  ['digest', 'Resumo diário às 9h: tarefas em atraso, de hoje e de amanhã'],
+  ['crm', 'Resumo diário às 9h: próximos passos do CRM para hoje'],
+  ['upload', 'Documento enviado por um cliente pelo link externo'],
+  ['member', 'Pedido de acesso de um novo membro', true],
+];
+let swReg = null;
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function setupSW(){
+  if(!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => { if(e.data?.type === 'open' && e.data.hash) location.hash = e.data.hash; });
+}
+const b64ToBytes = s => { const t = s.replaceAll('-', '+').replaceAll('_', '/') + '==='.slice((s.length + 3) % 4); return Uint8Array.from(atob(t), c => c.charCodeAt(0)); };
+async function currentSub(){ if(!pushSupported()) return null; const r = swReg || await navigator.serviceWorker.getRegistration(); return r ? r.pushManager.getSubscription() : null; }
+async function enablePush(){
+  if(!pushSupported()) throw new Error('Este browser não suporta notificações.');
+  const perm = await Notification.requestPermission();
+  if(perm !== 'granted') throw new Error('As notificações não foram autorizadas neste dispositivo.');
+  const reg = swReg || await navigator.serviceWorker.register('sw.js');
+  await navigator.serviceWorker.ready;
+  const { data, error } = await sb.functions.invoke('push', { body: { action: 'public_key' } });
+  if(error || !data?.publicKey) throw new Error('Não foi possível obter a chave de notificações.');
+  let sub = await reg.pushManager.getSubscription();
+  if(!sub) sub = await Promise.race([
+    reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(data.publicKey) }),
+    new Promise((_, ko) => setTimeout(() => ko(new Error('O serviço de notificações do dispositivo não respondeu. Verifica a ligação à internet e tenta de novo.')), 20000)),
+  ]);
+  const j = sub.toJSON();
+  const { error: e2 } = await sb.from('push_subscriptions').upsert({ user_id: me.id, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_agent: navigator.userAgent.slice(0, 300) }, { onConflict: 'endpoint' });
+  if(e2) throw e2;
+}
+async function disablePush(){
+  const sub = await currentSub(); if(!sub) return;
+  await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+  await sub.unsubscribe();
+}
+function pushErr(e){
+  const n = e?.name || '';
+  if(n === 'NotAllowedError') return 'As notificações não foram autorizadas neste dispositivo. Ativa-as nas definições do browser e tenta de novo.';
+  if(n === 'AbortError' || n === 'NotSupportedError' || n === 'InvalidStateError') return 'O serviço de notificações deste browser não está disponível (por exemplo, em navegação privada). Experimenta noutro browser ou fora do modo privado.';
+  if(e?.code || e?.details) return errMsg(e);
+  return e?.message || 'Não foi possível ativar as notificações.';
+}
+async function loadUnread(){
+  try{
+    const { data } = await sb.from('notifications').select('id').eq('user_id', me.id).is('read_at', null).limit(99);
+    state.unread = (data || []).length; updateBell();
+  }catch(e){}
+}
+function updateBell(){ const b = document.querySelector('[data-act="notif"] .dot'); if(b) b.hidden = !state.unread; }
+function relTime(ts){
+  const m = Math.round((Date.now() - new Date(ts).getTime()) / 6e4);
+  if(m < 1) return 'agora'; if(m < 60) return `há ${m} min`; const h = Math.round(m / 60); if(h < 24) return `há ${h} h`;
+  return fmtShort(String(ts).slice(0,10));
+}
+async function notifDialog(){
+  const dlg = document.createElement('dialog'); dlg.className = 'modal';
+  document.body.append(dlg);
+  let list = [];
+  try{
+    const { data } = await sb.from('notifications').select('*').eq('user_id', me.id).order('created_at', { ascending:false }).limit(25);
+    list = data || [];
+    if(list.some(n => !n.read_at)){ await sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', me.id).is('read_at', null); state.unread = 0; updateBell(); }
+  }catch(e){}
+  const draw = async (msg, errText) => {
+    const sub = await currentSub().catch(() => null);
+    const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+    let dev;
+    if(isIOS() && !isStandalone()) dev = `<div class="note" style="margin-top:0;display:block">No iPhone/iPad, as notificações só funcionam com a plataforma no ecrã principal:<ol style="margin:8px 0 0 18px;padding:0"><li>No Safari, toca em <b>Partilhar</b> (o quadrado com a seta).</li><li>Escolhe <b>Adicionar ao ecrã principal</b>.</li><li>Abre a plataforma pelo novo ícone e volta aqui para ativar.</li></ol></div>`;
+    else if(!pushSupported()) dev = '<div class="empty">Este browser não suporta notificações push. Experimenta o Chrome, o Edge ou o Safari.</div>';
+    else if(perm === 'denied') dev = '<div class="note" style="margin-top:0">As notificações estão bloqueadas para este site. Ativa-as nas definições do browser (ícone do cadeado junto ao endereço) e volta aqui.</div>';
+    else if(sub) dev = `<div class="nf-on">${icon('check')}<div><b>Ativas neste dispositivo.</b><div class="faint" style="font-size:12.5px">Para receber também noutro telemóvel ou computador, ativa lá também.</div></div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn sm" data-n="test">${icon('send')}Enviar notificação de teste</button><button type="button" class="btn sm ghost danger" data-n="off">Desativar neste dispositivo</button></div>`;
+    else dev = `<p class="muted" style="margin:0 0 10px;font-size:14px">Recebe avisos mesmo com a plataforma fechada. Ao tocar no aviso, abre o projeto ou a tarefa.</p><button type="button" class="btn primary wrapbtn" data-n="on">${icon('send')}Ativar notificações neste dispositivo</button>`;
+    const prefs = me.notif_prefs || {};
+    dlg.innerHTML = `<form novalidate><header><h2>Notificações</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+      <div class="body">
+        <div class="sec-title" style="margin-top:0">Este dispositivo</div>${dev}
+        ${msg ? `<div class="calc" style="margin-top:10px">${msg}</div>` : ''}
+        <div class="sec-title">Quero receber</div>
+        <div class="nf-prefs">${NOTIF_KINDS.filter(k => !k[2] || isAdmin()).map(([k, l]) => `<label class="nf-pref"><input type="checkbox" class="check" data-pref="${k}" ${prefs[k] === false ? '' : 'checked'}><span>${esc(l)}</span></label>`).join('')}</div>
+        <div class="sec-title">Recentes</div>
+        ${list.length ? `<div class="rows">${list.map(n => `<div class="row"><div class="t">${n.url ? `<a class="u" href="${esc(n.url)}" data-nlink>${esc(n.title)}</a>` : `<strong>${esc(n.title)}</strong>`}<div class="s">${esc(n.body || '')}</div></div><span class="faint" style="font-size:12px;white-space:nowrap">${esc(relTime(n.created_at))}</span></div>`).join('')}</div>` : '<div class="empty">Ainda sem notificações.</div>'}
+      </div><div class="ferr" data-err></div><footer><span class="sp"></span><button type="button" class="btn ghost" data-close>Fechar</button></footer></form>`;
+    const err = dlg.querySelector('[data-err]'); if(errText) err.textContent = errText;
+    const close = () => { dlg.close(); dlg.remove(); };
+    dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    dlg.querySelectorAll('[data-nlink]').forEach(a => a.addEventListener('click', close));
+    const run = async (fn, okMsg) => { err.textContent = ''; dlg.querySelectorAll('[data-n]').forEach(b => { b.disabled = true; if(b.dataset.n === 'on') b.textContent = 'A ativar…'; }); try{ await fn(); await draw(okMsg); }catch(e){ await draw(null, pushErr(e)); } };
+    dlg.querySelector('[data-n="on"]')?.addEventListener('click', () => run(enablePush, 'Notificações ativadas. Envia um teste para confirmar.'));
+    dlg.querySelector('[data-n="off"]')?.addEventListener('click', () => run(disablePush, 'Notificações desativadas neste dispositivo.'));
+    dlg.querySelector('[data-n="test"]')?.addEventListener('click', () => run(async () => {
+      const { data, error } = await sb.functions.invoke('push', { body: { action: 'test' } });
+      if(error){ let m = error.message; try{ const j = await error.context.json(); m = j.error || m; }catch(x){} throw new Error(m); }
+      if(data?.error) throw new Error(data.error);
+    }, 'Notificação de teste enviada. Deve aparecer dentro de segundos.'));
+    dlg.querySelectorAll('[data-pref]').forEach(c => c.addEventListener('change', async () => {
+      const np = { ...(me.notif_prefs || {}), [c.dataset.pref]: c.checked };
+      try{ const { error } = await sb.from('profiles').update({ notif_prefs: np }).eq('id', me.id); if(error) throw error; me.notif_prefs = np; const pi = state.profiles.find(x => x.id === me.id); if(pi) pi.notif_prefs = np; toast('Preferência guardada.'); }
+      catch(e){ err.textContent = errMsg(e); c.checked = !c.checked; }
+    }));
+  };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); dlg.close(); dlg.remove(); });
+  await draw(); dlg.showModal();
+}
+
+/* =====================================================================
    NEWSLETTERS · ENVIO PELO BREVO
    ===================================================================== */
 async function callBrevo(body){
@@ -4025,7 +4155,8 @@ async function markFeedbackSent(p){ if(!p.feedback_sent_at) await save('projects
 
 const ACTIONS = {
   logout: () => sb.auth.signOut(),
-  refresh: () => act(async () => { await loadAll(); render(); }, 'Atualizado.'),
+  refresh: () => act(async () => { await loadAll(); render(); loadUnread(); }, 'Atualizado.'),
+  notif: () => notifDialog(),
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
   'new-project': d => projectForm(null, d.client ? { client_id:d.client } : {}),
