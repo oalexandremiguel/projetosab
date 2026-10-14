@@ -678,6 +678,8 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .clp{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}
 .clp-r{display:flex;gap:10px;align-items:center;background:var(--card-2);border-radius:10px;padding:7px 10px}
 .clp-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.clp-t input{background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--text);font:inherit;padding:3px 0}.clp-t small{font-size:11.5px;color:var(--muted)}
+.minitbl.bud td.bx{width:1%;padding-right:0}.minitbl.bud td.bx .icon-btn{width:28px;height:28px;color:var(--muted)}
+.minitbl.bud tr.off td:not(.bx){opacity:.42}.minitbl.bud tr.off .money{text-decoration:line-through}.minitbl.bud tr.off td.bx .icon-btn{color:var(--faint)}
 </style>
 </head>
 <body>
@@ -1116,7 +1118,7 @@ function projFin(pid){
   const cp = state.client_payments.filter(x => x.project_id === pid);
   const bi = state.budget_items.filter(x => x.project_id === pid);
   const pr = project(pid), legacyPrice = sum(bi,'price_total');
-  const bCost = sum(bi,'cost_total'), bPrice = pr?.budget_client_price != null ? num(pr.budget_client_price) : legacyPrice;
+  const bCost = sum(bi.filter(x => !x.excluded),'cost_total'), bPrice = pr?.budget_client_price != null ? num(pr.budget_client_price) : legacyPrice;
   const rev = sum(cp,'amount_net'), cost = sum(sp,'amount_net');
   return { sp, cp, bi, bPrice, bCost, bMargin:bPrice-bCost, bPct: bPrice ? (bPrice-bCost)/bPrice*100 : null,
     rev, cost, margin:rev-cost, pct: rev ? (rev-cost)/rev*100 : null,
@@ -1125,7 +1127,7 @@ function projFin(pid){
 }
 function dealFin(did){
   const d = byId('deals', did) || {}, bi = state.budget_items.filter(x => x.deal_id === did);
-  const bCost = sum(bi, 'cost_total'), bPrice = d.budget_client_price != null ? num(d.budget_client_price) : num(d.value_estimate);
+  const bCost = sum(bi.filter(x => !x.excluded), 'cost_total'), bPrice = d.budget_client_price != null ? num(d.budget_client_price) : num(d.value_estimate);
   return { sp: [], cp: [], bi, bPrice, bCost, rev: 0, payable: 0 };
 }
 function viewOportunidade(id){
@@ -1432,11 +1434,12 @@ function budgetCard(p, f, mode){
   const isDeal = mode === 'deal', T = isDeal ? 'deals' : 'projects';
   const lines = f.bi.slice().sort((a,b) => (a.position-b.position) || String(a.created_at).localeCompare(String(b.created_at)));
   const linked = line => state.supplier_payments.find(x => x.budget_item_id === line.id);
-  const needPay = isDeal ? [] : lines.filter(l => l.supplier_id && num(l.cost_total) > 0 && !linked(l));
+  const needPay = isDeal ? [] : lines.filter(l => !l.excluded && l.supplier_id && num(l.cost_total) > 0 && !linked(l));
   const lineRows = lines.map(l => {
     const pay = linked(l), s = supplier(l.supplier_id);
     let action = '<span class="faint tsm">—</span>';
-    if(isDeal) return `<tr>
+    if(isDeal) return `<tr class="${l.excluded ? 'off' : ''}">
+      <td class="bx"><button class="icon-btn" data-act="bud-excl" data-id="${l.id}" title="${l.excluded ? 'Fora do cálculo · clica para voltar a incluir' : 'Incluído no cálculo · clica para tirar e comparar'}" aria-label="${l.excluded ? 'Incluir no cálculo' : 'Tirar do cálculo'}">${icon(l.excluded ? 'eyeoff' : 'eye')}</button></td>
       <td><button class="link" data-act="edit-budget" data-id="${l.id}">${esc(l.description)}</button>
         <div class="tsm">${[l.category, s?.name || (num(l.cost_total)?'Sem fornecedor':'')].filter(Boolean).map(esc).join(' · ')}</div></td>
       <td class="r tsm">${num(l.quantity)!==1?`${num(l.quantity).toLocaleString('pt-PT')} ×`:''}</td>
@@ -1445,7 +1448,9 @@ function budgetCard(p, f, mode){
     if(pay) action = `<button class="link" data-act="edit-spay" data-id="${pay.id}">${statusChip(SPAY, pay.status)}</button>`;
     else if(s && num(l.cost_total) > 0) action = `<button class="btn sm" data-act="budget-pay" data-id="${l.id}">${icon('plus')}Pagamento</button>`;
     else if(!s && num(l.cost_total) > 0) action = '<span class="faint tsm">Custo interno</span>';
-    return `<tr>
+    if(l.excluded && !pay) action = '<span class="faint tsm">Fora do cálculo</span>';
+    return `<tr class="${l.excluded ? 'off' : ''}">
+      <td class="bx"><button class="icon-btn" data-act="bud-excl" data-id="${l.id}" title="${l.excluded ? 'Fora do cálculo · clica para voltar a incluir' : 'Incluído no cálculo · clica para tirar e comparar'}" aria-label="${l.excluded ? 'Incluir no cálculo' : 'Tirar do cálculo'}">${icon(l.excluded ? 'eyeoff' : 'eye')}</button></td>
       <td><button class="link" data-act="edit-budget" data-id="${l.id}">${esc(l.description)}</button>
         <div class="tsm">${[l.category, s?.name || (num(l.cost_total)?'Sem fornecedor':'')].filter(Boolean).map(esc).join(' · ')}</div></td>
       <td class="r tsm">${num(l.quantity)!==1?`${num(l.quantity).toLocaleString('pt-PT')} ×`:''}</td>
@@ -1466,9 +1471,9 @@ function budgetCard(p, f, mode){
   const toBill = Math.max(0, f.bPrice - f.rev);
   const bc = budgetCalc(p, f.bCost), legacy = sum(lines, 'price_total');
   const numv = v => v == null ? '' : String(Math.round(num(v) * 100) / 100).replace('.', ',');
-  const mPlace = lastMargin(), vat = num(p.budget_vat_rate ?? 23), hideC = state.ui.budHide === '1';
+  const mPlace = lastMargin(), vat = num(p.budget_vat_rate ?? 23), hideC = false;
   const calcBox = `<div class="bcalc ${hideC ? 'hidecost' : ''}">
-      <div class="bc-row cr"><span>Total de custos</span><b class="money">${eur(f.bCost)}</b></div>
+      <div class="bc-row cr"><span>Total de custos${lines.some(l => l.excluded) ? ` <small class="faint">sem ${lines.filter(l => l.excluded).length} fora do cálculo</small>` : ''}</span><b class="money">${eur(f.bCost)}</b></div>
       <div class="bc-row cr"><label for="bud-s">Margem de segurança</label><span class="bc-in"><span class="seg mini">${[0,10,15].map(v => `<button type="button" data-act="bud-safety" data-tbl="${T}" data-id="${p.id}" data-v="${v}" class="${bc.safety === v ? 'on' : ''}">${v}%</button>`).join('')}</span><input id="bud-s" class="fin-in pc" inputmode="decimal" data-tbl="${T}" data-bud="budget_safety_pct" data-id="${p.id}" value="${numv(bc.safety)}" aria-label="Margem de segurança em %"><i>%</i></span><b class="money faint">+ ${eur(bc.safetyVal)}</b></div>
       <div class="bc-row cr"><span>Custo com margem de segurança</span><b class="money">${eur(bc.base)}</b></div>
       <div class="bc-row cr"><label for="bud-m">Margem de negócio</label><span class="bc-in"><select class="fin-in md" data-tbl="${T}" data-bud="budget_margin_mode" data-id="${p.id}" aria-label="Como aplicar a margem"><option value="venda" ${p.budget_margin_mode !== 'custo' ? 'selected' : ''}>sobre o preço de venda</option><option value="custo" ${p.budget_margin_mode === 'custo' ? 'selected' : ''}>acréscimo sobre o custo</option></select><input id="bud-m" class="fin-in pc" inputmode="decimal" data-tbl="${T}" data-bud="budget_margin_pct" data-id="${p.id}" value="${numv(bc.m)}" placeholder="${numv(mPlace)}" aria-label="Margem de negócio em %"><i>%</i></span><b class="money faint">${bc.rec != null ? '+ ' + eur(bc.rec - bc.base) : '—'}</b></div>
@@ -1483,13 +1488,13 @@ function budgetCard(p, f, mode){
       </div>` : ''}
       ${bc.client == null && legacy > 0 ? `<div class="note">Este orçamento foi feito com preços por linha (total ${eur(legacy)}).<button class="btn sm" data-act="bud-use-rec" data-tbl="${T}" data-id="${p.id}" data-v="${legacy}">Usar como valor ao cliente</button></div>` : ''}
     </div>`;
-  const hide = state.ui.budHide === '1';
+  const hide = false;
   const props = isDeal ? dealProposals(p.id) : state.proposals.filter(x => x.project_id === p.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   return `<div class="card"><h3>${icon('calc')}Orçamento<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
-      <button class="btn sm ghost" data-act="bud-hide" title="${hide ? 'Mostrar custos e margens' : 'Ocultar custos e margens (por exemplo, ao mostrar o ecrã ao cliente)'}">${icon(hide ? 'eye' : 'eyeoff')}${hide ? 'Mostrar custos' : 'Ocultar custos'}</button>
       <button class="btn sm" data-act="${isDeal ? 'deal-proposal' : 'new-proposal'}" data-id="${p.id}">${icon('doc')}Gerar proposta</button>
       ${hide ? '' : `<button class="btn sm" data-act="new-budget" ${isDeal ? 'data-deal' : 'data-project'}="${p.id}">${icon('plus')}Custo</button>`}</span></h3>
-    ${hide ? `<div class="empty" style="padding:14px">${lines.length} custo${lines.length === 1 ? '' : 's'} oculto${lines.length === 1 ? '' : 's'}. Só são mostrados os valores de venda.</div>` : lines.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Custo</th><th class="r">Qtd</th><th class="r">Unitário</th><th class="r">Total</th>${isDeal ? '' : '<th class="r">Pagamento</th>'}</tr></thead><tbody>${lineRows}</tbody></table></div>
+    ${hide ? `<div class="empty" style="padding:14px">${lines.length} custo${lines.length === 1 ? '' : 's'} oculto${lines.length === 1 ? '' : 's'}. Só são mostrados os valores de venda.</div>` : lines.length ? `<div style="overflow-x:auto"><table class="minitbl bud"><thead><tr><th></th><th>Custo</th><th class="r">Qtd</th><th class="r">Unitário</th><th class="r">Total</th>${isDeal ? '' : '<th class="r">Pagamento</th>'}</tr></thead><tbody>${lineRows}</tbody></table></div>
+      <div class="faint" style="font-size:12px;margin-top:6px">${icon('eye')} Clica no olho de um custo para o tirar ou voltar a pôr no cálculo, e comparar opções. ${lines.some(l => l.excluded) ? `<b>${lines.filter(l => l.excluded).length} fora do cálculo (${eur(sum(lines.filter(l => l.excluded), 'cost_total'))}).</b>` : ''}</div>
       ${needPay.length?`<div class="note">${needPay.length} linha${needPay.length>1?'s':''} com fornecedor ainda sem pagamento criado.<button class="btn sm primary" data-act="budget-pay-all" data-project="${p.id}">Criar pagamento${needPay.length>1?'s':''}</button></div>`:''}`
     : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
     ${calcBox}
@@ -5590,7 +5595,7 @@ const ACTIONS = {
   'edit-budget': d => budgetForm(byId('budget_items', d.id)),
   'budget-pay': d => act(() => budgetPay(byId('budget_items', d.id)), 'Pagamento criado em "Pedir fatura".'),
   'budget-pay-all': d => act(async () => {
-    const lines = state.budget_items.filter(l => l.project_id === d.project && l.supplier_id && num(l.cost_total) > 0 && !state.supplier_payments.some(x => x.budget_item_id === l.id));
+    const lines = state.budget_items.filter(l => l.project_id === d.project && !l.excluded && l.supplier_id && num(l.cost_total) > 0 && !state.supplier_payments.some(x => x.budget_item_id === l.id));
     for(const l of lines) await budgetPay(l);
   }, 'Pagamentos criados em "Pedir fatura".'),
   'fb-mail': d => {
@@ -5613,6 +5618,7 @@ const ACTIONS = {
   'new-newsletter': () => newsletterForm(null),
   'new-deal': d => dealForm(null, { stage: d.stage }),
   'new-fixed': () => fixedCostForm(null),
+  'bud-excl': d => { const l = byId('budget_items', d.id); if(l) act(() => save('budget_items', { excluded: !l.excluded }, l.id), l.excluded ? 'Custo de volta ao cálculo.' : 'Custo tirado do cálculo.'); },
   'bud-hide': () => { state.ui.budHide = state.ui.budHide === '1' ? '' : '1'; persistUI(); render(); },
   'new-proposal': d => proposalDialog(project(d.id), null),
   'open-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(!x) return; const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); proposalDialog(pj || null, x, pj ? null : dl); },
