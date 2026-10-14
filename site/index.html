@@ -1108,6 +1108,48 @@ function projFin(pid){
     received: sum(cp.filter(x=>x.status==='recebido'),'total'), receivable: sum(cp.filter(x=>x.status!=='recebido'),'total'),
     paid: sum(sp.filter(x=>x.status==='pago'),'total'), payable: sum(sp.filter(x=>x.status!=='pago'),'total') };
 }
+function dealFin(did){
+  const d = byId('deals', did) || {}, bi = state.budget_items.filter(x => x.deal_id === did);
+  const bCost = sum(bi, 'cost_total'), bPrice = d.budget_client_price != null ? num(d.budget_client_price) : num(d.value_estimate);
+  return { sp: [], cp: [], bi, bPrice, bCost, rev: 0, payable: 0 };
+}
+function viewOportunidade(id){
+  const d = byId('deals', id);
+  if(!d) return `<a class="crumb" href="#/crm">${icon('back')}CRM</a><div class="card">Oportunidade não encontrada.</div>`;
+  const admin = isAdmin(), t = todayISO(), st = DEAL_STAGES.find(x => x[0] === d.stage);
+  const late = d.next_step_date && d.next_step_date < t && DEAL_OPEN.includes(d.stage);
+  const cl = client(d.client_id);
+  return `<a class="crumb" href="#/crm">${icon('back')}CRM</a>
+  <div class="top"><div><h1>${esc(d.name)}</h1><div class="sub">${cl ? `<a class="u" href="#/cliente/${cl.id}">${esc(cl.name)}</a>` : esc(d.client_name || '—')}${d.business_line ? ` · ${esc(d.business_line)}` : ''}</div></div><span class="sp"></span>
+    <span class="chip" style="color:${st?.[2]}">${esc(st?.[1] || d.stage)}</span>
+    ${d.project_id ? `<a class="btn" href="#/projeto/${d.project_id}">${icon('folder')}Ver projeto</a>` : ''}
+    <button class="btn" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Modelo de email</button>
+    <button class="btn" data-act="edit-deal" data-id="${d.id}">${icon('edit')}Editar</button></div>
+  <div class="pd">
+    <div>
+      ${admin ? (d.project_id ? `<div class="card"><h3>${icon('calc')}Orçamento</h3><div class="empty">Esta oportunidade já foi adjudicada: o orçamento passou para o <a class="u" href="#/projeto/${d.project_id}">projeto</a>, onde continua a ser trabalhado.</div></div>` : budgetCard(d, dealFin(d.id), 'deal'))
+        : `<div class="card"><h3>${icon('calc')}Orçamento</h3><div class="empty">O orçamento é visível só para administradores.</div></div>`}
+    </div>
+    <div>
+      <div class="card"><h3>${icon('cal')}Próximo passo</h3>
+        ${DEAL_OPEN.includes(d.stage) ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${d.next_step_date ? `<span class="chip ${late ? 'danger' : d.next_step_date === t ? 'warn' : ''}">${icon('cal')}${esc(relDate(d.next_step_date))}</span>` : '<span class="chip warn">sem data</span>'}<span>${esc(d.next_step || 'Sem próximo passo')}</span></div>
+          ${d.cadence ? `<div class="kc-cad">${esc(cadLabel(d))}</div>` : ''}
+          <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">${cadStep(d)?.tpl ? `<button class="btn sm" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Email deste passo</button>` : ''}<button class="btn sm primary" data-act="deal-done" data-id="${d.id}">${icon('check')}Feito · marcar o seguinte</button></div>`
+          : `<div class="faint">${d.stage === 'adjudicado' ? 'Adjudicada' : 'Fechada'}${d.lost_reason ? ' · ' + esc(d.lost_reason) : ''}.</div>`}
+      </div>
+      <div class="card"><h3>Detalhes</h3>
+        <dl class="kv">
+          <dt>Responsável</dt><dd style="display:flex;gap:8px;align-items:center">${ownerAv(d)}${esc(ownerName(d))}</dd>
+          <dt>Valor estimado</dt><dd>${d.value_estimate != null ? eur(d.value_estimate) + ' s/ IVA' : '—'}</dd>
+          <dt>Contacto</dt><dd>${esc(d.client_contact || '—')}${d.client_email ? `<br><a class="u faint" href="mailto:${esc(d.client_email)}">${esc(d.client_email)}</a>` : ''}${d.client_phone ? `<br><a class="u faint" href="tel:${esc(String(d.client_phone).replace(/[^+0-9]/g, ''))}">${esc(d.client_phone)}</a>` : ''}</dd>
+          <dt>Data</dt><dd>${fmtDate(d.event_date)}</dd>
+          <dt>Local</dt><dd>${esc(d.location || '—')}</dd>
+          <dt>Origem</dt><dd>${esc(d.source || '—')}</dd>
+          ${d.notes ? `<dt>Notas</dt><dd style="white-space:pre-wrap">${esc(d.notes)}</dd>` : ''}
+        </dl></div>
+    </div>
+  </div>`;
+}
 const feedbackOf = pid => state.feedback.filter(f => f.project_id === pid);
 function avgOf(list, k){ const v = list.map(x=>x[k]).filter(x=>x!=null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
 const feedbackLink = p => `${location.origin}${location.pathname.replace(/[^/]*$/,'')}feedback.html?t=${p.feedback_token}`;
@@ -1137,7 +1179,7 @@ function render(){
   updateNav(page);
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id),
-                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa };
+                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa };
   let fn = views[page] || viewHoje;
   if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
   document.getElementById('view').innerHTML = fn();
@@ -1173,7 +1215,7 @@ function shell(){
   </div>`;
 }
 function updateNav(page){
-  const map = { projeto:'projetos', cliente:'clientes', newsletter:'newsletters' };
+  const map = { projeto:'projetos', cliente:'clientes', newsletter:'newsletters', oportunidade:'crm' };
   const p = map[page] || page;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
   const c = {
@@ -1371,13 +1413,20 @@ function cpAction(x){
 }
 const statusChip = (list, s) => `<span class="chip" style="color:${list.find(x=>x[0]===s)?.[2]}">${esc(label(list,s))}</span>`;
 
-function budgetCard(p, f){
+function budgetCard(p, f, mode){
+  const isDeal = mode === 'deal', T = isDeal ? 'deals' : 'projects';
   const lines = f.bi.slice().sort((a,b) => (a.position-b.position) || String(a.created_at).localeCompare(String(b.created_at)));
   const linked = line => state.supplier_payments.find(x => x.budget_item_id === line.id);
-  const needPay = lines.filter(l => l.supplier_id && num(l.cost_total) > 0 && !linked(l));
+  const needPay = isDeal ? [] : lines.filter(l => l.supplier_id && num(l.cost_total) > 0 && !linked(l));
   const lineRows = lines.map(l => {
     const pay = linked(l), s = supplier(l.supplier_id);
     let action = '<span class="faint tsm">—</span>';
+    if(isDeal) return `<tr>
+      <td><button class="link" data-act="edit-budget" data-id="${l.id}">${esc(l.description)}</button>
+        <div class="tsm">${[l.category, s?.name || (num(l.cost_total)?'Sem fornecedor':'')].filter(Boolean).map(esc).join(' · ')}</div></td>
+      <td class="r tsm">${num(l.quantity)!==1?`${num(l.quantity).toLocaleString('pt-PT')} ×`:''}</td>
+      <td class="r tsm">${num(l.quantity)!==1?eur(l.unit_cost):''}</td>
+      <td class="r"><span class="money">${eur(l.cost_total)}</span></td></tr>`;
     if(pay) action = `<button class="link" data-act="edit-spay" data-id="${pay.id}">${statusChip(SPAY, pay.status)}</button>`;
     else if(s && num(l.cost_total) > 0) action = `<button class="btn sm" data-act="budget-pay" data-id="${l.id}">${icon('plus')}Pagamento</button>`;
     else if(!s && num(l.cost_total) > 0) action = '<span class="faint tsm">Custo interno</span>';
@@ -1405,35 +1454,36 @@ function budgetCard(p, f){
   const mPlace = lastMargin(), vat = num(p.budget_vat_rate ?? 23), hideC = state.ui.budHide === '1';
   const calcBox = `<div class="bcalc ${hideC ? 'hidecost' : ''}">
       <div class="bc-row cr"><span>Total de custos</span><b class="money">${eur(f.bCost)}</b></div>
-      <div class="bc-row cr"><label for="bud-s">Margem de segurança</label><span class="bc-in"><span class="seg mini">${[0,10,15].map(v => `<button type="button" data-act="bud-safety" data-id="${p.id}" data-v="${v}" class="${bc.safety === v ? 'on' : ''}">${v}%</button>`).join('')}</span><input id="bud-s" class="fin-in pc" inputmode="decimal" data-bud="budget_safety_pct" data-id="${p.id}" value="${numv(bc.safety)}" aria-label="Margem de segurança em %"><i>%</i></span><b class="money faint">+ ${eur(bc.safetyVal)}</b></div>
+      <div class="bc-row cr"><label for="bud-s">Margem de segurança</label><span class="bc-in"><span class="seg mini">${[0,10,15].map(v => `<button type="button" data-act="bud-safety" data-tbl="${T}" data-id="${p.id}" data-v="${v}" class="${bc.safety === v ? 'on' : ''}">${v}%</button>`).join('')}</span><input id="bud-s" class="fin-in pc" inputmode="decimal" data-tbl="${T}" data-bud="budget_safety_pct" data-id="${p.id}" value="${numv(bc.safety)}" aria-label="Margem de segurança em %"><i>%</i></span><b class="money faint">+ ${eur(bc.safetyVal)}</b></div>
       <div class="bc-row cr"><span>Custo com margem de segurança</span><b class="money">${eur(bc.base)}</b></div>
-      <div class="bc-row cr"><label for="bud-m">Margem de negócio</label><span class="bc-in"><select class="fin-in md" data-bud="budget_margin_mode" data-id="${p.id}" aria-label="Como aplicar a margem"><option value="venda" ${p.budget_margin_mode !== 'custo' ? 'selected' : ''}>sobre o preço de venda</option><option value="custo" ${p.budget_margin_mode === 'custo' ? 'selected' : ''}>acréscimo sobre o custo</option></select><input id="bud-m" class="fin-in pc" inputmode="decimal" data-bud="budget_margin_pct" data-id="${p.id}" value="${numv(bc.m)}" placeholder="${numv(mPlace)}" aria-label="Margem de negócio em %"><i>%</i></span><b class="money faint">${bc.rec != null ? '+ ' + eur(bc.rec - bc.base) : '—'}</b></div>
-      <div class="bc-row"><label for="bud-v">IVA a aplicar ao cliente</label><span class="bc-in"><select id="bud-v" class="fin-in md" data-bud="budget_vat_rate" data-id="${p.id}">${[23,13,6,0].map(r => `<option value="${r}" ${num(p.budget_vat_rate ?? 23) === r ? 'selected' : ''}>${r ? r + '%' : 'Isento'}</option>`).join('')}</select></span></div>
+      <div class="bc-row cr"><label for="bud-m">Margem de negócio</label><span class="bc-in"><select class="fin-in md" data-tbl="${T}" data-bud="budget_margin_mode" data-id="${p.id}" aria-label="Como aplicar a margem"><option value="venda" ${p.budget_margin_mode !== 'custo' ? 'selected' : ''}>sobre o preço de venda</option><option value="custo" ${p.budget_margin_mode === 'custo' ? 'selected' : ''}>acréscimo sobre o custo</option></select><input id="bud-m" class="fin-in pc" inputmode="decimal" data-tbl="${T}" data-bud="budget_margin_pct" data-id="${p.id}" value="${numv(bc.m)}" placeholder="${numv(mPlace)}" aria-label="Margem de negócio em %"><i>%</i></span><b class="money faint">${bc.rec != null ? '+ ' + eur(bc.rec - bc.base) : '—'}</b></div>
+      <div class="bc-row"><label for="bud-v">IVA a aplicar ao cliente</label><span class="bc-in"><select id="bud-v" class="fin-in md" data-tbl="${T}" data-bud="budget_vat_rate" data-id="${p.id}">${[23,13,6,0].map(r => `<option value="${r}" ${num(p.budget_vat_rate ?? 23) === r ? 'selected' : ''}>${r ? r + '%' : 'Isento'}</option>`).join('')}</select></span></div>
       <div class="bc-row rec"><span>Preço recomendado</span><span class="bc-two">${bc.rec != null ? `<span><small>sem IVA</small><b class="money">${eur(bc.rec)}</b></span><span><small>com IVA</small><b class="money">${eur(bc.rec * (1 + vat / 100))}</b></span>` : '<span class="faint" style="font-size:13px">define a margem de negócio</span>'}</span></div>
-      <div class="bc-row cli"><label for="bud-c">Valor apresentado ao cliente <small>sem IVA</small></label><span class="bc-in">${bc.rec != null ? `<button type="button" class="btn sm ghost" data-act="bud-use-rec" data-id="${p.id}" data-v="${Math.round(bc.rec * 100) / 100}">Usar recomendado</button>` : ''}<input id="bud-c" class="fin-in big" inputmode="decimal" data-bud="budget_client_price" data-id="${p.id}" value="${bc.client == null ? '' : bc.client.toFixed(2).replace('.', ',')}" placeholder="0,00" aria-label="Valor apresentado ao cliente"><i>€</i></span></div>
+      <div class="bc-row cli"><label for="bud-c">Valor apresentado ao cliente <small>sem IVA</small></label><span class="bc-in">${bc.rec != null ? `<button type="button" class="btn sm ghost" data-act="bud-use-rec" data-tbl="${T}" data-id="${p.id}" data-v="${Math.round(bc.rec * 100) / 100}">Usar recomendado</button>` : ''}<input id="bud-c" class="fin-in big" inputmode="decimal" data-tbl="${T}" data-bud="budget_client_price" data-id="${p.id}" value="${bc.client == null ? '' : bc.client.toFixed(2).replace('.', ',')}" placeholder="0,00" aria-label="Valor apresentado ao cliente"><i>€</i></span></div>
       ${bc.client != null ? `<div class="bc-res ${bc.gm < 0 ? 'bad' : ''}">
         <div class="cr"><span>Margem bruta</span><strong>${eur(bc.gm)}</strong></div>
         <div class="cr"><span>Margem bruta %</span><strong>${bc.gmPct == null ? '—' : pct(bc.gmPct)}</strong></div>
         <div><span>Valor ao cliente com IVA (${vat ? vat + '%' : 'isento'})</span><strong class="plain">${eur(bc.client * (1 + vat / 100))}</strong></div>
-        <div><span>vs. recomendado</span><strong class="${bc.diff == null ? '' : bc.diff < -0.005 ? 'neg' : 'pos'}">${bc.diff == null ? '—' : (bc.diff >= 0 ? '+' : '−') + eur(Math.abs(bc.diff))}</strong></div>
+        <div><span>vs. recomendado</span><strong class="${bc.diff == null ? '' : bc.diff < -0.005 ? 'neg' : 'pos'}">${bc.diff == null ? '—' : (bc.diff > -0.005 ? '+' : '−') + eur(Math.abs(bc.diff) < 0.005 ? 0 : Math.abs(bc.diff))}</strong></div>
       </div>` : ''}
-      ${bc.client == null && legacy > 0 ? `<div class="note">Este orçamento foi feito com preços por linha (total ${eur(legacy)}).<button class="btn sm" data-act="bud-use-rec" data-id="${p.id}" data-v="${legacy}">Usar como valor ao cliente</button></div>` : ''}
+      ${bc.client == null && legacy > 0 ? `<div class="note">Este orçamento foi feito com preços por linha (total ${eur(legacy)}).<button class="btn sm" data-act="bud-use-rec" data-tbl="${T}" data-id="${p.id}" data-v="${legacy}">Usar como valor ao cliente</button></div>` : ''}
     </div>`;
   const hide = state.ui.budHide === '1';
-  const props = state.proposals.filter(x => x.project_id === p.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const props = isDeal ? dealProposals(p.id) : state.proposals.filter(x => x.project_id === p.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   return `<div class="card"><h3>${icon('calc')}Orçamento<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
       <button class="btn sm ghost" data-act="bud-hide" title="${hide ? 'Mostrar custos e margens' : 'Ocultar custos e margens (por exemplo, ao mostrar o ecrã ao cliente)'}">${icon(hide ? 'eye' : 'eyeoff')}${hide ? 'Mostrar custos' : 'Ocultar custos'}</button>
-      <button class="btn sm" data-act="new-proposal" data-id="${p.id}">${icon('doc')}Gerar proposta</button>
-      ${hide ? '' : `<button class="btn sm" data-act="new-budget" data-project="${p.id}">${icon('plus')}Custo</button>`}</span></h3>
-    ${hide ? `<div class="empty" style="padding:14px">${lines.length} custo${lines.length === 1 ? '' : 's'} oculto${lines.length === 1 ? '' : 's'}. Só são mostrados os valores de venda.</div>` : lines.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Custo</th><th class="r">Qtd</th><th class="r">Unitário</th><th class="r">Total</th><th class="r">Pagamento</th></tr></thead><tbody>${lineRows}</tbody></table></div>
+      <button class="btn sm" data-act="${isDeal ? 'deal-proposal' : 'new-proposal'}" data-id="${p.id}">${icon('doc')}Gerar proposta</button>
+      ${hide ? '' : `<button class="btn sm" data-act="new-budget" ${isDeal ? 'data-deal' : 'data-project'}="${p.id}">${icon('plus')}Custo</button>`}</span></h3>
+    ${hide ? `<div class="empty" style="padding:14px">${lines.length} custo${lines.length === 1 ? '' : 's'} oculto${lines.length === 1 ? '' : 's'}. Só são mostrados os valores de venda.</div>` : lines.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Custo</th><th class="r">Qtd</th><th class="r">Unitário</th><th class="r">Total</th>${isDeal ? '' : '<th class="r">Pagamento</th>'}</tr></thead><tbody>${lineRows}</tbody></table></div>
       ${needPay.length?`<div class="note">${needPay.length} linha${needPay.length>1?'s':''} com fornecedor ainda sem pagamento criado.<button class="btn sm primary" data-act="budget-pay-all" data-project="${p.id}">Criar pagamento${needPay.length>1?'s':''}</button></div>`:''}`
     : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
     ${calcBox}
     ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button><div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
-    <div class="subhead">Fornecedores a pagar <span class="faint">${f.sp.length?eur(f.payable)+' por pagar':''}</span><button class="btn sm" data-act="new-spay" data-project="${p.id}">${icon('plus')}Pagamento</button></div>
+    ${isDeal ? '' : `    <div class="subhead">Fornecedores a pagar <span class="faint">${f.sp.length?eur(f.payable)+' por pagar':''}</span><button class="btn sm" data-act="new-spay" data-project="${p.id}">${icon('plus')}Pagamento</button></div>
     ${f.sp.length?`<div style="overflow-x:auto"><table class="minitbl">${spRows}</table></div>`:'<div class="empty">Sem pagamentos. Cria-os a partir das linhas do orçamento ou com "+ Pagamento".</div>'}
     <div class="subhead">Faturação ao cliente <span class="faint">${f.bPrice?`${eur(f.rev)} de ${eur(f.bPrice)} orçamentado`:''}</span><button class="btn sm" data-act="bill-client" data-project="${p.id}" data-amount="${toBill}">${icon('plus')}Faturar ao cliente</button></div>
     ${f.cp.length?`<div style="overflow-x:auto"><table class="minitbl">${cpRows}</table></div>`:'<div class="empty">Ainda sem valores a faturar ao cliente.</div>'}
+`}
   </div>`;
 }
 
@@ -2273,7 +2323,7 @@ function budgetCalc(p, cost){
 }
 const p_margin_bad = v => v >= 100 && document.querySelector('[data-bud="budget_margin_mode"]')?.value !== 'custo';
 const lastMargin = () => { const xs = state.projects.filter(x => x.budget_margin_pct != null).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at))); return xs.length ? num(xs[0].budget_margin_pct) : 30; };
-function budgetForm(line, projectId){
+function budgetForm(line, projectId, dealId){
   const s0 = supplier(line?.supplier_id);
   openForm({
     title: line ? 'Editar linha do orçamento' : 'Nova linha do orçamento',
@@ -2290,10 +2340,10 @@ function budgetForm(line, projectId){
     calc: calcBudget,
     onSubmit: async v => {
       const s = await ensureSupplier(v.supplier_id, v.supplier_name);
-      const pid = line?.project_id || projectId;
-      const vals = { project_id: pid, description:v.description, category:v.category, supplier_id: s?.id || null,
+      const pid = line?.project_id || projectId || null, did = line?.deal_id || dealId || null;
+      const vals = { project_id: pid, deal_id: did, description:v.description, category:v.category, supplier_id: s?.id || null,
         quantity: v.quantity ?? 1, unit_cost: v.unit_cost ?? 0, unit_price: line ? num(line.unit_price) : 0, notes:v.notes };
-      if(!line) vals.position = Math.max(0, ...state.budget_items.filter(b => b.project_id === pid).map(b => b.position||0)) + 1;
+      if(!line) vals.position = Math.max(0, ...state.budget_items.filter(b => pid ? b.project_id === pid : b.deal_id === did).map(b => b.position||0)) + 1;
       const r = await save('budget_items', vals, line?.id);
       const pay = state.supplier_payments.find(x => x.budget_item_id === r.id);
       if(pay && pay.status === 'pedir_fatura' && (num(pay.amount_net) !== num(r.cost_total) || pay.supplier_id !== r.supplier_id) && r.supplier_id)
@@ -2375,7 +2425,7 @@ function viewCRM(){
       <div class="kcards">${shown.map(d => {
         const late = d.next_step_date && d.next_step_date < t && DEAL_OPEN.includes(d.stage);
         return `<div class="kcard" draggable="true" data-drag="deal:${d.id}">
-          <div class="kc-top"><button class="link" data-act="edit-deal" data-id="${d.id}" style="font-weight:600;text-align:left">${esc(d.name)}</button>${ownerAv(d)}</div>
+          <div class="kc-top"><a class="link" href="#/oportunidade/${d.id}" style="font-weight:600;text-align:left">${esc(d.name)}</a>${ownerAv(d)}</div>
           <div class="kc-sub">${esc(d.client_name || '—')}${d.client_contact?` · ${esc(d.client_contact)}`:''}</div>
           ${d.value_estimate?`<div class="kc-calc">${eur(d.value_estimate)} s/ IVA</div>`:''}
           ${d.next_step || d.next_step_date ? `<div class="kc-meta">${d.next_step_date?`<span class="chip ${late?'danger':d.next_step_date===t?'warn':''}">${icon('cal')}${esc(relDate(d.next_step_date))}</span>`:''}${d.next_step?`<span class="faint" style="font-size:12px">${esc(d.next_step)}</span>`:''}${DEAL_OPEN.includes(d.stage) ? `<span class="kc-done">${cadStep(d)?.tpl ? `<button class="icon-btn" data-act="deal-tpl" data-id="${d.id}" title="Abrir o modelo de email deste passo">${icon('mail')}</button>` : ''}<button class="icon-btn" data-act="deal-done" data-id="${d.id}" title="Passo feito: marcar o seguinte">${icon('check')}</button></span>` : ''}</div>` : DEAL_OPEN.includes(d.stage) ? `<div class="kc-meta"><button class="btn sm ghost" data-act="deal-done" data-id="${d.id}">${icon('cal')}Marcar próximo passo</button></div>` : ''}
@@ -2406,7 +2456,7 @@ function dealForm(d, defaults={}){
   openForm({
     title: d ? 'Editar oportunidade' : 'Nova oportunidade',
     intro: (d?.project_id ? `Já adjudicada · <a class="u" href="#/projeto/${d.project_id}">abrir o projeto</a>` : 'Ao passar para "Adjudicado", é criado automaticamente um projeto com estes dados.')
-      + (d ? `<div class="dprops"><div style="display:flex;gap:6px;flex-wrap:wrap">${isAdmin() ? `<button type="button" class="btn sm" data-act="deal-proposal" data-id="${d.id}">${icon('doc')}Gerar proposta</button>` : ''}<button type="button" class="btn sm" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Modelo de email</button>${d.cadence ? `<span class="chip warn">${esc(cadLabel(d))}</span>` : ''}</div>
+      + (d ? `<div class="dprops"><div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn sm" href="#/oportunidade/${d.id}" data-closedlg>${icon('calc')}${isAdmin() ? 'Orçamento e ficha' : 'Abrir ficha'}</a>${isAdmin() ? `<button type="button" class="btn sm" data-act="deal-proposal" data-id="${d.id}">${icon('doc')}Gerar proposta</button>` : ''}<button type="button" class="btn sm" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Modelo de email</button>${d.cadence ? `<span class="chip warn">${esc(cadLabel(d))}</span>` : ''}</div>
         ${isAdmin() ? dealProposals(d.id).map(x => `<div class="faint" style="font-size:12.5px">${icon('doc')} <button type="button" class="link u" data-act="open-proposal" data-id="${x.id}">${esc(x.number)}</button> · ${esc(fmtShort(x.issue_date))} · ${eur(x.net)} s/ IVA</div>`).join('') : ''}</div>` : ''),
     values,
     fields: [
@@ -2470,6 +2520,7 @@ async function afterDealWon(deal, hadProject){
   if(!deal.project_id || hadProject) return;
   const { data } = await sb.from('projects').select('*').eq('id', deal.project_id).maybeSingle();
   if(data && !state.projects.some(p => p.id === data.id)) state.projects.push(data);
+  if(isAdmin() && state.budget_items.some(x => x.deal_id === deal.id)){ const r = await sb.from('budget_items').select('*').eq('deal_id', deal.id); (r.data || []).forEach(x => { const i = state.budget_items.findIndex(y => y.id === x.id); if(i >= 0) state.budget_items[i] = x; }); }
   if(isAdmin() && state.proposals.some(x => x.deal_id === deal.id)){ const r = await sb.from('proposals').select('*').eq('deal_id', deal.id); (r.data || []).forEach(x => { const i = state.proposals.findIndex(y => y.id === x.id); if(i >= 0) state.proposals[i] = x; }); }
   render();
   toastLink(`Adjudicado! Projeto "${deal.name}" criado.`, `#/projeto/${deal.project_id}`, 'Abrir projeto');
@@ -3660,7 +3711,7 @@ function openProposalPrint(d){
 
 function proposalDialog(p, existing, deal){
   if(!p && deal) p = dealAsProject(deal);
-  const f = p.id ? projFin(p.id) : { bi: [], bPrice: num(p.budget_client_price) }, co = state.company || {};
+  const f = p.id ? projFin(p.id) : deal ? dealFin(deal.id) : { bi: [], bPrice: num(p.budget_client_price) }, co = state.company || {};
   const lines = f.bi.slice().sort((a, b) => (a.position - b.position) || String(a.created_at).localeCompare(String(b.created_at)));
   const cl = client(p.client_id) || {}, ct = contact(p.contact_id) || {};
   const clientPrice = p.budget_client_price != null ? num(p.budget_client_price) : f.bPrice;
@@ -5095,12 +5146,13 @@ function reviewDialog(){
 
 /* ---------- 2 · propostas a partir da oportunidade ---------- */
 const dealAsProject = d => ({ id: null, name: d.name, client_id: d.client_id, contact_id: d.contact_id, client_name: d.client_name, client_contact: d.client_contact,
-  client_email: d.client_email, client_phone: d.client_phone, event_date: d.event_date, location: d.location, budget_client_price: d.value_estimate != null ? num(d.value_estimate) : null, budget_vat_rate: 23 });
+  client_email: d.client_email, client_phone: d.client_phone, event_date: d.event_date, location: d.location, budget_client_price: d.budget_client_price != null ? num(d.budget_client_price) : d.value_estimate != null ? num(d.value_estimate) : null, budget_vat_rate: d.budget_vat_rate ?? 23 });
 async function afterDealProposal(deal, saved){
   const patch = {};
   if(stageIdx(deal.stage) < stageIdx('proposta')) Object.assign(patch, { stage: 'proposta' });
   if(deal.cadence !== 'proposta' && stageIdx(deal.stage) <= stageIdx('proposta')) Object.assign(patch, { cadence: 'proposta', cadence_step: 0, next_step: CADENCES.proposta.steps[0].t, next_step_date: addDays(saved.issue_date || todayISO(), 3) });
   if(num(deal.value_estimate) !== num(saved.net)) patch.value_estimate = saved.net;
+  if(deal.budget_client_price == null) patch.budget_client_price = saved.net;
   if(Object.keys(patch).length) await save('deals', patch, deal.id);
 }
 const dealProposals = id => state.proposals.filter(x => x.deal_id === id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -5268,7 +5320,7 @@ const ACTIONS = {
   'edit-cpay': d => cpayForm(byId('client_payments', d.id)),
   'cpay-invoice': d => cpayInvoiceForm(byId('client_payments', d.id)),
   'cpay-received': d => cpayReceivedForm(byId('client_payments', d.id)),
-  'new-budget': d => budgetForm(null, d.project),
+  'new-budget': d => budgetForm(null, d.project, d.deal),
   'edit-budget': d => budgetForm(byId('budget_items', d.id)),
   'budget-pay': d => act(() => budgetPay(byId('budget_items', d.id)), 'Pagamento criado em "Pedir fatura".'),
   'budget-pay-all': d => act(async () => {
@@ -5300,8 +5352,8 @@ const ACTIONS = {
   'open-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(!x) return; const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); proposalDialog(pj || null, x, pj ? null : dl); },
   'print-proposal': d => { const x = state.proposals.find(y => y.id === d.id); const pj = (x && project(x.project_id)) || (x && byId('deals', x.deal_id)); if(x) openProposalPrint({ ...x, event_date: pj?.event_date, location: pj?.location }); },
   'del-proposal': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Apagar?'; return; } act(() => remove('proposals', d.id), 'Proposta apagada.'); },
-  'bud-safety': d => act(() => save('projects', { budget_safety_pct: +d.v }, d.id)),
-  'bud-use-rec': d => act(() => save('projects', { budget_client_price: Math.round(num(d.v) * 100) / 100 }, d.id), 'Valor ao cliente atualizado.'),
+  'bud-safety': d => act(() => save(d.tbl === 'deals' ? 'deals' : 'projects', { budget_safety_pct: +d.v }, d.id)),
+  'bud-use-rec': d => { const v = Math.round(num(d.v) * 100) / 100, dl = d.tbl === 'deals'; act(() => save(dl ? 'deals' : 'projects', { budget_client_price: v, ...(dl ? { value_estimate: v } : {}) }, d.id), 'Valor ao cliente atualizado.'); },
   'new-tour': () => tourForm(null),
   'edit-tour': d => tourForm(tourOf(d.id)),
   'new-tour-entry': d => tourEntryForm(d.id, null),
@@ -5383,6 +5435,7 @@ const ACTIONS = {
   },
 };
 document.addEventListener('click', e => {
+  if(e.target.closest('[data-closedlg]')) document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); });
   const el = e.target.closest('[data-act]');
   if(!el || el.tagName === 'SELECT' || (el.tagName === 'INPUT' && el.type === 'checkbox')) return;
   const fn = ACTIONS[el.dataset.act]; if(!fn) return;
@@ -5405,7 +5458,8 @@ document.addEventListener('change', e => {
     const k = el.dataset.bud, raw = el.value.trim();
     const v = k === 'budget_margin_mode' ? el.value : raw === '' ? (k === 'budget_safety_pct' ? 0 : null) : parseNum(raw);
     if(k === 'budget_margin_pct' && v != null && p_margin_bad(v)){ toast('A margem sobre o preço de venda tem de ser inferior a 100%.', 'error'); el.value = ''; return; }
-    act(() => save('projects', { [k]: v }, el.dataset.id));
+    const tbl = el.dataset.tbl === 'deals' ? 'deals' : 'projects';
+    act(() => save(tbl, { [k]: v, ...(tbl === 'deals' && k === 'budget_client_price' && v != null ? { value_estimate: v } : {}) }, el.dataset.id));
   } else if(el.dataset.finb){
     const [line, month] = el.dataset.finb.split('|'), y = +state.ui.finYear || new Date().getFullYear();
     act(() => finSet([{ year:y, month:+month, line, amount:parseNum(el.value) }]));
