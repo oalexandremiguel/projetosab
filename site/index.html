@@ -4673,13 +4673,21 @@ function mktStrategy(){
 }
 
 const FORM_CHANNELS = [['site','Site / geral'],['meta','Meta Ads (Instagram e Facebook)'],['google','Google Ads'],['newsletter','Newsletter'],['redes','Redes sociais (publicações e bio)']];
-const formLink = (o, camp) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}contacto.html?origem=${o}${camp ? '&campanha=' + encodeURIComponent(camp) : ''}`;
+const FORM_DOMAIN = 'https://contacto.areandbe.pt/';
+let formDomainOk = null;
+function checkFormDomain(){
+  if(formDomainOk !== null) return; formDomainOk = false;
+  fetch(FORM_DOMAIN + 'versao.txt?x=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => { if(/^[0-9]{8}-[0-9]{4}/.test(String(t).trim())){ formDomainOk = true; if(document.getElementById('formCamp')) render(); } }).catch(() => {});
+}
+const formLink = (o, camp) => `${formDomainOk ? FORM_DOMAIN : location.origin + location.pathname.replace(/[^/]*$/, '') + 'contacto.html'}?origem=${o}${camp ? '&campanha=' + encodeURIComponent(camp) : ''}`;
 function contactFormCard(){
+  checkFormDomain();
   const camp = state.ui.formCamp || '', reqs = state.contact_requests, d30 = addDays(todayISO(), -30);
   const recent = reqs.filter(r => String(r.created_at).slice(0, 10) >= d30);
   const bySrc = {}; recent.forEach(r => { bySrc[r.source] = (bySrc[r.source] || 0) + 1; });
   return `<div class="card" style="margin-top:16px"><h3>${icon('send')}Formulário de pedido de contacto <span class="faint" style="font-weight:500">${recent.length} pedidos em 30 dias</span></h3>
     <p class="muted" style="font-size:13.5px;margin:0 0 10px">Usem um link por canal: cada pedido cria uma oportunidade em "Por contactar" com a origem certa e uma tarefa de prioridade alta para contactar no próprio dia.</p>
+    <div class="faint" style="font-size:12.5px;margin:-4px 0 10px">${formDomainOk ? `${icon('check')} Links em contacto.areandbe.pt` : 'Endereço contacto.areandbe.pt ainda não ativo: os links usam o endereço da plataforma (funcionam na mesma). Mudam sozinhos quando o domínio estiver ligado.'}</div>
     <div class="f" style="max-width:360px"><label for="formCamp">Nome da campanha (opcional, fica no link)</label><input id="formCamp" data-ui="formCamp" value="${esc(camp)}" placeholder="Ex.: natal-2026"></div>
     <div class="rows">${FORM_CHANNELS.map(([o, l]) => { const link = formLink(o, camp); return `<div class="row"><div class="t"><b>${esc(l)}</b><div class="s" style="overflow-wrap:anywhere">${esc(link)}</div></div>${bySrc[{ site:'Formulário de contacto', meta:'Meta Ads', google:'Google Ads', newsletter:'Newsletter', redes:'Redes sociais' }[o]] ? `<span class="chip">${bySrc[{ site:'Formulário de contacto', meta:'Meta Ads', google:'Google Ads', newsletter:'Newsletter', redes:'Redes sociais' }[o]]}</span>` : ''}<button class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button><a class="btn sm ghost" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}</a></div>`; }).join('')}</div>
     ${reqs.length ? `<div class="subhead">Últimos pedidos</div><div class="rows">${reqs.slice(0, 6).map(r => `<div class="row"><div class="t">${r.deal_id ? `<a class="u" href="#/oportunidade/${r.deal_id}" style="font-weight:600">${esc(r.name)}${r.company ? ' · ' + esc(r.company) : ''}</a>` : esc(r.name)}<div class="s">${esc(r.source || '')}${r.campaign ? ' · ' + esc(r.campaign) : ''} · ${esc(relTime(r.created_at))}</div></div></div>`).join('')}</div>` : ''}

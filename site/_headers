@@ -7,3 +7,6 @@
   Cache-Control: no-cache
 /manifest.webmanifest
   Content-Type: application/manifest+json
+/versao.txt
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-cache

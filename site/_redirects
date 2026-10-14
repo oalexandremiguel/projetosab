@@ -1,2 +1,7 @@
 # Os ficheiros de instalação não ficam visíveis online
 /instalacao/*  /index.html  404!
+
+# Formulário de pedido de contacto em domínio próprio (contacto.areandbe.pt)
+https://contacto.areandbe.pt/            /contacto.html  200!
+https://contacto.areandbe.pt/index.html  /contacto.html  200!
+http://contacto.areandbe.pt/*            https://contacto.areandbe.pt/:splat  301!
