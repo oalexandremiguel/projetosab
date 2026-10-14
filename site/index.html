@@ -680,6 +680,7 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .clp-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.clp-t input{background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--text);font:inherit;padding:3px 0}.clp-t small{font-size:11.5px;color:var(--muted)}
 .minitbl.bud td.bx{width:1%;padding-right:0}.minitbl.bud td.bx .icon-btn{width:28px;height:28px;color:var(--muted)}
 .minitbl.bud tr.off td:not(.bx){opacity:.42}.minitbl.bud tr.off .money{text-decoration:line-through}.minitbl.bud tr.off td.bx .icon-btn{color:var(--faint)}
+.fun-r.lr{grid-template-columns:minmax(0,1.4fr) 1fr 30px}
 </style>
 </head>
 <body>
@@ -815,7 +816,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1009,6 +1010,7 @@ async function loadAll(){
     sb.from('project_days').select('*').order('day_date'),
     fetchAll(() => sb.from('project_day_items').select('*').order('start_time').order('id')),
     fetchAll(() => sb.from('project_day_crew').select('*').order('call_time').order('id')),
+    sb.from('lost_feedback').select('*').order('created_at'),
   ];
   if(isAdmin()) q.push(
     sb.from('suppliers').select('*').order('name'),
@@ -1029,8 +1031,8 @@ async function loadAll(){
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
-  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || [];
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.proposals, state.sales_targets, state.sales_meetings] = res.slice(20).map(r => r.data||[]);
+  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || [];
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.proposals, state.sales_targets, state.sales_meetings] = res.slice(21).map(r => r.data||[]);
   if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
@@ -1154,6 +1156,7 @@ function viewOportunidade(id){
           <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">${cadStep(d)?.tpl ? `<button class="btn sm" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Email deste passo</button>` : ''}<button class="btn sm primary" data-act="deal-done" data-id="${d.id}">${icon('check')}Feito · marcar o seguinte</button></div>`
           : `<div class="faint">${d.stage === 'adjudicado' ? 'Adjudicada' : 'Fechada'}${d.lost_reason ? ' · ' + esc(d.lost_reason) : ''}.</div>`}
       </div>
+      ${lostCard(d)}
       <div class="card"><h3>Detalhes</h3>
         <dl class="kv">
           <dt>Responsável</dt><dd style="display:flex;gap:8px;align-items:center">${ownerAv(d)}${esc(ownerName(d))}</dd>
@@ -2454,6 +2457,7 @@ function viewCRM(){
           ${d.cadence && DEAL_OPEN.includes(d.stage) ? `<div class="kc-cad">${esc(cadLabel(d))}</div>` : ''}
           ${d.stage==='adjudicado' && d.project_id ? `<div class="kc-actions"><a class="btn sm" href="#/projeto/${d.project_id}">${icon('folder')}Ver projeto</a></div>` : ''}
           ${d.stage==='recusado' && d.lost_reason ? `<div class="kc-calc">${esc(d.lost_reason)}</div>` : ''}
+          ${d.stage==='recusado' ? `<div class="kc-meta">${lostOf(d.id).length ? `<span class="chip ok">${icon('check')}Cliente respondeu</span>` : d.lost_feedback_sent_at ? '<span class="chip">Inquérito enviado</span>' : `<button class="btn sm ghost" data-act="lost-send" data-id="${d.id}">${icon('mail')}Perguntar o que correu mal</button>`}</div>` : ''}
         </div>`; }).join('') || '<div class="empty">—</div>'}</div></div>`;
   }).join('');
   return `${crmTop()}
@@ -2558,7 +2562,7 @@ function dealLostForm(d){
     intro: esc(d.name),
     values: { lost_reason: d.lost_reason || '' },
     fields: [{ name:'lost_reason', label:'Motivo (opcional)', placeholder:'Ex.: preço, data, escolheram outra empresa' }],
-    onSubmit: v => save('deals', { stage:'recusado', lost_reason: v.lost_reason }, d.id),
+    onSubmit: async v => { await save('deals', { stage:'recusado', lost_reason: v.lost_reason, next_step_date: null, cadence: null, cadence_step: null }, d.id); setTimeout(() => toastLink('Recusada. Perguntem ao cliente o que podíamos ter feito melhor.', `#/oportunidade/${d.id}`, 'Enviar inquérito'), 50); },
     okMsg: 'Oportunidade marcada como recusada.',
   });
 }
@@ -4889,6 +4893,7 @@ function viewComercial(){
           : '<div class="empty">Tudo em dia.</div>'}
         ${impStale ? `<p class="faint" style="font-size:12.5px;margin:10px 0 0">Há ainda ${impStale} oportunidades importadas do Bigin em aberto sem próximo passo. Vale a pena uma revisão no CRM: avançar, marcar próximo passo ou fechar como recusado.</p>` : ''}</div>
     </div>
+    <div style="margin-top:16px">${lostInsights()}</div>
     <div class="card" style="margin-top:16px"><h3>${icon('star')}De onde vêm as vendas</h3>
       <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Origem</th><th class="r">Oportunidades</th><th class="r">Em aberto</th><th class="r">Adjudicadas</th><th class="r">Valor adjudicado</th></tr></thead><tbody>
       ${srcRows.map(x => `<tr><td>${esc(x.s)}</td><td class="r">${x.n}</td><td class="r">${x.open}</td><td class="r">${x.won}</td><td class="r money">${x.val ? eur(x.val) : '—'}</td></tr>`).join('')}</tbody></table></div>
@@ -4928,7 +4933,7 @@ const CADENCES = {
   frio: { label: 'Prospeção a frio', steps: [ { d:0, t:'Email de apresentação', tpl:'frio' }, { d:3, t:'Chamada de seguimento' }, { d:7, t:'Follow-up por email', tpl:'followup' }, { d:14, t:'Último contacto', tpl:'ultimo' } ] },
   proposta: { label: 'Follow-up da proposta', steps: [ { d:3, t:'Follow-up da proposta', tpl:'followup_proposta' }, { d:7, t:'Chamada sobre a proposta' }, { d:14, t:'Último follow-up da proposta', tpl:'ultimo' } ] },
 };
-const TPL_KINDS = [['reativacao','Reativação'],['frio','Prospeção a frio'],['followup','Follow-up'],['followup_proposta','Follow-up da proposta'],['ultimo','Último contacto'],['satisfacao','Satisfação'],['referencia','Referência'],['outro','Outro']];
+const TPL_KINDS = [['recusa','Proposta recusada'],['reativacao','Reativação'],['frio','Prospeção a frio'],['followup','Follow-up'],['followup_proposta','Follow-up da proposta'],['ultimo','Último contacto'],['satisfacao','Satisfação'],['referencia','Referência'],['outro','Outro']];
 const stageIdx = s => DEAL_STAGES.findIndex(x => x[0] === s);
 const cadStep = d => { const c = CADENCES[d?.cadence]; return c && d.cadence_step != null ? c.steps[d.cadence_step] || null : null; };
 const cadLabel = d => { const c = CADENCES[d?.cadence]; return c && d.cadence_step != null ? `${c.label} ${d.cadence_step + 1}/${c.steps.length}` : ''; };
@@ -4988,12 +4993,12 @@ function tplVars(ctx){
   const d = ctx.deal, p = ctx.project;
   const nm = (d?.client_contact || p?.client_contact || '').trim().split(' ')[0];
   return {
-    nome: nm || 'olá', empresa: d?.client_name || p?.client_name || '', oportunidade: d?.name || p?.name || '',
-    link_reuniao: state.company?.booking_url || BOOKING_DEFAULT, link_satisfacao: p ? feedbackLink(p) : '',
+    nome: nm || '', empresa: d?.client_name || p?.client_name || '', oportunidade: d?.name || p?.name || '',
+    link_reuniao: state.company?.booking_url || BOOKING_DEFAULT, link_satisfacao: p ? feedbackLink(p) : '', link_recusa: d?.lost_token ? lostLink(d) : '',
     assinatura: `${me.full_name || ''}${NL}Are&Be`,
   };
 }
-const fillTpl = (s, v) => String(s || '').replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m);
+const fillTpl = (s, v) => String(s || '').replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m).replace(/Olá ,/g, 'Olá,').replace(/ ,/g, ',');
 function templateDialog(ctx){
   const list = [...state.email_templates].sort((a, b) => a.position - b.position);
   if(!list.length){ toast('Ainda não há modelos de email. Cria-os em CRM › Modelos.', 'error'); return; }
@@ -5025,7 +5030,7 @@ function templateDialog(ctx){
 function tplForm(t){
   openForm({
     title: t ? 'Editar modelo' : 'Novo modelo de email', submitLabel: t ? 'Guardar' : 'Criar',
-    intro: 'Podes usar: <code>{nome}</code> (primeiro nome do contacto), <code>{empresa}</code>, <code>{oportunidade}</code>, <code>{link_reuniao}</code>, <code>{link_satisfacao}</code>, <code>{assinatura}</code>.',
+    intro: 'Podes usar: <code>{nome}</code> (primeiro nome do contacto), <code>{empresa}</code>, <code>{oportunidade}</code>, <code>{link_reuniao}</code>, <code>{link_satisfacao}</code>, <code>{link_recusa}</code>, <code>{assinatura}</code>.',
     values: t ? { ...t } : { kind: 'outro', position: state.email_templates.length + 1 },
     fields: [
       { name:'name', label:'Nome', required:true, half:true }, { name:'kind', label:'Tipo', type:'select', options: TPL_KINDS, half:true },
@@ -5498,12 +5503,55 @@ function clPickDialog(T, id){
   dlg.showModal();
 }
 
+/* ---------- acompanhamento das propostas recusadas ---------- */
+const lostLink = d => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}retorno.html?t=${d.lost_token}`;
+const lostOf = id => state.lost_feedback.filter(x => x.deal_id === id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+function lostCard(d){
+  if(d.stage !== 'recusado') return '';
+  const rs = lostOf(d.id), link = d.lost_token ? lostLink(d) : '';
+  return `<div class="card"><h3>${icon('star')}O que correu mal?</h3>
+    <div class="muted" style="font-size:13px">Inquérito curto para o cliente: o que pesou na decisão, o que podíamos ter feito de diferente e como o podemos ajudar no futuro.</div>
+    ${link ? `<div class="linkbox"><input readonly value="${esc(link)}" aria-label="Link do inquérito"><button class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="btn sm primary" data-act="lost-send" data-id="${d.id}">${icon('mail')}Enviar ao cliente</button><a class="btn sm ghost" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}Pré-visualizar</a></div>` : '<div class="faint">Atualiza a página para gerar o link.</div>'}
+    ${d.lost_feedback_sent_at ? `<div style="margin-top:10px"><span class="chip ok">Enviado a ${esc(fmtShort(d.lost_feedback_sent_at))}</span></div>` : ''}
+    ${d.lost_reason ? `<div class="faint" style="font-size:12.5px;margin-top:10px">Motivo registado por nós: ${esc(d.lost_reason)}</div>` : ''}
+    ${rs.map(r => `<div class="fb">
+      <div style="display:flex;justify-content:space-between;gap:8px"><span>${r.proposal_rating ? stars(r.proposal_rating) : '<span class="faint">sem avaliação da proposta</span>'}</span><span class="faint" style="font-size:12px">${new Date(r.created_at).toLocaleDateString('pt-PT')}</span></div>
+      ${r.respondent_name ? `<div class="muted" style="font-size:13px">${esc(r.respondent_name)}${r.respondent_role ? ` · ${esc(r.respondent_role)}` : ''}</div>` : ''}
+      ${(r.reasons || []).length || r.reason_other ? `<b>O que pesou</b><p>${[...(r.reasons || []), r.reason_other].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
+      ${r.price_perception ? `<b>Preço</b><p>${esc(r.price_perception)}</p>` : ''}
+      ${r.competitor ? `<b>A outra solução tinha</b><p>${esc(r.competitor)}</p>` : ''}
+      ${r.improve ? `<b>O que podíamos ter feito de diferente</b><p>${esc(r.improve)}</p>` : ''}
+      ${r.future_help ? `<b>Como os podemos ajudar no futuro</b><p>${esc(r.future_help)}</p>` : ''}
+      ${r.future_contact ? `<p><span class="chip ${/^Sim/.test(r.future_contact) ? 'ok' : ''}">${esc(r.future_contact)}${r.future_when ? ' · ' + esc(r.future_when) : ''}</span></p>` : ''}
+      ${/^Sim/.test(r.future_contact || '') ? `<p><button class="btn sm" data-act="lost-recontact" data-id="${d.id}" data-when="${esc(r.future_when || '')}">${icon('plus')}Criar nova oportunidade para voltar a contactar</button></p>` : ''}
+    </div>`).join('')}
+  </div>`;
+}
+function lostInsights(){
+  const rs = state.lost_feedback;
+  if(!rs.length) return `<div class="card"><h3>${icon('star')}Porque perdemos propostas</h3><div class="empty">Ainda sem respostas. Nas oportunidades recusadas, enviem o inquérito "O que correu mal?" ao cliente: as respostas aparecem aqui, agrupadas.</div></div>`;
+  const cnt = {}; rs.forEach(r => (r.reasons || []).forEach(x => { cnt[x] = (cnt[x] || 0) + 1; }));
+  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]), mx = Math.max(1, ...top.map(x => x[1]));
+  const pc = {}; rs.filter(r => r.price_perception).forEach(r => { pc[r.price_perception] = (pc[r.price_perception] || 0) + 1; });
+  const open = rs.filter(r => /^Sim/.test(r.future_contact || '')).length;
+  const quotes = rs.filter(r => r.improve).slice(0, 4);
+  return `<div class="card"><h3>${icon('star')}Porque perdemos propostas <span class="faint" style="font-weight:500">${rs.length} resposta${rs.length > 1 ? 's' : ''}</span></h3>
+    <div class="fun">${top.map(([k, n]) => `<div class="fun-r lr"><span>${esc(k)}</span><div class="fun-b"><i style="width:${n / mx * 100}%"></i></div><b>${n}</b></div>`).join('') || '<div class="faint">Sem motivos assinalados.</div>'}</div>
+    ${Object.keys(pc).length ? `<p class="faint" style="font-size:12.5px;margin:10px 0 0">Preço da proposta: ${Object.entries(pc).map(([k, n]) => `${esc(k)} <b>${n}</b>`).join(' · ')}</p>` : ''}
+    <p class="faint" style="font-size:12.5px;margin:6px 0 0"><b>${open}</b> de ${rs.length} aceitam voltar a ser contactados.</p>
+    ${quotes.length ? `<div class="rows" style="margin-top:10px">${quotes.map(r => { const d = byId('deals', r.deal_id); return `<div class="row"><div class="t">“${esc(r.improve)}”<div class="s">${d ? `<a class="u" href="#/oportunidade/${d.id}">${esc(d.client_name || d.name)}</a>` : ''}</div></div></div>`; }).join('')}</div>` : ''}
+  </div>`;
+}
+
 const ACTIONS = {
   logout: () => sb.auth.signOut(),
   refresh: () => act(async () => { await loadAll(); render(); loadUnread(); }, 'Atualizado.'),
   notif: () => notifDialog(),
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
+  'lost-send': d => { const x = byId('deals', d.id); if(!x) return; templateDialog({ deal: x, kind: 'recusa', onSent: () => { if(!x.lost_feedback_sent_at) act(() => save('deals', { lost_feedback_sent_at: new Date().toISOString() }, x.id)); } }); },
+  'lost-recontact': d => { const x = byId('deals', d.id); if(!x) return; dealForm(null, { client_id: x.client_id, stage: 'por_contactar' }); { const f = [...document.querySelectorAll('dialog[open] form')].pop(); if(!f) return; f.elements.namedItem('name').value = `Nova oportunidade · ${x.client_name || x.name}`; if(f.elements.next_step) f.elements.next_step.value = 'Voltar a contactar' + (d.when ? ` (${d.when})` : ''); if(f.elements.source) f.elements.source.value = 'Cliente antigo'; } },
   'cl-add': d => clForm(d.tbl === 'deals' ? 'deals' : 'projects', d.id, null),
   'cl-edit': d => clForm(d.tbl === 'deals' ? 'deals' : 'projects', d.id, +d.i),
   'cl-pick': d => clPickDialog(d.tbl === 'deals' ? 'deals' : 'projects', d.id),
