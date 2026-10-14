@@ -1,5 +1,5 @@
 -- v6 · Sistema comercial: propostas por oportunidade, cadências, modelos de email,
--- reunião semanal, pós-venda. Só acrescenta (não apaga dados). Correr uma vez no SQL Editor do Supabase.
+-- reunião semanal, pós-venda. JÁ APLICADO em 14/10/2026 (em 3 migrações). Mantido como registo.
 
 alter table public.proposals alter column project_id drop not null;
 alter table public.proposals add column if not exists deal_id uuid references public.deals(id) on delete set null;

@@ -644,6 +644,28 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .fun-r b{text-align:right;font-family:var(--mono)}.fun-r em{font-style:normal;color:var(--muted);font-family:var(--mono);font-size:11.5px;text-align:right}
 .tr{font-size:10.5px;font-family:var(--mono)}.tr.up{color:var(--ok)}.tr.dn{color:var(--danger)}
 @media (max-width:600px){ .fun-r{grid-template-columns:96px 1fr 32px 38px} .cg-num strong{font-size:26px} }
+/* sistema comercial v2 */
+.stack{display:flex;flex-direction:column;gap:16px}
+.kc-done{margin-left:auto;display:flex;gap:2px}.kc-done .icon-btn{width:26px;height:26px}
+.kc-cad{font-family:var(--mono);font-size:10.5px;color:var(--accent);margin-top:6px}
+.rv .rv-prog{height:3px;background:var(--card-2)}.rv .rv-prog i{display:block;height:100%;background:var(--accent);transition:width .2s}
+.rv-head{margin-bottom:10px}.rv-head b{font-size:16px;color:var(--text)}
+.rv-notes{background:var(--card-2);border-radius:10px;padding:8px 10px;font-size:12.5px;color:var(--muted);white-space:pre-wrap;max-height:110px;overflow:auto;margin-bottom:10px}
+.rv-dates{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.rv-dates input{flex:0 0 auto;width:auto}
+.row.rea .btn{flex:none}
+.mt-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.mt-nums>div{background:var(--card-2);border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:2px}
+.mt-nums span{font-family:var(--mono);font-size:11px;color:var(--muted)}.mt-nums b{font-family:var(--display);font-size:18px;color:var(--text)}.mt-nums small{font-size:11.5px;color:var(--muted)}
+.meet-add{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;margin-top:10px}
+.meet-add input,.meet-add select{min-width:0}
+.mh{border-top:1px solid var(--line);padding:8px 0}.mh summary{cursor:pointer;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:14px}.mh summary .faint{font-size:12.5px}
+.ps-st{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.ps-ic{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--accent-ink)}
+.ps-st.ok .ps-ic{background:var(--ok);border-color:var(--ok)}.ps-ic svg{width:13px;height:13px}
+.ps-st .s{font-size:13px;color:var(--muted);margin-top:2px}.ps-a{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.dprops{display:flex;flex-direction:column;gap:4px;margin-top:8px}
+.meet-add input,.meet-add select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:7px 10px;color:var(--text);font:inherit;font-size:13.5px}
+@media (max-width:600px){ .meet-add{grid-template-columns:1fr 1fr} .meet-add input:first-child{grid-column:1/-1} .meet-add .btn{grid-column:1/-1;justify-content:center} .row.rea{flex-wrap:wrap} .row.rea .t{flex:1 1 100%} }
 </style>
 </head>
 <body>
@@ -773,14 +795,15 @@ const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persi
 
 let me = null, booted = false, lastLoad = 0, signingUp = false;
 const UI_KEY = 'areandbe-interno-ui';
-const UI_SAVED = ['projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp'];
+const UI_SAVED = ['projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
+  email_templates:[], sales_meetings:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
-  ui:{ projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
+  ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
 try{ const s = JSON.parse(localStorage.getItem(UI_KEY)||'{}'); UI_SAVED.forEach(k => { if(typeof s[k]==='string') state.ui[k] = s[k]; }); }catch(e){}
 function persistUI(){ try{ localStorage.setItem(UI_KEY, JSON.stringify(Object.fromEntries(UI_SAVED.map(k=>[k,state.ui[k]])))); }catch(e){} }
@@ -968,6 +991,7 @@ async function loadAll(){
     sb.from('mkt_metrics').select('*').order('month'),
     sb.from('mkt_settings').select('*').eq('id', 1).maybeSingle(),
     fetchAll(() => sb.from('deal_stage_log').select('*').order('changed_at').order('id')),
+    sb.from('email_templates').select('*').order('position'),
   ];
   if(isAdmin()) q.push(
     sb.from('suppliers').select('*').order('name'),
@@ -982,13 +1006,14 @@ async function loadAll(){
     sb.from('tour_bank_balances').select('*').order('balance_date'),
     sb.from('proposals').select('*').order('created_at'),
     sb.from('sales_targets').select('*').order('start_date'),
+    sb.from('sales_meetings').select('*').order('meeting_date'),
     sb.from('company_settings').select('*').eq('id', 1).maybeSingle(),
   );
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
-  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || [];
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.proposals, state.sales_targets] = res.slice(16).map(r => r.data||[]);
+  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || [];
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.proposals, state.sales_targets, state.sales_meetings] = res.slice(17).map(r => r.data||[]);
   if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
@@ -1467,6 +1492,7 @@ function viewProjeto(id){
         </div>
         <div class="faint" style="font-size:12px;margin-top:10px">Margens sem IVA. "Registado" soma os pagamentos e a faturação já criados neste projeto.</div>
       </div>`:''}
+      ${postsaleCard(p)}
       <div class="card"><h3>${icon('star')}Satisfação do cliente</h3>
         <div class="muted" style="font-size:13px">Link único deste projeto, para enviar ao cliente no fim:</div>
         <div class="linkbox"><input readonly value="${esc(link)}" aria-label="Link do formulário"><button class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button></div>
@@ -2317,8 +2343,17 @@ const DEAL_SOURCES = ['Referência','Prospeção ativa (email)','Cold call','New
 const stageColor = s => DEAL_STAGES.find(x => x[0] === s)?.[2] || 'var(--muted)';
 const myDeal = d => !!d.owner_all || d.owner_id === me.id;
 
+function crmTop(){
+  const nr = state.deals.filter(needsReview).length;
+  return `<div class="top"><div><h1>CRM</h1><div class="sub">Oportunidades de negócio, do primeiro contacto à adjudicação. Ao adjudicar, o projeto é criado automaticamente.</div></div><span class="sp"></span>
+    ${nr ? `<button class="btn" data-act="crm-review">${icon('check')}Rever pipeline <span class="chip warn" style="margin-left:4px">${nr}</span></button>` : ''}
+    <button class="btn primary" data-act="new-deal">${icon('plus')}Nova oportunidade</button></div>
+  <div class="bar">${seg('crmView', [['pipeline','Pipeline'],['reativacao',`Reativação`],['modelos','Modelos de email']])}</div>`;
+}
 function viewCRM(){
   const ui = state.ui, q = norm(ui.crmQ), year = String(new Date().getFullYear());
+  if(ui.crmView === 'reativacao') return crmTop() + crmReactivation();
+  if(ui.crmView === 'modelos') return crmTop() + crmTemplates();
   let list = state.deals.slice();
   const nMine = list.filter(myDeal).length;
   if(ui.crmWho === 'meus') list = list.filter(myDeal);
@@ -2343,14 +2378,13 @@ function viewCRM(){
           <div class="kc-top"><button class="link" data-act="edit-deal" data-id="${d.id}" style="font-weight:600;text-align:left">${esc(d.name)}</button>${ownerAv(d)}</div>
           <div class="kc-sub">${esc(d.client_name || '—')}${d.client_contact?` · ${esc(d.client_contact)}`:''}</div>
           ${d.value_estimate?`<div class="kc-calc">${eur(d.value_estimate)} s/ IVA</div>`:''}
-          ${d.next_step || d.next_step_date ? `<div class="kc-meta">${d.next_step_date?`<span class="chip ${late?'danger':d.next_step_date===t?'warn':''}">${icon('cal')}${esc(relDate(d.next_step_date))}</span>`:''}${d.next_step?`<span class="faint" style="font-size:12px">${esc(d.next_step)}</span>`:''}</div>` : ''}
+          ${d.next_step || d.next_step_date ? `<div class="kc-meta">${d.next_step_date?`<span class="chip ${late?'danger':d.next_step_date===t?'warn':''}">${icon('cal')}${esc(relDate(d.next_step_date))}</span>`:''}${d.next_step?`<span class="faint" style="font-size:12px">${esc(d.next_step)}</span>`:''}${DEAL_OPEN.includes(d.stage) ? `<span class="kc-done">${cadStep(d)?.tpl ? `<button class="icon-btn" data-act="deal-tpl" data-id="${d.id}" title="Abrir o modelo de email deste passo">${icon('mail')}</button>` : ''}<button class="icon-btn" data-act="deal-done" data-id="${d.id}" title="Passo feito: marcar o seguinte">${icon('check')}</button></span>` : ''}</div>` : DEAL_OPEN.includes(d.stage) ? `<div class="kc-meta"><button class="btn sm ghost" data-act="deal-done" data-id="${d.id}">${icon('cal')}Marcar próximo passo</button></div>` : ''}
+          ${d.cadence && DEAL_OPEN.includes(d.stage) ? `<div class="kc-cad">${esc(cadLabel(d))}</div>` : ''}
           ${d.stage==='adjudicado' && d.project_id ? `<div class="kc-actions"><a class="btn sm" href="#/projeto/${d.project_id}">${icon('folder')}Ver projeto</a></div>` : ''}
           ${d.stage==='recusado' && d.lost_reason ? `<div class="kc-calc">${esc(d.lost_reason)}</div>` : ''}
         </div>`; }).join('') || '<div class="empty">—</div>'}</div></div>`;
   }).join('');
-  return `
-  <div class="top"><div><h1>CRM</h1><div class="sub">Oportunidades de negócio, do primeiro contacto à adjudicação. Ao adjudicar, o projeto é criado automaticamente.</div></div><span class="sp"></span>
-    <button class="btn primary" data-act="new-deal">${icon('plus')}Nova oportunidade</button></div>
+  return `${crmTop()}
   <div class="kpis">
     <div class="kpi hl"><span>Em aberto</span><strong>${eur(sum(open,'value_estimate'))}</strong></div>
     <div class="kpi"><span>Oportunidades em aberto</span><strong>${open.length}</strong></div>
@@ -2371,7 +2405,9 @@ function dealForm(d, defaults={}){
     : { stage: defaults.stage || 'por_contactar', owner: me.id, client_name: c0?.name || '', client_id: c0?.id || '' };
   openForm({
     title: d ? 'Editar oportunidade' : 'Nova oportunidade',
-    intro: d?.project_id ? `Já adjudicada · <a class="u" href="#/projeto/${d.project_id}">abrir o projeto</a>` : 'Ao passar para "Adjudicado", é criado automaticamente um projeto com estes dados.',
+    intro: (d?.project_id ? `Já adjudicada · <a class="u" href="#/projeto/${d.project_id}">abrir o projeto</a>` : 'Ao passar para "Adjudicado", é criado automaticamente um projeto com estes dados.')
+      + (d ? `<div class="dprops"><div style="display:flex;gap:6px;flex-wrap:wrap">${isAdmin() ? `<button type="button" class="btn sm" data-act="deal-proposal" data-id="${d.id}">${icon('doc')}Gerar proposta</button>` : ''}<button type="button" class="btn sm" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Modelo de email</button>${d.cadence ? `<span class="chip warn">${esc(cadLabel(d))}</span>` : ''}</div>
+        ${isAdmin() ? dealProposals(d.id).map(x => `<div class="faint" style="font-size:12.5px">${icon('doc')} <button type="button" class="link u" data-act="open-proposal" data-id="${x.id}">${esc(x.number)}</button> · ${esc(fmtShort(x.issue_date))} · ${eur(x.net)} s/ IVA</div>`).join('') : ''}</div>` : ''),
     values,
     fields: [
       { name:'name', label:'Oportunidade', required:true, placeholder:'Ex.: Festas de Verão 2027 · som e luz' },
@@ -2399,6 +2435,7 @@ function dealForm(d, defaults={}){
       { name:'location', label:'Local', half:true },
       { name:'owner', label:'Responsável', type:'select', options:ownerOpts(), half:true },
       { name:'bigin_url', label:'Link no Bigin (opcional)', type:'url', half:true },
+      { name:'cadence', label:'Sequência de contactos', type:'select', empty:'— (próximos passos manuais)', options:[['frio','Prospeção a frio · 4 passos'],['reativacao','Reativação · 4 passos'],['proposta','Follow-up da proposta · 3 passos']], half:true, hint:'Ao escolher, o próximo passo e as datas passam a ser marcados automaticamente.' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     onSubmit: async v => {
@@ -2412,6 +2449,14 @@ function dealForm(d, defaults={}){
         event_date:v.event_date, location:v.location, bigin_url:v.bigin_url, notes:v.notes,
         owner_all: v.owner === ALL, owner_id: v.owner === ALL ? null : (v.owner || null),
       };
+      if((v.cadence || null) !== (d?.cadence || null)){
+        if(v.cadence) Object.assign(vals, startCadence(v.cadence, v.next_step_date && v.next_step_date > todayISO() ? v.next_step_date : todayISO()));
+        else Object.assign(vals, { cadence: null, cadence_step: null });
+      } else {
+        const manual = !!d && (v.next_step !== (d.next_step || null) || v.next_step_date !== (d.next_step_date || null));
+        const auto = stageAuto(d, vals, manual || (!d && !!v.next_step_date));
+        Object.assign(vals, auto);
+      }
       const before = d?.project_id;
       const r = await save('deals', vals, d?.id);
       await afterDealWon(r, before);
@@ -2425,6 +2470,7 @@ async function afterDealWon(deal, hadProject){
   if(!deal.project_id || hadProject) return;
   const { data } = await sb.from('projects').select('*').eq('id', deal.project_id).maybeSingle();
   if(data && !state.projects.some(p => p.id === data.id)) state.projects.push(data);
+  if(isAdmin() && state.proposals.some(x => x.deal_id === deal.id)){ const r = await sb.from('proposals').select('*').eq('deal_id', deal.id); (r.data || []).forEach(x => { const i = state.proposals.findIndex(y => y.id === x.id); if(i >= 0) state.proposals[i] = x; }); }
   render();
   toastLink(`Adjudicado! Projeto "${deal.name}" criado.`, `#/projeto/${deal.project_id}`, 'Abrir projeto');
 }
@@ -3612,8 +3658,9 @@ function openProposalPrint(d){
   w.document.open(); w.document.write(proposalHTML(d, state.company || {})); w.document.close();
 }
 
-function proposalDialog(p, existing){
-  const f = projFin(p.id), co = state.company || {};
+function proposalDialog(p, existing, deal){
+  if(!p && deal) p = dealAsProject(deal);
+  const f = p.id ? projFin(p.id) : { bi: [], bPrice: num(p.budget_client_price) }, co = state.company || {};
   const lines = f.bi.slice().sort((a, b) => (a.position - b.position) || String(a.created_at).localeCompare(String(b.created_at)));
   const cl = client(p.client_id) || {}, ct = contact(p.contact_id) || {};
   const clientPrice = p.budget_client_price != null ? num(p.budget_client_price) : f.bPrice;
@@ -3668,7 +3715,7 @@ function proposalDialog(p, existing){
         <div class="pprev"><iframe title="Pré-visualização da proposta" data-prev></iframe></div>
       </div></div>
       <div class="ferr" data-err></div>
-      <footer><span class="faint" style="font-size:12.5px">${existing ? 'Guardar atualiza esta proposta.' : 'Fica guardada no projeto para consultar ou imprimir mais tarde.'}</span><span class="sp"></span>
+      <footer><span class="faint" style="font-size:12.5px">${existing ? 'Guardar atualiza esta proposta.' : p.id ? 'Fica guardada no projeto para consultar ou imprimir mais tarde.' : 'Fica guardada na oportunidade, que passa a "Proposta de preço" com follow-up automático. Ao adjudicar, passa para o projeto.'}</span><span class="sp"></span>
         <button type="button" class="btn ghost" data-close>Fechar</button><button type="button" class="btn" data-save>${icon('check')}Guardar</button><button type="button" class="btn primary" data-print>${icon('download')}Guardar e imprimir / PDF</button></footer></form>`;
     preview();
     dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { dlg.close(); dlg.remove(); }));
@@ -3702,11 +3749,12 @@ function proposalDialog(p, existing){
     try{
       const changedCo = ['name','nif','address','email','phone','website','iban','footer_note'].some(k => (CO[k] || '') !== (co[k] || ''));
       if(changedCo){ const { data, error } = await sb.from('company_settings').update({ name: CO.name, nif: CO.nif || null, address: CO.address, email: CO.email, phone: CO.phone || null, website: CO.website, iban: CO.iban || null, footer_note: CO.footer_note }).eq('id', 1).select().single(); if(error) throw error; state.company = data; }
-      const row = { project_id: p.id, number: D.number, issue_date: D.issue_date, valid_until: D.valid_until || null, title: D.title, client_block: D.client_block, intro: D.intro,
+      const row = { project_id: p.id || existing?.project_id || null, deal_id: deal?.id || existing?.deal_id || null, number: D.number, issue_date: D.issue_date, valid_until: D.valid_until || null, title: D.title, client_block: D.client_block, intro: D.intro,
         items: items.map(it => ({ desc: it.desc, detail: it.detail || '', price: r2c(it.price) })), show_line_prices: D.show_line_prices, vat_rate: num(D.vat_rate),
         net, vat: r2c(net * num(D.vat_rate) / 100), total: r2c(net * (1 + num(D.vat_rate) / 100)), payment_terms: D.payment_terms, notes: D.notes };
       const saved = await save('proposals', row, existing?.id || D.id);
       D.id = saved.id; existing = saved;
+      if(deal && !p.id) await afterDealProposal(byId('deals', deal.id) || deal, saved);
       if(w){ w.document.open(); w.document.write(proposalHTML({ ...saved, event_date: p.event_date, location: p.location }, state.company || CO)); w.document.close(); }
       toast(`Proposta ${saved.number} guardada.`);
       dlg.close(); dlg.remove();
@@ -4660,6 +4708,8 @@ function comSales(from, to, withImported){
   return { won, wonVal, wonImp, wonImpVal: wonImp.reduce((s, d) => s + num(d.value_estimate), 0), other, total: wonVal + other, invoiced };
 }
 function viewComercial(){
+  const comSeg = `<div class="bar">${seg('comTab', [['painel','Painel'],['reuniao','Reunião semanal']])}</div>`;
+  if(state.ui.comTab === 'reuniao') return `<div class="top"><div><h1>Reunião comercial</h1><div class="sub">Agenda preparada automaticamente para a reunião semanal: números, o que mudou, compromissos e alertas</div></div></div>${comSeg}${comMeeting()}`;
   const tg = comTarget(), today = todayISO(), withImp = state.ui.comImp === '1';
   const open = state.deals.filter(d => DEAL_OPEN.includes(d.stage));
   const forecast = open.reduce((s, d) => s + num(d.value_estimate) * (STAGE_PROB[d.stage] || 0), 0);
@@ -4699,6 +4749,9 @@ function viewComercial(){
   const reached = s => { const i = ORD.indexOf(s); return state.deals.filter(d => { const j = ORD.indexOf(d.stage); if(d.stage === 'recusado') return state.deal_stage_log.some(l => l.deal_id === d.id && ORD.indexOf(l.to_stage) >= i && l.to_stage !== 'recusado'); return j >= i; }).length; };
   const funnel = ['contactado','em_conversa','reuniao_agendada','proposta','adjudicado'].map(s => ({ s, n: reached(s) }));
   const fmax = Math.max(1, ...funnel.map(x => x.n));
+  const meetMonth = state.deal_stage_log.filter(l => l.to_stage === 'reuniao_agendada' && l.from_stage && dOf(l.changed_at) >= addDays(today, -30)).length;
+  const hadMeet = state.deals.filter(d => ['adjudicado','recusado'].includes(d.stage) && state.deal_stage_log.some(l => l.deal_id === d.id && l.to_stage === 'reuniao_agendada'));
+  const meetConv = hadMeet.length ? hadMeet.filter(d => d.stage === 'adjudicado').length / hadMeet.length * 100 : null;
   const avgWon = wonN ? closed.filter(d => d.stage === 'adjudicado').reduce((a, d) => a + num(d.value_estimate), 0) / wonN : 0;
 
   // atividade semanal
@@ -4708,6 +4761,7 @@ function viewComercial(){
     return {
       novas: state.deals.filter(d => d.created_by === pid && inW(d.created_at)).length,
       mov: state.deal_stage_log.filter(l => l.changed_by === pid && inW(l.changed_at) && l.from_stage).length,
+      meet: state.deal_stage_log.filter(l => l.changed_by === pid && inW(l.changed_at) && l.to_stage === 'reuniao_agendada').length,
       prop: state.proposals.filter(p => p.created_by === pid && inW(p.created_at)).length,
       won: state.deal_stage_log.filter(l => l.changed_by === pid && inW(l.changed_at) && l.to_stage === 'adjudicado').length,
     };
@@ -4734,7 +4788,7 @@ function viewComercial(){
   }).sort((a, b) => b.val - a.val || b.n - a.n);
 
   return `<div class="top"><div><h1>Painel comercial</h1><div class="sub">Onde estamos face ao objetivo, o que vem no pipeline e o que precisa de atenção esta semana</div></div></div>
-    ${goal}
+    ${comSeg}${goal}
     <div class="grid g2" style="margin-top:16px">
       <div class="card"><h3>${icon('calc')}Previsão do pipeline</h3>
         <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Fase</th><th class="r">Nº</th><th class="r">Valor</th><th class="r">Prob.</th><th class="r">Ponderado</th></tr></thead><tbody>
@@ -4744,14 +4798,16 @@ function viewComercial(){
       <div class="card"><h3>${icon('funnel')}Funil e conversão</h3>
         <div class="fun">${funnel.map((x, i) => `<div class="fun-r"><span>${esc(label(DEAL_STAGES, x.s))}</span><div class="fun-b"><i style="width:${x.n / fmax * 100}%"></i></div><b>${x.n}</b><em>${i ? (funnel[i - 1].n ? Math.round(x.n / funnel[i - 1].n * 100) + '%' : '—') : ''}</em></div>`).join('')}</div>
         <div class="kpis" style="margin:14px 0 0"><div class="kpi"><span>Taxa de sucesso</span><strong>${winRate == null ? '—' : winRate.toFixed(0) + '%'}</strong><small class="fk">adjudicadas ÷ fechadas, 12 meses</small></div>
-          <div class="kpi"><span>Valor médio adjudicado</span><strong>${avgWon ? eur(avgWon) : '—'}</strong><small class="fk">${wonN} adjudicações, 12 meses</small></div></div>
+          <div class="kpi"><span>Valor médio adjudicado</span><strong>${avgWon ? eur(avgWon) : '—'}</strong><small class="fk">${wonN} adjudicações, 12 meses</small></div>
+          <div class="kpi"><span>Reuniões marcadas</span><strong>${meetMonth}</strong><small class="fk">últimos 30 dias</small></div>
+          <div class="kpi"><span>Reunião → adjudicação</span><strong>${meetConv == null ? '—' : meetConv.toFixed(0) + '%'}</strong><small class="fk">das oportunidades com reunião já fechadas</small></div></div>
         <p class="faint" style="font-size:12.5px;margin:10px 0 0">A partir de agora cada mudança de fase fica registada, por isso o funil e a conversão entre fases vão ficando mais rigorosos.</p></div>
     </div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card"><h3>${icon('users')}Atividade da semana</h3>
-        <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Pessoa</th><th class="r">Novas oport.</th><th class="r">Mudanças de fase</th><th class="r">Propostas</th><th class="r">Adjudicadas</th></tr></thead><tbody>
+        <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Pessoa</th><th class="r">Novas oport.</th><th class="r">Mudanças de fase</th><th class="r">Reuniões</th><th class="r">Propostas</th><th class="r">Adjudicadas</th></tr></thead><tbody>
         ${people.map(p => { const a = act(p.id, wk0, addDays(wk0, 6)), b = act(p.id, wkPrev, addDays(wkPrev, 6));
-          return `<tr><td>${esc(firstName(p.full_name || p.email))}</td>${cell(a.novas, b.novas)}${cell(a.mov, b.mov)}${cell(a.prop, b.prop)}${cell(a.won, b.won)}</tr>`; }).join('')}
+          return `<tr><td>${esc(firstName(p.full_name || p.email))}</td>${cell(a.novas, b.novas)}${cell(a.mov, b.mov)}${cell(a.meet, b.meet)}${cell(a.prop, b.prop)}${cell(a.won, b.won)}</tr>`; }).join('')}
         </tbody></table></div>
         <p class="faint" style="font-size:12.5px;margin:10px 0 0">Esta semana (desde ${esc(fmtShort(wk0))}) comparada com a anterior.</p></div>
       <div class="card"><h3>${icon('bell')}Precisa de atenção <span class="chip ${alerts.length ? 'warn' : ''}">${alerts.length}</span></h3>
@@ -4781,12 +4837,393 @@ function targetForm(t){
   });
 }
 
+/* =====================================================================
+   SISTEMA COMERCIAL · cadências, próximos passos, modelos, reativação,
+   revisão do pipeline, reunião semanal e pós-venda
+   ===================================================================== */
+const NL = String.fromCharCode(10);
+const BOOKING_DEFAULT = 'https://eu.bigin.online/areandbe/bookings/meeting';
+const STAGE_NEXT = {
+  contactado: ['Follow-up do primeiro contacto', 4],
+  follow_up: ['Novo contacto (chamada)', 5],
+  em_conversa: ['Propor reunião (enviar link de marcação)', 2],
+  reuniao_agendada: ['Enviar proposta depois da reunião', 2],
+  negociacao: ['Fechar condições e adjudicação', 3],
+};
+const CADENCES = {
+  reativacao: { label: 'Reativação', steps: [ { d:0, t:'Email de reativação', tpl:'reativacao' }, { d:3, t:'Chamada de seguimento' }, { d:7, t:'Follow-up por email', tpl:'followup' }, { d:14, t:'Último contacto', tpl:'ultimo' } ] },
+  frio: { label: 'Prospeção a frio', steps: [ { d:0, t:'Email de apresentação', tpl:'frio' }, { d:3, t:'Chamada de seguimento' }, { d:7, t:'Follow-up por email', tpl:'followup' }, { d:14, t:'Último contacto', tpl:'ultimo' } ] },
+  proposta: { label: 'Follow-up da proposta', steps: [ { d:3, t:'Follow-up da proposta', tpl:'followup_proposta' }, { d:7, t:'Chamada sobre a proposta' }, { d:14, t:'Último follow-up da proposta', tpl:'ultimo' } ] },
+};
+const TPL_KINDS = [['reativacao','Reativação'],['frio','Prospeção a frio'],['followup','Follow-up'],['followup_proposta','Follow-up da proposta'],['ultimo','Último contacto'],['satisfacao','Satisfação'],['referencia','Referência'],['outro','Outro']];
+const stageIdx = s => DEAL_STAGES.findIndex(x => x[0] === s);
+const cadStep = d => { const c = CADENCES[d?.cadence]; return c && d.cadence_step != null ? c.steps[d.cadence_step] || null : null; };
+const cadLabel = d => { const c = CADENCES[d?.cadence]; return c && d.cadence_step != null ? `${c.label} ${d.cadence_step + 1}/${c.steps.length}` : ''; };
+function startCadence(kind, base = todayISO()){
+  const s = CADENCES[kind].steps[0];
+  return { cadence: kind, cadence_step: 0, next_step: s.t, next_step_date: addDays(base, s.d) };
+}
+// Próximo passo automático quando a fase muda (respeita o que foi escrito à mão)
+function stageAuto(old, vals, manual = false){
+  if(!vals.stage || old?.stage === vals.stage) return {};
+  if(['adjudicado','recusado'].includes(vals.stage)) return { cadence: null, cadence_step: null, ...(manual ? {} : { next_step_date: null }) };
+  if(manual) return old?.cadence === 'proposta' && vals.stage !== 'proposta' && vals.stage !== 'negociacao' ? { cadence: null, cadence_step: null } : {};
+  if(vals.stage === 'proposta') return old?.cadence === 'proposta' ? {} : startCadence('proposta');
+  const n = STAGE_NEXT[vals.stage];
+  if(!n) return {};
+  if(old?.cadence && old.cadence !== 'proposta' && ['contactado','follow_up'].includes(vals.stage)) return {}; // sequência em curso manda
+  return { cadence: null, cadence_step: null, next_step: n[0], next_step_date: addDays(todayISO(), n[1]) };
+}
+function dealDone(d){
+  const st = cadStep(d);
+  if(st){
+    const c = CADENCES[d.cadence], i = d.cadence_step, nx = c.steps[i + 1];
+    const patch = d.stage === 'por_contactar' && d.cadence !== 'proposta' ? { stage: 'contactado' } : {};
+    if(nx){
+      Object.assign(patch, { cadence_step: i + 1, next_step: nx.t, next_step_date: addDays(todayISO(), nx.d - st.d) });
+      act(() => save('deals', patch, d.id), `Feito. Próximo: ${nx.t} (${fmtShort(patch.next_step_date)}).`);
+    } else {
+      act(async () => { await save('deals', { ...patch, cadence: null, cadence_step: null }, d.id); nextStepForm(byId('deals', d.id), `Sequência "${c.label}" terminada sem resposta. Decide o próximo passo, ou fecha a oportunidade como recusada.`); });
+    }
+    return;
+  }
+  nextStepForm(d, d.next_step ? `Feito: ${d.next_step}. Qual é o próximo passo?` : 'Qual é o próximo passo?');
+}
+function nextStepForm(d, intro){
+  const sug = STAGE_NEXT[d.stage];
+  openForm({
+    title: 'Próximo passo', submitLabel: 'Guardar', intro: esc(intro || ''),
+    values: { next_step: sug ? sug[0] : '', next_step_date: addDays(todayISO(), sug ? sug[1] : 3), stage: d.stage },
+    fields: [
+      { name:'stage', label:'Fase', type:'select', options: DEAL_STAGES.map(s => [s[0], s[1]]), half:true },
+      { name:'next_step_date', label:'Data', type:'date', half:true },
+      { name:'next_step', label:'Próximo passo', placeholder:'Ex.: ligar a confirmar se receberam a proposta' },
+      { name:'cadence', label:'Ou iniciar uma sequência de contactos', type:'select', empty:'—', options: [['frio','Prospeção a frio (4 passos)'],['reativacao','Reativação (4 passos)']] },
+    ],
+    onSubmit: async v => {
+      if(v.stage === 'recusado'){ await save('deals', { stage:'recusado', next_step_date:null, cadence:null, cadence_step:null }, d.id); return; }
+      const patch = v.cadence ? { stage: v.stage, ...startCadence(v.cadence) } : { stage: v.stage, next_step: v.next_step, next_step_date: v.next_step_date, ...(v.stage !== d.stage ? stageAuto(d, v, true) : {}) };
+      const r = await save('deals', patch, d.id);
+      if(v.stage === 'adjudicado') await afterDealWon(r, d.project_id);
+    },
+    okMsg: 'Próximo passo marcado.',
+  });
+}
+
+/* ---------- modelos de email ---------- */
+function tplVars(ctx){
+  const d = ctx.deal, p = ctx.project;
+  const nm = (d?.client_contact || p?.client_contact || '').trim().split(' ')[0];
+  return {
+    nome: nm || 'olá', empresa: d?.client_name || p?.client_name || '', oportunidade: d?.name || p?.name || '',
+    link_reuniao: state.company?.booking_url || BOOKING_DEFAULT, link_satisfacao: p ? feedbackLink(p) : '',
+    assinatura: `${me.full_name || ''}${NL}Are&Be`,
+  };
+}
+const fillTpl = (s, v) => String(s || '').replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m);
+function templateDialog(ctx){
+  const list = [...state.email_templates].sort((a, b) => a.position - b.position);
+  if(!list.length){ toast('Ainda não há modelos de email. Cria-os em CRM › Modelos.', 'error'); return; }
+  let cur = list.find(t => t.kind === ctx.kind) || list[0];
+  const vars = tplVars(ctx), email = ctx.deal?.client_email || (ctx.project ? projectEmail(ctx.project) : '');
+  const dlg = document.createElement('dialog'); dlg.className = 'modal'; document.body.append(dlg);
+  const close = () => { dlg.close(); dlg.remove(); };
+  const draw = () => {
+    dlg.innerHTML = `<form novalidate><header><h2>Modelo de email</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+      <div class="body"><div class="fields">
+        <div class="f"><label>Modelo</label><select data-t>${list.map(t => `<option value="${t.id}" ${t.id === cur.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
+        <div class="f"><label>Para</label><input data-to value="${esc(email || '')}" placeholder="email do contacto"></div>
+        <div class="f"><label>Assunto</label><input data-s value="${esc(fillTpl(cur.subject, vars))}"></div>
+        <div class="f"><label>Mensagem</label><textarea data-b rows="12">${esc(fillTpl(cur.body, vars))}</textarea><span class="hint">Revê e personaliza antes de enviar. O texto do modelo edita-se em CRM › Modelos de email.</span></div>
+      </div></div>
+      <footer>${ctx.step ? '<button type="button" class="btn ghost" data-done>' + icon('check') + 'Marcar passo como feito</button>' : ''}<span class="sp"></span>
+        <button type="button" class="btn" data-copy>${icon('copy')}Copiar texto</button><button type="button" class="btn primary" data-mail>${icon('mail')}Abrir no email</button></footer></form>`;
+    dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    dlg.querySelector('[data-t]').addEventListener('change', e => { cur = list.find(t => t.id === e.target.value) || cur; draw(); });
+    const val = k => dlg.querySelector(`[data-${k}]`).value;
+    const after = () => { if(ctx.onSent) ctx.onSent(); };
+    dlg.querySelector('[data-copy]').addEventListener('click', () => { copyText(`${val('s')}${NL}${NL}${val('b')}`, 'Texto copiado. Cola-o no teu email.'); after(); });
+    dlg.querySelector('[data-mail]').addEventListener('click', () => { location.href = `mailto:${encodeURIComponent(val('to'))}?subject=${encodeURIComponent(val('s'))}&body=${encodeURIComponent(val('b'))}`; after(); });
+    dlg.querySelector('[data-done]')?.addEventListener('click', () => { close(); dealDone(byId('deals', ctx.deal.id)); });
+  };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  draw(); dlg.showModal();
+}
+function tplForm(t){
+  openForm({
+    title: t ? 'Editar modelo' : 'Novo modelo de email', submitLabel: t ? 'Guardar' : 'Criar',
+    intro: 'Podes usar: <code>{nome}</code> (primeiro nome do contacto), <code>{empresa}</code>, <code>{oportunidade}</code>, <code>{link_reuniao}</code>, <code>{link_satisfacao}</code>, <code>{assinatura}</code>.',
+    values: t ? { ...t } : { kind: 'outro', position: state.email_templates.length + 1 },
+    fields: [
+      { name:'name', label:'Nome', required:true, half:true }, { name:'kind', label:'Tipo', type:'select', options: TPL_KINDS, half:true },
+      { name:'subject', label:'Assunto' }, { name:'body', label:'Mensagem', type:'textarea' },
+      { name:'position', label:'Ordem', type:'number', step:'1', half:true },
+    ],
+    validate: v => !v.body ? 'Escreve a mensagem.' : null,
+    onSubmit: async v => { await save('email_templates', v, t?.id); },
+    onDelete: t ? async () => { await remove('email_templates', t.id); } : null,
+    okMsg: 'Modelo guardado.',
+  });
+}
+function crmTemplates(){
+  const list = [...state.email_templates].sort((a, b) => a.position - b.position);
+  return `<div class="card"><h3>${icon('mail')}Modelos de email<button class="btn sm" data-act="tpl-new">${icon('plus')}Modelo</button></h3>
+    <p class="muted" style="font-size:13.5px;margin:0 0 10px">Os scripts comerciais, prontos a usar. Em cada oportunidade, o botão ${icon('mail')} abre o modelo do passo em curso já com o nome do contacto, da empresa e o link de marcação de reunião. Podem colar aqui os vossos scripts do documento Word.</p>
+    ${list.length ? `<div class="rows">${list.map(t => `<div class="row"><div class="t"><button class="link" data-act="tpl-edit" data-id="${t.id}">${esc(t.name)}</button><div class="s">${esc(label(TPL_KINDS, t.kind))} · ${esc(t.subject || '')}</div></div></div>`).join('')}</div>` : '<div class="empty">Sem modelos.</div>'}
+    ${isAdmin() ? `<div class="f" style="margin-top:14px"><label>Link de marcação de reuniões (usado em {link_reuniao})</label><div class="linkbox" style="margin:0"><input id="bookUrl" value="${esc(state.company?.booking_url || BOOKING_DEFAULT)}" style="font-family:var(--font);color:var(--text)"><button class="btn sm" data-act="book-save">Guardar</button></div></div>` : ''}
+  </div>`;
+}
+
+/* ---------- reativação de clientes ---------- */
+function reaCandidates(){
+  const t = todayISO(), mode = state.ui.reaMode || '6', yearStart = t.slice(0, 4) + '-01-01';
+  const limit = mode === '12' ? addDays(t, -365) : mode === 'ano' ? yearStart : addDays(t, -182);
+  const out = [];
+  for(const c of state.clients){
+    const deals = state.deals.filter(d => d.client_id === c.id);
+    if(deals.some(d => DEAL_OPEN.includes(d.stage))) continue;
+    const won = deals.filter(d => d.stage === 'adjudicado');
+    const projs = state.projects.filter(p => p.client_id === c.id && p.status !== 'cancelado');
+    const works = [...won.map(d => ({ date: dOf(d.won_at || d.stage_changed_at), name: d.name, val: num(d.value_estimate) })), ...projs.filter(p => !won.some(d => d.project_id === p.id)).map(p => ({ date: p.event_date || dOf(p.created_at), name: p.name, val: 0 }))].filter(w => w.date);
+    if(!works.length) continue;
+    works.sort((a, b) => b.date.localeCompare(a.date));
+    const last = works[0];
+    if(last.date >= limit) continue;
+    const ct = contactsOf(c.id).find(x => x.email) || contactsOf(c.id)[0];
+    out.push({ c, last, n: works.length, val: works.reduce((s, w) => s + w.val, 0), ct, line: won.sort((a, b) => String(b.won_at).localeCompare(String(a.won_at)))[0]?.business_line || null });
+  }
+  return out.sort((a, b) => b.val - a.val || b.n - a.n);
+}
+function crmReactivation(){
+  const all = reaCandidates(), excluded = all.filter(x => x.c.no_reactivation), list = all.filter(x => !x.c.no_reactivation);
+  const running = state.deals.filter(d => d.cadence === 'reativacao' && DEAL_OPEN.includes(d.stage));
+  const showEx = state.ui.reaEx === '1';
+  return `<div class="kpis">
+      <div class="kpi hl"><span>Clientes para reativar</span><strong>${list.length}</strong><small class="fk">com trabalho no passado e nada em aberto</small></div>
+      <div class="kpi"><span>Em reativação</span><strong>${running.length}</strong><small class="fk">sequência de 4 contactos em curso</small></div>
+      <div class="kpi"><span>Valor histórico</span><strong>${eur(list.reduce((s, x) => s + x.val, 0))}</strong><small class="fk">já adjudicado por estes clientes</small></div>
+    </div>
+    ${running.length ? `<div class="card" style="margin-bottom:16px"><h3>${icon('refresh')}Em reativação</h3><div class="rows">${running.map(d => `<div class="row"><div class="t"><button class="link" data-act="edit-deal" data-id="${d.id}">${esc(d.client_name || d.name)}</button><div class="s">${esc(cadLabel(d))} · ${esc(d.next_step || '')}${d.next_step_date ? ' · ' + esc(relDate(d.next_step_date)) : ''}</div></div>${cadStep(d)?.tpl ? `<button class="btn sm" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Email</button>` : ''}<button class="btn sm" data-act="deal-done" data-id="${d.id}">${icon('check')}Feito</button></div>`).join('')}</div></div>` : ''}
+    <div class="card"><h3>${icon('users')}Clientes antigos sem trabalho recente</h3>
+      <div class="bar" style="margin:0 0 10px">${seg('reaMode', [['6','Sem trabalho há 6+ meses'],['12','Há 12+ meses'],['ano',`Nada em ${todayISO().slice(0, 4)}`]])}</div>
+      <p class="muted" style="font-size:13.5px;margin:0 0 10px">"Reativar" cria uma oportunidade com a sequência: email hoje, chamada ao 3.º dia, follow-up ao 7.º e último contacto ao 14.º. Cada passo traz o modelo de email certo. "Excluir" tira o cliente desta lista (ex.: contratos em vigor, parceiros, fornecedores).</p>
+      ${list.length ? `<div class="rows">${list.map(x => `<div class="row rea"><div class="t"><a class="u" href="#/cliente/${x.c.id}" style="font-weight:600">${esc(x.c.name)}</a><div class="s">Último: ${esc(x.last.name)} · ${esc(fmtShort(x.last.date))}${x.n > 1 ? ` · ${x.n} trabalhos` : ''}${x.ct ? ` · ${esc(x.ct.name || '')}${x.ct.email ? '' : ' (sem email)'}` : ' · sem contacto'}</div></div>
+          <span class="money">${x.val ? eur(x.val) : ''}</span><button class="btn sm primary" data-act="rea-start" data-id="${x.c.id}">${icon('send')}Reativar</button><button class="btn sm ghost" data-act="rea-skip" data-id="${x.c.id}">Excluir</button></div>`).join('')}</div>`
+        : '<div class="empty">Nenhum cliente nesta condição.</div>'}
+      ${excluded.length ? `<button class="btn sm ghost" data-act="ui" data-k="reaEx" data-v="${showEx ? '' : '1'}" style="margin-top:10px">${showEx ? 'Esconder' : 'Ver'} excluídos (${excluded.length})</button>
+        ${showEx ? `<div class="rows" style="margin-top:8px">${excluded.map(x => `<div class="row"><div class="t">${esc(x.c.name)}</div><button class="btn sm ghost" data-act="rea-unskip" data-id="${x.c.id}">Voltar a incluir</button></div>`).join('')}</div>` : ''}` : ''}
+    </div>`;
+}
+async function reaStart(cid){
+  const x = reaCandidates().find(y => y.c.id === cid); if(!x) return;
+  const ct = x.ct;
+  const deal = await save('deals', { name: `Reativação · ${x.c.name}`, client_id: x.c.id, client_name: x.c.name, contact_id: ct?.id || null, client_contact: ct?.name || null,
+    client_email: ct?.email || x.c.email || null, client_phone: ct?.phone || x.c.phone || null, stage: 'por_contactar', source: 'Cliente antigo', business_line: x.line,
+    owner_id: me.id, owner_all: false, ...startCadence('reativacao') });
+  templateDialog({ deal, kind: 'reativacao', step: true });
+}
+
+/* ---------- 1 · revisão do pipeline ---------- */
+const needsReview = d => DEAL_OPEN.includes(d.stage) && (!d.next_step_date || !num(d.value_estimate) || !d.business_line);
+function reviewDialog(){
+  const queue = state.deals.filter(needsReview).sort((a, b) => stageIdx(b.stage) - stageIdx(a.stage) || num(b.value_estimate) - num(a.value_estimate) || String(b.updated_at).localeCompare(String(a.updated_at))).map(d => d.id);
+  if(!queue.length){ toast('O pipeline está em dia: todas as oportunidades em aberto têm valor, linha e próximo passo.'); return; }
+  let i = 0, done = 0, lost = 0;
+  const dlg = document.createElement('dialog'); dlg.className = 'modal rv'; document.body.append(dlg);
+  const close = () => { dlg.close(); dlg.remove(); render(); };
+  const quick = [['Amanhã', 1], ['+3 dias', 3], ['+1 semana', 7], ['+2 semanas', 14], ['+1 mês', 30]];
+  const draw = () => {
+    if(i >= queue.length){
+      dlg.innerHTML = `<form novalidate><header><h2>Revisão concluída</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+        <div class="body"><p style="font-size:15px">Reviste <b>${done}</b> oportunidade${done === 1 ? '' : 's'}${lost ? ` e fechaste <b>${lost}</b> como recusada${lost === 1 ? '' : 's'}` : ''}. ${state.deals.filter(needsReview).length ? `Ficam ${state.deals.filter(needsReview).length} por rever (as que saltaste).` : 'O pipeline está em dia.'}</p></div>
+        <footer><span class="sp"></span><button type="button" class="btn primary" data-close>Fechar</button></footer></form>`;
+      dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+      return;
+    }
+    const d = byId('deals', queue[i]);
+    if(!d || !DEAL_OPEN.includes(d.stage)){ i++; draw(); return; }
+    const sug = STAGE_NEXT[d.stage];
+    const age = daysBetween(dOf(d.stage_changed_at || d.updated_at || d.created_at), todayISO());
+    dlg.innerHTML = `<form novalidate><header><h2>Rever pipeline <span class="faint" style="font-size:14px;font-weight:500">${i + 1} de ${queue.length}</span></h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+      <div class="rv-prog"><i style="width:${(i / queue.length) * 100}%"></i></div>
+      <div class="body">
+        <div class="rv-head"><div><b>${esc(d.name)}</b><div class="faint" style="font-size:13px">${esc(d.client_name || '—')}${d.client_contact ? ` · ${esc(d.client_contact)}` : ''}${d.client_email ? ` · ${esc(d.client_email)}` : ''}${d.client_phone ? ` · ${esc(d.client_phone)}` : ''}</div>
+          <div class="faint" style="font-size:12.5px;margin-top:4px">Fase atual: <b>${esc(label(DEAL_STAGES, d.stage))}</b> há ${age} dias · origem: ${esc(d.source || '—')}${d.bigin_url ? ` · <a class="u" href="${esc(d.bigin_url)}" target="_blank" rel="noopener">ver no Bigin</a>` : ''}</div></div></div>
+        ${d.notes ? `<div class="rv-notes">${esc(String(d.notes).slice(0, 600))}</div>` : ''}
+        <div class="fields">
+          <div class="f half"><label>Fase</label><select name="stage">${DEAL_STAGES.filter(s => s[0] !== 'recusado').map(s => `<option value="${s[0]}" ${s[0] === d.stage ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></div>
+          <div class="f half"><label>Valor estimado s/ IVA (€)</label><input name="value" inputmode="decimal" value="${d.value_estimate != null ? String(d.value_estimate).replace('.', ',') : ''}" placeholder="Ex.: 3500"></div>
+          <div class="f half"><label>Linha de negócio</label><select name="line"><option value="">—</option>${LINES.map(l => `<option ${d.business_line === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+          <div class="f half"><label>Sequência de contactos</label><select name="cad"><option value="">— (próximo passo manual)</option><option value="frio">Prospeção a frio</option><option value="reativacao">Reativação</option></select></div>
+          <div class="f"><label>Próximo passo</label><input name="next" value="${esc(d.next_step || (sug ? sug[0] : ''))}" placeholder="Ex.: ligar a perguntar pela data do evento"></div>
+          <div class="f"><label>Data do próximo passo</label><div class="rv-dates"><input type="date" name="date" value="${esc(d.next_step_date || '')}">${quick.map(([l, n]) => `<button type="button" class="btn sm ghost" data-q="${n}">${l}</button>`).join('')}</div></div>
+          <div class="f rv-lost" hidden><label>Motivo da recusa (opcional)</label><input name="reason" placeholder="Ex.: sem resposta, sem orçamento, escolheram outra empresa"></div>
+        </div>
+      </div>
+      <div class="ferr" data-err></div>
+      <footer><button type="button" class="btn ghost danger" data-lost>Fechar como recusada</button><span class="sp"></span>
+        <button type="button" class="btn ghost" data-skip>Saltar</button><button type="button" class="btn primary" data-ok>${icon('check')}Guardar e seguinte</button></footer></form>`;
+    const f = dlg.querySelector('form'), err = dlg.querySelector('[data-err]');
+    dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    dlg.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => { f.elements.date.value = addDays(todayISO(), +b.dataset.q); }));
+    f.elements.stage.addEventListener('change', () => { const s = STAGE_NEXT[f.elements.stage.value]; if(s && (!f.elements.next.value || f.elements.next.value === (sug ? sug[0] : ''))) f.elements.next.value = s[0]; if(f.elements.stage.value === 'proposta') f.elements.next.value = CADENCES.proposta.steps[0].t; });
+    f.elements.cad.addEventListener('change', () => { const c = CADENCES[f.elements.cad.value]; if(c){ f.elements.next.value = c.steps[0].t; f.elements.date.value = todayISO(); } });
+    dlg.querySelector('[data-skip]').addEventListener('click', () => { i++; draw(); });
+    const lostBtn = dlg.querySelector('[data-lost]');
+    lostBtn.addEventListener('click', async () => {
+      const box = dlg.querySelector('.rv-lost');
+      if(box.hidden){ box.hidden = false; lostBtn.textContent = 'Confirmar recusada'; f.elements.reason.focus(); return; }
+      try{ await save('deals', { stage: 'recusado', lost_reason: f.elements.reason.value.trim() || null, next_step_date: null, cadence: null, cadence_step: null }, d.id); lost++; i++; draw(); }catch(e){ err.textContent = errMsg(e); }
+    });
+    dlg.querySelector('[data-ok]').addEventListener('click', async () => {
+      err.textContent = '';
+      const stage = f.elements.stage.value, cad = f.elements.cad.value;
+      const patch = { stage, value_estimate: f.elements.value.value.trim() === '' ? null : parseNum(f.elements.value.value), business_line: f.elements.line.value || null };
+      if(cad) Object.assign(patch, startCadence(cad, f.elements.date.value || todayISO()));
+      else {
+        Object.assign(patch, { next_step: f.elements.next.value.trim() || null, next_step_date: f.elements.date.value || null });
+        if(stage !== d.stage){ const manual = !!patch.next_step_date && (patch.next_step_date !== d.next_step_date || patch.next_step !== d.next_step); if(!manual){ delete patch.next_step; delete patch.next_step_date; } Object.assign(patch, stageAuto(d, { stage }, manual)); if(!manual && !patch.next_step_date){ patch.next_step = f.elements.next.value.trim() || null; patch.next_step_date = f.elements.date.value || null; } }
+        if(stage === 'proposta' && d.cadence !== 'proposta'){ Object.assign(patch, { cadence: 'proposta', cadence_step: 0 }); if(!patch.next_step_date) patch.next_step_date = addDays(todayISO(), 3); }
+      }
+      if(DEAL_OPEN.includes(stage) && !patch.next_step_date){ err.textContent = 'Marca a data do próximo passo (ou fecha a oportunidade como recusada).'; return; }
+      try{ const r = await save('deals', patch, d.id); if(stage === 'adjudicado') await afterDealWon(r, d.project_id); done++; i++; draw(); }catch(e){ err.textContent = errMsg(e); }
+    });
+  };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  draw(); dlg.showModal();
+}
+
+/* ---------- 2 · propostas a partir da oportunidade ---------- */
+const dealAsProject = d => ({ id: null, name: d.name, client_id: d.client_id, contact_id: d.contact_id, client_name: d.client_name, client_contact: d.client_contact,
+  client_email: d.client_email, client_phone: d.client_phone, event_date: d.event_date, location: d.location, budget_client_price: d.value_estimate != null ? num(d.value_estimate) : null, budget_vat_rate: 23 });
+async function afterDealProposal(deal, saved){
+  const patch = {};
+  if(stageIdx(deal.stage) < stageIdx('proposta')) Object.assign(patch, { stage: 'proposta' });
+  if(deal.cadence !== 'proposta' && stageIdx(deal.stage) <= stageIdx('proposta')) Object.assign(patch, { cadence: 'proposta', cadence_step: 0, next_step: CADENCES.proposta.steps[0].t, next_step_date: addDays(saved.issue_date || todayISO(), 3) });
+  if(num(deal.value_estimate) !== num(saved.net)) patch.value_estimate = saved.net;
+  if(Object.keys(patch).length) await save('deals', patch, deal.id);
+}
+const dealProposals = id => state.proposals.filter(x => x.deal_id === id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+
+/* ---------- 4 · reunião comercial semanal ---------- */
+function comAlerts(open, today){
+  const alerts = [];
+  open.forEach(d => {
+    const lastMove = dOf(d.stage_changed_at || d.updated_at || d.created_at);
+    if(d.stage === 'proposta' && daysBetween(lastMove, today) > 7) alerts.push([2, d, `Proposta sem resposta há ${daysBetween(lastMove, today)} dias`]);
+    else if(d.next_step_date && d.next_step_date < today) alerts.push([2, d, `Próximo passo em atraso desde ${fmtShort(d.next_step_date)}`]);
+    else if(!d.next_step_date && !isImported(d) && d.stage !== 'por_contactar') alerts.push([1, d, 'Sem próximo passo marcado']);
+    else if(daysBetween(lastMove, today) > 21 && !isImported(d)) alerts.push([1, d, `Parada há ${daysBetween(lastMove, today)} dias`]);
+  });
+  return alerts.sort((a, b) => b[0] - a[0] || num(b[1].value_estimate) - num(a[1].value_estimate));
+}
+function comNumbers(){
+  const tg = comTarget(), today = todayISO(), open = state.deals.filter(d => DEAL_OPEN.includes(d.stage));
+  const forecast = open.reduce((s, d) => s + num(d.value_estimate) * (STAGE_PROB[d.stage] || 0), 0);
+  if(!tg) return { tg, forecast, open };
+  const s = comSales(tg.start_date, tg.end_date < today ? tg.end_date : today, state.ui.comImp === '1'), amt = num(tg.amount);
+  const gap = Math.max(0, amt - s.total), weeks = Math.max(0, daysBetween(today, tg.end_date) + 1) / 7;
+  return { tg, forecast, open, total: s.total, amt, gap, pace: weeks > 0 ? gap / weeks : 0, weeks };
+}
+const meetTask = id => state.tasks.find(t => t.id === id);
+function comMeeting(){
+  const today = todayISO(), wk = mondayOf(today);
+  const ms = [...state.sales_meetings].sort((a, b) => String(b.meeting_date).localeCompare(String(a.meeting_date)) || String(b.created_at).localeCompare(String(a.created_at)));
+  const cur = ms.find(m => m.meeting_date >= wk && !m.closed_at) || ms.find(m => m.meeting_date >= wk);
+  const prev = ms.find(m => m !== cur && m.meeting_date < (cur?.meeting_date || addDays(today, 1)));
+  const since = prev ? prev.meeting_date : addDays(today, -7);
+  const N = comNumbers();
+  const inS = ts => dOf(ts) > since || (dOf(ts) === since && !prev);
+  const newDeals = state.deals.filter(d => inS(d.created_at) && !isImported(d));
+  const moves = state.deal_stage_log.filter(l => l.from_stage && inS(l.changed_at));
+  const won = moves.filter(l => l.to_stage === 'adjudicado'), meets = moves.filter(l => l.to_stage === 'reuniao_agendada');
+  const props = state.proposals.filter(p => inS(p.created_at));
+  const alerts = comAlerts(N.open, today);
+  const dn = id => byId('deals', id);
+  const prevC = prev?.commitments || [];
+  const commitRow = (c, i, editable) => { const t = c.task_id ? meetTask(c.task_id) : null, ok = t ? t.status === 'feito' : c.done;
+    return `<div class="row"><span class="sdot" style="background:${ok ? 'var(--ok)' : 'var(--accent)'}"></span><div class="t">${esc(c.text)}<div class="s">${c.owner_id ? esc(firstName(pname(c.owner_id))) : 'Todos'}${c.due ? ' · até ' + esc(fmtShort(c.due)) : ''}${ok ? ' · <b style="color:var(--ok)">feito</b>' : ''}</div></div>${editable ? `<button class="icon-btn" data-act="meet-cdel" data-m="${cur?.id}" data-i="${i}" title="Remover">✕</button>` : ''}</div>`; };
+  const agenda = `<div class="card"><h3>${icon('calc')}1 · Números</h3>
+      ${N.tg ? `<div class="mt-nums"><div><span>Vendido</span><b>${eur(N.total)}</b><small>de ${eur(N.amt)}</small></div><div><span>Falta</span><b>${eur(N.gap)}</b><small>${eur(N.pace)}/semana</small></div><div><span>Previsão pipeline</span><b>${eur(N.forecast)}</b><small>${N.open.length} em aberto</small></div></div>` : '<div class="empty">Sem objetivo definido.</div>'}</div>
+    <div class="card"><h3>${icon('funnel')}2 · Desde ${prev ? 'a última reunião (' + esc(fmtShort(prev.meeting_date)) + ')' : 'a semana passada'}</h3>
+      <div class="mt-nums"><div><span>Novas oportunidades</span><b>${newDeals.length}</b></div><div><span>Mudanças de fase</span><b>${moves.length}</b></div><div><span>Reuniões marcadas</span><b>${meets.length}</b></div><div><span>Propostas</span><b>${props.length}</b></div><div><span>Adjudicadas</span><b>${won.length}</b></div></div>
+      ${moves.length ? `<div class="rows" style="margin-top:10px">${moves.slice(-12).reverse().map(l => { const d = dn(l.deal_id); return d ? `<div class="row"><div class="t"><button class="link" data-act="edit-deal" data-id="${d.id}">${esc(d.name)}</button><div class="s">${esc(label(DEAL_STAGES, l.from_stage))} → <b>${esc(label(DEAL_STAGES, l.to_stage))}</b>${l.changed_by ? ' · ' + esc(firstName(pname(l.changed_by))) : ''}</div></div><span class="money">${num(d.value_estimate) ? eur(d.value_estimate) : ''}</span></div>` : ''; }).join('')}</div>` : ''}</div>
+    <div class="card"><h3>${icon('check')}3 · Compromissos da reunião anterior</h3>
+      ${prevC.length ? `<div class="rows">${prevC.map((c, i) => commitRow(c, i, false)).join('')}</div><p class="faint" style="font-size:12.5px;margin:8px 0 0">${prevC.filter(c => { const t = c.task_id && meetTask(c.task_id); return t ? t.status === 'feito' : c.done; }).length} de ${prevC.length} cumpridos.</p>` : '<div class="empty">Sem compromissos registados.</div>'}</div>
+    <div class="card"><h3>${icon('bell')}4 · Precisa de atenção <span class="chip ${alerts.length ? 'warn' : ''}">${alerts.length}</span></h3>
+      ${alerts.length ? `<div class="rows">${alerts.slice(0, 6).map(([lv, d, msg]) => `<div class="row"><span class="sdot" style="background:${lv > 1 ? 'var(--danger)' : 'var(--accent)'}"></span><div class="t"><button class="link" data-act="edit-deal" data-id="${d.id}">${esc(d.name)}</button><div class="s">${esc(msg)}</div></div><span class="money">${num(d.value_estimate) ? eur(d.value_estimate) : ''}</span></div>`).join('')}</div>` : '<div class="empty">Tudo em dia.</div>'}
+      ${state.deals.filter(needsReview).length ? `<button class="btn sm" data-act="crm-review" style="margin-top:10px">${icon('check')}Rever ${state.deals.filter(needsReview).length} oportunidades incompletas</button>` : ''}</div>`;
+  const side = cur ? `<div class="card meet-cur"><h3>${icon('cal')}Reunião de ${esc(fmtDate(cur.meeting_date))}${cur.closed_at ? ' <span class="chip ok">fechada</span>' : ''}</h3>
+      <div class="f"><label>Notas e decisões</label><textarea data-meet-notes="${cur.id}" rows="7" placeholder="O que decidimos, o que aprendemos, o que mudar">${esc(cur.notes || '')}</textarea><span class="hint">Grava ao sair do campo.</span></div>
+      <div class="sec-title">5 · Compromissos para a próxima semana</div>
+      ${(cur.commitments || []).length ? `<div class="rows">${cur.commitments.map((c, i) => commitRow(c, i, true)).join('')}</div>` : '<div class="faint" style="font-size:13px">Ainda sem compromissos. Cada compromisso vira uma tarefa no separador Tarefas.</div>'}
+      <div class="meet-add"><input id="mcText" placeholder="Ex.: ligar aos 5 clientes de reativação"><select id="mcOwner" aria-label="Responsável">${activePeople().map(p => `<option value="${p.id}" ${p.id === me.id ? 'selected' : ''}>${esc(firstName(p.full_name || p.email))}</option>`).join('')}</select><input id="mcDue" type="date" value="${addDays(wk, 4 + 7)}" aria-label="Até"><button class="btn sm primary" data-act="meet-cadd" data-id="${cur.id}">${icon('plus')}Adicionar</button></div>
+      ${cur.closed_at ? '' : `<button class="btn" data-act="meet-close" data-id="${cur.id}" style="margin-top:14px">${icon('check')}Fechar reunião (guarda os números)</button>`}
+    </div>` : `<div class="card"><h3>${icon('cal')}Reunião desta semana</h3><p class="muted" style="font-size:14px">A agenda ao lado prepara-se sozinha. Durante a reunião, registem aqui as notas e os compromissos: cada compromisso vira uma tarefa com responsável e data.</p><button class="btn primary" data-act="meet-start">${icon('plus')}Começar a reunião de hoje</button></div>`;
+  const hist = ms.filter(m => m !== cur);
+  return `<div class="grid g2 meet">
+      <div class="stack">${agenda}</div>
+      <div class="stack">${side}
+        ${hist.length ? `<div class="card"><h3>${icon('list')}Reuniões anteriores</h3>${hist.slice(0, 12).map(m => { const c = m.commitments || [], ok = c.filter(x => { const t = x.task_id && meetTask(x.task_id); return t ? t.status === 'feito' : x.done; }).length;
+          return `<details class="mh"><summary><b>${esc(fmtDate(m.meeting_date))}</b><span class="faint">${c.length ? `${ok}/${c.length} compromissos` : 'sem compromissos'}${m.snapshot?.total != null ? ` · vendido ${eur(m.snapshot.total)}` : ''}</span></summary>
+            ${m.notes ? `<p style="white-space:pre-wrap;font-size:13.5px">${esc(m.notes)}</p>` : ''}${c.length ? `<div class="rows">${c.map((x, i) => commitRow(x, i, false)).join('')}</div>` : ''}</details>`; }).join('')}</div>` : ''}
+      </div></div>`;
+}
+async function meetPatch(id, patch){
+  const { data, error } = await sb.from('sales_meetings').update(patch).eq('id', id).select().single();
+  if(error) throw error; const i = state.sales_meetings.findIndex(m => m.id === id); if(i >= 0) state.sales_meetings[i] = data; render(); return data;
+}
+
+/* ---------- 6 · pós-venda ---------- */
+function postsaleCard(p){
+  if(!['concluido','fechado'].includes(p.status)) return '';
+  const ps = p.postsale || {}, fb = feedbackOf(p.id), base = p.event_date || dOf(p.updated_at);
+  const reaDate = addDays(base, 182), testi = fb.some(r => r.testimonial_ok);
+  const step = (ok, title, body, actions) => `<div class="ps-st ${ok ? 'ok' : ''}"><span class="ps-ic">${ok ? icon('check') : ''}</span><div class="t"><b>${title}</b><div class="s">${body}</div>${actions ? `<div class="ps-a">${actions}</div>` : ''}</div></div>`;
+  return `<div class="card ps"><h3>${icon('star')}Pós-venda</h3>
+    <p class="muted" style="font-size:13px;margin:0 0 6px">Um cliente satisfeito é a melhor fonte de novos clientes. Quatro passos depois de cada projeto:</p>
+    ${step(fb.length > 0, 'Inquérito de satisfação', fb.length ? `${fb.length} resposta${fb.length > 1 ? 's' : ''} recebida${fb.length > 1 ? 's' : ''}.` : p.feedback_sent_at ? `Enviado a ${esc(fmtShort(p.feedback_sent_at))}, à espera de resposta.` : 'Ainda não foi enviado.', fb.length ? '' : `<button class="btn sm" data-act="ps-tpl" data-id="${p.id}" data-k="satisfacao">${icon('mail')}Enviar inquérito</button>`)}
+    ${step(!!ps.referral_at, 'Pedir uma referência', ps.referral_at ? `Pedida a ${esc(fmtShort(ps.referral_at))}.` : 'Pergunta se conhecem outra entidade a quem o vosso trabalho possa ser útil.', ps.referral_at ? `<button class="btn sm ghost" data-act="ps-mark" data-id="${p.id}" data-k="referral_at" data-v="">Desfazer</button>` : `<button class="btn sm" data-act="ps-tpl" data-id="${p.id}" data-k="referencia">${icon('mail')}Modelo de email</button><button class="btn sm ghost" data-act="ps-mark" data-id="${p.id}" data-k="referral_at" data-v="1">${icon('check')}Já pedi</button>`)}
+    ${step(testi, 'Testemunho', testi ? 'Autorizado pelo cliente. Foi criada uma ideia de publicação no <button class="link u" data-act="go-ideas">Marketing › Ideias</button>.' : 'Fica disponível quando o cliente autorizar no inquérito de satisfação.', '')}
+    ${step(reaDate <= todayISO(), 'Reativação', reaDate <= todayISO() ? 'O cliente já aparece na lista de <button class="link u" data-act="go-rea">Reativação</button> (se não tiver nada em aberto).' : `A partir de ${esc(fmtDate(reaDate))} o cliente entra automaticamente na lista de Reativação do CRM.`, '')}
+  </div>`;
+}
+
 const ACTIONS = {
   logout: () => sb.auth.signOut(),
   refresh: () => act(async () => { await loadAll(); render(); loadUnread(); }, 'Atualizado.'),
   notif: () => notifDialog(),
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
+  'crm-review': () => { document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); reviewDialog(); },
+  'deal-done': d => { const x = byId('deals', d.id); if(x) dealDone(x); },
+  'deal-tpl': d => { const x = byId('deals', d.id); if(!x) return; document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); const st = cadStep(x); templateDialog({ deal: x, kind: st?.tpl || (x.stage === 'proposta' ? 'followup_proposta' : 'followup'), step: !!st }); },
+  'deal-proposal': d => { const x = byId('deals', d.id); if(!x) return; document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); const pj = x.project_id && project(x.project_id); proposalDialog(pj || null, null, pj ? null : x); },
+  'tpl-new': () => tplForm(null),
+  'tpl-edit': d => tplForm(byId('email_templates', d.id)),
+  'book-save': () => { const v = document.getElementById('bookUrl')?.value.trim() || null; act(async () => { const { data, error } = await sb.from('company_settings').update({ booking_url: v }).eq('id', 1).select().single(); if(error) throw error; state.company = data; render(); }, 'Link de marcação guardado.'); },
+  'rea-start': d => act(() => reaStart(d.id)),
+  'rea-skip': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Confirmar'; return; } act(() => save('clients', { no_reactivation: true }, d.id), 'Cliente excluído da reativação.'); },
+  'rea-unskip': d => act(() => save('clients', { no_reactivation: false }, d.id), 'Cliente de volta à lista.'),
+  'go-rea': () => { state.ui.crmView = 'reativacao'; persistUI(); location.hash = '#/crm'; },
+  'go-ideas': () => { state.ui.mktTab = 'ideias'; persistUI(); location.hash = '#/marketing'; },
+  'meet-start': () => act(async () => { const { data, error } = await sb.from('sales_meetings').insert({ meeting_date: todayISO() }).select().single(); if(error) throw error; state.sales_meetings.push(data); render(); }, 'Reunião iniciada.'),
+  'meet-cadd': d => {
+    const text = document.getElementById('mcText')?.value.trim(); if(!text){ document.getElementById('mcText')?.focus(); return; }
+    const owner = document.getElementById('mcOwner').value || null, due = document.getElementById('mcDue').value || null, m = byId('sales_meetings', d.id);
+    act(async () => {
+      const task = await save('tasks', { title: text, description: `Compromisso da reunião comercial de ${fmtDate(m.meeting_date)}.`, assignee_id: owner, due_date: due, project_id: null, status: 'por_fazer', priority: 'normal', created_by: me.id });
+      await meetPatch(m.id, { commitments: [...(m.commitments || []), { text, owner_id: owner, due, task_id: task.id }] });
+    }, 'Compromisso registado e tarefa criada.');
+  },
+  'meet-cdel': (d, el) => {
+    const cur = byId('sales_meetings', d.m); if(!cur) return;
+    const c = (cur.commitments || [])[+d.i]; if(!c) return;
+    act(async () => { await meetPatch(cur.id, { commitments: cur.commitments.filter((_, i) => i !== +d.i) }); if(c.task_id && meetTask(c.task_id)?.status !== 'feito') await remove('tasks', c.task_id); }, 'Compromisso removido.');
+  },
+  'meet-close': d => { const N = comNumbers(); act(() => meetPatch(d.id, { closed_at: new Date().toISOString(), snapshot: { total: N.total ?? null, amt: N.amt ?? null, gap: N.gap ?? null, forecast: N.forecast, open: N.open.length } }), 'Reunião fechada. Os números ficaram guardados.'); },
+  'ps-tpl': d => { const p = project(d.id); if(!p) return; templateDialog({ project: p, kind: d.k, onSent: d.k === 'satisfacao' ? () => act(() => markFeedbackSent(p)) : d.k === 'referencia' ? () => act(() => save('projects', { postsale: { ...(p.postsale || {}), referral_at: todayISO() } }, p.id)) : null }); },
+  'ps-mark': d => { const p = project(d.id); if(p) act(() => save('projects', { postsale: { ...(p.postsale || {}), [d.k]: d.v ? todayISO() : null } }, p.id)); },
   'new-post': d => postForm(null, { ...(d.status ? { status:d.status } : {}), ...(d.date ? { date:d.date } : {}) }),
   'edit-post': d => postForm(byId('mkt_posts', d.id)),
   'mkt-week': d => { state.ui.mktWeek = d.d === '0' ? '' : addDays(state.ui.mktWeek || mondayOf(todayISO()), +d.d); render(); },
@@ -4860,8 +5297,8 @@ const ACTIONS = {
   'new-fixed': () => fixedCostForm(null),
   'bud-hide': () => { state.ui.budHide = state.ui.budHide === '1' ? '' : '1'; persistUI(); render(); },
   'new-proposal': d => proposalDialog(project(d.id), null),
-  'open-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x) proposalDialog(project(x.project_id), x); },
-  'print-proposal': d => { const x = state.proposals.find(y => y.id === d.id); const pj = x && project(x.project_id); if(x) openProposalPrint({ ...x, event_date: pj?.event_date, location: pj?.location }); },
+  'open-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(!x) return; const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); proposalDialog(pj || null, x, pj ? null : dl); },
+  'print-proposal': d => { const x = state.proposals.find(y => y.id === d.id); const pj = (x && project(x.project_id)) || (x && byId('deals', x.deal_id)); if(x) openProposalPrint({ ...x, event_date: pj?.event_date, location: pj?.location }); },
   'del-proposal': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Apagar?'; return; } act(() => remove('proposals', d.id), 'Proposta apagada.'); },
   'bud-safety': d => act(() => save('projects', { budget_safety_pct: +d.v }, d.id)),
   'bud-use-rec': d => act(() => save('projects', { budget_client_price: Math.round(num(d.v) * 100) / 100 }, d.id), 'Valor ao cliente atualizado.'),
@@ -4956,7 +5393,7 @@ document.addEventListener('change', e => {
   if(el.dataset.act === 'toggle-task'){
     act(() => save('tasks', { status: el.checked ? 'feito' : 'por_fazer' }, el.dataset.id), el.checked ? 'Tarefa concluída.' : null);
   } else if(el.dataset.act === 'proj-status'){
-    act(() => save('projects', { status: el.value }, el.dataset.id), 'Estado atualizado.');
+    act(() => save('projects', { status: el.value }, el.dataset.id), el.value === 'concluido' ? 'Projeto concluído. Segue os passos de pós-venda nesta página.' : 'Estado atualizado.');
   } else if(el.dataset.uisel){
     state.ui[el.dataset.uisel] = el.value; render();
   } else if(el.dataset.upload){
@@ -4976,6 +5413,8 @@ document.addEventListener('change', e => {
     if(el.value.trim() === '') return;
     const line = el.dataset.finfill, y = +state.ui.finYear || new Date().getFullYear(), v = parseNum(el.value);
     act(() => finSet([...Array(12).keys()].map(m => ({ year:y, month:m+1, line, amount:v }))), 'Valor aplicado aos 12 meses.');
+  } else if(el.dataset.meetNotes){
+    act(() => meetPatch(el.dataset.meetNotes, { notes: el.value.trim() || null }), 'Notas guardadas.');
   } else if(el.dataset.mkt){
     act(() => saveMktSettings({ [el.dataset.mkt]: el.value.trim() || null }), 'Guardado.');
   } else if(el.dataset.mktT){
@@ -5036,7 +5475,7 @@ function handleDrop(kind, id, to){
     const d = byId('deals', id); if(!d || d.stage === to) return;
     if(to === 'recusado'){ dealLostForm(d); return; }
     const had = d.project_id;
-    act(async () => { const r = await save('deals', { stage:to }, id); await afterDealWon(r, had); });
+    act(async () => { const auto = stageAuto(d, { stage:to }); const r = await save('deals', { stage:to, ...auto }, id); await afterDealWon(r, had); if(auto.next_step) toast(`Próximo passo: ${auto.next_step} (${fmtShort(auto.next_step_date)}).`); });
     return;
   }
   if(kind === 'task'){ const t = byId('tasks', id); if(t && t.status !== to) act(() => save('tasks', { status:to }, id)); return; }
