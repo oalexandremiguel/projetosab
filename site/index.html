@@ -666,6 +666,14 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .dprops{display:flex;flex-direction:column;gap:4px;margin-top:8px}
 .meet-add input,.meet-add select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:7px 10px;color:var(--text);font:inherit;font-size:13.5px}
 @media (max-width:600px){ .meet-add{grid-template-columns:1fr 1fr} .meet-add input:first-child{grid-column:1/-1} .meet-add .btn{grid-column:1/-1;justify-content:center} .row.rea{flex-wrap:wrap} .row.rea .t{flex:1 1 100%} }
+.pdays{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px}
+.pday{flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:7px 12px;cursor:pointer;color:var(--body);font:inherit;font-size:12px}
+.pday b{font-size:13px;color:var(--text)}.pday.on{border-color:var(--accent);background:var(--accent-soft)}.pday.on b{color:var(--accent)}
+.pday-h{display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap}.pday-h>div:first-child{flex:1 1 260px}.pday-h b{color:var(--text)}
+.ptab td.ph{font-family:var(--mono);font-size:12px;white-space:nowrap;color:var(--accent);width:1%}
+.plogi{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.plogi>div{background:var(--card-2);border-radius:10px;padding:8px 10px}
+.plogi span{font-family:var(--mono);font-size:11px;color:var(--muted)}.plogi p{margin:3px 0 0;white-space:pre-wrap;font-size:13px}
+.rb-notes{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:9px 12px;color:var(--text);font:inherit;font-size:13.5px;resize:vertical}
 </style>
 </head>
 <body>
@@ -801,7 +809,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -992,6 +1000,9 @@ async function loadAll(){
     sb.from('mkt_settings').select('*').eq('id', 1).maybeSingle(),
     fetchAll(() => sb.from('deal_stage_log').select('*').order('changed_at').order('id')),
     sb.from('email_templates').select('*').order('position'),
+    sb.from('project_days').select('*').order('day_date'),
+    fetchAll(() => sb.from('project_day_items').select('*').order('start_time').order('id')),
+    fetchAll(() => sb.from('project_day_crew').select('*').order('call_time').order('id')),
   ];
   if(isAdmin()) q.push(
     sb.from('suppliers').select('*').order('name'),
@@ -1012,8 +1023,8 @@ async function loadAll(){
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
-  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || [];
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.proposals, state.sales_targets, state.sales_meetings] = res.slice(17).map(r => r.data||[]);
+  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || [];
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.proposals, state.sales_targets, state.sales_meetings] = res.slice(20).map(r => r.data||[]);
   if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
@@ -1512,6 +1523,7 @@ function viewProjeto(id){
         <button class="btn sm" data-act="new-task" data-project="${p.id}">${icon('plus')}Tarefa</button></h3>
         ${rowsOrEmpty(tasks, t => taskRow(t,{project:false}), 'Sem tarefas. As tarefas criadas aqui aparecem também no separador Tarefas.')}
       </div>
+      ${planCard(p)}
       ${filesCard(p)}
       ${admin ? budgetCard(p, f) : ''}
     </div>
@@ -1519,7 +1531,7 @@ function viewProjeto(id){
       <div class="card"><h3>Detalhes</h3>
         <dl class="kv">
           <dt>Responsável</dt><dd style="display:flex;gap:8px;align-items:center">${ownerAv(p)}${esc(ownerName(p))}</dd>
-          <dt>Data</dt><dd>${fmtDate(p.event_date)}</dd>
+          <dt>Data</dt><dd>${projectDateLabel(p)}</dd>
           <dt>Local</dt><dd>${esc(p.location||'—')}</dd>
           <dt>Cliente</dt><dd>${clientLabel || '—'}</dd>
           <dt>Contacto</dt><dd>${esc(p.client_contact||'—')}${ct?.role?` <span class="faint">· ${esc(ct.role)}</span>`:''}
@@ -5241,12 +5253,207 @@ function postsaleCard(p){
   </div>`;
 }
 
+/* =====================================================================
+   PLANIFICAÇÃO POR DIA · horário, equipa, logística e roadbook
+   ===================================================================== */
+const CREW_ROLES = ['Produção','Direção técnica','Stage manager','Técnico de som','Técnico de luz','Técnico de vídeo','Operador de câmara','Realização','Streaming','Fotografia','Montagem','Motorista','Artista','Apoio ao cliente'];
+const hm = t => t ? String(t).slice(0, 5) : '';
+const hmRange = (a, b) => a ? hm(a) + (b ? '–' + hm(b) : '') : (b ? 'até ' + hm(b) : '');
+const capF = x => x.charAt(0).toUpperCase() + x.slice(1);
+const dayLong = d => capF(new Date(d + 'T12:00:00').toLocaleDateString('pt-PT', { weekday:'long', day:'numeric', month:'long', year:'numeric' }));
+const dayShort = d => capF(new Date(d + 'T12:00:00').toLocaleDateString('pt-PT', { weekday:'short', day:'numeric', month:'numeric' }));
+const daysOf = pid => state.project_days.filter(x => x.project_id === pid).sort((a, b) => String(a.day_date).localeCompare(String(b.day_date)) || String(a.created_at).localeCompare(String(b.created_at)));
+const itemsOf = did => state.project_day_items.filter(x => x.day_id === did).sort((a, b) => (hm(a.start_time) || '99').localeCompare(hm(b.start_time) || '99') || String(a.created_at).localeCompare(String(b.created_at)));
+const crewOf = did => state.project_day_crew.filter(x => x.day_id === did).sort((a, b) => (hm(a.call_time) || '99').localeCompare(hm(b.call_time) || '99') || String(a.name).localeCompare(String(b.name)));
+const mapsUrl = a => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a);
+function projectDateLabel(p){
+  const ds = daysOf(p.id);
+  if(ds.length > 1) return `${fmtDate(ds[0].day_date)} → ${fmtDate(ds[ds.length - 1].day_date)} <span class="faint">(${ds.length} dias)</span>`;
+  return fmtDate(ds[0]?.day_date || p.event_date);
+}
+function planCard(p){
+  const ds = daysOf(p.id);
+  let sel = ds.find(x => x.id === state.ui.planDay) || ds.find(x => x.day_date >= todayISO()) || ds[0];
+  const head = `<h3>${icon('cal')}Planificação${ds.length ? ` <span class="faint" style="font-weight:500">${ds.length} dia${ds.length > 1 ? 's' : ''}</span>` : ''}<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+      ${ds.length ? `<button class="btn sm" data-act="roadbook" data-id="${p.id}">${icon('download')}Roadbook</button>` : ''}<button class="btn sm" data-act="day-new" data-project="${p.id}">${icon('plus')}Dia</button></span></h3>`;
+  if(!ds.length) return `<div class="card plan">${head}<div class="empty">Ainda sem planificação. Cria um dia para cada dia de trabalho (montagem, evento, desmontagem…) com o horário, a equipa e a logística. No fim, exporta a folha de serviço (roadbook) para enviar à equipa.
+      ${p.event_date ? `<div style="margin-top:10px"><button class="btn sm primary" data-act="day-new" data-project="${p.id}" data-date="${p.event_date}">${icon('plus')}Criar o dia ${esc(fmtShort(p.event_date))}</button></div>` : ''}</div></div>`;
+  const its = itemsOf(sel.id), crew = crewOf(sel.id);
+  const logi = [['Refeições', sel.meals], ['Alojamento', sel.lodging], ['Acessos e estacionamento', sel.parking], ['Notas', sel.notes]].filter(x => x[1]);
+  return `<div class="card plan">${head}
+    <div class="pdays">${ds.map((d, i) => `<button class="pday ${d.id === sel.id ? 'on' : ''}" data-act="day-sel" data-id="${d.id}"><b>${esc(dayShort(d.day_date))}</b><span>${esc(d.label || 'Dia ' + (i + 1))}</span></button>`).join('')}</div>
+    <div class="pday-h"><div><b>${esc(dayLong(sel.day_date))}</b>${sel.label ? ` · ${esc(sel.label)}` : ''}
+        <div class="faint" style="font-size:13px">${sel.venue ? esc(sel.venue) : 'Local por definir'}${sel.address ? ` · <a class="u" href="${esc(mapsUrl(sel.address))}" target="_blank" rel="noopener">${esc(sel.address)}</a>` : ''}</div></div>
+      <span class="sp"></span><button class="btn sm ghost" data-act="day-edit" data-id="${sel.id}">${icon('edit')}Editar dia</button><button class="btn sm ghost" data-act="day-dup" data-id="${sel.id}">${icon('copy')}Duplicar</button><button class="btn sm ghost" data-act="roadbook" data-id="${p.id}" data-day="${sel.id}">${icon('download')}Só este dia</button></div>
+    <div class="subhead">Horário <button class="btn sm" data-act="ditem-new" data-day="${sel.id}">${icon('plus')}Momento</button></div>
+    ${its.length ? `<div style="overflow-x:auto"><table class="minitbl ptab"><tbody>${its.map(x => `<tr><td class="ph">${esc(hmRange(x.start_time, x.end_time)) || '—'}</td><td><button class="link" data-act="ditem-edit" data-id="${x.id}">${esc(x.title)}</button>${x.notes ? `<div class="tsm">${esc(x.notes)}</div>` : ''}</td><td class="tsm">${esc(x.place || '')}</td><td class="tsm">${esc(x.who || '')}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty" style="padding:12px">Sem horário. Ex.: 08:00 chegada e descarga · 09:00 montagem de som · 14:00 testes · 18:00 abertura de portas · 21:00 espetáculo.</div>'}
+    <div class="subhead">Equipa <span class="faint">${crew.length || ''}</span><button class="btn sm" data-act="dcrew-new" data-day="${sel.id}">${icon('plus')}Pessoa</button></div>
+    ${crew.length ? `<div style="overflow-x:auto"><table class="minitbl ptab"><tbody>${crew.map(x => `<tr><td class="ph">${esc(hmRange(x.call_time, x.end_time)) || '—'}</td><td><button class="link" data-act="dcrew-edit" data-id="${x.id}">${esc(x.name)}</button>${x.role ? `<div class="tsm">${esc(x.role)}</div>` : ''}</td><td class="tsm">${x.phone ? `<a class="u" href="tel:${esc(String(x.phone).replace(/[^+0-9]/g, ''))}">${esc(x.phone)}</a>` : ''}</td><td class="tsm">${esc(x.notes || '')}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty" style="padding:12px">Sem equipa neste dia. Indica quem vem, a função, a hora de chamada e o telefone.</div>'}
+    ${logi.length ? `<div class="subhead">Logística</div><div class="plogi">${logi.map(([l, v]) => `<div><span>${l}</span><p>${esc(v)}</p></div>`).join('')}</div>` : ''}
+    <div class="subhead">Notas gerais do roadbook</div>
+    <textarea class="rb-notes" data-roadbook="${p.id}" rows="3" placeholder="Para todos os dias: contactos de emergência, dress code, regras do espaço, material a levar…">${esc(p.roadbook_notes || '')}</textarea>
+  </div>`;
+}
+function dayForm(day, pid, date){
+  const ds = daysOf(day?.project_id || pid), last = ds[ds.length - 1], p = project(day?.project_id || pid);
+  openForm({
+    title: day ? 'Editar dia' : 'Novo dia', submitLabel: day ? 'Guardar' : 'Criar dia',
+    values: day ? { ...day } : { day_date: date || (last ? addDays(last.day_date, 1) : (p?.event_date || todayISO())), venue: last?.venue || p?.location || '', address: last?.address || '', parking: last?.parking || '' },
+    fields: [
+      { name:'day_date', label:'Data', type:'date', required:true, half:true },
+      { name:'label', label:'Nome do dia', half:true, placeholder:'Ex.: Montagem · Dia do evento · Desmontagem' },
+      { name:'venue', label:'Local', half:true, placeholder:'Ex.: Auditório Municipal' },
+      { name:'address', label:'Morada', half:true, placeholder:'Para o link do mapa no roadbook' },
+      { name:'meals', label:'Refeições', type:'textarea', placeholder:'Ex.: almoço 13:00 no catering do espaço; jantar 19:30' },
+      { name:'lodging', label:'Alojamento', type:'textarea', placeholder:'Ex.: Hotel X, check-in a partir das 15:00, reserva em nome da Are&Be' },
+      { name:'parking', label:'Acessos e estacionamento', type:'textarea', placeholder:'Ex.: cargas e descargas pela porta lateral; estacionamento no parque P2' },
+      { name:'notes', label:'Notas do dia', type:'textarea' },
+    ],
+    validate: v => !v.day_date ? 'Indica a data.' : null,
+    onSubmit: async v => { const r = await save('project_days', { ...v, project_id: day?.project_id || pid }, day?.id); state.ui.planDay = r.id; },
+    onDelete: day ? async () => { await remove('project_days', day.id); state.project_day_items = state.project_day_items.filter(x => x.day_id !== day.id); state.project_day_crew = state.project_day_crew.filter(x => x.day_id !== day.id); state.ui.planDay = ''; render(); } : null,
+    deleteConfirm: day ? 'Apaga também o horário e a equipa deste dia. Carrega de novo para confirmar.' : null,
+    okMsg: day ? 'Dia guardado.' : 'Dia criado.',
+  });
+}
+function dayItemForm(it, day){
+  const d = it ? byId('project_days', it.day_id) : day, prev = itemsOf(d.id).slice(-1)[0];
+  openForm({
+    title: it ? 'Editar momento' : 'Novo momento do horário', submitLabel: it ? 'Guardar' : 'Adicionar',
+    intro: esc(dayLong(d.day_date)),
+    values: it ? { ...it, start_time: hm(it.start_time), end_time: hm(it.end_time) } : { start_time: hm(prev?.end_time) || '' },
+    fields: [
+      { name:'start_time', label:'Início', type:'time', half:true }, { name:'end_time', label:'Fim', type:'time', half:true },
+      { name:'title', label:'O quê', required:true, placeholder:'Ex.: Montagem de som e luz' },
+      { name:'place', label:'Onde', half:true, placeholder:'Ex.: Palco principal' },
+      { name:'who', label:'Quem', half:true, placeholder:'Ex.: equipa técnica' },
+      { name:'notes', label:'Notas', type:'textarea' },
+    ],
+    onSubmit: async v => { await save('project_day_items', { ...v, start_time: v.start_time || null, end_time: v.end_time || null, day_id: d.id, project_id: d.project_id }, it?.id); },
+    onDelete: it ? async () => { await remove('project_day_items', it.id); } : null,
+    okMsg: it ? 'Guardado.' : 'Adicionado ao horário.',
+  });
+}
+function dayCrewForm(c, day){
+  const d = c ? byId('project_days', c.day_id) : day;
+  const people = [...state.profiles.filter(x => x.status === 'ativo').map(x => ({ name: x.full_name || x.email, phone: x.phone, role: '' })),
+    ...(state.suppliers || []).map(x => ({ name: x.name, phone: x.phone, role: x.category || '' })),
+    ...state.project_day_crew.map(x => ({ name: x.name, phone: x.phone, role: x.role || '' }))];
+  const uniq = [...new Map(people.filter(x => x.name).map(x => [x.name.toLowerCase(), x])).values()];
+  openForm({
+    title: c ? 'Editar pessoa' : 'Adicionar à equipa do dia', submitLabel: c ? 'Guardar' : 'Adicionar',
+    intro: `${esc(dayLong(d.day_date))}<datalist id="dl-crew">${uniq.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist><datalist id="dl-role">${CREW_ROLES.map(r => `<option value="${esc(r)}">`).join('')}</datalist>`,
+    values: c ? { ...c, call_time: hm(c.call_time), end_time: hm(c.end_time) } : {},
+    fields: [
+      { name:'name', label:'Nome', required:true, list:'dl-crew', placeholder:'Equipa, freelancer ou fornecedor' },
+      { name:'role', label:'Função', half:true, list:'dl-role' },
+      { name:'phone', label:'Telefone', type:'tel', half:true, hint:'Se ficar vazio, usamos o da ficha (equipa ou fornecedor).' },
+      { name:'call_time', label:'Hora de chamada', type:'time', half:true }, { name:'end_time', label:'Fim previsto', type:'time', half:true },
+      { name:'notes', label:'Notas', placeholder:'Ex.: leva a carrinha; traz o kit de microfones' },
+    ],
+    onSubmit: async v => {
+      const m = uniq.find(x => x.name.toLowerCase() === String(v.name).toLowerCase());
+      await save('project_day_crew', { ...v, phone: v.phone || m?.phone || null, role: v.role || m?.role || null, call_time: v.call_time || null, end_time: v.end_time || null, day_id: d.id, project_id: d.project_id }, c?.id);
+    },
+    onDelete: c ? async () => { await remove('project_day_crew', c.id); } : null,
+    okMsg: c ? 'Guardado.' : 'Adicionado à equipa.',
+  });
+}
+async function duplicateDay(day){
+  const ds = daysOf(day.project_id), last = ds[ds.length - 1];
+  const { id, created_at, updated_at, ...rest } = day;
+  const nd = await save('project_days', { ...rest, day_date: addDays(last.day_date, 1) });
+  const its = itemsOf(day.id).map(({ id, created_at, ...x }) => ({ ...x, day_id: nd.id }));
+  const cr = crewOf(day.id).map(({ id, created_at, ...x }) => ({ ...x, day_id: nd.id }));
+  if(its.length){ const { data, error } = await sb.from('project_day_items').insert(its).select(); if(error) throw error; state.project_day_items.push(...data); }
+  if(cr.length){ const { data, error } = await sb.from('project_day_crew').insert(cr).select(); if(error) throw error; state.project_day_crew.push(...data); }
+  state.ui.planDay = nd.id; render();
+}
+function roadbookHTML(p, onlyDay){
+  const e = esc, co = state.company || {};
+  const ds = daysOf(p.id).filter(d => !onlyDay || d.id === onlyDay);
+  const owner = p.owner_all ? null : person(p.owner_id);
+  const cl = client(p.client_id), ct = contact(p.contact_id);
+  const range = ds.length > 1 ? `${fmtDate(ds[0].day_date)} a ${fmtDate(ds[ds.length - 1].day_date)}` : ds[0] ? dayLong(ds[0].day_date) : fmtDate(p.event_date);
+  const cphone = p.client_phone || ct?.phone, cemail = p.client_email || ct?.email;
+  return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><title>Roadbook · ${e(p.name)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Work+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+@page{size:A4;margin:12mm 12mm 14mm}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#e9e8e4;font-family:"Work Sans",Arial,sans-serif;color:#141414;font-size:12.5px;line-height:1.5}
+.page{background:#fff;max-width:794px;margin:24px auto;padding:40px 44px;box-shadow:0 8px 30px rgba(0,0,0,.12)}
+@media print{body{background:#fff}.page{margin:0;padding:0;box-shadow:none;max-width:none}.noprint{display:none!important}.day{break-before:page}.day.first{break-before:auto}}
+.top{display:flex;justify-content:space-between;gap:24px;align-items:center;padding-bottom:18px;border-bottom:3px solid #FCCB00}
+.top img{height:60px;width:auto}.top .k{text-align:right;font-family:"JetBrains Mono",monospace;font-size:10.5px;color:#777;text-transform:uppercase;letter-spacing:.08em}
+h1{font-family:Unbounded,Arial,sans-serif;font-size:24px;letter-spacing:-.02em;margin:22px 0 4px;font-weight:700}
+.sub{color:#555;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.box{background:#f6f5f1;padding:12px 14px;border-radius:8px}
+.lbl{font-family:"JetBrains Mono",monospace;font-size:9.5px;color:#8a7400;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
+.box b{font-size:13.5px}
+.notes{white-space:pre-wrap}
+.day{margin-top:26px}
+.dh{display:flex;justify-content:space-between;gap:12px;align-items:baseline;border-bottom:2px solid #141414;padding-bottom:6px;margin-bottom:12px}
+h2{font-family:Unbounded,Arial,sans-serif;font-size:16px;margin:0;font-weight:700}
+.dh span{font-family:"JetBrains Mono",monospace;font-size:10.5px;color:#777;text-transform:uppercase;letter-spacing:.06em}
+h3{font-family:Unbounded,Arial,sans-serif;font-size:12px;margin:16px 0 6px;font-weight:600}
+table{width:100%;border-collapse:collapse}
+th{font-family:"JetBrains Mono",monospace;font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:#777;text-align:left;padding:6px 8px;border-bottom:1.5px solid #141414}
+td{padding:7px 8px;border-bottom:1px solid #e6e4dd;vertical-align:top}
+td.t{width:92px;font-family:"JetBrains Mono",monospace;font-size:11.5px;white-space:nowrap;font-weight:600}
+td.s{color:#555;font-size:11.5px}
+a{color:#141414}
+.foot{margin-top:28px;padding-top:10px;border-top:1px solid #e6e4dd;font-size:10px;color:#888;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.bar{position:sticky;top:0;background:#08080a;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center;justify-content:center;z-index:5}
+.bar button{background:#FCCB00;color:#08080a;border:0;border-radius:99px;padding:9px 18px;font-weight:600;cursor:pointer;font-family:inherit}
+@media (max-width:640px){.page{padding:22px 16px}.grid{grid-template-columns:1fr}td.t{width:auto}}
+</style></head><body>
+<div class="bar noprint"><span>Roadbook · ${e(p.name)}</span><button onclick="window.print()">Imprimir / guardar PDF</button></div>
+<div class="page">
+  <div class="top"><img src="${LOGO}" alt="Are&amp;Be"><div class="k">Folha de serviço<br>Roadbook</div></div>
+  <h1>${e(p.name)}</h1>
+  <div class="sub">${e(range)}${p.client_name ? ` · ${e(cl?.name || p.client_name)}` : ''}</div>
+  <div class="grid">
+    <div class="box"><div class="lbl">Responsável Are&amp;Be</div><b>${e(owner?.full_name || co.name || 'Are&Be')}</b>${owner?.phone ? `<br><a href="tel:${e(String(owner.phone).replace(/[^+0-9]/g, ''))}">${e(owner.phone)}</a>` : co.phone ? `<br>${e(co.phone)}` : ''}${owner?.email ? `<br>${e(owner.email)}` : ''}</div>
+    <div class="box"><div class="lbl">Cliente</div><b>${e(cl?.name || p.client_name || '—')}</b>${p.client_contact ? `<br>${e(p.client_contact)}` : ''}${cphone ? `<br><a href="tel:${e(String(cphone).replace(/[^+0-9]/g, ''))}">${e(cphone)}</a>` : ''}${cemail ? `<br>${e(cemail)}` : ''}</div>
+  </div>
+  ${p.roadbook_notes ? `<div class="box notes" style="margin-bottom:6px"><div class="lbl">Informação geral</div>${e(p.roadbook_notes)}</div>` : ''}
+  ${ds.map((d, i) => { const its = itemsOf(d.id), cr = crewOf(d.id); const logi = [['Refeições', d.meals], ['Alojamento', d.lodging], ['Acessos e estacionamento', d.parking], ['Notas', d.notes]].filter(x => x[1]);
+    return `<div class="day ${i === 0 ? 'first' : ''}">
+      <div class="dh"><h2>${e(dayLong(d.day_date))}</h2><span>${e(d.label || (ds.length > 1 ? 'Dia ' + (i + 1) : ''))}</span></div>
+      ${d.venue || d.address ? `<div class="box" style="margin-bottom:10px"><div class="lbl">Local</div><b>${e(d.venue || '')}</b>${d.address ? `<br><a href="${e(mapsUrl(d.address))}">${e(d.address)}</a>` : ''}</div>` : ''}
+      ${its.length ? `<h3>Horário</h3><table><thead><tr><th>Hora</th><th>O quê</th><th>Onde</th><th>Quem</th></tr></thead><tbody>${its.map(x => `<tr><td class="t">${e(hmRange(x.start_time, x.end_time))}</td><td><b>${e(x.title)}</b>${x.notes ? `<div class="s" style="color:#555;font-size:11.5px">${e(x.notes)}</div>` : ''}</td><td class="s">${e(x.place || '')}</td><td class="s">${e(x.who || '')}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${cr.length ? `<h3>Equipa</h3><table><thead><tr><th>Chamada</th><th>Nome</th><th>Função</th><th>Telefone</th></tr></thead><tbody>${cr.map(x => `<tr><td class="t">${e(hmRange(x.call_time, x.end_time))}</td><td><b>${e(x.name)}</b>${x.notes ? `<div style="color:#555;font-size:11.5px">${e(x.notes)}</div>` : ''}</td><td class="s">${e(x.role || '')}</td><td class="s">${x.phone ? `<a href="tel:${e(String(x.phone).replace(/[^+0-9]/g, ''))}">${e(x.phone)}</a>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${logi.length ? `<h3>Logística</h3><div class="grid">${logi.map(([l, v]) => `<div class="box notes"><div class="lbl">${l}</div>${e(v)}</div>`).join('')}</div>` : ''}
+    </div>`; }).join('')}
+  <div class="foot"><span>${e(co.name || 'Are&Be, LDA')}${co.phone ? ' · ' + e(co.phone) : ''}${co.email ? ' · ' + e(co.email) : ''}</span><span>Atualizado a ${e(fmtDate(todayISO()))}</span></div>
+</div></body></html>`;
+}
+function openRoadbook(pid, dayId){
+  const p = project(pid); if(!p) return;
+  const w = window.open('', '_blank');
+  if(!w){ toast('O browser bloqueou a nova janela. Permite pop-ups para este site.', 'error'); return; }
+  w.document.open(); w.document.write(roadbookHTML(p, dayId)); w.document.close();
+}
+
 const ACTIONS = {
   logout: () => sb.auth.signOut(),
   refresh: () => act(async () => { await loadAll(); render(); loadUnread(); }, 'Atualizado.'),
   notif: () => notifDialog(),
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
+  'day-new': d => dayForm(null, d.project, d.date),
+  'day-edit': d => dayForm(byId('project_days', d.id)),
+  'day-sel': d => { state.ui.planDay = d.id; render(); },
+  'day-dup': d => act(() => duplicateDay(byId('project_days', d.id)), 'Dia duplicado para o dia seguinte, com horário e equipa.'),
+  'ditem-new': d => dayItemForm(null, byId('project_days', d.day)),
+  'ditem-edit': d => dayItemForm(byId('project_day_items', d.id)),
+  'dcrew-new': d => dayCrewForm(null, byId('project_days', d.day)),
+  'dcrew-edit': d => dayCrewForm(byId('project_day_crew', d.id)),
+  roadbook: d => openRoadbook(d.id, d.day),
   'crm-review': () => { document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); reviewDialog(); },
   'deal-done': d => { const x = byId('deals', d.id); if(x) dealDone(x); },
   'deal-tpl': d => { const x = byId('deals', d.id); if(!x) return; document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); const st = cadStep(x); templateDialog({ deal: x, kind: st?.tpl || (x.stage === 'proposta' ? 'followup_proposta' : 'followup'), step: !!st }); },
@@ -5467,6 +5674,8 @@ document.addEventListener('change', e => {
     if(el.value.trim() === '') return;
     const line = el.dataset.finfill, y = +state.ui.finYear || new Date().getFullYear(), v = parseNum(el.value);
     act(() => finSet([...Array(12).keys()].map(m => ({ year:y, month:m+1, line, amount:v }))), 'Valor aplicado aos 12 meses.');
+  } else if(el.dataset.roadbook){
+    act(() => save('projects', { roadbook_notes: el.value.trim() || null }, el.dataset.roadbook), 'Notas do roadbook guardadas.');
   } else if(el.dataset.meetNotes){
     act(() => meetPatch(el.dataset.meetNotes, { notes: el.value.trim() || null }), 'Notas guardadas.');
   } else if(el.dataset.mkt){
