@@ -117,3 +117,6 @@ begin
 end $$;
 drop trigger if exists feedback_testimonial on public.feedback;
 create trigger feedback_testimonial after insert on public.feedback for each row execute function public.feedback_testimonial_idea();
+
+-- 14/10/2026 · Zoho Calendar: tabela privada zoho_config, colunas zoho_* nas oportunidades,
+-- trigger deals_zoho_sync (pg_net -> edge function zoho-calendar). Aplicado por migração.

@@ -681,6 +681,7 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .minitbl.bud td.bx{width:1%;padding-right:0}.minitbl.bud td.bx .icon-btn{width:28px;height:28px;color:var(--muted)}
 .minitbl.bud tr.off td:not(.bx){opacity:.42}.minitbl.bud tr.off .money{text-decoration:line-through}.minitbl.bud tr.off td.bx .icon-btn{color:var(--faint)}
 .fun-r.lr{grid-template-columns:minmax(0,1.4fr) 1fr 30px}
+.zsteps{margin:0 0 6px 18px;padding:0;font-size:13.5px;display:flex;flex-direction:column;gap:6px}.zsc{font-family:var(--mono);font-size:11.5px;background:var(--card-2);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -1153,7 +1154,8 @@ function viewOportunidade(id){
       <div class="card"><h3>${icon('cal')}Próximo passo</h3>
         ${DEAL_OPEN.includes(d.stage) ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${d.next_step_date ? `<span class="chip ${late ? 'danger' : d.next_step_date === t ? 'warn' : ''}">${icon('cal')}${esc(relDate(d.next_step_date))}</span>` : '<span class="chip warn">sem data</span>'}<span>${esc(d.next_step || 'Sem próximo passo')}</span></div>
           ${d.cadence ? `<div class="kc-cad">${esc(cadLabel(d))}</div>` : ''}
-          <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">${cadStep(d)?.tpl ? `<button class="btn sm" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Email deste passo</button>` : ''}<button class="btn sm primary" data-act="deal-done" data-id="${d.id}">${icon('check')}Feito · marcar o seguinte</button></div>`
+          <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">${cadStep(d)?.tpl ? `<button class="btn sm" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Email deste passo</button>` : ''}<button class="btn sm primary" data-act="deal-done" data-id="${d.id}">${icon('check')}Feito · marcar o seguinte</button><button class="btn sm ghost" data-act="zoho-manual" data-id="${d.id}">${icon('cal')}Adicionar ao Zoho Calendar</button></div>
+          ${d.zoho_error ? `<div class="faint" style="font-size:12px;margin-top:8px;color:var(--danger)">Zoho Calendar: ${esc(d.zoho_error)}</div>` : d.zoho_next_uid ? `<div class="faint" style="font-size:12px;margin-top:8px">${icon('check')} Sincronizado com o Zoho Calendar</div>` : ''}`
           : `<div class="faint">${d.stage === 'adjudicado' ? 'Adjudicada' : 'Fechada'}${d.lost_reason ? ' · ' + esc(d.lost_reason) : ''}.</div>`}
       </div>
       ${lostCard(d)}
@@ -1203,6 +1205,7 @@ function render(){
   let fn = views[page] || viewHoje;
   if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
   document.getElementById('view').innerHTML = fn();
+  if(document.getElementById('zohoBox')) zohoBoxInit();
   if(focusId){ const el = document.getElementById(focusId); if(el && el.tagName==='INPUT'){ el.focus(); try{ el.setSelectionRange(caret,caret); }catch(e){} } }
 }
 
@@ -4994,7 +4997,7 @@ function tplVars(ctx){
   const nm = (d?.client_contact || p?.client_contact || '').trim().split(' ')[0];
   return {
     nome: nm || '', empresa: d?.client_name || p?.client_name || '', oportunidade: d?.name || p?.name || '',
-    link_reuniao: state.company?.booking_url || BOOKING_DEFAULT, link_satisfacao: p ? feedbackLink(p) : '', link_recusa: d?.lost_token ? lostLink(d) : '',
+    link_reuniao: bookingLink({ name: d?.client_contact || p?.client_contact || '', mailId: d?.client_email || p?.client_email || '' }), link_satisfacao: p ? feedbackLink(p) : '', link_recusa: d?.lost_token ? lostLink(d) : '',
     assinatura: `${me.full_name || ''}${NL}Are&Be`,
   };
 }
@@ -5048,8 +5051,9 @@ function crmTemplates(){
   return `<div class="card"><h3>${icon('mail')}Modelos de email<button class="btn sm" data-act="tpl-new">${icon('plus')}Modelo</button></h3>
     <p class="muted" style="font-size:13.5px;margin:0 0 10px">Os scripts comerciais, prontos a usar. Em cada oportunidade, o botão ${icon('mail')} abre o modelo do passo em curso já com o nome do contacto, da empresa e o link de marcação de reunião. Podem colar aqui os vossos scripts do documento Word.</p>
     ${list.length ? `<div class="rows">${list.map(t => `<div class="row"><div class="t"><button class="link" data-act="tpl-edit" data-id="${t.id}">${esc(t.name)}</button><div class="s">${esc(label(TPL_KINDS, t.kind))} · ${esc(t.subject || '')}</div></div></div>`).join('')}</div>` : '<div class="empty">Sem modelos.</div>'}
-    ${isAdmin() ? `<div class="f" style="margin-top:14px"><label>Link de marcação de reuniões (usado em {link_reuniao})</label><div class="linkbox" style="margin:0"><input id="bookUrl" value="${esc(state.company?.booking_url || BOOKING_DEFAULT)}" style="font-family:var(--font);color:var(--text)"><button class="btn sm" data-act="book-save">Guardar</button></div></div>` : ''}
-  </div>`;
+    ${isAdmin() ? `<div class="f" style="margin-top:14px"><label>Link de marcação de reuniões (usado em {link_reuniao}; o nome e o email do contacto vão já preenchidos)</label><div class="linkbox" style="margin:0"><input id="bookUrl" value="${esc(state.company?.booking_url || BOOKING_DEFAULT)}" style="font-family:var(--font);color:var(--text)"><button class="btn sm" data-act="book-save">Guardar</button></div></div>` : ''}
+  </div>
+  ${isAdmin() ? `<div class="card" style="margin-top:16px"><h3>${icon('cal')}Zoho Calendar</h3><div id="zohoBox"><div class="faint">A verificar a ligação…</div></div></div>` : ''}`;
 }
 
 /* ---------- reativação de clientes ---------- */
@@ -5544,12 +5548,73 @@ function lostInsights(){
   </div>`;
 }
 
+/* ---------- Zoho Calendar: link de marcação e ligação automática ---------- */
+const ZOHO_SCOPE = 'ZohoCalendar.calendar.READ,ZohoCalendar.event.ALL';
+function bookingLink(p = {}){
+  const base = String(state.company?.booking_url || BOOKING_DEFAULT).split('?')[0];
+  if(!/[/]eventreq[/]/.test(base)) return base;
+  const q = Object.entries(p).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  return q ? `${base}?${q}` : base;
+}
+function zohoManualForm(d){
+  openForm({
+    title: 'Adicionar ao Zoho Calendar', submitLabel: 'Abrir no Zoho Calendar',
+    intro: 'Abre a página de marcação do vosso calendário já preenchida. Confirmem lá o pedido e aceitem-no no Zoho Calendar.',
+    values: { date: d.next_step_date || todayISO(), time: '10:00', reason: `${d.next_step || 'Próximo passo'} · ${d.name}${d.client_name ? ` (${d.client_name})` : ''}` },
+    fields: [ { name:'date', label:'Data', type:'date', required:true, half:true }, { name:'time', label:'Hora', type:'time', required:true, half:true }, { name:'reason', label:'Descrição', required:true } ],
+    onSubmit: async v => {
+      const [y, m, dd] = v.date.split('-');
+      window.open(bookingLink({ name: me.full_name || 'Are&Be', mailId: me.email, date: `${m}/${dd}/${y}`, time: v.time, reason: v.reason }), '_blank', 'noopener');
+    },
+  });
+}
+let zohoSt = null, zohoCals = null, zohoAt = 0, zohoBusy = false;
+async function zohoCall(body){
+  const { data, error } = await sb.functions.invoke('zoho-calendar', { body });
+  if(error){ let m = error.message; try{ const j = await error.context.json(); m = j.error || m; }catch(e){} throw new Error(m); }
+  if(data?.error) throw new Error(data.error);
+  return data;
+}
+async function zohoBoxInit(force){
+  const box = document.getElementById('zohoBox'); if(!box) return;
+  if(!force && zohoSt && Date.now() - zohoAt < 30000){ box.innerHTML = zohoBoxHTML(); return; }
+  if(zohoBusy) return; zohoBusy = true;
+  try{ zohoSt = await zohoCall({ action: 'status' }); zohoAt = Date.now(); if(zohoSt.connected && !zohoCals){ try{ zohoCals = (await zohoCall({ action: 'calendars' })).calendars; }catch(e){} } }
+  catch(e){ zohoSt = { error: errMsg(e) }; }
+  zohoBusy = false;
+  const b2 = document.getElementById('zohoBox'); if(b2) b2.innerHTML = zohoBoxHTML();
+}
+function zohoBoxHTML(){
+  const s = zohoSt;
+  if(!s) return '<div class="faint">A verificar a ligação…</div>';
+  if(s.error && s.connected == null) return `<div class="note">${esc(s.error)}</div>`;
+  if(!s.connected) return `<p class="muted" style="font-size:13.5px;margin:0 0 10px">Ao ligar, cada oportunidade passa a criar e atualizar sozinha eventos no Zoho Calendar: o <b>próximo passo</b> e a <b>data do evento</b>. Faz-se uma vez, por um administrador:</p>
+    <ol class="zsteps"><li>Abram <a class="u" href="https://api-console.zoho.eu" target="_blank" rel="noopener">api-console.zoho.eu</a> com a conta Zoho do calendário, carreguem em <b>Add Client</b> e escolham <b>Self Client</b> → <b>Create</b>.</li>
+      <li>No separador <b>Client Secret</b>, copiem o <b>Client ID</b> e o <b>Client Secret</b> para os campos abaixo.</li>
+      <li>No separador <b>Generate Code</b>, em <b>Scope</b> colem <code class="zsc">${ZOHO_SCOPE}</code> <button class="icon-btn" data-act="copy" data-text="${ZOHO_SCOPE}" title="Copiar">${icon('copy')}</button>, escolham <b>10 minutes</b>, descrição "Plataforma Are&amp;Be" e <b>Create</b>.</li>
+      <li>Copiem o código gerado, colem-no abaixo e carreguem em <b>Ligar</b> (o código expira ao fim de 10 minutos).</li></ol>
+    <div class="fields" style="margin-top:10px"><div class="f half"><label for="zcid">Client ID</label><input id="zcid" autocomplete="off"></div><div class="f half"><label for="zcs">Client Secret</label><input id="zcs" type="password" autocomplete="off"></div>
+      <div class="f"><label for="zcode">Código gerado</label><input id="zcode" autocomplete="off" placeholder="1000.xxxx…"></div></div>
+    <button class="btn primary" data-act="zoho-connect">${icon('check')}Ligar ao Zoho Calendar</button>
+    <span class="hint" style="display:block;margin-top:8px">As credenciais ficam guardadas só no servidor, nunca no browser.</span>`;
+  return `<div class="nf-on">${icon('check')}<div><b>Ligado ao Zoho Calendar</b><div class="faint" style="font-size:12.5px">desde ${esc(fmtDate(String(s.connected_at || '').slice(0, 10)))}</div></div></div>
+    <div class="fields" style="margin-top:12px"><div class="f"><label for="zcal">Calendário onde criar os eventos</label><select id="zcal" data-zoho-cal>${(zohoCals || [{ uid: s.calendar_uid, name: s.calendar_name }]).filter(c => c.uid).map(c => `<option value="${esc(c.uid)}" ${c.uid === s.calendar_uid ? 'selected' : ''}>${esc(c.name || c.uid)}</option>`).join('')}</select></div></div>
+    <label class="nf-pref"><input type="checkbox" class="check" data-zoho-opt="sync_next" ${s.sync_next ? 'checked' : ''}><span>Criar evento para o <b>próximo passo</b> de cada oportunidade em aberto</span></label>
+    <label class="nf-pref" style="margin-top:8px"><input type="checkbox" class="check" data-zoho-opt="sync_event" ${s.sync_event ? 'checked' : ''}><span>Criar evento para a <b>data do evento</b> (exceto oportunidades recusadas)</span></label>
+    ${s.last_error ? `<div class="note" style="margin-top:10px">Último erro: ${esc(s.last_error)}</div>` : ''}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"><button class="btn sm" data-act="zoho-resync">${icon('refresh')}Sincronizar oportunidades agora</button><button class="btn sm ghost danger" data-act="zoho-off">Desligar</button></div>`;
+}
+
 const ACTIONS = {
   logout: () => sb.auth.signOut(),
   refresh: () => act(async () => { await loadAll(); render(); loadUnread(); }, 'Atualizado.'),
   notif: () => notifDialog(),
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
+  'zoho-manual': d => { const x = byId('deals', d.id); if(x) zohoManualForm(x); },
+  'zoho-connect': () => { const v = id => document.getElementById(id)?.value.trim(); act(async () => { const r = await zohoCall({ action: 'connect', client_id: v('zcid'), client_secret: v('zcs'), code: v('zcode') }); zohoCals = r.calendars; await zohoBoxInit(true); }, 'Zoho Calendar ligado. Escolham o calendário e carreguem em "Sincronizar oportunidades agora".'); },
+  'zoho-resync': (d, el) => { el.disabled = true; el.textContent = 'A sincronizar…'; act(async () => { const r = await zohoCall({ action: 'resync' }); toast(`Sincronizadas ${r.synced} oportunidades${r.failed ? `, ${r.failed} com erro: ${r.error}` : ''}.`, r.failed ? 'error' : undefined); await loadAll(); render(); zohoBoxInit(true); }); },
+  'zoho-off': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Confirmar desligar'; return; } act(async () => { await zohoCall({ action: 'disconnect' }); zohoCals = null; await zohoBoxInit(true); }, 'Zoho Calendar desligado. Os eventos já criados ficam no calendário.'); },
   'lost-send': d => { const x = byId('deals', d.id); if(!x) return; templateDialog({ deal: x, kind: 'recusa', onSent: () => { if(!x.lost_feedback_sent_at) act(() => save('deals', { lost_feedback_sent_at: new Date().toISOString() }, x.id)); } }); },
   'lost-recontact': d => { const x = byId('deals', d.id); if(!x) return; dealForm(null, { client_id: x.client_id, stage: 'por_contactar' }); { const f = [...document.querySelectorAll('dialog[open] form')].pop(); if(!f) return; f.elements.namedItem('name').value = `Nova oportunidade · ${x.client_name || x.name}`; if(f.elements.next_step) f.elements.next_step.value = 'Voltar a contactar' + (d.when ? ` (${d.when})` : ''); if(f.elements.source) f.elements.source.value = 'Cliente antigo'; } },
   'cl-add': d => clForm(d.tbl === 'deals' ? 'deals' : 'projects', d.id, null),
@@ -5787,6 +5852,10 @@ document.addEventListener('change', e => {
     if(el.value.trim() === '') return;
     const line = el.dataset.finfill, y = +state.ui.finYear || new Date().getFullYear(), v = parseNum(el.value);
     act(() => finSet([...Array(12).keys()].map(m => ({ year:y, month:m+1, line, amount:v }))), 'Valor aplicado aos 12 meses.');
+  } else if(el.dataset.zohoCal !== undefined){
+    const o = el.options[el.selectedIndex]; act(async () => { await zohoCall({ action: 'settings', calendar_uid: el.value, calendar_name: o?.text }); zohoBoxInit(true); }, 'Calendário escolhido.');
+  } else if(el.dataset.zohoOpt){
+    act(async () => { await zohoCall({ action: 'settings', [el.dataset.zohoOpt]: el.checked }); zohoBoxInit(true); }, 'Preferência guardada.');
   } else if(el.dataset.roadbook){
     act(() => save('projects', { roadbook_notes: el.value.trim() || null }, el.dataset.roadbook), 'Notas do roadbook guardadas.');
   } else if(el.dataset.meetNotes){

@@ -1,0 +1,172 @@
+// Are&Be · Plataforma interna — sincronização das oportunidades do CRM com o Zoho Calendar (centro de dados EU)
+// Ações de configuração (administradores, com sessão): status · connect · calendars · settings · disconnect · resync
+// Ações internas (chamadas pela base de dados com segredo x-zoho-secret): sync · remove
+// As credenciais OAuth ficam na tabela privada zoho_config (sem acesso pelo browser).
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const ACCOUNTS = "https://accounts.zoho.eu";
+const API = "https://calendar.zoho.eu/api/v1";
+const APP = "https://projetosab.areandbe.pt";
+const NL = String.fromCharCode(10);
+const OPEN = ["por_contactar", "contactado", "follow_up", "em_conversa", "reuniao_agendada", "proposta", "negociacao"];
+const STAGE: Record<string, string> = { por_contactar: "Por contactar", contactado: "Contactado", follow_up: "Follow up", em_conversa: "Em conversa", reuniao_agendada: "Reunião agendada", proposta: "Proposta de preço", negociacao: "Negociação / Revisão", adjudicado: "Adjudicado", recusado: "Recusado" };
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-zoho-secret",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+
+type Cfg = Record<string, any>;
+async function cfg(): Promise<Cfg> { const { data } = await admin.from("zoho_config").select("*").eq("id", 1).single(); return data || {}; }
+async function setCfg(patch: Cfg) { await admin.from("zoho_config").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", 1); }
+
+async function tokenRequest(params: Record<string, string>) {
+  const r = await fetch(`${ACCOUNTS}/oauth/v2/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error || !j.access_token) throw new Error(j.error ? `Zoho: ${j.error}` : `Zoho respondeu ${r.status}`);
+  return j;
+}
+async function accessToken(c: Cfg) {
+  if (c.access_token && c.access_expires && new Date(c.access_expires).getTime() > Date.now() + 60000) return c.access_token as string;
+  if (!c.refresh_token) throw new Error("Zoho Calendar não está ligado.");
+  const j = await tokenRequest({ grant_type: "refresh_token", client_id: c.client_id, client_secret: c.client_secret, refresh_token: c.refresh_token });
+  const exp = new Date(Date.now() + (Number(j.expires_in) || 3600) * 1000).toISOString();
+  await setCfg({ access_token: j.access_token, access_expires: exp });
+  c.access_token = j.access_token; c.access_expires = exp;
+  return j.access_token as string;
+}
+async function zoho(c: Cfg, method: string, path: string, eventdata?: unknown, extraHeaders: Record<string, string> = {}) {
+  const tok = await accessToken(c);
+  const url = `${API}${path}${eventdata ? `?eventdata=${encodeURIComponent(JSON.stringify(eventdata))}` : ""}`;
+  const r = await fetch(url, { method, headers: { Authorization: `Zoho-oauthtoken ${tok}`, ...extraHeaders } });
+  const text = await r.text(); let j: any = {}; try { j = text ? JSON.parse(text) : {}; } catch { j = { raw: text }; }
+  return { ok: r.ok, status: r.status, body: j };
+}
+const ymd = (d: string) => d.replaceAll("-", "");
+const ev0 = (b: any) => (Array.isArray(b?.events) ? b.events[0] : null);
+
+function desired(d: any, c: Cfg) {
+  const link = `${APP}/#/oportunidade/${d.id}`;
+  const info = [d.client_name && `Cliente: ${d.client_name}`, d.client_contact && `Contacto: ${d.client_contact}`, d.client_phone && `Telefone: ${d.client_phone}`, d.client_email && `Email: ${d.client_email}`, `Fase: ${STAGE[d.stage] || d.stage}`, d.value_estimate != null && `Valor estimado: ${Number(d.value_estimate).toLocaleString("pt-PT")} € s/ IVA`, "", `Abrir na plataforma: ${link}`].filter((x) => x !== false && x !== null && x !== undefined).join(NL);
+  const out: Record<string, any> = { next: null, event: null };
+  if (c.sync_next && OPEN.includes(d.stage) && d.next_step_date) {
+    out.next = { title: `${d.next_step || "Próximo passo"} · ${d.name}`, isallday: true, dateandtime: { start: ymd(d.next_step_date), end: ymd(d.next_step_date), timezone: "Europe/Lisbon" }, description: info };
+  }
+  if (c.sync_event && d.event_date && d.stage !== "recusado") {
+    out.event = { title: `Evento: ${d.name}${d.client_name ? ` · ${d.client_name}` : ""}`, isallday: true, dateandtime: { start: ymd(d.event_date), end: ymd(d.event_date), timezone: "Europe/Lisbon" }, description: info, ...(d.location ? { location: d.location } : {}) };
+  }
+  return out;
+}
+async function upsertEvent(c: Cfg, uid: string | null, etag: string | null, data: any) {
+  const cal = encodeURIComponent(c.calendar_uid);
+  if (uid) {
+    let r = await zoho(c, "PUT", `/calendars/${cal}/events/${encodeURIComponent(uid)}`, { ...data, etag: etag ? Number(etag) || etag : undefined });
+    if (!r.ok) {
+      const g = await zoho(c, "GET", `/calendars/${cal}/events/${encodeURIComponent(uid)}`);
+      const cur = ev0(g.body);
+      if (g.ok && cur?.etag) r = await zoho(c, "PUT", `/calendars/${cal}/events/${encodeURIComponent(uid)}`, { ...data, etag: cur.etag });
+    }
+    const e = ev0(r.body);
+    if (r.ok && e) return { uid: e.uid || uid, etag: String(e.etag ?? "") };
+  }
+  const r = await zoho(c, "POST", `/calendars/${cal}/events`, data);
+  const e = ev0(r.body);
+  if (!r.ok || !e?.uid) throw new Error(`Zoho não criou o evento (${r.status}): ${JSON.stringify(r.body).slice(0, 300)}`);
+  return { uid: e.uid, etag: String(e.etag ?? "") };
+}
+async function removeEvent(c: Cfg, uid: string | null, etag: string | null) {
+  if (!uid) return;
+  const cal = encodeURIComponent(c.calendar_uid);
+  let r = await zoho(c, "DELETE", `/calendars/${cal}/events/${encodeURIComponent(uid)}`, undefined, etag ? { etag: String(etag) } : {});
+  if (!r.ok && r.status !== 404) {
+    const g = await zoho(c, "GET", `/calendars/${cal}/events/${encodeURIComponent(uid)}`);
+    const cur = ev0(g.body);
+    if (g.ok && cur?.etag) r = await zoho(c, "DELETE", `/calendars/${cal}/events/${encodeURIComponent(uid)}`, undefined, { etag: String(cur.etag) });
+  }
+}
+async function syncDeal(c: Cfg, id: string) {
+  const { data: d } = await admin.from("deals").select("*").eq("id", id).maybeSingle();
+  if (!d) return { skipped: true };
+  const want = desired(d, c), patch: Record<string, any> = { zoho_synced_at: new Date().toISOString(), zoho_error: null };
+  try {
+    for (const k of ["next", "event"]) {
+      const uidK = `zoho_${k}_uid`, etK = `zoho_${k}_etag`;
+      if (want[k]) { const r = await upsertEvent(c, d[uidK], d[etK], want[k]); patch[uidK] = r.uid; patch[etK] = r.etag; }
+      else if (d[uidK]) { await removeEvent(c, d[uidK], d[etK]); patch[uidK] = null; patch[etK] = null; }
+    }
+  } catch (e) { patch.zoho_error = String((e as Error).message || e).slice(0, 500); await setCfg({ last_error: patch.zoho_error }); }
+  await admin.from("deals").update(patch).eq("id", id);
+  return { ok: !patch.zoho_error, error: patch.zoho_error };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  let body: any = {}; try { body = await req.json(); } catch { /* vazio */ }
+  const action = body.action;
+  const c = await cfg();
+
+  if (action === "sync" || action === "remove") {
+    if (req.headers.get("x-zoho-secret") !== c.hook_secret) return json({ error: "Sem acesso." }, 401);
+    if (!c.refresh_token || !c.calendar_uid) return json({ skipped: "não ligado" });
+    if (action === "sync") return json(await syncDeal(c, body.deal_id));
+    for (const u of body.uids || []) { try { await removeEvent(c, u.uid, u.etag); } catch { /* ignora */ } }
+    return json({ ok: true });
+  }
+
+  // ações de configuração: só administradores ativos
+  const auth = req.headers.get("authorization") || "";
+  const { data: u } = await admin.auth.getUser(auth.replace("Bearer ", ""));
+  if (!u?.user) return json({ error: "Sessão inválida." }, 401);
+  const { data: prof } = await admin.from("profiles").select("role,status").eq("id", u.user.id).maybeSingle();
+  if (prof?.role !== "admin" || prof?.status !== "ativo") return json({ error: "Só administradores podem configurar a ligação." }, 403);
+
+  try {
+    if (action === "status") {
+      return json({ connected: !!c.refresh_token, calendar_uid: c.calendar_uid, calendar_name: c.calendar_name, sync_next: c.sync_next, sync_event: c.sync_event, connected_at: c.connected_at, last_error: c.last_error, has_client: !!c.client_id });
+    }
+    if (action === "connect") {
+      const client_id = String(body.client_id || c.client_id || "").trim(), client_secret = String(body.client_secret || c.client_secret || "").trim(), code = String(body.code || "").trim();
+      if (!client_id || !client_secret || !code) return json({ error: "Preenche o Client ID, o Client Secret e o código." }, 400);
+      const j = await tokenRequest({ grant_type: "authorization_code", client_id, client_secret, code });
+      if (!j.refresh_token) return json({ error: "O Zoho não devolveu autorização permanente. Gera um código novo (o anterior pode já ter sido usado)." }, 400);
+      await setCfg({ client_id, client_secret, refresh_token: j.refresh_token, access_token: j.access_token, access_expires: new Date(Date.now() + (Number(j.expires_in) || 3600) * 1000).toISOString(), connected_by: u.user.id, connected_at: new Date().toISOString(), last_error: null });
+    }
+    if (action === "connect" || action === "calendars") {
+      const c2 = await cfg();
+      const r = await zoho(c2, "GET", "/calendars");
+      if (!r.ok) return json({ error: `Não foi possível ler os calendários (${r.status}).` }, 400);
+      const cals = (r.body.calendars || []).map((x: any) => ({ uid: x.uid, name: x.name, privilege: x.privilege, isdefault: !!x.isdefault }));
+      if (!c2.calendar_uid) { const def = cals.find((x: any) => x.isdefault) || cals[0]; if (def) await setCfg({ calendar_uid: def.uid, calendar_name: def.name }); }
+      return json({ ok: true, calendars: cals, ...(await cfg().then((x) => ({ calendar_uid: x.calendar_uid, calendar_name: x.calendar_name }))) });
+    }
+    if (action === "settings") {
+      const patch: Cfg = {};
+      if (body.calendar_uid) { patch.calendar_uid = body.calendar_uid; patch.calendar_name = body.calendar_name || null; }
+      if (typeof body.sync_next === "boolean") patch.sync_next = body.sync_next;
+      if (typeof body.sync_event === "boolean") patch.sync_event = body.sync_event;
+      await setCfg(patch);
+      return json({ ok: true });
+    }
+    if (action === "disconnect") {
+      await setCfg({ refresh_token: null, access_token: null, access_expires: null, connected_at: null, last_error: null });
+      return json({ ok: true });
+    }
+    if (action === "resync") {
+      if (!c.refresh_token || !c.calendar_uid) return json({ error: "Liga primeiro o Zoho Calendar." }, 400);
+      const today = new Date().toISOString().slice(0, 10);
+      const { data: ds } = await admin.from("deals").select("id,stage,next_step_date,event_date,zoho_next_uid,zoho_event_uid")
+        .or(`next_step_date.gte.${today},event_date.gte.${today},zoho_next_uid.not.is.null,zoho_event_uid.not.is.null`).limit(150);
+      let ok = 0, fail = 0, lastErr = "";
+      for (const d of ds || []) { const r = await syncDeal(c, d.id); if (r.ok) ok++; else if (!r.skipped) { fail++; lastErr = r.error || lastErr; } }
+      return json({ ok: true, synced: ok, failed: fail, error: lastErr || null });
+    }
+    return json({ error: "Ação desconhecida." }, 400);
+  } catch (e) {
+    const m = String((e as Error).message || e);
+    await setCfg({ last_error: m.slice(0, 500) });
+    return json({ error: m }, 400);
+  }
+});
