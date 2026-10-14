@@ -687,7 +687,7 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 <body>
 <div id="root"><div class="loading">A carregar…</div></div>
 <div id="toasts"></div>
-<datalist id="dl-dealsrc"><option value="Referência"><option value="Prospeção ativa (email)"><option value="Cold call"><option value="Newsletter"><option value="Redes sociais"><option value="Google Ads"><option value="Meta Ads"><option value="Bigin"><option value="Cliente antigo"></datalist>
+<datalist id="dl-dealsrc"><option value="Formulário de contacto"><option value="Referência"><option value="Prospeção ativa (email)"><option value="Cold call"><option value="Newsletter"><option value="Redes sociais"><option value="Google Ads"><option value="Meta Ads"><option value="Bigin"><option value="Cliente antigo"></datalist>
 <datalist id="dl-vat"><option value="23"><option value="13"><option value="6"><option value="0"></datalist>
 <datalist id="dl-wh"><option value="0"><option value="11.5"><option value="20"><option value="23"><option value="25"></datalist>
 
@@ -817,7 +817,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1012,6 +1012,7 @@ async function loadAll(){
     fetchAll(() => sb.from('project_day_items').select('*').order('start_time').order('id')),
     fetchAll(() => sb.from('project_day_crew').select('*').order('call_time').order('id')),
     sb.from('lost_feedback').select('*').order('created_at'),
+    sb.from('contact_requests').select('*').order('created_at', { ascending:false }).limit(500),
   ];
   if(isAdmin()) q.push(
     sb.from('suppliers').select('*').order('name'),
@@ -1032,8 +1033,8 @@ async function loadAll(){
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
-  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || [];
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.proposals, state.sales_targets, state.sales_meetings] = res.slice(21).map(r => r.data||[]);
+  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || [];
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.proposals, state.sales_targets, state.sales_meetings] = res.slice(22).map(r => r.data||[]);
   if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
@@ -2417,7 +2418,7 @@ const DEAL_STAGES = [
   ['recusado','Recusado','var(--danger)'],
 ];
 const DEAL_OPEN = ['por_contactar','contactado','follow_up','em_conversa','reuniao_agendada','proposta','negociacao'];
-const DEAL_SOURCES = ['Referência','Prospeção ativa (email)','Cold call','Newsletter','Redes sociais','Google Ads','Meta Ads','Bigin','Cliente antigo','Outro'];
+const DEAL_SOURCES = ['Formulário de contacto','Referência','Prospeção ativa (email)','Cold call','Newsletter','Redes sociais','Google Ads','Meta Ads','Bigin','Cliente antigo','Outro'];
 const stageColor = s => DEAL_STAGES.find(x => x[0] === s)?.[2] || 'var(--muted)';
 const myDeal = d => !!d.owner_all || d.owner_id === me.id;
 
@@ -4671,6 +4672,19 @@ function mktStrategy(){
     <p class="muted" style="font-size:13.5px;margin:12px 0 0">Regra prática: nenhuma semana com um só pilar, e pelo menos uma publicação por semana com prova real de trabalho (projetos e bastidores). No LinkedIn, priorizar resultados para entidades públicas e marcas.</p></div>`;
 }
 
+const FORM_CHANNELS = [['site','Site / geral'],['meta','Meta Ads (Instagram e Facebook)'],['google','Google Ads'],['newsletter','Newsletter'],['redes','Redes sociais (publicações e bio)']];
+const formLink = (o, camp) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}contacto.html?origem=${o}${camp ? '&campanha=' + encodeURIComponent(camp) : ''}`;
+function contactFormCard(){
+  const camp = state.ui.formCamp || '', reqs = state.contact_requests, d30 = addDays(todayISO(), -30);
+  const recent = reqs.filter(r => String(r.created_at).slice(0, 10) >= d30);
+  const bySrc = {}; recent.forEach(r => { bySrc[r.source] = (bySrc[r.source] || 0) + 1; });
+  return `<div class="card" style="margin-top:16px"><h3>${icon('send')}Formulário de pedido de contacto <span class="faint" style="font-weight:500">${recent.length} pedidos em 30 dias</span></h3>
+    <p class="muted" style="font-size:13.5px;margin:0 0 10px">Usem um link por canal: cada pedido cria uma oportunidade em "Por contactar" com a origem certa e uma tarefa de prioridade alta para contactar no próprio dia.</p>
+    <div class="f" style="max-width:360px"><label for="formCamp">Nome da campanha (opcional, fica no link)</label><input id="formCamp" data-ui="formCamp" value="${esc(camp)}" placeholder="Ex.: natal-2026"></div>
+    <div class="rows">${FORM_CHANNELS.map(([o, l]) => { const link = formLink(o, camp); return `<div class="row"><div class="t"><b>${esc(l)}</b><div class="s" style="overflow-wrap:anywhere">${esc(link)}</div></div>${bySrc[{ site:'Formulário de contacto', meta:'Meta Ads', google:'Google Ads', newsletter:'Newsletter', redes:'Redes sociais' }[o]] ? `<span class="chip">${bySrc[{ site:'Formulário de contacto', meta:'Meta Ads', google:'Google Ads', newsletter:'Newsletter', redes:'Redes sociais' }[o]]}</span>` : ''}<button class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button><a class="btn sm ghost" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}</a></div>`; }).join('')}</div>
+    ${reqs.length ? `<div class="subhead">Últimos pedidos</div><div class="rows">${reqs.slice(0, 6).map(r => `<div class="row"><div class="t">${r.deal_id ? `<a class="u" href="#/oportunidade/${r.deal_id}" style="font-weight:600">${esc(r.name)}${r.company ? ' · ' + esc(r.company) : ''}</a>` : esc(r.name)}<div class="s">${esc(r.source || '')}${r.campaign ? ' · ' + esc(r.campaign) : ''} · ${esc(relTime(r.created_at))}</div></div></div>`).join('')}</div>` : ''}
+  </div>`;
+}
 function mktCampaigns(){
   const list = [...state.mkt_campaigns].sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')));
   const spend = list.reduce((s, c) => s + num(c.spend), 0), leads = list.reduce((s, c) => s + num(c.leads), 0);
@@ -4682,14 +4696,15 @@ function mktCampaigns(){
     <div class="card">${list.length ? `<div class="rows">${list.map(c => { const st = CAMP_ST.find(x => x[0] === c.status);
       return `<div class="row"><div class="t"><button class="link" data-act="edit-camp" data-id="${c.id}">${esc(c.name)}</button><div class="s">${esc(label(CAMP_CH, c.channel))}${c.start_date ? ` · ${esc(fmtShort(c.start_date))}${c.end_date ? ' → ' + esc(fmtShort(c.end_date)) : ''}` : ''}${c.objective ? ` · ${esc(c.objective)}` : ''}</div></div>
         <span class="chip" style="color:${st?.[2]}">${esc(st?.[1] || '')}</span><span class="money">${c.spend != null ? eur(c.spend) : c.budget != null ? `<span class="faint">${eur(c.budget)} orç.</span>` : '—'}</span><span class="faint tsm">${c.leads != null ? `${c.leads} contactos` : ''}</span></div>`; }).join('')}</div>`
-      : '<div class="empty">Sem campanhas. Registem aqui as campanhas de Meta Ads, Google Ads, newsletters especiais ou feiras, com orçamento, investimento e contactos gerados.</div>'}</div>`;
+      : '<div class="empty">Sem campanhas. Registem aqui as campanhas de Meta Ads, Google Ads, newsletters especiais ou feiras, com orçamento, investimento e contactos gerados.</div>'}</div>
+    ${contactFormCard()}`;
 }
 
 function mktResults(){
   const months = [...Array(6).keys()].map(i => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return d.toISOString().slice(0, 7) + '-01'; }).reverse();
   const m = (mo, ch) => state.mkt_metrics.find(x => x.month === mo && x.channel === ch) || {};
   const from = addDays(todayISO(), -365);
-  const SRC = ['Redes sociais','Newsletter','Google Ads','Meta Ads'];
+  const SRC = ['Formulário de contacto','Redes sociais','Newsletter','Google Ads','Meta Ads'];
   const bySrc = SRC.map(s => { const ds = state.deals.filter(d => d.source === s && String(d.created_at).slice(0,10) >= from); const won = ds.filter(d => d.stage === 'adjudicado');
     return { s, n: ds.length, won: won.length, val: won.reduce((a, d) => a + num(d.value_estimate), 0) }; });
   const pub = state.mkt_posts.filter(p => p.status === 'publicado');
