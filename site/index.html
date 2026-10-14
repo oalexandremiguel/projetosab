@@ -674,6 +674,10 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .plogi{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.plogi>div{background:var(--card-2);border-radius:10px;padding:8px 10px}
 .plogi span{font-family:var(--mono);font-size:11px;color:var(--muted)}.plogi p{margin:3px 0 0;white-space:pre-wrap;font-size:13px}
 .rb-notes{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:9px 12px;color:var(--text);font:inherit;font-size:13.5px;resize:vertical}
+.cl-n{font-family:var(--mono);font-size:11px;color:var(--faint);width:22px;flex:none}
+.clp{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}
+.clp-r{display:flex;gap:10px;align-items:center;background:var(--card-2);border-radius:10px;padding:7px 10px}
+.clp-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.clp-t input{background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--text);font:inherit;padding:3px 0}.clp-t small{font-size:11.5px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -1489,6 +1493,7 @@ function budgetCard(p, f, mode){
       ${needPay.length?`<div class="note">${needPay.length} linha${needPay.length>1?'s':''} com fornecedor ainda sem pagamento criado.<button class="btn sm primary" data-act="budget-pay-all" data-project="${p.id}">Criar pagamento${needPay.length>1?'s':''}</button></div>`:''}`
     : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
     ${calcBox}
+    ${clientLinesBox(p, T, lines)}
     ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button><div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
     ${isDeal ? '' : `    <div class="subhead">Fornecedores a pagar <span class="faint">${f.sp.length?eur(f.payable)+' por pagar':''}</span><button class="btn sm" data-act="new-spay" data-project="${p.id}">${icon('plus')}Pagamento</button></div>
     ${f.sp.length?`<div style="overflow-x:auto"><table class="minitbl">${spRows}</table></div>`:'<div class="empty">Sem pagamentos. Cria-os a partir das linhas do orçamento ou com "+ Pagamento".</div>'}
@@ -3734,7 +3739,7 @@ function proposalDialog(p, existing, deal){
     event_date: p.event_date, location: p.location,
     client_block: { name: cl.name || p.client_name || '', nif: cl.nif || '', address: cl.address || '', contact: p.client_contact || ct.name || '', email: p.client_email || ct.email || cl.email || '', phone: p.client_phone || ct.phone || cl.phone || '' },
     intro: `Na sequência do vosso contacto, apresentamos a nossa proposta para ${p.name}${p.event_date ? `, a realizar a ${fmtDate(p.event_date)}` : ''}${p.location ? `, em ${p.location}` : ''}.`,
-    items: lines.length ? lines.map((l, i) => ({ desc: l.description, detail: '', price: prices[i] })) : [{ desc: p.name, detail: '', price: clientPrice }],
+    items: (() => { const src = deal && !p.id ? deal : p, cl = clLines(src); if(!cl.length) return [{ desc: p.name, detail: '', price: clientPrice }]; const pr = spreadPrice(cl.map(() => ({ cost_total: 0 })), clientPrice); return cl.map((x, i) => ({ desc: x.desc, detail: x.detail || '', price: pr[i] })); })(),
     show_line_prices: false, vat_rate: num(p.budget_vat_rate ?? 23), net: clientPrice,
     payment_terms: co.payment_terms || '', notes: '',
   };
@@ -3760,7 +3765,7 @@ function proposalDialog(p, existing, deal){
           </div>
           <div class="sec-title">Texto inicial</div>
           <div class="f"><textarea data-k="intro" rows="3">${esc(D.intro || '')}</textarea></div>
-          <div class="sec-title">Serviços incluídos <span class="faint" style="font-family:var(--font)">· a partir das linhas do orçamento, editáveis</span></div>
+          <div class="sec-title">Serviços incluídos <span class="faint" style="font-family:var(--font)">· a partir de “O que o cliente vê” no orçamento, editáveis</span></div>
           <div class="pitems">${D.items.map((it, i) => `<div class="pit"><input data-i="${i}" data-f="desc" value="${esc(it.desc)}" placeholder="Descrição"><input class="num" data-i="${i}" data-f="price" inputmode="decimal" value="${String(r2c(it.price)).replace('.', ',')}" ${D.show_line_prices ? '' : 'disabled title="Ative “mostrar valores por linha” para editar"'}><button type="button" class="icon-btn" data-rm="${i}" title="Remover">✕</button><input class="det" data-i="${i}" data-f="detail" value="${esc(it.detail || '')}" placeholder="Detalhe (opcional)"></div>`).join('')}
             <button type="button" class="btn sm ghost" data-add>${icon('plus')}Linha</button></div>
           <div class="fields" style="margin-top:8px">
@@ -5439,12 +5444,66 @@ function openRoadbook(pid, dayId){
   w.document.open(); w.document.write(roadbookHTML(p, dayId)); w.document.close();
 }
 
+/* ---------- linhas que o cliente vê (proposta) ---------- */
+const clLines = o => Array.isArray(o?.client_lines) ? o.client_lines : [];
+function clientLinesBox(p, T, lines){
+  const cl = clLines(p);
+  return `<div class="subhead">O que o cliente vê <span class="faint">na proposta · valor global</span><span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+      ${lines.length ? `<button class="btn sm ghost" data-act="cl-pick" data-tbl="${T}" data-id="${p.id}">${icon('list')}Escolher das linhas de custo</button>` : ''}<button class="btn sm" data-act="cl-add" data-tbl="${T}" data-id="${p.id}">${icon('plus')}Linha</button></span></div>
+    ${cl.length ? `<div class="rows cl-rows">${cl.map((x, i) => `<div class="row"><span class="cl-n">${String(i + 1).padStart(2, '0')}</span><div class="t"><button class="link" data-act="cl-edit" data-tbl="${T}" data-id="${p.id}" data-i="${i}">${esc(x.desc)}</button>${x.detail ? `<div class="s">${esc(x.detail)}</div>` : ''}</div>
+        ${i ? `<button class="icon-btn" data-act="cl-up" data-tbl="${T}" data-id="${p.id}" data-i="${i}" title="Subir">↑</button>` : ''}<button class="icon-btn" data-act="cl-del" data-tbl="${T}" data-id="${p.id}" data-i="${i}" title="Remover">✕</button></div>`).join('')}</div>`
+      : '<div class="empty" style="padding:12px">Ainda sem linhas para o cliente: a proposta leva só o nome do projeto e o valor total. Criem aqui as linhas que querem mostrar (ex.: "Sonorização e iluminação", "Streaming do evento") ou escolham algumas das linhas de custo. Custos, fornecedores e quantidades nunca vão para o cliente.</div>'}`;
+}
+async function clSave(T, id, arr){ await save(T, { client_lines: arr }, id); }
+function clForm(T, id, i){
+  const o = byId(T, id), arr = [...clLines(o)], cur = i != null ? arr[i] : null;
+  openForm({
+    title: cur ? 'Editar linha para o cliente' : 'Nova linha para o cliente', submitLabel: cur ? 'Guardar' : 'Adicionar',
+    intro: 'É o texto que aparece na proposta. O valor é o global do orçamento (ou, se quiserem, por linha na própria proposta).',
+    values: cur ? { ...cur } : {},
+    fields: [ { name:'desc', label:'Descrição', required:true, placeholder:'Ex.: Sonorização e iluminação do concerto' }, { name:'detail', label:'Detalhe (opcional)', type:'textarea', placeholder:'Ex.: inclui montagem, operação técnica e desmontagem' } ],
+    onSubmit: async v => { const ln = { desc: v.desc, detail: v.detail || '' }; if(cur) arr[i] = ln; else arr.push(ln); await clSave(T, id, arr); },
+    onDelete: cur ? async () => { arr.splice(i, 1); await clSave(T, id, arr); } : null,
+    okMsg: 'Linha guardada.',
+  });
+}
+function clPickDialog(T, id){
+  const o = byId(T, id), lines = state.budget_items.filter(x => T === 'deals' ? x.deal_id === id && !x.project_id : x.project_id === id).sort((a, b) => (a.position - b.position) || String(a.created_at).localeCompare(String(b.created_at)));
+  const cats = [...new Set(lines.map(l => l.category).filter(Boolean))];
+  const dlg = document.createElement('dialog'); dlg.className = 'modal'; document.body.append(dlg);
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.innerHTML = `<form novalidate><header><h2>Escolher linhas para o cliente</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+    <div class="body"><p class="intro">Marca as linhas a mostrar e ajusta o texto como o cliente o deve ler. Só vai a descrição: custos, quantidades e fornecedores ficam internos.</p>
+      ${cats.length ? `<button type="button" class="btn sm ghost" data-cats style="margin-bottom:10px">${icon('list')}Uma linha por categoria (${cats.map(esc).join(', ')})</button>` : ''}
+      <div class="clp">${lines.map((l, i) => `<label class="clp-r"><input type="checkbox" class="check" data-ck="${i}"><span class="clp-t"><input data-tx="${i}" value="${esc(l.description)}" aria-label="Texto para o cliente"><small>${esc([l.category, num(l.quantity) !== 1 ? num(l.quantity) + ' ×' : ''].filter(Boolean).join(' · '))}</small></span></label>`).join('')}</div>
+      <label class="nf-pref" style="margin-top:12px"><input type="checkbox" class="check" data-replace ${clLines(o).length ? '' : 'checked'}><span>Substituir as linhas atuais (${clLines(o).length}) em vez de acrescentar</span></label>
+    </div><div class="ferr" data-err></div><footer><span class="sp"></span><button type="button" class="btn ghost" data-close>Cancelar</button><button type="button" class="btn primary" data-ok>${icon('check')}Usar estas linhas</button></footer></form>`;
+  dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+  dlg.querySelector('[data-cats]')?.addEventListener('click', () => {
+    const box = dlg.querySelector('.clp');
+    box.innerHTML = cats.map((c, i) => `<label class="clp-r"><input type="checkbox" class="check" data-ck="c${i}" checked><span class="clp-t"><input data-tx="c${i}" value="${esc(c)}" aria-label="Texto para o cliente"><small>${lines.filter(l => l.category === c).length} linhas de custo agrupadas</small></span></label>`).join('');
+  });
+  dlg.querySelector('[data-ok]').addEventListener('click', async () => {
+    const picked = [...dlg.querySelectorAll('[data-ck]')].filter(c => c.checked).map(c => dlg.querySelector(`[data-tx="${c.dataset.ck}"]`).value.trim()).filter(Boolean).map(desc => ({ desc, detail: '' }));
+    if(!picked.length){ dlg.querySelector('[data-err]').textContent = 'Marca pelo menos uma linha.'; return; }
+    const arr = dlg.querySelector('[data-replace]').checked ? picked : [...clLines(o), ...picked];
+    try{ await clSave(T, id, arr); toast('Linhas para o cliente atualizadas.'); close(); }catch(e){ dlg.querySelector('[data-err]').textContent = errMsg(e); }
+  });
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  dlg.showModal();
+}
+
 const ACTIONS = {
   logout: () => sb.auth.signOut(),
   refresh: () => act(async () => { await loadAll(); render(); loadUnread(); }, 'Atualizado.'),
   notif: () => notifDialog(),
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
+  'cl-add': d => clForm(d.tbl === 'deals' ? 'deals' : 'projects', d.id, null),
+  'cl-edit': d => clForm(d.tbl === 'deals' ? 'deals' : 'projects', d.id, +d.i),
+  'cl-pick': d => clPickDialog(d.tbl === 'deals' ? 'deals' : 'projects', d.id),
+  'cl-del': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = '?'; return; } const T = d.tbl === 'deals' ? 'deals' : 'projects', arr = [...clLines(byId(T, d.id))]; arr.splice(+d.i, 1); act(() => clSave(T, d.id, arr), 'Linha removida.'); },
+  'cl-up': d => { const T = d.tbl === 'deals' ? 'deals' : 'projects', arr = [...clLines(byId(T, d.id))], i = +d.i; [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; act(() => clSave(T, d.id, arr)); },
   'day-new': d => dayForm(null, d.project, d.date),
   'day-edit': d => dayForm(byId('project_days', d.id)),
   'day-sel': d => { state.ui.planDay = d.id; render(); },
