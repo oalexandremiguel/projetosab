@@ -77,6 +77,8 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 /* ---------- marca ---------- */
 .brand{display:flex;align-items:center;gap:12px}
 .brand img{height:44px;width:auto;display:block}
+.side a.brand{color:inherit;text-decoration:none}
+.menu-btn{display:none}
 .brand small{font-family:var(--mono);font-size:12px;color:var(--accent);border:1px solid var(--accent-line);border-radius:100px;padding:3px 10px}
 
 /* ---------- layout ---------- */
@@ -283,13 +285,18 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 @media (max-width:1100px){.pd{grid-template-columns:1fr}.prow{grid-template-columns:minmax(0,2fr) minmax(0,1fr) 110px 90px}.prow .hide-md{display:none}}
 @media (max-width:860px){
   .app{grid-template-columns:minmax(0,1fr)}
-  .side{min-width:0;position:sticky;top:0;z-index:20;height:auto;flex-direction:row;align-items:center;padding:10px 12px;gap:10px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
+  .side{min-width:0;position:sticky;top:0;z-index:30;height:auto;flex-direction:row;align-items:center;padding:10px 12px;gap:10px;border-right:0;border-bottom:1px solid var(--line);background:rgba(13,13,16,.96)}
+  .side .brand{padding:0}
   .side .brand img{height:34px}
-  .side .brand small,.nav .sep,.nav .count,.me .who{display:none}
-  .nav{flex-direction:row}
-  .nav a{padding:8px 10px}
-  .nav a span.lbl{display:none}
-  .me{margin:0 0 0 auto;border:0;padding:0}
+  .side .brand small,.me .who{display:none}
+  .me{margin:0 0 0 auto;border:0;padding:0;order:2}
+  .menu-btn{order:3;position:relative;display:grid;place-items:center;width:42px;height:42px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);cursor:pointer;flex:none}
+  .side.open .menu-btn{border-color:var(--accent);color:var(--accent)}
+  .menu-dot{position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+  .nav{display:none;position:absolute;left:0;right:0;top:100%;flex-direction:column;gap:2px;padding:10px 12px 16px;background:#0d0d10;border-bottom:1px solid var(--line);max-height:calc(100dvh - 64px);overflow-y:auto;box-shadow:0 18px 40px rgba(0,0,0,.5)}
+  .side.open .nav{display:flex}
+  .nav a{padding:12px 14px;font-size:15.5px}
+  body.menu-open .main{filter:brightness(.45);pointer-events:none}
   .main{padding:20px 16px 60px}
   .g2{grid-template-columns:minmax(0,1fr)}
   .prow{grid-template-columns:1fr auto}
@@ -1219,7 +1226,18 @@ function route(){
   const parts = (location.hash || '#/hoje').replace(/^#\/?/,'').split('/');
   return { page: parts[0] || 'hoje', id: parts[1] };
 }
-window.addEventListener('hashchange', () => { if(me){ render(); window.scrollTo(0,0); } });
+window.addEventListener('hashchange', () => { setMenu(false); if(me){ render(); window.scrollTo(0,0); } });
+// telemóvel: menu de 3 traços
+function setMenu(open){
+  const side = document.getElementById('side'), btn = document.getElementById('menuBtn'); if(!side || !btn) return;
+  side.classList.toggle('open', open); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); btn.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
+  document.body.classList.toggle('menu-open', open);
+}
+document.addEventListener('click', e => {
+  if(e.target.closest('#menuBtn')){ setMenu(!document.getElementById('side')?.classList.contains('open')); return; }
+  if(document.getElementById('side')?.classList.contains('open') && (e.target.closest('#nav a') || !e.target.closest('#side'))) setMenu(false);
+});
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && document.getElementById('side')?.classList.contains('open')) setMenu(false); });
 
 function render(){
   if(!me) return;
@@ -1255,8 +1273,9 @@ function kanbanJumps(pos){
 function shell(){
   const admin = isAdmin();
   return `<div class="app">
-    <aside class="side">
-      ${BRAND}
+    <aside class="side" id="side">
+      <a class="brand" href="#/hoje" title="Ir para o início"><img src="${LOGO}" alt="Are&amp;Be · início"><small>Interno</small></a>
+      <button type="button" class="menu-btn" id="menuBtn" aria-label="Abrir menu" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><i class="menu-dot" hidden></i></button>
       <nav class="nav" id="nav">
         <a href="#/hoje" data-p="hoje">${icon('home')}<span class="lbl">O meu dia</span></a>
         <a href="#/crm" data-p="crm">${icon('funnel')}<span class="lbl">CRM</span><span class="count" data-c="crm"></span></a>
@@ -1293,6 +1312,7 @@ function updateNav(page){
     crm: state.deals.filter(d => DEAL_OPEN.includes(d.stage) && myDeal(d) && d.next_step_date && d.next_step_date <= todayISO()).length,
   };
   document.querySelectorAll('#nav [data-c]').forEach(el => { const v = c[el.dataset.c]; el.textContent = v || ''; el.style.display = v ? '' : 'none'; });
+  const dot = document.querySelector('#menuBtn .menu-dot'); if(dot) dot.hidden = !Object.values(c).some(Boolean);
   document.getElementById('mebox').innerHTML = `<button class="me-btn" data-act="edit-profile" data-id="${me.id}" title="O meu perfil">${avatar(me.id)}<div class="who"><div>${esc(me.full_name||me.email)}</div><span>${me.role==='admin'?'Administrador':'Membro'}</span></div></button>
     <button class="icon-btn bell" data-act="notif" title="Notificações" aria-label="Notificações">${icon('bell')}<i class="dot" ${state.unread ? '' : 'hidden'}></i></button><button class="icon-btn" data-act="refresh" title="Atualizar">${icon('refresh')}</button><button class="icon-btn" data-act="logout" title="Sair">${icon('logout')}</button>`;
 }
