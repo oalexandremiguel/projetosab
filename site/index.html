@@ -3928,7 +3928,7 @@ async function proposalPdf(x){
 }
 const blobB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 const downloadBlob = (b, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); };
-const mailHtml = txt => `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#141414">${htmlOfMd(txt)}</div>`;
+const mailHtml = txt => `<div style="${MAIL_TXT}">${htmlOfMd(txt)}</div>`;
 async function zohoMail(body){
   const { data, error } = await sb.functions.invoke('zoho-mail', { body });
   if(error){ let m = error.message; try{ const j = await error.context.json(); m = j.error || m; }catch(x){} throw new Error(m); }
@@ -5309,16 +5309,19 @@ function tplVars(ctx){
 const LINK_LABEL = { link_satisfacao: 'Avalie-nos aqui', link_reuniao: 'Escolha aqui o melhor horário', link_recusa: 'Dê-nos a sua opinião aqui', link_proposta: 'ver e aceitar aqui' };
 const MDLINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
 const textOfMd = s => String(s || '').replace(MDLINK, '$1: $2');
-const linkifyEsc = s => s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');
+// cores sempre explícitas: ao copiar, o telemóvel (modo escuro) aplicava a cor clara da plataforma ao texto, que ficava invisível no email do cliente
+const MAIL_TXT = 'color:#141414;background-color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55';
+const MAIL_A = 'color:#1a5fb4;text-decoration:underline';
+const linkifyEsc = s => s.replace(/(https?:\/\/[^\s<]+)/g, `<a href="$1" style="${MAIL_A}">$1</a>`);
 function htmlOfMd(s){
   return String(s || '').split(NL).map(l => {
     let out = '', last = 0;
-    for(const m of l.matchAll(MDLINK)){ out += linkifyEsc(esc(l.slice(last, m.index))) + `<a href="${esc(m[2])}">${esc(m[1])}</a>`; last = m.index + m[0].length; }
+    for(const m of l.matchAll(MDLINK)){ out += linkifyEsc(esc(l.slice(last, m.index))) + `<a href="${esc(m[2])}" style="${MAIL_A}">${esc(m[1])}</a>`; last = m.index + m[0].length; }
     return out + linkifyEsc(esc(l.slice(last)));
-  }).join('<br>');
+  }).map(l => `<span style="color:#141414">${l || '&nbsp;'}</span>`).join('<br>');
 }
 async function copyRich(md, okMsg){
-  const html = `<div>${htmlOfMd(md)}</div>`, plain = textOfMd(md);
+  const html = `<div style="${MAIL_TXT}">${htmlOfMd(md)}</div>`, plain = textOfMd(md);
   try{
     if(!window.ClipboardItem || !navigator.clipboard?.write) throw new Error('sem suporte');
     await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]);
