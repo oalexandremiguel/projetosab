@@ -687,6 +687,7 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .kpi.ind .how p{font-size:12.5px;color:var(--body);margin:6px 0 0;line-height:1.45}.kpi.ind.warn strong{color:var(--danger)}
 .row.texp .btn{flex:none}.row.texp.recusada .t{opacity:.7}
 @media (max-width:600px){ .row.texp{flex-wrap:wrap} .row.texp .t{flex:1 1 100%} }
+dialog.modal.wide{width:min(780px,calc(100vw - 24px))}.showres tr.fut td{opacity:.75}
 </style>
 </head>
 <body>
@@ -822,7 +823,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1031,6 +1032,7 @@ async function loadAll(){
     fetchAll(() => sb.from('tour_entries').select('*').order('entry_date').order('id')),
     sb.from('tour_bank_balances').select('*').order('balance_date'),
     sb.from('tour_shows').select('*').order('show_date'),
+    sb.from('tour_show_budget').select('*').order('created_at'),
     sb.from('tour_expense_submissions').select('*').order('created_at', { ascending:false }).limit(1000),
     sb.from('proposals').select('*').order('created_at'),
     sb.from('sales_targets').select('*').order('start_date'),
@@ -1041,7 +1043,7 @@ async function loadAll(){
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
   state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || [];
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings] = res.slice(22).map(r => r.data||[]);
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings] = res.slice(22).map(r => r.data||[]);
   if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
@@ -3435,6 +3437,7 @@ function viewTour(id){
       <div class="kpi ${balEnd < 0 ? 'bad' : ''}"><span>Saldo final previsto</span><strong>${eur(balEnd)}</strong><small class="fk">${future.length ? `depois de ${future.length} movimento${future.length === 1 ? '' : 's'} previsto${future.length === 1 ? '' : 's'} (${future.map(e => esc(e.category)).join(', ')})` : 'igual ao saldo de hoje'}</small></div>
     </div>
     ${tourExpensesCards(t)}
+    ${tourResultsCard(t)}
     <div class="grid g2" style="margin-bottom:20px">
       <div class="card recon"><h3>${icon('calc')}Conciliação bancária <span class="chip" style="margin-left:auto">Só equipa · o artista não vê</span></h3>
         ${bank ? `<div class="recon-grid">
@@ -3495,6 +3498,7 @@ function tourEntryForm(tourId, e){
       { name:'kind', label:'Movimento', type:'select', options:[['debito','Débito · despesa / saída'],['credito','Crédito · venda / entrada']], half:true },
       { name:'category', label:'Tipo', type:'select', options:TOUR_CATS.map(c => [c, c]), half:true },
       { name:'entity', label:'Entidade', list:'dl-tourent', half:true, placeholder:'Ex.: Etnaga, Booking, Amazon' },
+      { name:'show_id', label:'Data da tour', type:'select', empty:'— (nenhuma)', options: tourShows(tourId).map(y => [y.id, showLbl(y)]), half:true },
       { name:'description', label:'Descrição', type:'textarea' },
       { name:'amount', label: auto ? 'Valor (calculado automaticamente)' : 'Valor com IVA (€)', type:'number', required:!auto, half:true },
       { name:'vat_rate', label:'Taxa de IVA', type:'select', options:VAT_OPTS, half:true },
@@ -3510,7 +3514,7 @@ function tourEntryForm(tourId, e){
     calc: v => { if(v.amount == null) return ''; const net = num(v.amount) / (1 + num(v.vat_rate) / 100); return `Sem IVA <b>${eur(net)}</b> · IVA ${eur(num(v.amount) - net)}${TOUR_NOFIN.includes(v.category) ? ' · este tipo não entra no Financeiro' : ''}${t?.fin_since && v.entry_date && v.entry_date < t.fin_since ? ' · data anterior ao início do Financeiro' : ''}`; },
     onSubmit: async v => {
       const pos = e ? e.position : Math.max(0, ...state.tour_entries.filter(x => x.tour_id === tourId).map(x => x.position || 0)) + 1;
-      const row = { ...v, tour_id: tourId, vat_rate: +v.vat_rate || 0, amount: Math.abs(num(v.amount)), position: pos, ticket_sale: v.kind === 'credito' && !!v.ticket_sale };
+      const row = { ...v, show_id: v.show_id || null, tour_id: tourId, vat_rate: +v.vat_rate || 0, amount: Math.abs(num(v.amount)), position: pos, ticket_sale: v.kind === 'credito' && !!v.ticket_sale };
       if(auto) delete row.amount;
       await save('tour_entries', row, e?.id);
       await reloadTour(tourId);
@@ -5788,7 +5792,7 @@ function tourExpensesCards(t){
       ${done.length ? `<button class="btn sm ghost" data-act="ui" data-k="texpAll" data-v="${showAll ? '' : t.id}" style="margin-top:8px">${showAll ? 'Esconder' : 'Ver'} aprovadas e recusadas (${done.length})</button>${showAll ? `<div class="rows">${done.map(subRow).join('')}</div>` : ''}` : ''}
     </div>
     <div class="card"><h3>${icon('cal')}Datas da tour <span class="faint" style="font-weight:500">${shows.length}</span><button class="btn sm" data-act="tshow-new" data-id="${t.id}">${icon('plus')}Data</button></h3>
-      ${shows.length ? `<div class="rows">${shows.map(s => `<div class="row"><div class="t"><button class="link" data-act="tshow-edit" data-id="${s.id}">${esc(fmtDate(s.show_date))} · ${esc(s.name || s.city || 'Data')}</button><div class="s">${esc([s.city, s.venue].filter(Boolean).join(' · ') || '—')}</div></div><span class="faint tsm">${byShow[s.id] ? 'despesas ' + eur(byShow[s.id]) : ''}</span></div>`).join('')}</div>`
+      ${shows.length ? `<div class="rows">${shows.map(s => `<div class="row"><div class="t"><button class="link" data-act="tshow-plan" data-id="${s.id}">${esc(fmtDate(s.show_date))} · ${esc(s.name || s.city || 'Data')}</button><div class="s">${esc([s.city, s.venue].filter(Boolean).join(' · ') || '—')}</div></div><span class="faint tsm">${byShow[s.id] ? 'despesas ' + eur(byShow[s.id]) : ''}</span></div>`).join('')}</div>`
         : '<div class="empty">Sem datas. Acrescenta cada espetáculo (data, cidade e sala): é a lista que o artista escolhe ao enviar uma fatura.</div>'}
     </div></div>`;
 }
@@ -5898,12 +5902,84 @@ function texpInternalForm(tourId){
   });
 }
 
+/* ---------- tour: previsão e resultado por data ---------- */
+const showBudget = sid => state.tour_show_budget.filter(b => b.show_id === sid);
+function showResult(s){
+  const ents = state.tour_entries.filter(e => e.show_id === s.id && !TOUR_NOFIN.includes(e.category)), bud = showBudget(s.id);
+  const sum2 = (a, k) => a.filter(x => x.kind === k).reduce((t, x) => t + num(x.amount), 0);
+  const rC = sum2(ents, 'credito'), rD = sum2(ents, 'debito'), pC = sum2(bud, 'credito'), pD = sum2(bud, 'debito');
+  return { rC, rD, pC, pD, real: rC - rD, prev: pC - pD, n: ents.length, nb: bud.length };
+}
+function tourResultsCard(t){
+  const shows = tourShows(t.id); if(!shows.length) return '';
+  const rows = shows.map(s => ({ s, r: showResult(s) })), today = todayISO();
+  const tot = rows.reduce((a, { r }) => { Object.keys(r).forEach(k => a[k] = (a[k] || 0) + r[k]); return a; }, {});
+  const cell = (v, pos) => v ? `<span class="${pos == null ? '' : v < 0 ? 'negc' : 'pos'}">${eur(v)}</span>` : '<span class="faint">—</span>';
+  const dev = (a, b) => { const d = a - b; return Math.abs(d) < 0.005 ? '<span class="faint">0</span>' : `<span class="${d < 0 ? 'negc' : 'pos'}">${d > 0 ? '+' : '−'}${eur(Math.abs(d))}</span>`; };
+  return `<div class="card" style="margin-bottom:20px"><h3>${icon('calc')}Resultado por data <span class="chip" style="margin-left:auto">Só equipa</span></h3>
+    <div style="overflow-x:auto"><table class="taxtbl showres"><thead><tr><th>Data</th><th class="r">Receitas prev.</th><th class="r">Receitas reais</th><th class="r">Despesas prev.</th><th class="r">Despesas reais</th><th class="r">Resultado prev.</th><th class="r">Resultado real</th><th class="r">Desvio</th></tr></thead><tbody>
+    ${rows.map(({ s, r }) => `<tr class="${s.show_date > today ? 'fut' : ''}"><td><button class="link" data-act="tshow-plan" data-id="${s.id}" style="font-weight:600">${esc(fmtShort(s.show_date))} · ${esc(s.city || s.name || '')}</button>${!r.nb ? '<div class="faint" style="font-size:11.5px">sem previsão</div>' : ''}</td>
+      <td class="r">${cell(r.pC)}</td><td class="r">${cell(r.rC)}</td><td class="r">${cell(r.pD)}</td><td class="r">${cell(r.rD)}</td><td class="r money">${cell(r.prev, 1)}</td><td class="r money">${r.n ? cell(r.real, 1) : '<span class="faint">—</span>'}</td><td class="r">${r.n && r.nb ? dev(r.real, r.prev) : '<span class="faint">—</span>'}</td></tr>`).join('')}
+    </tbody><tfoot><tr class="trow"><td>Total</td><td class="r">${eur(tot.pC)}</td><td class="r">${eur(tot.rC)}</td><td class="r">${eur(tot.pD)}</td><td class="r">${eur(tot.rD)}</td><td class="r">${eur(tot.prev)}</td><td class="r">${eur(tot.real)}</td><td class="r">${dev(tot.real, tot.prev)}</td></tr></tfoot></table></div>
+    <div class="faint" style="font-size:12px;margin-top:10px">Clica numa data para ver e editar a previsão e associar movimentos da conta corrente. Valores com IVA. O "real" só conta movimentos associados a cada data (as faturas aprovadas ficam associadas sozinhas); IVA e % Are&amp;Be não entram.</div></div>`;
+}
+function showPlanDialog(sid){
+  const dlg = document.createElement('dialog'); dlg.className = 'modal wide'; document.body.append(dlg);
+  const close = () => { dlg.close(); dlg.remove(); render(); };
+  const draw = () => {
+    const s = byId('tour_shows', sid); if(!s){ close(); return; }
+    const bud = showBudget(sid), ents = state.tour_entries.filter(e => e.show_id === sid), r = showResult(s);
+    const cats = [...new Set([...bud.map(b => b.kind + '|' + b.category), ...ents.filter(e => !TOUR_NOFIN.includes(e.category)).map(e => e.kind + '|' + e.category)])].sort((a, b) => a.localeCompare(b));
+    const near = state.tour_entries.filter(e => e.tour_id === s.tour_id && !e.show_id && !TOUR_NOFIN.includes(e.category) && Math.abs(daysBetween(e.entry_date, s.show_date)) <= 3);
+    dlg.innerHTML = `<form novalidate><header><h2>${esc(fmtDate(s.show_date))} · ${esc(s.name || s.city || 'Data')}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+      <div class="body">
+        <div class="kpis" style="margin-bottom:14px"><div class="kpi"><span>Resultado previsto</span><strong>${eur(r.prev)}</strong><small class="fk">${eur(r.pC)} receitas − ${eur(r.pD)} despesas</small></div>
+          <div class="kpi hl"><span>Resultado real</span><strong>${r.n ? eur(r.real) : '—'}</strong><small class="fk">${eur(r.rC)} receitas − ${eur(r.rD)} despesas</small></div></div>
+        ${cats.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Categoria</th><th class="r">Previsto</th><th class="r">Real</th><th class="r">Diferença</th></tr></thead><tbody>${cats.map(k => { const [kind, c] = k.split('|'); const p = bud.filter(b => b.kind === kind && b.category === c).reduce((a, b) => a + num(b.amount), 0), q = ents.filter(e => e.kind === kind && e.category === c).reduce((a, e) => a + num(e.amount), 0), d = q - p, bad = kind === 'debito' ? d > 0.005 : d < -0.005;
+          return `<tr><td>${esc(c)}${kind === 'credito' ? ' <span class="chip ok">receita</span>' : ''}</td><td class="r">${p ? eur(p) : '—'}</td><td class="r">${q ? eur(q) : '—'}</td><td class="r ${bad ? 'negc' : Math.abs(d) > 0.005 ? 'pos' : 'faint'}">${Math.abs(d) < 0.005 ? '0' : (d > 0 ? '+' : '−') + eur(Math.abs(d))}</td></tr>`; }).join('')}</tbody></table></div>` : ''}
+        <div class="subhead">Previsão <button type="button" class="btn sm" data-new>${icon('plus')}Linha prevista</button></div>
+        ${bud.length ? `<div class="rows">${bud.sort((a, b) => a.kind.localeCompare(b.kind) || a.category.localeCompare(b.category)).map(b => `<div class="row"><div class="t"><button type="button" class="link" data-edit="${b.id}">${esc(b.category)}${b.description ? ' · ' + esc(b.description) : ''}</button><div class="s">${b.kind === 'credito' ? 'Receita prevista' : 'Despesa prevista'}</div></div><span class="money ${b.kind === 'credito' ? 'pos' : ''}">${eur(b.amount)}</span></div>`).join('')}</div>` : '<div class="empty" style="padding:12px">Sem previsão para esta data.</div>'}
+        <div class="subhead">Movimentos reais associados <span class="faint">${ents.length}</span></div>
+        ${ents.length ? `<div class="rows">${ents.map(e => `<div class="row"><div class="t">${esc(e.category)}${e.entity ? ' · ' + esc(e.entity) : ''}<div class="s">${esc(fmtShort(e.entry_date))}${e.description ? ' · ' + esc(e.description) : ''}</div></div><span class="money ${e.kind === 'credito' ? 'pos' : 'negc'}">${eur(e.amount)}</span><button type="button" class="icon-btn" data-unlink="${e.id}" title="Desassociar desta data">✕</button></div>`).join('')}</div>` : '<div class="empty" style="padding:12px">Ainda sem movimentos associados.</div>'}
+        ${near.length ? `<div class="subhead">Movimentos sem data, perto de ${esc(fmtShort(s.show_date))}</div><div class="rows">${near.map(e => `<div class="row"><div class="t">${esc(e.category)}${e.entity ? ' · ' + esc(e.entity) : ''}<div class="s">${esc(fmtShort(e.entry_date))}${e.description ? ' · ' + esc(e.description) : ''}</div></div><span class="money">${eur(e.amount)}</span><button type="button" class="btn sm" data-link="${e.id}">Associar</button></div>`).join('')}</div>` : ''}
+      </div><div class="ferr" data-err></div><footer><button type="button" class="btn ghost" data-editshow>${icon('edit')}Editar data</button><span class="sp"></span><button type="button" class="btn primary" data-close>Fechar</button></footer></form>`;
+    const err = dlg.querySelector('[data-err]');
+    const run = async fn => { err.textContent = ''; try{ await fn(); draw(); }catch(e){ err.textContent = errMsg(e); } };
+    dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    dlg.querySelector('[data-new]').addEventListener('click', () => showBudgetForm(s, null, draw));
+    dlg.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => showBudgetForm(s, byId('tour_show_budget', b.dataset.edit), draw)));
+    dlg.querySelectorAll('[data-link]').forEach(b => b.addEventListener('click', () => run(() => save('tour_entries', { show_id: sid }, b.dataset.link))));
+    dlg.querySelectorAll('[data-unlink]').forEach(b => b.addEventListener('click', () => run(() => save('tour_entries', { show_id: null }, b.dataset.unlink))));
+    dlg.querySelector('[data-editshow]').addEventListener('click', () => { close(); tourShowForm(null, s); });
+  };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  draw(); dlg.showModal();
+}
+function showBudgetForm(s, b, after){
+  openForm({
+    title: b ? 'Editar linha prevista' : 'Nova linha prevista', submitLabel: b ? 'Guardar' : 'Adicionar',
+    intro: esc(`${fmtDate(s.show_date)} · ${s.name || s.city || ''}`),
+    values: b ? { ...b } : { kind: 'debito', category: 'Alojamento' },
+    fields: [
+      { name:'kind', label:'Tipo', type:'select', options:[['debito','Despesa prevista'],['credito','Receita prevista']], half:true },
+      { name:'category', label:'Categoria', type:'select', options: TOUR_CATS.filter(c => !TOUR_NOFIN.includes(c)).map(c => [c, c]), half:true },
+      { name:'description', label:'Descrição', placeholder:'Ex.: 2 quartos, 1 noite' },
+      { name:'amount', label:'Valor previsto com IVA (€)', type:'number', required:true },
+    ],
+    onChange: (form, v, ev) => { if(ev?.target?.name === 'kind' && v.kind === 'credito') form.elements.category.value = 'Vendas'; },
+    onSubmit: async v => { await save('tour_show_budget', { ...v, amount: Math.abs(num(v.amount)), tour_id: s.tour_id, show_id: s.id }, b?.id); setTimeout(after, 0); },
+    onDelete: b ? async () => { await remove('tour_show_budget', b.id); setTimeout(after, 0); } : null,
+    okMsg: 'Previsão guardada.',
+  });
+}
+
 const ACTIONS = {
   logout: () => sb.auth.signOut(),
   refresh: () => act(async () => { await loadAll(); render(); loadUnread(); }, 'Atualizado.'),
   notif: () => notifDialog(),
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
+  'tshow-plan': d => showPlanDialog(d.id),
   'tshow-new': d => tourShowForm(d.id, null),
   'tshow-edit': d => tourShowForm(null, byId('tour_shows', d.id)),
   'texp-link': d => act(() => save('tours', { upload_enabled: d.v === '1' }, d.id), d.v === '1' ? 'Link ativo. Copia-o e envia ao artista.' : 'Link desativado.'),
