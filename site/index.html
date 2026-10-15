@@ -685,6 +685,8 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .ind-h{font-family:var(--display);font-size:16px;margin:18px 0 10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.ind-h .faint{font-family:var(--mono);font-size:11.5px;font-weight:400}
 .kpi.ind .how{margin-top:8px}.kpi.ind .how summary{font-family:var(--mono);font-size:11px;color:var(--muted);cursor:pointer;list-style:none}.kpi.ind .how summary::-webkit-details-marker{display:none}.kpi.ind .how summary::before{content:"ⓘ ";}
 .kpi.ind .how p{font-size:12.5px;color:var(--body);margin:6px 0 0;line-height:1.45}.kpi.ind.warn strong{color:var(--danger)}
+.row.texp .btn{flex:none}.row.texp.recusada .t{opacity:.7}
+@media (max-width:600px){ .row.texp{flex-wrap:wrap} .row.texp .t{flex:1 1 100%} }
 </style>
 </head>
 <body>
@@ -820,7 +822,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1028,6 +1030,8 @@ async function loadAll(){
     sb.from('tours').select('*').order('start_date'),
     fetchAll(() => sb.from('tour_entries').select('*').order('entry_date').order('id')),
     sb.from('tour_bank_balances').select('*').order('balance_date'),
+    sb.from('tour_shows').select('*').order('show_date'),
+    sb.from('tour_expense_submissions').select('*').order('created_at', { ascending:false }).limit(1000),
     sb.from('proposals').select('*').order('created_at'),
     sb.from('sales_targets').select('*').order('start_date'),
     sb.from('sales_meetings').select('*').order('meeting_date'),
@@ -1037,7 +1041,7 @@ async function loadAll(){
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
   state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || [];
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.proposals, state.sales_targets, state.sales_meetings] = res.slice(22).map(r => r.data||[]);
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings] = res.slice(22).map(r => r.data||[]);
   if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
@@ -3410,7 +3414,7 @@ function viewTour(id){
     return `${sep}<tr class="${fut ? 'fut' : ''}">
       <td>${esc(fmtShort(e.entry_date))}${fut ? '<div><span class="chip warn">Previsto</span></div>' : ''}</td>
       <td>${esc(e.category)}${e.auto_calc ? `<div><span class="chip info" title="Calculado automaticamente">auto · ${num(t.arebe_pct)}%</span></div>` : ''}${e.kind === 'credito' && e.ticket_sale ? '<div class="fin-off">bilhetes</div>' : ''}</td><td class="wrap">${esc(e.entity || '—')}</td>
-      <td class="wrap desc">${e.description ? esc(e.description).split('\n').join('<br>') : '<span class="faint">—</span>'}</td>
+      <td class="wrap desc">${e.description ? esc(e.description).split('\n').join('<br>') : '<span class="faint">—</span>'}${e.file_path ? `<div><button class="link u" data-act="tentry-file" data-id="${e.id}" style="font-size:12px">${icon('doc')} ${esc(e.file_name || 'fatura')}</button></div>` : ''}</td>
       <td class="r money pos">${e.kind === 'credito' ? eur(e.amount) : ''}</td>
       <td class="r money negc">${e.kind === 'debito' ? eur(e.amount) : ''}</td>
       <td class="r money ${bal < 0 ? 'negc' : ''}">${eur(bal)}</td>
@@ -3430,6 +3434,7 @@ function viewTour(id){
       <div class="kpi hl"><span>Saldo hoje</span><strong>${eur(balNow)}</strong><small class="fk">movimentos até ${esc(fmtShort(today))}</small></div>
       <div class="kpi ${balEnd < 0 ? 'bad' : ''}"><span>Saldo final previsto</span><strong>${eur(balEnd)}</strong><small class="fk">${future.length ? `depois de ${future.length} movimento${future.length === 1 ? '' : 's'} previsto${future.length === 1 ? '' : 's'} (${future.map(e => esc(e.category)).join(', ')})` : 'igual ao saldo de hoje'}</small></div>
     </div>
+    ${tourExpensesCards(t)}
     <div class="grid g2" style="margin-bottom:20px">
       <div class="card recon"><h3>${icon('calc')}Conciliação bancária <span class="chip" style="margin-left:auto">Só equipa · o artista não vê</span></h3>
         ${bank ? `<div class="recon-grid">
@@ -5750,12 +5755,163 @@ function comIndicators(){
     </div>`;
 }
 
+/* ---------- tour: datas e faturas enviadas pelo artista ---------- */
+const TOUR_EXP_CATS = ['Alimentação','Alojamento','Deslocações','Material','Aluguer de Salas','Cachets','Publicidade','Despesas Bancárias','Outros'];
+const tourShows = tid => state.tour_shows.filter(s => s.tour_id === tid).sort((a, b) => String(a.show_date).localeCompare(String(b.show_date)));
+const showLbl = s => s ? `${fmtShort(s.show_date)} · ${s.name || s.city || s.venue || 'Data'}` : 'Sem data';
+const tourUploadLink = t => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}faturas.html?t=${t.upload_token}`;
+const tourSlug = s => String(s || 'local').normalize('NFD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'local';
+async function openStorageFile(path, name){
+  const w = window.open('', '_blank');
+  const { data, error } = await sb.storage.from('project-files').createSignedUrl(path, 300);
+  if(error){ if(w) w.close(); toast(errMsg(error), 'error'); return; }
+  if(w) w.location.href = data.signedUrl; else location.href = data.signedUrl;
+}
+function tourExpensesCards(t){
+  const shows = tourShows(t.id), subs = state.tour_expense_submissions.filter(x => x.tour_id === t.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const pend = subs.filter(x => x.status === 'pendente'), done = subs.filter(x => x.status !== 'pendente');
+  const showAll = state.ui.texpAll === t.id;
+  const byShow = {}; tourEntries(t.id).filter(e => e.show_id && e.kind === 'debito').forEach(e => { byShow[e.show_id] = (byShow[e.show_id] || 0) + num(e.amount); });
+  const link = tourUploadLink(t);
+  const subRow = x => { const s = state.tour_shows.find(y => y.id === x.show_id);
+    return `<div class="row texp ${x.status}"><div class="t"><button class="link" data-act="texp-file" data-id="${x.id}">${icon('doc')} ${esc(x.file_name || 'Fatura')}</button>
+      <div class="s">${esc(showLbl(s))} · ${esc(x.category)}${x.supplier ? ' · ' + esc(x.supplier) : ''}${x.description ? ' · ' + esc(x.description) : ''}${x.source === 'interno' ? ' · registada pela equipa' : ''}${x.status === 'recusada' && x.reject_reason ? ` · <span style="color:var(--danger)">${esc(x.reject_reason)}</span>` : ''}</div></div>
+      <span class="money">${eur(x.amount)}</span>
+      ${x.status === 'pendente' ? `<button class="btn sm primary" data-act="texp-ok" data-id="${x.id}">${icon('check')}Aprovar</button><button class="btn sm ghost danger" data-act="texp-no" data-id="${x.id}">Recusar</button>` : `<span class="chip ${x.status === 'aprovada' ? 'ok' : 'danger'}">${x.status === 'aprovada' ? 'Aprovada' : 'Recusada'}</span>`}</div>`; };
+  return `<div class="grid g2" style="margin-bottom:20px">
+    <div class="card"><h3>${icon('doc')}Faturas do artista ${pend.length ? `<span class="chip warn">${pend.length} por aprovar</span>` : ''}<button class="btn sm" data-act="texp-new" data-id="${t.id}">${icon('plus')}Fatura</button></h3>
+      ${t.upload_enabled ? `<div class="muted" style="font-size:13px">Link para ${esc(t.artist_name || 'o artista')} enviar as faturas, uma a uma:</div>
+        <div class="linkbox"><input readonly value="${esc(link)}" aria-label="Link de envio de faturas"><button class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button><a class="btn sm ghost" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}</a></div>
+        <button class="btn sm ghost" data-act="texp-link" data-id="${t.id}" data-v="0" style="margin-bottom:8px">Desativar link</button>`
+        : `<p class="muted" style="font-size:13.5px;margin:0 0 10px">Ativa um link privado para ${esc(t.artist_name || 'o artista')} enviar as faturas das despesas pelo telemóvel. Cada fatura fica aqui à espera da vossa aprovação antes de entrar na conta corrente.</p><button class="btn sm primary" data-act="texp-link" data-id="${t.id}" data-v="1" ${shows.length ? '' : 'disabled title="Acrescenta primeiro as datas da tour"'}>${icon('send')}Ativar link</button>${shows.length ? '' : '<div class="faint" style="font-size:12px;margin-top:6px">Acrescenta primeiro as datas da tour (ao lado).</div>'}`}
+      ${pend.length ? `<div class="sec-title">Por aprovar</div><div class="rows">${pend.map(subRow).join('')}</div>` : subs.length ? '<div class="faint" style="font-size:13px;margin-top:8px">Nada por aprovar.</div>' : ''}
+      ${done.length ? `<button class="btn sm ghost" data-act="ui" data-k="texpAll" data-v="${showAll ? '' : t.id}" style="margin-top:8px">${showAll ? 'Esconder' : 'Ver'} aprovadas e recusadas (${done.length})</button>${showAll ? `<div class="rows">${done.map(subRow).join('')}</div>` : ''}` : ''}
+    </div>
+    <div class="card"><h3>${icon('cal')}Datas da tour <span class="faint" style="font-weight:500">${shows.length}</span><button class="btn sm" data-act="tshow-new" data-id="${t.id}">${icon('plus')}Data</button></h3>
+      ${shows.length ? `<div class="rows">${shows.map(s => `<div class="row"><div class="t"><button class="link" data-act="tshow-edit" data-id="${s.id}">${esc(fmtDate(s.show_date))} · ${esc(s.name || s.city || 'Data')}</button><div class="s">${esc([s.city, s.venue].filter(Boolean).join(' · ') || '—')}</div></div><span class="faint tsm">${byShow[s.id] ? 'despesas ' + eur(byShow[s.id]) : ''}</span></div>`).join('')}</div>`
+        : '<div class="empty">Sem datas. Acrescenta cada espetáculo (data, cidade e sala): é a lista que o artista escolhe ao enviar uma fatura.</div>'}
+    </div></div>`;
+}
+function tourShowForm(tourId, s){
+  const t = tourOf(tourId || s?.tour_id);
+  openForm({
+    title: s ? 'Editar data' : 'Nova data da tour', submitLabel: s ? 'Guardar' : 'Adicionar',
+    values: s ? { ...s } : { name: `${t?.name || 'Tour'} ` },
+    fields: [
+      { name:'show_date', label:'Data do espetáculo', type:'date', required:true, half:true },
+      { name:'city', label:'Cidade / local', required:true, half:true, placeholder:'Ex.: Ponta Delgada', hint:'Usado no nome dos ficheiros (data-local)' },
+      { name:'name', label:'Nome', placeholder:'Ex.: Tour Vistoria Açores' },
+      { name:'venue', label:'Sala', placeholder:'Ex.: Teatro Micaelense' },
+      { name:'notes', label:'Notas', type:'textarea' },
+    ],
+    onSubmit: async v => { await save('tour_shows', { ...v, name: (v.name || '').trim() || null, tour_id: s?.tour_id || tourId }, s?.id); },
+    onDelete: s ? async () => { await remove('tour_shows', s.id); } : null,
+    deleteConfirm: s ? 'As faturas e movimentos desta data ficam, mas sem data associada. Carrega de novo para confirmar.' : null,
+    okMsg: s ? 'Data guardada.' : 'Data adicionada.',
+  });
+}
+async function texpCreateEntry(x, v){
+  const t = tourOf(x.tour_id), s = state.tour_shows.find(y => y.id === (v.show_id || x.show_id));
+  const pos = Math.max(0, ...state.tour_entries.filter(e => e.tour_id === x.tour_id).map(e => e.position || 0)) + 1;
+  const desc = [s ? (s.name || s.city) : null, v.description].filter(Boolean).join(' · ');
+  const entry = await save('tour_entries', { tour_id: x.tour_id, entry_date: v.entry_date, kind: 'debito', category: v.category, entity: v.entity || null,
+    description: desc || null, amount: Math.abs(num(v.amount)), vat_rate: +v.vat_rate || 0, in_finance: !!v.in_finance, position: pos,
+    show_id: s?.id || null, file_path: x.file_path || null, file_name: x.file_name || null, notes: x.invoice_date ? `Data da fatura: ${fmtDate(x.invoice_date)}` : null });
+  return entry;
+}
+function texpApproveForm(x){
+  const s = state.tour_shows.find(y => y.id === x.show_id);
+  openForm({
+    title: 'Aprovar fatura', submitLabel: 'Aprovar e lançar na conta corrente',
+    intro: `<button type="button" class="btn sm" data-act="texp-file" data-id="${x.id}">${icon('doc')}Ver a fatura (${esc(x.file_name || 'ficheiro')})</button><div class="faint" style="font-size:12.5px;margin-top:6px">Confirma ou corrige os dados que o artista preencheu.</div>`,
+    values: { entry_date: s?.show_date || x.invoice_date || todayISO(), show_id: x.show_id || '', category: x.category, entity: x.supplier || '', description: x.description || '', amount: x.amount, vat_rate: String(x.vat_rate != null ? num(x.vat_rate) : tourDefRate(x.category, 'debito')), in_finance: true },
+    fields: [
+      { name:'show_id', label:'Data da tour', type:'select', empty:'—', options: tourShows(x.tour_id).map(y => [y.id, showLbl(y)]), half:true },
+      { name:'entry_date', label:'Data do movimento', type:'date', required:true, half:true },
+      { name:'category', label:'Tipo', type:'select', options: TOUR_CATS.map(c => [c, c]), half:true },
+      { name:'entity', label:'Entidade / fornecedor', half:true },
+      { name:'amount', label:'Valor com IVA (€)', type:'number', required:true, half:true },
+      { name:'vat_rate', label:'Taxa de IVA', type:'select', options: VAT_OPTS, half:true },
+      { name:'description', label:'Descrição' },
+      { name:'in_finance', label:'Contar no Financeiro da Are&Be', type:'checkbox' },
+    ],
+    onChange: (form, v, ev) => { if(ev?.target?.name === 'show_id'){ const y = state.tour_shows.find(z => z.id === v.show_id); if(y) form.elements.entry_date.value = y.show_date; } if(ev?.target?.name === 'category') form.elements.vat_rate.value = String(tourDefRate(v.category, 'debito')); },
+    onSubmit: async v => {
+      const entry = await texpCreateEntry(x, v);
+      await save('tour_expense_submissions', { status: 'aprovada', entry_id: entry.id, show_id: v.show_id || x.show_id, reviewed_by: me.id, reviewed_at: new Date().toISOString(), amount: Math.abs(num(v.amount)), category: v.category }, x.id);
+      await reloadTour(x.tour_id);
+    },
+    okMsg: 'Fatura aprovada e lançada na conta corrente.',
+  });
+}
+function texpRejectForm(x){
+  openForm({
+    title: 'Recusar fatura', submitLabel: 'Recusar',
+    intro: esc(`${x.file_name || 'Fatura'} · ${eur(x.amount)}`),
+    values: {},
+    fields: [{ name:'reject_reason', label:'Motivo (o artista vê-o no link)', required:true, placeholder:'Ex.: fatura sem NIF da Are&Be; fatura repetida; despesa não incluída' }],
+    onSubmit: async v => { await save('tour_expense_submissions', { status: 'recusada', reject_reason: v.reject_reason, reviewed_by: me.id, reviewed_at: new Date().toISOString() }, x.id); },
+    okMsg: 'Fatura recusada.',
+  });
+}
+function texpInternalForm(tourId){
+  const shows = tourShows(tourId);
+  if(!shows.length){ toast('Acrescenta primeiro as datas da tour.', 'error'); return; }
+  const today = todayISO(), def = [...shows].reverse().find(s => s.show_date <= today) || shows[0];
+  openForm({
+    title: 'Registar fatura', submitLabel: 'Guardar e lançar',
+    intro: 'Para faturas que vos chegam por email ou WhatsApp. Fica logo aprovada e lançada na conta corrente, com o ficheiro anexado e o nome data-local.',
+    values: { show_id: def.id, entry_date: def.show_date, category: 'Alojamento', vat_rate: String(tourDefRate('Alojamento', 'debito')), in_finance: true },
+    fields: [
+      { name:'file', label:'Fatura (fotografia ou PDF)', type:'file' },
+      { name:'show_id', label:'Data da tour', type:'select', options: shows.map(y => [y.id, showLbl(y)]), half:true },
+      { name:'entry_date', label:'Data do movimento', type:'date', required:true, half:true },
+      { name:'category', label:'Tipo', type:'select', options: TOUR_EXP_CATS.map(c => [c, c]), half:true },
+      { name:'entity', label:'Entidade / fornecedor', half:true },
+      { name:'amount', label:'Valor com IVA (€)', type:'number', required:true, half:true },
+      { name:'vat_rate', label:'Taxa de IVA', type:'select', options: VAT_OPTS, half:true },
+      { name:'description', label:'Descrição' },
+      { name:'in_finance', label:'Contar no Financeiro da Are&Be', type:'checkbox' },
+    ],
+    onChange: (form, v, ev) => { if(ev?.target?.name === 'show_id'){ const y = state.tour_shows.find(z => z.id === v.show_id); if(y) form.elements.entry_date.value = y.show_date; } if(ev?.target?.name === 'category') form.elements.vat_rate.value = String(tourDefRate(v.category, 'debito')); },
+    validate: v => !(num(v.amount) > 0) ? 'Indica o valor da fatura.' : null,
+    onSubmit: async v => {
+      const fileEl = [...document.querySelectorAll('dialog[open] input[type=file]')].pop(), fl = fileEl?.files?.[0];
+      const s = state.tour_shows.find(y => y.id === v.show_id);
+      let path = null, file_name = null;
+      if(fl){
+        if(fl.size > 15 * 1024 * 1024) throw new Error('O ficheiro tem mais de 15 MB.');
+        const n = state.tour_expense_submissions.filter(z => z.show_id === s.id).length;
+        const ext = (fl.name.match(/[.]([a-zA-Z0-9]{2,5})$/) || [, fl.type === 'application/pdf' ? 'pdf' : 'jpg'])[1].toLowerCase();
+        file_name = `${s.show_date}-${tourSlug(s.city || s.name || s.venue)}${n ? '-' + (n + 1) : ''}.${ext}`;
+        path = `tour/${tourId}/${s.show_date}/${crypto.randomUUID().slice(0, 8)}-${file_name}`;
+        const up = await sb.storage.from('project-files').upload(path, fl, { contentType: fl.type || 'application/octet-stream', upsert: false });
+        if(up.error) throw up.error;
+      }
+      const sub = await save('tour_expense_submissions', { tour_id: tourId, show_id: s.id, file_path: path, file_name, mime: fl?.type || null, size: fl?.size || null,
+        amount: Math.abs(num(v.amount)), category: v.category, vat_rate: +v.vat_rate || 0, supplier: v.entity || null, description: v.description || null, source: 'interno', submitted_by: me.id, status: 'pendente' });
+      const entry = await texpCreateEntry(sub, v);
+      await save('tour_expense_submissions', { status: 'aprovada', entry_id: entry.id, reviewed_by: me.id, reviewed_at: new Date().toISOString() }, sub.id);
+      await reloadTour(tourId);
+    },
+    okMsg: 'Fatura registada e lançada na conta corrente.',
+  });
+}
+
 const ACTIONS = {
   logout: () => sb.auth.signOut(),
   refresh: () => act(async () => { await loadAll(); render(); loadUnread(); }, 'Atualizado.'),
   notif: () => notifDialog(),
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
+  'tshow-new': d => tourShowForm(d.id, null),
+  'tshow-edit': d => tourShowForm(null, byId('tour_shows', d.id)),
+  'texp-link': d => act(() => save('tours', { upload_enabled: d.v === '1' }, d.id), d.v === '1' ? 'Link ativo. Copia-o e envia ao artista.' : 'Link desativado.'),
+  'texp-new': d => texpInternalForm(d.id),
+  'texp-ok': d => { const x = byId('tour_expense_submissions', d.id); if(x) texpApproveForm(x); },
+  'texp-no': d => { const x = byId('tour_expense_submissions', d.id); if(x) texpRejectForm(x); },
+  'texp-file': d => { const x = byId('tour_expense_submissions', d.id); if(x?.file_path) openStorageFile(x.file_path, x.file_name); else toast('Sem ficheiro anexado.'); },
+  'tentry-file': d => { const e = state.tour_entries.find(y => y.id === d.id); if(e?.file_path) openStorageFile(e.file_path, e.file_name); },
   'zoho-manual': d => { const x = byId('deals', d.id); if(x) zohoManualForm(x); },
   'zoho-connect': () => { const v = id => document.getElementById(id)?.value.trim(); act(async () => { const r = await zohoCall({ action: 'connect', client_id: v('zcid'), client_secret: v('zcs'), code: v('zcode') }); zohoCals = r.calendars; await zohoBoxInit(true); }, 'Zoho Calendar ligado. Escolham o calendário e carreguem em "Sincronizar oportunidades agora".'); },
   'zoho-resync': (d, el) => { el.disabled = true; el.textContent = 'A sincronizar…'; act(async () => { const r = await zohoCall({ action: 'resync' }); toast(`Sincronizadas ${r.synced} oportunidades${r.failed ? `, ${r.failed} com erro: ${r.error}` : ''}.`, r.failed ? 'error' : undefined); await loadAll(); render(); zohoBoxInit(true); }); },
