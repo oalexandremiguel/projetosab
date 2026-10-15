@@ -79,6 +79,21 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .brand img{height:44px;width:auto;display:block}
 .side a.brand{color:inherit;text-decoration:none}
 .menu-btn{display:none}
+.gsbtn{display:flex;align-items:center;gap:10px;margin:-8px 0 -6px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--muted);font:inherit;font-size:14px;cursor:pointer;text-align:left}
+.gsbtn:hover{border-color:var(--line-strong,var(--accent-line));color:var(--text)}
+.gsbtn span{flex:1}.gsbtn kbd,.gsin kbd{font-family:var(--mono);font-size:10.5px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted)}
+dialog.gsdlg{width:min(640px,calc(100vw - 24px));padding:0;margin-top:10vh;align-self:start}
+.gs{display:flex;flex-direction:column;max-height:72vh}
+.gsin{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.gsin input{flex:1;background:none;border:0;outline:0;color:var(--text);font:inherit;font-size:16px;min-width:0}
+.gsin input::-webkit-search-cancel-button{display:none}
+.gsres{overflow-y:auto;padding:6px 8px 10px}
+.gsg{font-family:var(--mono);font-size:11px;color:var(--muted);padding:10px 10px 4px;text-transform:uppercase;letter-spacing:.05em}
+.gsi{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;color:var(--text);padding:9px 10px;border-radius:10px;cursor:pointer;font:inherit}
+.gsi svg{flex:none;color:var(--muted)}
+.gsi span{display:flex;flex-direction:column;min-width:0}.gsi b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gsi small{color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gsi.on,.gsi:hover{background:var(--accent-soft)}.gsi.on svg{color:var(--accent)}
+.gsempty{padding:22px 12px;color:var(--muted);font-size:14px;text-align:center}
 .brand small{font-family:var(--mono);font-size:12px;color:var(--accent);border:1px solid var(--accent-line);border-radius:100px;padding:3px 10px}
 
 /* ---------- layout ---------- */
@@ -289,7 +304,10 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
   .side .brand{padding:0}
   .side .brand img{height:34px}
   .side .brand small,.me .who{display:none}
-  .me{margin:0 0 0 auto;border:0;padding:0;order:2}
+  .me{margin:0 0 0 auto;border:0;padding:0;order:1}
+  .gsbtn{order:2;margin:0;padding:0;width:42px;height:42px;justify-content:center;flex:none}
+  .gsbtn span,.gsbtn kbd{display:none}
+
   .menu-btn{order:3;position:relative;display:grid;place-items:center;width:42px;height:42px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--text);cursor:pointer;flex:none}
   .side.open .menu-btn{border-color:var(--accent);color:var(--accent)}
   .menu-dot{position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
@@ -1227,6 +1245,57 @@ function route(){
   return { page: parts[0] || 'hoje', id: parts[1] };
 }
 window.addEventListener('hashchange', () => { setMenu(false); if(me){ render(); window.scrollTo(0,0); } });
+/* ---------- pesquisa geral ---------- */
+const STAGE_LBL = s => (DEAL_STAGES.find(x => x[0] === s) || [])[1] || s;
+function searchIndex(){
+  const out = [];
+  const add = (group, ic, title, sub, go, hay) => out.push({ group, ic, title, sub, go, hay: norm(`${title} ${sub} ${hay || ''}`) });
+  state.deals.forEach(d => add('Oportunidades', 'funnel', d.name, [d.client_name, STAGE_LBL(d.stage)].filter(Boolean).join(' · '), { href: `#/oportunidade/${d.id}` }, `${d.client_contact || ''} ${d.client_email || ''} ${d.client_phone || ''}`));
+  state.projects.forEach(p => add('Projetos', 'folder', p.name, [p.client_name, p.event_date ? fmtShort(p.event_date) : ''].filter(Boolean).join(' · '), { href: `#/projeto/${p.id}` }, `${p.client_contact || ''} ${p.location || ''}`));
+  state.clients.forEach(c => add('Clientes', 'building', c.name, [c.nif ? 'NIF ' + c.nif : '', c.email].filter(Boolean).join(' · '), { href: `#/cliente/${c.id}` }, `${c.phone || ''} ${c.city || ''}`));
+  state.client_contacts.forEach(k => { const c = client(k.client_id); add('Contactos', 'user', k.name, [c?.name, k.email || k.phone].filter(Boolean).join(' · '), { href: c ? `#/cliente/${c.id}` : '#/clientes' }, `${k.email || ''} ${k.phone || ''} ${k.role || ''}`); });
+  state.tasks.filter(t => t.status !== 'feito').forEach(t => add('Tarefas', 'check', t.title, [project(t.project_id)?.name, t.due_date ? fmtShort(t.due_date) : ''].filter(Boolean).join(' · '), { act: 'edit-task', id: t.id }));
+  (state.proposals || []).forEach(x => { const to = x.project_id ? `#/projeto/${x.project_id}` : x.deal_id ? `#/oportunidade/${x.deal_id}` : null; if(to) add('Propostas', 'doc', `${x.number} · ${x.title || ''}`, `${eur(x.net)} s/ IVA${x.accepted_at ? ' · aceite' : ''}`, { href: to }, x.client_block?.name || ''); });
+  (state.suppliers || []).forEach(s => add('Fornecedores', 'truck', s.name, [s.category, s.email].filter(Boolean).join(' · '), { act: 'edit-supplier', id: s.id }, `${s.nif || ''} ${s.phone || ''}`));
+  state.newsletters.forEach(n => add('Newsletters', 'send', n.name, [n.send_date ? fmtShort(n.send_date) : '', n.segment].filter(Boolean).join(' · '), { href: `#/newsletter/${n.id}` }, n.subject || ''));
+  (state.tours || []).forEach(t => add('Tours', 'ticket', t.name, t.artist_name || '', { href: `#/tour/${t.id}` }));
+  return out;
+}
+function openSearch(){
+  if(document.querySelector('dialog.gsdlg')) return;
+  const idx = searchIndex();
+  const dlg = document.createElement('dialog'); dlg.className = 'modal gsdlg'; document.body.append(dlg);
+  dlg.innerHTML = `<div class="gs"><label class="gsin">${icon('search')}<input type="search" placeholder="Pesquisar clientes, oportunidades, projetos, contactos…" aria-label="Pesquisar" autocomplete="off" enterkeyhint="go"><kbd>Esc</kbd></label><div class="gsres" role="listbox"></div></div>`;
+  const input = dlg.querySelector('input'), res = dlg.querySelector('.gsres');
+  let items = [], cur = 0;
+  const close = () => { dlg.close(); dlg.remove(); };
+  const go = it => { close(); if(it.go.href){ location.hash = it.go.href; } else if(ACTIONS[it.go.act]) ACTIONS[it.go.act]({ id: it.go.id }); };
+  const draw = () => {
+    const q = norm(input.value);
+    if(!q){ res.innerHTML = '<div class="gsempty">Escreve um nome, email, telefone, NIF ou n.º de proposta.</div>'; items = []; return; }
+    const words = q.split(/ +/).filter(Boolean);
+    const scored = idx.filter(it => words.every(w => it.hay.includes(w))).map(it => { const t = norm(it.title); return { it, s: t === q ? 0 : t.startsWith(q) ? 1 : t.includes(q) ? 2 : 3 }; }).sort((a, b) => a.s - b.s || a.it.title.localeCompare(b.it.title, 'pt'));
+    const groups = {}; scored.forEach(({ it }) => { (groups[it.group] = groups[it.group] || []).length < 6 && groups[it.group].push(it); });
+    items = Object.values(groups).flat(); cur = Math.min(cur, Math.max(0, items.length - 1));
+    let n = 0;
+    res.innerHTML = items.length ? Object.entries(groups).map(([g, list]) => `<div class="gsg">${esc(g)}</div>${list.map(it => { const i = n++; return `<button type="button" class="gsi ${i === cur ? 'on' : ''}" data-i="${i}" role="option">${icon(it.ic)}<span><b>${esc(it.title)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span></button>`; }).join('')}`).join('') : '<div class="gsempty">Sem resultados.</div>';
+  };
+  input.addEventListener('input', () => { cur = 0; draw(); });
+  input.addEventListener('keydown', e => {
+    if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); if(!items.length) return; cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; draw(); res.querySelector('.gsi.on')?.scrollIntoView({ block: 'nearest' }); }
+    else if(e.key === 'Enter'){ e.preventDefault(); if(items[cur]) go(items[cur]); }
+  });
+  res.addEventListener('click', e => { const b = e.target.closest('.gsi'); if(b) go(items[+b.dataset.i]); });
+  dlg.addEventListener('click', e => { if(e.target === dlg) close(); });
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  draw(); dlg.showModal(); input.focus();
+}
+document.addEventListener('keydown', e => {
+  if(!me) return;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') || document.activeElement?.isContentEditable;
+  if((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)){ e.preventDefault(); openSearch(); }
+  else if(e.key === '/' && !typing && !document.querySelector('dialog[open]')){ e.preventDefault(); openSearch(); }
+});
 // telemóvel: menu de 3 traços
 function setMenu(open){
   const side = document.getElementById('side'), btn = document.getElementById('menuBtn'); if(!side || !btn) return;
@@ -1275,6 +1344,7 @@ function shell(){
   return `<div class="app">
     <aside class="side" id="side">
       <a class="brand" href="#/hoje" title="Ir para o início"><img src="${LOGO}" alt="Are&amp;Be · início"><small>Interno</small></a>
+      <button type="button" class="gsbtn" data-act="search" title="Pesquisar (Ctrl K)" aria-label="Pesquisar">${icon('search')}<span>Pesquisar…</span><kbd>${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd></button>
       <button type="button" class="menu-btn" id="menuBtn" aria-label="Abrir menu" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><i class="menu-dot" hidden></i></button>
       <nav class="nav" id="nav">
         <a href="#/hoje" data-p="hoje">${icon('home')}<span class="lbl">O meu dia</span></a>
@@ -1572,7 +1642,7 @@ function budgetCard(p, f, mode){
     : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
     ${calcBox}
     ${clientLinesBox(p, T, lines)}
-    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button><div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span><button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
+    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button><div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <span class="chip ok">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}</span>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : x.viewed_at ? ` · <span class="chip">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</span>` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span>${x.accept_token ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
     ${isDeal ? '' : `    <div class="subhead">Fornecedores a pagar <span class="faint">${f.sp.length?eur(f.payable)+' por pagar':''}</span><button class="btn sm" data-act="new-spay" data-project="${p.id}">${icon('plus')}Pagamento</button></div>
     ${f.sp.length?`<div style="overflow-x:auto"><table class="minitbl">${spRows}</table></div>`:'<div class="empty">Sem pagamentos. Cria-os a partir das linhas do orçamento ou com "+ Pagamento".</div>'}
     <div class="subhead">Faturação ao cliente <span class="faint">${f.bPrice?`${eur(f.rev)} de ${eur(f.bPrice)} orçamentado`:''}</span><button class="btn sm" data-act="bill-client" data-project="${p.id}" data-amount="${toBill}">${icon('plus')}Faturar ao cliente</button></div>
@@ -3631,6 +3701,7 @@ const NOTIF_KINDS = [
   ['project', 'Novo projeto criado ou atribuído a mim'],
   ['digest', 'Resumo diário às 9h: tarefas em atraso, de hoje e de amanhã'],
   ['crm', 'Resumo diário às 9h: próximos passos do CRM para hoje'],
+  ['weekly', 'Resumo à segunda às 9h: follow-ups da semana, propostas sem resposta, pagamentos e vendas da tour'],
   ['upload', 'Documento enviado por um cliente pelo link externo'],
   ['member', 'Pedido de acesso de um novo membro', true],
 ];
@@ -3828,6 +3899,7 @@ function openProposalPrint(d){
 }
 
 /* ---------- proposta: PDF e rascunho no Zoho Mail ---------- */
+const proposalLink = x => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}proposta.html?t=${x.accept_token}`;
 const proposalFileName = x => `Proposta ${x.number}${x.title ? ' - ' + x.title : ''}`.replace(/[^0-9A-Za-zÀ-ÿ&().,' -]+/g, ' ').replace(/ +/g, ' ').trim().slice(0, 110) + '.pdf';
 async function proposalPdf(x){
   const pj = (x.project_id && project(x.project_id)) || (x.deal_id && byId('deals', x.deal_id)) || {};
@@ -3866,9 +3938,11 @@ async function zohoMail(body){
 function proposalMailDialog(x){
   const deal = x.deal_id ? byId('deals', x.deal_id) : null, pj = x.project_id ? project(x.project_id) : null, cb = x.client_block || {};
   const tpl = state.email_templates.find(t => t.kind === 'proposta') || { subject: 'Proposta {numero} · {oportunidade}', body: `Olá {nome},${NL}${NL}Envio em anexo a nossa proposta para {oportunidade}.${NL}${NL}Fico a aguardar o vosso feedback.${NL}${NL}Com os melhores cumprimentos,${NL}{assinatura}` };
-  const vars = { ...tplVars({ deal, project: pj }), numero: x.number, oportunidade: x.title || deal?.name || pj?.name || '' };
+  const vars = { ...tplVars({ deal, project: pj }), numero: x.number, oportunidade: x.title || deal?.name || pj?.name || '', link_proposta: x.accept_token ? proposalLink(x) : '' };
+  let tbody = tpl.body;
+  if(x.accept_token && !/link_proposta/.test(tbody)){ const i = tbody.lastIndexOf(NL + NL); const add = `${NL}${NL}Pode também ver e aceitar a proposta online: {link_proposta}`; tbody = i > 0 ? tbody.slice(0, i) + add + tbody.slice(i) : tbody + add; }
   const first = String(cb.contact || '').trim().split(' ')[0]; if(first) vars.nome = first;
-  const V = { to: cb.email || deal?.client_email || (pj ? projectEmail(pj) : '') || '', subject: fillTpl(tpl.subject, vars), body: fillTpl(tpl.body, vars) };
+  const V = { to: cb.email || deal?.client_email || (pj ? projectEmail(pj) : '') || '', subject: fillTpl(tpl.subject, vars), body: fillTpl(tbody, vars) };
   const fname = proposalFileName(x);
   let st = null, busy = false, pdf = null;
   const getPdf = async () => pdf || (pdf = await proposalPdf(x));
@@ -5232,7 +5306,7 @@ function tplVars(ctx){
   };
 }
 /* ---------- links nas palavras: [texto](https://…) ---------- */
-const LINK_LABEL = { link_satisfacao: 'Avalie-nos aqui', link_reuniao: 'Escolha aqui o melhor horário', link_recusa: 'Dê-nos a sua opinião aqui' };
+const LINK_LABEL = { link_satisfacao: 'Avalie-nos aqui', link_reuniao: 'Escolha aqui o melhor horário', link_recusa: 'Dê-nos a sua opinião aqui', link_proposta: 'ver e aceitar aqui' };
 const MDLINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
 const textOfMd = s => String(s || '').replace(MDLINK, '$1: $2');
 const linkifyEsc = s => s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');
@@ -6369,6 +6443,7 @@ const ACTIONS = {
   notif: () => notifDialog(),
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
+  search: () => { setMenu(false); openSearch(); },
   'tshow-plan': d => showPlanDialog(d.id),
   kjump: (d, el) => { const k = el?.closest('.kjump')?.nextElementSibling, col = k?.children[+d.i]; if(col) k.scrollTo({ left: col.offsetLeft - k.offsetLeft, behavior: 'smooth' }); },
   'tsale-new': d => { const t = tourOf(d.id); if(t) ticketSalesGrid(t); },
