@@ -294,7 +294,6 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
   .g2{grid-template-columns:minmax(0,1fr)}
   .prow{grid-template-columns:1fr auto}
   .prow .hide-sm,.prow.head{display:none}
-  .kanban{grid-auto-flow:row;grid-auto-columns:auto}
   .fields{grid-template-columns:1fr}
   .f.half{grid-column:span 2}
   .search{min-width:0;flex:1}
@@ -388,9 +387,9 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 .brevocard{border-color:var(--accent-line)}
 .kjump{display:none}
 @media (max-width:860px){
-  .kanban.crm{grid-auto-flow:column;grid-auto-columns:min(84vw,320px);overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:10px}
-  .kanban.crm::-webkit-scrollbar{display:none}
-  .kanban.crm .kcol{scroll-snap-align:start;min-height:240px}
+  .kanban,.kanban.crm{grid-auto-flow:column;grid-auto-columns:min(84vw,320px);overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:10px}
+  .kanban::-webkit-scrollbar{display:none}
+  .kanban .kcol{scroll-snap-align:start;min-height:240px}
   .kjump{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 12px;padding-bottom:2px}
   .kjump::-webkit-scrollbar{display:none}
   .kjump button{flex:none;display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-family:var(--mono);font-size:12px;color:var(--muted);cursor:pointer;white-space:nowrap}
@@ -1228,9 +1227,24 @@ function render(){
                   marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa };
   let fn = views[page] || viewHoje;
   if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
+  const kbKey = location.hash, kbPos = [...document.querySelectorAll('#view .kanban')].map(k => k.scrollLeft);
   document.getElementById('view').innerHTML = fn();
+  kanbanJumps(kbKey === render.lastKey ? kbPos : []); render.lastKey = kbKey;
   if(document.getElementById('zohoBox')) zohoBoxInit();
   if(focusId){ const el = document.getElementById(focusId); if(el && el.tagName==='INPUT'){ el.focus(); try{ el.setSelectionRange(caret,caret); }catch(e){} } }
+}
+
+// telemóvel: quadros a deslizar na horizontal, com atalhos para cada fase
+function kanbanJumps(pos){
+  document.querySelectorAll('#view .kanban').forEach((k, n) => {
+    const cols = [...k.children].filter(c => c.classList.contains('kcol')); if(cols.length < 2) return;
+    const bar = document.createElement('div'); bar.className = 'kjump'; bar.setAttribute('aria-label', 'Fases');
+    bar.innerHTML = cols.map((c, i) => { const h = c.querySelector('.khead'), dot = h?.querySelector('.dot'), cnt = h?.querySelector('.faint');
+      const lbl = [...(h?.childNodes || [])].filter(x => x.nodeType === 3).map(x => x.textContent).join(' ').trim();
+      return `<button type="button" class="${i === 0 ? 'on' : ''}" data-act="kjump" data-i="${i}">${dot ? `<span class="dot" style="background:${esc(dot.style.background)}"></span>` : ''}${esc(lbl)}${cnt ? ` <b>${esc(cnt.textContent)}</b>` : ''}</button>`; }).join('');
+    k.before(bar);
+    if(pos[n]){ k.scrollLeft = pos[n]; k.dispatchEvent(new Event('scroll')); }
+  });
 }
 
 function shell(){
@@ -2510,7 +2524,6 @@ function viewCRM(){
     ${seg('crmWho', [['meus',`As minhas · ${nMine}`],['todos',`Todas · ${state.deals.length}`]])}
     <label class="search">${icon('search')}<input id="crmQ" data-ui="crmQ" placeholder="Oportunidade, cliente, contacto" value="${esc(ui.crmQ)}"></label>
   </div>
-  <div class="kjump" role="tablist" aria-label="Fases">${DEAL_STAGES.map(([s, l, c], i) => `<button type="button" class="${i === 0 ? 'on' : ''}" data-act="kjump" data-s="${s}"><span class="dot" style="background:${c}"></span>${l} <b>${list.filter(d => d.stage === s).length}</b></button>`).join('')}</div>
   <div class="kanban crm">${cols}</div>`;
 }
 
@@ -6159,9 +6172,10 @@ function showSalesDialog(sid){
 }
 
 document.addEventListener('scroll', e => {
-  const k = e.target; if(!(k instanceof Element) || !k.matches('.kanban.crm')) return;
+  const k = e.target; if(!(k instanceof Element) || !k.matches('.kanban')) return;
   const cols = [...k.children], x = k.scrollLeft + 8; let i = 0; cols.forEach((c, j) => { if(c.offsetLeft - k.offsetLeft <= x) i = j; });
-  const btns = document.querySelectorAll('.kjump button'); btns.forEach((b, j) => b.classList.toggle('on', j === i));
+  if(k.scrollLeft > 0 && k.scrollLeft + k.clientWidth >= k.scrollWidth - 4) i = cols.length - 1;
+  const jb = k.previousElementSibling; if(!jb?.matches('.kjump')) return; const btns = jb.querySelectorAll('button'); btns.forEach((b, j) => b.classList.toggle('on', j === i));
   const b = btns[i], bar = b?.parentElement; if(b && bar){ if(b.offsetLeft - bar.offsetLeft < bar.scrollLeft) bar.scrollLeft = b.offsetLeft - bar.offsetLeft - 8; else if(b.offsetLeft - bar.offsetLeft + b.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = b.offsetLeft - bar.offsetLeft + b.offsetWidth - bar.clientWidth + 8; }
 }, { capture: true, passive: true });
 const ACTIONS = {
@@ -6171,7 +6185,7 @@ const ACTIONS = {
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
   'tshow-plan': d => showPlanDialog(d.id),
-  kjump: d => { const col = document.querySelector(`.kanban.crm .kcol[data-status="${d.s}"]`), k = col?.parentElement; if(k) k.scrollTo({ left: col.offsetLeft - k.offsetLeft, behavior: 'smooth' }); },
+  kjump: (d, el) => { const k = el?.closest('.kjump')?.nextElementSibling, col = k?.children[+d.i]; if(col) k.scrollTo({ left: col.offsetLeft - k.offsetLeft, behavior: 'smooth' }); },
   'tsale-new': d => { const t = tourOf(d.id); if(t) ticketSalesGrid(t); },
   'tsale-show': d => showSalesDialog(d.id),
   'tshow-new': d => tourShowForm(d.id, null),
