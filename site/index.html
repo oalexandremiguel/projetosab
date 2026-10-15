@@ -79,6 +79,9 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .brand img{height:44px;width:auto;display:block}
 .side a.brand{color:inherit;text-decoration:none}
 .menu-btn{display:none}
+.fbr{border-top:1px solid var(--line);padding:10px 0;font-size:13.5px}
+.fbh{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:4px}.fbh b{color:var(--accent)}
+.fbq{margin-top:6px;color:var(--body);white-space:pre-wrap}
 dialog.docv{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--bg);color:var(--text);display:flex;flex-direction:column}
 dialog.docv:not([open]){display:none}
 dialog.docv header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid var(--line);background:#0d0d10}
@@ -872,7 +875,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1087,13 +1090,14 @@ async function loadAll(){
     sb.from('sales_targets').select('*').order('start_date'),
     sb.from('sales_meetings').select('*').order('meeting_date'),
     fetchAll(() => sb.from('tour_ticket_sales').select('*').order('sale_date').order('id')),
+    sb.from('tour_show_feedback').select('*').order('created_at'),
     sb.from('company_settings').select('*').eq('id', 1).maybeSingle(),
   );
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
   state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || [];
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales] = res.slice(22).map(r => r.data||[]);
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(22).map(r => r.data||[]);
   if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
@@ -3609,7 +3613,7 @@ function viewTour(id){
       <button class="btn" data-act="edit-tour" data-id="${t.id}">${icon('edit')}Editar</button>
       <button class="btn primary" data-act="new-tour-entry" data-id="${t.id}">${icon('plus')}Movimento</button></div>
     ${tours.length > 1 ? `<div class="bar">${tours.map(x => `<a class="btn sm ${x.id === t.id ? 'primary' : ''}" href="#/tour/${x.id}">${esc(x.name)}</a>`).join('')}<span class="sp"></span><button class="btn sm ghost" data-act="new-tour">${icon('plus')}Nova conta corrente</button></div>` : ''}
-    ${tourTabs()}${tab !== 'cc' ? (tab === 'res' ? tourResultsCard(t) : tourSalesView(t)) : `<div class="kpis">
+    ${tourTabs()}${tab !== 'cc' ? (tab === 'res' ? tourResultsCard(t) + salasCard(t) : tourSalesView(t)) : `<div class="kpis">
       <div class="kpi"><span>Faturação (créditos)</span><strong>${eur(cred)}</strong><small class="fk">${all.filter(e => e.kind === 'credito').length} entradas</small></div>
       <div class="kpi"><span>Despesas (débitos)</span><strong>${eur(debAll)}</strong><small class="fk">${future.length ? `inclui ${eur(future.filter(e => e.kind === 'debito').reduce((s, e) => s + num(e.amount), 0))} previstos` : `${all.filter(e => e.kind === 'debito').length} saídas`}</small></div>
       <div class="kpi hl"><span>Saldo hoje</span><strong>${eur(balNow)}</strong><small class="fk">movimentos até ${esc(fmtShort(today))}</small></div>
@@ -3756,6 +3760,7 @@ const NOTIF_KINDS = [
   ['project', 'Novo projeto criado ou atribuído a mim'],
   ['digest', 'Resumo diário às 9h: tarefas em atraso, de hoje e de amanhã'],
   ['crm', 'Resumo diário às 9h: próximos passos do CRM para hoje'],
+  ['feedback', 'Avaliação recebida de uma sala da tour'],
   ['weekly', 'Resumo à segunda às 9h: follow-ups da semana, propostas sem resposta, pagamentos e vendas da tour'],
   ['upload', 'Documento enviado por um cliente pelo link externo'],
   ['member', 'Pedido de acesso de um novo membro', true],
@@ -6203,7 +6208,7 @@ function tourExpensesCards(t){
       ${done.length ? `<button class="btn sm ghost" data-act="ui" data-k="texpAll" data-v="${showAll ? '' : t.id}" style="margin-top:8px">${showAll ? 'Esconder' : 'Ver'} aprovadas e recusadas (${done.length})</button>${showAll ? `<div class="rows">${done.map(subRow).join('')}</div>` : ''}` : ''}
     </div>
     <div class="card"><h3>${icon('cal')}Datas da tour <span class="faint" style="font-weight:500">${shows.length}</span><button class="btn sm" data-act="tshow-new" data-id="${t.id}">${icon('plus')}Data</button></h3>
-      ${shows.length ? `<div class="rows">${shows.map(s => `<div class="row"><div class="t"><button class="link" data-act="tshow-plan" data-id="${s.id}">${esc(fmtDate(s.show_date))} · ${esc(s.name || s.city || 'Data')}</button><div class="s">${esc([s.city, s.venue].filter(Boolean).join(' · ') || '—')}</div></div><span class="faint tsm">${byShow[s.id] ? 'despesas ' + eur(byShow[s.id]) : ''}</span></div>`).join('')}</div>`
+      ${shows.length ? `<div class="rows">${shows.map(s => `<div class="row"><div class="t"><button class="link" data-act="tshow-plan" data-id="${s.id}">${esc(fmtDate(s.show_date))} · ${esc(s.name || s.city || 'Data')}</button><div class="s">${esc([s.city, s.venue].filter(Boolean).join(' · ') || '—')}</div></div><span class="faint tsm">${byShow[s.id] ? 'despesas ' + eur(byShow[s.id]) : ''}</span>${(() => { const fb = showFb(s.id); return fb.length ? `<span class="chip ok" title="Avaliação da sala">★ ${stars1(avgOf(fb, 'rating_show'))}</span>` : s.feedback_sent_at ? '<span class="chip" title="Inquérito enviado">enviado</span>' : ''; })()}<button class="icon-btn" data-act="tsurvey" data-id="${s.id}" title="Inquérito de satisfação à sala">${icon('star')}</button></div>`).join('')}</div>`
         : '<div class="empty">Sem datas. Acrescenta cada espetáculo (data, cidade e sala): é a lista que o artista escolhe ao enviar uma fatura.</div>'}
     </div></div>`;
 }
@@ -6314,6 +6319,71 @@ function texpInternalForm(tourId){
     },
     okMsg: 'Fatura registada e lançada na conta corrente.',
   });
+}
+
+/* ---------- tour: inquérito de satisfação às salas ---------- */
+const salaLink = s => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}sala.html?t=${s.feedback_token}`;
+const showFb = sid => state.tour_show_feedback.filter(x => x.show_id === sid);
+const showCity = s => (s.feedback_city || '').trim() || s.city || s.name || '';
+const stars1 = v => v == null ? '—' : v.toFixed(1).replace('.', ',');
+const FB_KEYS = [['rating_show', 'Espetáculo'], ['rating_audience', 'Reação do público'], ['rating_fit', 'Adequação à sala'], ['rating_crew', 'Profissionalismo da equipa'], ['rating_crew_comm', 'Relação com a sala'], ['rating_pre', 'Serviço antes'], ['rating_post', 'Serviço depois']];
+const ATT = { abaixo: 'abaixo do esperado', esperado: 'dentro do esperado', acima: 'acima do esperado' }, AGAIN = { sim: 'voltaria', talvez: 'talvez voltasse', nao: 'não voltaria' };
+function fbRowHTML(f){
+  return `<div class="fbr"><div class="fbh"><b>★ ${f.rating_show}</b><span>${esc([f.respondent_name, f.respondent_role].filter(Boolean).join(' · ') || 'Resposta anónima')}</span><span class="faint">${esc(fmtShort(String(f.created_at).slice(0, 10)))}</span>${f.testimonial_ok ? '<span class="chip ok">pode ser testemunho</span>' : ''}</div>
+    <div class="faint" style="font-size:12.5px">${FB_KEYS.slice(1).filter(([k]) => f[k] != null).map(([k, l]) => `${l} ${f[k]}/5`).join(' · ')}${f.attendance ? ` · afluência ${ATT[f.attendance] || f.attendance}` : ''}${f.again ? ` · ${AGAIN[f.again] || f.again}` : ''}${f.nps != null ? ` · recomendação ${f.nps}/10` : ''}</div>
+    ${f.best ? `<div class="fbq">👍 ${esc(f.best)}</div>` : ''}${f.improve ? `<div class="fbq">🛠 ${esc(f.improve)}</div>` : ''}</div>`;
+}
+function salaMessage(t, s){
+  const city = showCity(s);
+  return `Olá,${NL}${NL}Muito obrigado por terem recebido ${t.artist_name ? `o espetáculo de ${t.artist_name} (${t.name})` : `a ${t.name}`} em ${city}${s.venue ? `, no ${s.venue}` : ''}. Foi um gosto trabalhar convosco.${NL}${NL}Para continuarmos a melhorar, gostávamos de saber a vossa opinião sobre o espetáculo, a equipa e o nosso acompanhamento antes e depois da data. São só 2 minutos:${NL}[Avaliar o espetáculo aqui](${salaLink(s)})${NL}${NL}Obrigado!${NL}${me.full_name || ''}${NL}Are&Be`;
+}
+function showSurveyDialog(sid){
+  const dlg = document.createElement('dialog'); dlg.className = 'modal'; document.body.append(dlg);
+  const close = () => { dlg.close(); dlg.remove(); render(); };
+  let msg = null;
+  const draw = () => {
+    const s = byId('tour_shows', sid); if(!s){ close(); return; }
+    const t = tourOf(s.tour_id), fb = showFb(sid), link = salaLink(s);
+    if(msg == null) msg = salaMessage(t, s);
+    dlg.innerHTML = `<form novalidate><header><h2>Inquérito à sala · ${esc(fmtShort(s.show_date))} ${esc(showCity(s))}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+      <div class="body"><div class="fields">
+        <div class="f half"><label>Cidade no formulário</label><input data-city value="${esc(showCity(s))}"><span class="hint">Aparece no título: “Como correu o espetáculo${t.artist_name ? ' de ' + esc(t.artist_name) : ''} em …?”</span></div>
+        <div class="f half"><label>Sala</label><input value="${esc(s.venue || '')}" disabled><span class="hint">Muda-se em “Editar data”.</span></div>
+        <div class="f"><label>Link do inquérito</label><div class="linkbox" style="margin:0"><input readonly value="${esc(link)}"><button type="button" class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button><a class="btn sm ghost" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}</a></div></div>
+        <div class="f"><label>Para</label><input data-to type="email" placeholder="email da sala ou do programador"></div>
+        <div class="f"><label>Mensagem</label><textarea data-msg rows="9">${esc(msg)}</textarea><span class="hint">O link fica na frase “Avaliar o espetáculo aqui” ao usarem “Copiar mensagem”.</span></div>
+      </div>
+      ${s.feedback_sent_at ? `<div class="faint" style="font-size:12.5px;margin-top:4px">Enviado a ${esc(fmtShort(String(s.feedback_sent_at).slice(0, 10)))}.</div>` : ''}
+      <div class="subhead">Respostas <span class="faint">${fb.length}</span></div>
+      ${fb.length ? fb.map(fbRowHTML).join('') : '<div class="empty" style="padding:12px">Ainda sem respostas desta sala.</div>'}
+      </div><div class="ferr" data-err></div>
+      <footer><button type="button" class="btn ghost" data-mail>${icon('mail')}Abrir no email</button><span class="sp"></span><button type="button" class="btn primary" data-copy>${icon('copy')}Copiar mensagem</button></footer></form>`;
+    const err = dlg.querySelector('[data-err]');
+    dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    dlg.querySelector('[data-msg]').addEventListener('input', e => { msg = e.target.value; });
+    dlg.querySelector('[data-city]').addEventListener('change', async e => {
+      const v = e.target.value.trim();
+      try{ await save('tour_shows', { feedback_city: v && v !== (s.city || s.name || '') ? v : null }, sid); msg = null; draw(); toast('Cidade do formulário guardada.'); }catch(ex){ err.textContent = errMsg(ex); }
+    });
+    const markSent = () => { if(!s.feedback_sent_at) save('tour_shows', { feedback_sent_at: new Date().toISOString() }, sid).catch(() => {}); };
+    dlg.querySelector('[data-copy]').addEventListener('click', () => { copyRich(msg); markSent(); });
+    dlg.querySelector('[data-mail]').addEventListener('click', () => {
+      const subj = `${t.artist_name || t.name} em ${showCity(s)} · a vossa opinião`;
+      location.href = `mailto:${encodeURIComponent(dlg.querySelector('[data-to]').value.trim())}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(textOfMd(msg))}`; markSent();
+    });
+  };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  draw(); dlg.showModal();
+}
+function salasCard(t){
+  const fb = state.tour_show_feedback.filter(x => x.tour_id === t.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const shows = tourShows(t.id), sent = shows.filter(s => s.feedback_sent_at).length;
+  const npsV = fb.map(f => f.nps).filter(x => x != null), prom = npsV.filter(x => x >= 9).length, det = npsV.filter(x => x <= 6).length;
+  const nps = npsV.length ? Math.round((prom - det) / npsV.length * 100) : null;
+  return `<div class="card" style="margin-bottom:20px"><h3>${icon('star')}Satisfação das salas <span class="faint" style="font-weight:500">${fb.length} resposta${fb.length === 1 ? '' : 's'} · ${sent} de ${shows.length} datas com inquérito enviado</span></h3>
+    ${fb.length ? `<div class="kpis" style="margin:4px 0 14px">${FB_KEYS.filter(([k]) => avgOf(fb, k) != null).slice(0, 7).map(([k, l]) => `<div class="kpi ${k === 'rating_show' ? 'hl' : ''}"><span>${l}</span><strong>★ ${stars1(avgOf(fb, k))}</strong></div>`).join('')}${nps != null ? `<div class="kpi"><span>NPS das salas</span><strong>${nps > 0 ? '+' : ''}${nps}</strong><small class="fk">${npsV.length} resposta${npsV.length === 1 ? '' : 's'}</small></div>` : ''}</div>
+      ${fb.slice(0, 8).map(f => { const s = shows.find(x => x.id === f.show_id); return `<div class="faint" style="font-size:12px;margin-top:10px">${esc(s ? showLbl(s) : '')}</div>${fbRowHTML(f)}`; }).join('')}`
+      : '<div class="empty">Ainda sem respostas. Em cada data, carreguem em ★ para copiar o link do inquérito e enviá-lo à sala.</div>'}</div>`;
 }
 
 /* ---------- tour: previsão e resultado por data ---------- */
@@ -6579,6 +6649,7 @@ const ACTIONS = {
     okMsg: 'Taxa guardada.',
   }),
   'tshow-plan': d => showPlanDialog(d.id),
+  tsurvey: d => showSurveyDialog(d.id),
   kjump: (d, el) => { const k = el?.closest('.kjump')?.nextElementSibling, col = k?.children[+d.i]; if(col) k.scrollTo({ left: col.offsetLeft - k.offsetLeft, behavior: 'smooth' }); },
   'tsale-new': d => { const t = tourOf(d.id); if(t) ticketSalesGrid(t); },
   'tsale-show': d => showSalesDialog(d.id),
