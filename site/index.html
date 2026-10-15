@@ -79,6 +79,14 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .brand img{height:44px;width:auto;display:block}
 .side a.brand{color:inherit;text-decoration:none}
 .menu-btn{display:none}
+dialog.docv{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--bg);color:var(--text);display:flex;flex-direction:column}
+dialog.docv:not([open]){display:none}
+dialog.docv header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid var(--line);background:#0d0d10}
+dialog.docv header strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.docv-body{flex:1;min-height:0;background:#e9e8e4;display:flex;align-items:stretch;justify-content:center;overflow:auto;-webkit-overflow-scrolling:touch}
+.docv-body iframe{flex:1;width:100%;border:0;background:#fff}
+.docv-body img{max-width:100%;height:auto;object-fit:contain;align-self:flex-start}
+.docv-wait{margin:auto;color:#555;padding:20px;text-align:center}
 .gsbtn{display:flex;align-items:center;gap:10px;margin:-8px 0 -6px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--muted);font:inherit;font-size:14px;cursor:pointer;text-align:left}
 .gsbtn:hover{border-color:var(--line-strong,var(--accent-line));color:var(--text)}
 .gsbtn span{flex:1}.gsbtn kbd,.gsin kbd{font-family:var(--mono);font-size:10.5px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted)}
@@ -2760,7 +2768,52 @@ async function uploadFiles(pid, fileList){
     catch(e){ await sb.storage.from('project-files').remove([path]); throw e; }
   }
 }
+/* ---------- visualizador de documentos dentro da app (com "Voltar") ---------- */
+// Na app instalada no telemóvel não há botão de recuar: abrir um documento deixava-vos presos. Aqui abre por cima, com Voltar.
+const inApp = () => { try{ return isStandalone(); }catch(e){ return false; } };
+async function docViewer({ title, html, path, name }){
+  document.querySelectorAll('dialog.docv').forEach(d => { d.close(); d.remove(); });
+  const dlg = document.createElement('dialog'); dlg.className = 'docv'; document.body.append(dlg);
+  const ext = String(name || path || '').toLowerCase().match(/[.]([a-z0-9]{2,5})$/)?.[1] || '';
+  const isImg = /^(jpe?g|png|gif|webp|heic|heif|avif)$/.test(ext);
+  dlg.innerHTML = `<header><button type="button" class="btn sm" data-back>${icon('back')}Voltar</button><strong>${esc(title || name || 'Documento')}</strong><span class="sp"></span>
+      ${html ? `<button type="button" class="btn sm" data-print>${icon('download')}Imprimir / PDF</button>` : `<button type="button" class="btn sm" data-share disabled>${icon('download')}Guardar / partilhar</button><a class="btn sm ghost" data-open target="_blank" rel="noopener" hidden>${icon('ext')}Abrir</a>`}</header>
+    <div class="docv-body">${html ? '<iframe title="Documento" data-fr></iframe>' : '<div class="docv-wait">A abrir…</div>'}</div>`;
+  let closed = false;
+  const close = () => { if(closed) return; closed = true; dlg.close(); dlg.remove(); window.removeEventListener('popstate', onPop); };
+  const onPop = () => close();
+  try{ history.pushState({ docv: 1 }, ''); window.addEventListener('popstate', onPop); }catch(e){}
+  dlg.querySelector('[data-back]').addEventListener('click', () => { if(history.state?.docv) history.back(); else close(); });
+  dlg.addEventListener('cancel', e => { e.preventDefault(); if(history.state?.docv) history.back(); else close(); });
+  dlg.showModal();
+  if(html){
+    const fr = dlg.querySelector('[data-fr]'); fr.srcdoc = html.replace('</head>', '<style>.bar.noprint{display:none!important}</style></head>');
+    dlg.querySelector('[data-print]').addEventListener('click', () => { try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ toast('Não foi possível imprimir aqui.', 'error'); } });
+    return;
+  }
+  const body = dlg.querySelector('.docv-body');
+  try{
+    const [{ data: v, error: e1 }, { data: dl, error: e2 }] = await Promise.all([
+      sb.storage.from('project-files').createSignedUrl(path, 600),
+      sb.storage.from('project-files').createSignedUrl(path, 600, { download: name || true }),
+    ]);
+    if(e1 || e2) throw (e1 || e2);
+    if(closed) return;
+    body.innerHTML = isImg ? `<img src="${esc(v.signedUrl)}" alt="${esc(name || '')}">` : `<iframe title="Documento" src="${esc(v.signedUrl)}"></iframe>`;
+    const open = dlg.querySelector('[data-open]'); open.href = v.signedUrl; open.hidden = false;
+    const share = dlg.querySelector('[data-share]'); share.disabled = false;
+    share.addEventListener('click', async () => {
+      try{
+        const blob = await (await fetch(v.signedUrl)).blob();
+        const file = new File([blob], name || 'documento', { type: blob.type || 'application/octet-stream' });
+        if(navigator.canShare?.({ files: [file] })){ await navigator.share({ files: [file], title: name || 'Documento' }); return; }
+      }catch(e){ if(e?.name === 'AbortError') return; }
+      const a = document.createElement('a'); a.href = dl.signedUrl; a.target = '_blank'; a.rel = 'noopener'; document.body.append(a); a.click(); a.remove();
+    });
+  }catch(e){ body.innerHTML = `<div class="docv-wait">${esc(errMsg(e))}</div>`; }
+}
 async function openFile(f){
+  if(inApp()) return docViewer({ path: f.path, name: f.name });
   const w = window.open('', '_blank');
   const { data, error } = await sb.storage.from('project-files').createSignedUrl(f.path, 120, { download: f.name });
   if(error){ w?.close(); throw error; }
@@ -3835,11 +3888,11 @@ function proposalHTML(d, co, inPreview){
   return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><title>${e(d.number)} · ${e(d.title || 'Proposta')}</title>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Work+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
-@page{size:A4;margin:14mm 14mm 16mm}
+@page{size:A4;margin:0}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;background:#e9e8e4;font-family:"Work Sans",Arial,sans-serif;color:#141414;font-size:13px;line-height:1.55}
 .page{background:#fff;max-width:794px;margin:24px auto;padding:44px 48px 40px;box-shadow:0 8px 30px rgba(0,0,0,.12)}
-@media print{body{background:#fff}.page{margin:0;padding:0;box-shadow:none;max-width:none}.noprint{display:none!important}}
+@media print{body{background:#fff}.page{margin:0;padding:14mm 14mm 16mm;box-shadow:none;max-width:none;-webkit-box-decoration-break:clone;box-decoration-break:clone}.noprint{display:none!important}}
 .top{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;padding-bottom:22px;border-bottom:3px solid #FCCB00}
 .top img{height:74px;width:auto}
 .co{text-align:right;font-size:11.5px;color:#555;line-height:1.5;max-width:300px}
@@ -3893,6 +3946,7 @@ ${inPreview ? '' : `<div class="bar noprint"><span>Proposta ${e(d.number)}</span
 </div></body></html>`;
 }
 function openProposalPrint(d){
+  if(inApp()) return docViewer({ title: `Proposta ${d.number}`, html: proposalHTML(d, state.company || {}, true) });
   const w = window.open('', '_blank');
   if(!w){ toast('O browser bloqueou a nova janela. Permite pop-ups para este site.', 'error'); return; }
   w.document.open(); w.document.write(proposalHTML(d, state.company || {})); w.document.close();
@@ -4105,7 +4159,7 @@ function proposalDialog(p, existing, deal){
     if(!items.length){ err.textContent = 'Acrescenta pelo menos um serviço.'; return; }
     const net = r2c(D.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : D.net);
     if(!(net > 0)){ err.textContent = 'Indica o valor da proposta.'; return; }
-    const w = print === true ? window.open('', '_blank') : null;
+    const w = print === true && !inApp() ? window.open('', '_blank') : null;
     try{
       const changedCo = ['name','nif','address','email','phone','website','iban','footer_note'].some(k => (CO[k] || '') !== (co[k] || ''));
       if(changedCo){ const { data, error } = await sb.from('company_settings').update({ name: CO.name, nif: CO.nif || null, address: CO.address, email: CO.email, phone: CO.phone || null, website: CO.website, iban: CO.iban || null, footer_note: CO.footer_note }).eq('id', 1).select().single(); if(error) throw error; state.company = data; }
@@ -4116,6 +4170,7 @@ function proposalDialog(p, existing, deal){
       D.id = saved.id; existing = saved;
       if(deal && !p.id) await afterDealProposal(byId('deals', deal.id) || deal, saved);
       if(w){ w.document.open(); w.document.write(proposalHTML({ ...saved, event_date: p.event_date, location: p.location }, state.company || CO)); w.document.close(); }
+      else if(print === true) setTimeout(() => docViewer({ title: `Proposta ${saved.number}`, html: proposalHTML({ ...saved, event_date: p.event_date, location: p.location }, state.company || CO, true) }), 0);
       toast(`Proposta ${saved.number} guardada.`);
       dlg.close(); dlg.remove();
       if(print === 'mail') setTimeout(() => proposalMailDialog(saved), 0);
@@ -5618,13 +5673,17 @@ function postsaleCard(p){
    ===================================================================== */
 const CREW_ROLES = ['Produção','Direção técnica','Stage manager','Técnico de som','Técnico de luz','Técnico de vídeo','Operador de câmara','Realização','Streaming','Fotografia','Montagem','Motorista','Artista','Apoio ao cliente'];
 const hm = t => t ? String(t).slice(0, 5) : '';
-const hmRange = (a, b) => a ? hm(a) + (b ? '–' + hm(b) : '') : (b ? 'até ' + hm(b) : '');
+// o "dia" de trabalho vai até às 05:59 do dia seguinte: essas horas ficam no fim do dia, marcadas com +1
+const DAY_CUT = '06:00';
+const late = t => { const h = hm(t); return !!h && h < DAY_CUT; };
+const tKey = t => { const h = hm(t); return !h ? '9' : (h < DAY_CUT ? '2' : '1') + h; };
+const hmRange = (a, b) => (a ? hm(a) + (b ? '–' + hm(b) : '') : (b ? 'até ' + hm(b) : '')) + (late(a) || late(b) ? ' (+1)' : '');
 const capF = x => x.charAt(0).toUpperCase() + x.slice(1);
 const dayLong = d => capF(new Date(d + 'T12:00:00').toLocaleDateString('pt-PT', { weekday:'long', day:'numeric', month:'long', year:'numeric' }));
 const dayShort = d => capF(new Date(d + 'T12:00:00').toLocaleDateString('pt-PT', { weekday:'short', day:'numeric', month:'numeric' }));
 const daysOf = pid => state.project_days.filter(x => x.project_id === pid).sort((a, b) => String(a.day_date).localeCompare(String(b.day_date)) || String(a.created_at).localeCompare(String(b.created_at)));
-const itemsOf = did => state.project_day_items.filter(x => x.day_id === did).sort((a, b) => (hm(a.start_time) || '99').localeCompare(hm(b.start_time) || '99') || String(a.created_at).localeCompare(String(b.created_at)));
-const crewOf = did => state.project_day_crew.filter(x => x.day_id === did).sort((a, b) => (hm(a.call_time) || '99').localeCompare(hm(b.call_time) || '99') || String(a.name).localeCompare(String(b.name)));
+const itemsOf = did => state.project_day_items.filter(x => x.day_id === did).sort((a, b) => tKey(a.start_time).localeCompare(tKey(b.start_time)) || String(a.created_at).localeCompare(String(b.created_at)));
+const crewOf = did => state.project_day_crew.filter(x => x.day_id === did).sort((a, b) => tKey(a.call_time).localeCompare(tKey(b.call_time)) || String(a.name).localeCompare(String(b.name)));
 const mapsUrl = a => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a);
 function projectDateLabel(p){
   const ds = daysOf(p.id);
@@ -5685,7 +5744,7 @@ function dayItemForm(it, day){
     intro: esc(dayLong(d.day_date)),
     values: it ? { ...it, start_time: hm(it.start_time), end_time: hm(it.end_time) } : { start_time: hm(prev?.end_time) || '' },
     fields: [
-      { name:'start_time', label:'Início', type:'time', half:true }, { name:'end_time', label:'Fim', type:'time', half:true },
+      { name:'start_time', label:'Início', type:'time', half:true }, { name:'end_time', label:'Fim', type:'time', half:true, hint:'Depois da meia-noite? Usa a hora normal (ex.: 02:30). Até às 05:59 fica no fim deste dia, com +1.' },
       { name:'title', label:'O quê', required:true, placeholder:'Ex.: Montagem de som e luz' },
       { name:'place', label:'Onde', half:true, placeholder:'Ex.: Palco principal' },
       { name:'who', label:'Quem', half:true, placeholder:'Ex.: equipa técnica' },
@@ -5710,7 +5769,7 @@ function dayCrewForm(c, day){
       { name:'name', label:'Nome', required:true, list:'dl-crew', placeholder:'Equipa, freelancer ou fornecedor' },
       { name:'role', label:'Função', half:true, list:'dl-role' },
       { name:'phone', label:'Telefone', type:'tel', half:true, hint:'Se ficar vazio, usamos o da ficha (equipa ou fornecedor).' },
-      { name:'call_time', label:'Hora de chamada', type:'time', half:true }, { name:'end_time', label:'Fim previsto', type:'time', half:true },
+      { name:'call_time', label:'Hora de chamada', type:'time', half:true }, { name:'end_time', label:'Fim previsto', type:'time', half:true, hint:'Até às 05:59 conta como madrugada deste dia (+1).' },
       { name:'notes', label:'Notas', placeholder:'Ex.: leva a carrinha; traz o kit de microfones' },
     ],
     onSubmit: async v => {
@@ -5741,11 +5800,11 @@ function roadbookHTML(p, onlyDay){
   return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><title>Roadbook · ${e(p.name)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Work+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <style>
-@page{size:A4;margin:12mm 12mm 14mm}
+@page{size:A4;margin:0}
 *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0;background:#e9e8e4;font-family:"Work Sans",Arial,sans-serif;color:#141414;font-size:12.5px;line-height:1.5}
 .page{background:#fff;max-width:794px;margin:24px auto;padding:40px 44px;box-shadow:0 8px 30px rgba(0,0,0,.12)}
-@media print{body{background:#fff}.page{margin:0;padding:0;box-shadow:none;max-width:none}.noprint{display:none!important}.day{break-before:page}.day.first{break-before:auto}}
+@media print{body{background:#fff}.page{margin:0;padding:12mm 12mm 14mm;box-shadow:none;max-width:none;-webkit-box-decoration-break:clone;box-decoration-break:clone}.noprint{display:none!important}.day{break-before:page}.day.first{break-before:auto}}
 .top{display:flex;justify-content:space-between;gap:24px;align-items:center;padding-bottom:18px;border-bottom:3px solid #FCCB00}
 .top img{height:60px;width:auto}.top .k{text-align:right;font-family:"JetBrains Mono",monospace;font-size:10.5px;color:#777;text-transform:uppercase;letter-spacing:.08em}
 h1{font-family:Unbounded,Arial,sans-serif;font-size:24px;letter-spacing:-.02em;margin:22px 0 4px;font-weight:700}
@@ -5794,6 +5853,7 @@ a{color:#141414}
 }
 function openRoadbook(pid, dayId){
   const p = project(pid); if(!p) return;
+  if(inApp()) return docViewer({ title: `Roadbook · ${p.name}`, html: roadbookHTML(p, dayId) });
   const w = window.open('', '_blank');
   if(!w){ toast('O browser bloqueou a nova janela. Permite pop-ups para este site.', 'error'); return; }
   w.document.open(); w.document.write(roadbookHTML(p, dayId)); w.document.close();
@@ -5975,6 +6035,67 @@ const pctTxt = v => v == null || !isFinite(v) ? '—' : v.toFixed(0) + '%';
 function indTile(label, value, sub, how, cls = ''){
   return `<div class="kpi ind ${cls}"><span>${label}</span><strong>${value}</strong>${sub ? `<small class="fk">${sub}</small>` : ''}<details class="how"><summary>Como se calcula</summary><p>${how}</p></details></div>`;
 }
+/* ---------- margens: bruta, contribuição, operacional e líquida ---------- */
+// Custos diretos = produção do serviço; os restantes custos do projeto são variáveis (mudam com cada projeto mas não são a produção em si)
+const DIRECT_CATS = ['Som','Luz','Vídeo','Fotografia','Streaming','Artista / Talento','Produção'];
+const isDirect = cat => !cat || DIRECT_CATS.includes(cat);
+function fixedCostsIn(from, to){
+  let tot = 0;
+  (state.fixed_costs || []).forEach(fc => {
+    if(fc.frequency === 'pontual'){ const d = fc.start_date; if(d && d >= from && d <= to) tot += num(fc.amount_net); return; }
+    const a = fc.start_date && fc.start_date > from ? fc.start_date : from, b = fc.end_date && fc.end_date < to ? fc.end_date : to;
+    if(a > b) return;
+    tot += monthlyEq(fc) * (daysBetween(a, b) + 1) / 30.4375;
+  });
+  return tot;
+}
+function marginsData(R){
+  const projs = state.projects.filter(p => p.status !== 'cancelado').filter(p => { const d = p.event_date || dOf(p.created_at); return d && d >= R.from && d <= R.to; });
+  const B = { rev: 0, dir: 0, varc: 0, n: 0 }, X = { rev: 0, dir: 0, varc: 0, n: 0 };
+  projs.forEach(p => {
+    const f = projFin(p.id);
+    if(f.bPrice > 0){ B.n++; B.rev += f.bPrice; f.bi.filter(l => !l.excluded).forEach(l => { if(isDirect(l.category)) B.dir += num(l.cost_total); else B.varc += num(l.cost_total); }); }
+    const inv = f.cp.filter(x => ['faturado', 'recebido'].includes(x.status));
+    if(inv.length){
+      X.n++; X.rev += sum(inv, 'amount_net');
+      f.sp.forEach(x => { const l = x.budget_item_id && state.budget_items.find(y => y.id === x.budget_item_id); if(isDirect(l?.category)) X.dir += num(x.amount_net); else X.varc += num(x.amount_net); });
+    }
+  });
+  const fixed = fixedCostsIn(R.from, R.to), irc = num(state.company?.irc_rate ?? 21);
+  const calc = o => {
+    const gross = o.rev - o.dir, contrib = gross - o.varc, op = contrib - fixed, tax = op > 0 ? op * irc / 100 : 0, net = op - tax;
+    const pc = v => o.rev ? v / o.rev * 100 : null;
+    return { ...o, fixed, gross, contrib, op, tax, net, gP: pc(gross), cP: pc(contrib), oP: pc(op), nP: pc(net) };
+  };
+  return { B: calc(B), X: calc(X), projs: projs.length, irc };
+}
+function marginsSection(R){
+  const M = marginsData(R), B = M.B, X = M.X;
+  const cell = (v, p) => `<td class="r money ${v < 0 ? 'negc' : ''}">${eur(v)}</td><td class="r ${p != null && p < 0 ? 'negc' : 'faint'}">${p == null ? '—' : p.toFixed(1).replace('.', ',') + '%'}</td>`;
+  const row = (label, a, b, cls = '', hint = '') => `<tr class="${cls}"><td>${label}${hint ? `<div class="faint" style="font-size:11.5px">${hint}</div>` : ''}</td>${a}${b}</tr>`;
+  const money = v => `<td class="r money">${v ? '−' + eur(v) : '—'}</td><td></td>`;
+  const tile = (label, o, key, how) => indTile(label, o[key] == null ? '—' : pctTxt(o[key]), `${eur(o[{ gP: 'gross', cP: 'contrib', oP: 'op', nP: 'net' }[key]])} · orçamentos ${B[key] == null ? '—' : pctTxt(B[key])}`, how, key === 'oP' ? 'hl' : '');
+  return `<h2 class="ind-h">Margens <span class="faint">${R.label} · real (faturação e pagamentos) comparado com os orçamentos</span></h2>
+    <div class="kpis ind-g">
+      ${tile('Margem bruta', X, 'gP', 'Receita faturada − custos diretos de produção (som, luz, vídeo, fotografia, streaming, artistas e produção) ÷ receita. Só conta projetos do período que já têm faturas.')}
+      ${tile('Margem de contribuição', X, 'cP', 'Margem bruta − restantes custos variáveis dos projetos (logística, comunicação e outros) ÷ receita. É o que cada projeto deixa para pagar os custos fixos.')}
+      ${tile('Margem operacional', X, 'oP', 'Margem de contribuição − custos fixos do período (renda, salários, software… do separador Financeiro, proporcionais ao período) ÷ receita.')}
+      ${tile('Margem líquida', X, 'nP', `Margem operacional − IRC estimado (${String(M.irc).replace('.', ',')}% sobre o resultado positivo) ÷ receita. É uma estimativa: o valor final apura-se no fecho de contas.`)}
+    </div>
+    <div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Demonstração de margens <span class="faint" style="font-weight:500">${M.projs} projeto${M.projs === 1 ? '' : 's'} com data ${R.label}</span><button class="btn sm ghost" data-act="irc-rate" style="margin-left:auto">IRC estimado: ${String(M.irc).replace('.', ',')}%</button></h3>
+      <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th></th><th class="r" colspan="2">Orçamentos (previsto)</th><th class="r" colspan="2">Real (faturado)</th></tr></thead><tbody>
+        ${row('Receita (sem IVA)', `<td class="r money">${eur(B.rev)}</td><td class="r faint">${B.n} proj.</td>`, `<td class="r money">${eur(X.rev)}</td><td class="r faint">${X.n} proj.</td>`)}
+        ${row('Custos diretos de produção', money(B.dir), money(X.dir), '', 'som, luz, vídeo, foto, streaming, artistas, produção')}
+        ${row('<b>Margem bruta</b>', cell(B.gross, B.gP), cell(X.gross, X.gP), 'qrow')}
+        ${row('Outros custos variáveis', money(B.varc), money(X.varc), '', 'logística, comunicação, outros')}
+        ${row('<b>Margem de contribuição</b>', cell(B.contrib, B.cP), cell(X.contrib, X.cP), 'qrow')}
+        ${row('Custos fixos do período', money(B.fixed), money(X.fixed), '', 'proporcionais ao período')}
+        ${row('<b>Margem operacional</b>', cell(B.op, B.oP), cell(X.op, X.oP), 'qrow')}
+        ${row('IRC estimado', money(B.tax), money(X.tax))}
+        ${row('<b>Margem líquida</b>', cell(B.net, B.nP), cell(X.net, X.nP), 'trow')}
+      </tbody></table></div>
+      <div class="faint" style="font-size:12px;margin-top:10px">Previsto: preço ao cliente e custos das linhas do orçamento de cada projeto (sem as linhas ocultas). Real: faturas emitidas e pagamentos a fornecedores desses projetos; um pagamento conta como custo direto quando vem de uma linha de orçamento de produção ou não tem linha associada. A tour tem contas próprias e não entra aqui.</div></div>`;
+}
 function comIndicators(){
   const t = todayISO(), R = indRange(), withImp = state.ui.comImp === '1';
   const inR = w => w.date >= R.from && w.date <= R.to;
@@ -6028,10 +6149,9 @@ function comIndicators(){
       ${indTile('Ticket médio', avg ? eur(avg) : '—', `${sales.length} venda${sales.length === 1 ? '' : 's'} ${R.label} · mediana ${eur(median(sales.map(w => w.val)))}`, 'Soma do valor adjudicado ÷ número de adjudicações no período (sem IVA). Conta oportunidades adjudicadas e projetos criados diretamente. A mediana mostra o valor "típico", sem ser puxado por um projeto muito grande.', 'hl')}
       ${indTile('MRR · receita recorrente mensal', eur(mrr), `${contracts.length} contrato${contracts.length === 1 ? '' : 's'} ativo${contracts.length === 1 ? '' : 's'}`, 'Soma do valor mensal das avenças e contratos recorrentes em vigor hoje. Registem a avença na oportunidade (campo "Avença mensal", com início e fim).')}
       ${indTile('ARR · receita recorrente anual', eur(mrr * 12), contracted ? `${eur(contracted)} ainda por faturar até ao fim dos contratos` : 'sem contratos com data de fim', 'MRR × 12. O valor por faturar soma, para cada contrato, o valor mensal × os meses que faltam até ao fim (12 meses se não tiver fim).')}
-      ${indTile('Margem bruta dos projetos', pctTxt(gm), projs.length ? `${eur(pRev - pCost)} em ${projs.length} projeto${projs.length === 1 ? '' : 's'} concluído${projs.length === 1 ? '' : 's'} ${R.label}` : `sem projetos concluídos ${R.label}`, '(Receita − custos diretos) ÷ receita, nos projetos concluídos ou fechados no período. Usa o faturado e os pagamentos a fornecedores quando existem; senão, o valor ao cliente e os custos do orçamento. Valores sem IVA.', gm != null && gm < 20 ? 'warn' : '')}
-      ${indTile('Margem operacional da empresa', pctTxt(opm), `${t.slice(0, 4)} até ao fim do mês passado · ${eur(vSum - dSum)}`, '(Vendas − todas as despesas) ÷ vendas, com os números do separador Financeiro: inclui fornecedores e custos fixos (renda, salários, software…). Não inclui IRC, que só se apura no fecho do ano.', opm != null && opm < 0 ? 'warn' : '')}
     </div>
     ${byLine.length > 1 ? `<div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Ticket médio por linha de negócio</h3><div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Linha</th><th class="r">Vendas</th><th class="r">Ticket médio</th></tr></thead><tbody>${byLine.map(x => `<tr><td>${esc(x.l)}</td><td class="r">${x.n}</td><td class="r money">${eur(x.avg)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    ${marginsSection(R)}
     <h2 class="ind-h">Retenção e carteira <span class="faint">últimos 12 meses comparados com os 12 anteriores</span></h2>
     <div class="kpis ind-g">
       ${indTile('Churn de clientes', pctTxt(churn), prevC.size ? `${lost.length} de ${prevC.size} clientes não voltaram a comprar` : 'sem histórico suficiente', 'Clientes que compraram nos 12 meses anteriores e não compraram nos últimos 12 ÷ clientes que compraram nos 12 meses anteriores. Num negócio por projeto, "cancelar" = não voltar a comprar. Clientes com avença em vigor contam como ativos.', churn != null && churn > 50 ? 'warn' : '')}
@@ -6054,6 +6174,7 @@ const showLbl = s => s ? `${fmtShort(s.show_date)} · ${s.name || s.city || s.ve
 const tourUploadLink = t => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}faturas.html?t=${t.upload_token}`;
 const tourSlug = s => String(s || 'local').normalize('NFD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'local';
 async function openStorageFile(path, name){
+  if(inApp()) return docViewer({ path, name: name || String(path).split('/').pop() });
   const w = window.open('', '_blank');
   const { data, error } = await sb.storage.from('project-files').createSignedUrl(path, 300);
   if(error){ if(w) w.close(); toast(errMsg(error), 'error'); return; }
@@ -6447,6 +6568,14 @@ const ACTIONS = {
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
   search: () => { setMenu(false); openSearch(); },
+  'irc-rate': () => openForm({
+    title: 'IRC estimado', submitLabel: 'Guardar',
+    intro: 'Taxa usada para estimar a margem líquida. Para PME: 16% até 50.000 € de lucro e 20% acima, mais derrama municipal (até 1,5%). Confirmem a taxa com o contabilista.',
+    values: { irc_rate: num(state.company?.irc_rate ?? 21) },
+    fields: [{ name:'irc_rate', label:'Taxa de IRC estimada (%)', type:'number', step:'0.1', required:true }],
+    onSubmit: async v => { const { data, error } = await sb.from('company_settings').update({ irc_rate: num(v.irc_rate) }).eq('id', 1).select().single(); if(error) throw error; state.company = { ...(state.company || {}), ...data, irc_rate: num(v.irc_rate) }; setTimeout(render, 0); },
+    okMsg: 'Taxa guardada.',
+  }),
   'tshow-plan': d => showPlanDialog(d.id),
   kjump: (d, el) => { const k = el?.closest('.kjump')?.nextElementSibling, col = k?.children[+d.i]; if(col) k.scrollTo({ left: col.offsetLeft - k.offsetLeft, behavior: 'smooth' }); },
   'tsale-new': d => { const t = tourOf(d.id); if(t) ticketSalesGrid(t); },
