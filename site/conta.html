@@ -124,6 +124,20 @@ tfoot td{font-weight:700;border-top:2px solid var(--accent-line)}
 .mi .t{font-size:14.5px}.mi .m{font-family:var(--mono);font-size:12px;color:var(--muted)}
 .mi.f{background:rgba(252,203,0,.05)}
 .my{font-family:var(--mono);font-size:12px;color:var(--accent);padding:14px 0 4px}
+.tabs{display:flex;gap:18px;margin:0 0 24px;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:10px 0;margin-bottom:-1px;font-family:var(--display);font-size:14px;font-weight:600;color:var(--muted);cursor:pointer}
+.tabs button.on{color:var(--text);border-color:var(--accent)}
+.sh{background:var(--card);border:1px solid var(--line);margin-bottom:10px}
+.sh[open]{border-color:var(--accent-line)}
+.sh summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:16px;align-items:center;padding:14px 16px}
+.sh summary::-webkit-details-marker{display:none}
+.sd b{display:block;font-family:var(--display);font-size:15px;font-weight:600}
+.sd span,.sx{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.sv{text-align:right}.sv strong{display:block;font-variant-numeric:tabular-nums;font-size:16px}
+.sh .in{padding:0 16px 16px}
+.tw2{overflow-x:auto}
+.auto{font-family:var(--mono);font-size:10px;color:var(--muted);border:1px solid var(--line-strong);padding:0 5px;margin-left:6px;vertical-align:1px}
+@media (max-width:720px){.sh summary{grid-template-columns:minmax(0,1fr) auto}.sh .sb{grid-column:1 / -1;order:3}.tw2 table{font-size:13px}.tw2 td,.tw2 th{padding:7px 5px}.tw2 .dc{display:none}}
 @media (max-width:720px){.tw{display:none}.ml{display:block}.kp{grid-template-columns:1fr 1fr}.cat{grid-template-columns:minmax(0,110px) minmax(0,1fr) auto}td.d{min-width:180px}}
 </style>
 </head>
@@ -149,6 +163,66 @@ async function load(){
   const r = await fetch(url, { method:'POST', headers:{ 'apikey': CFG.SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type':'application/json' }, body: JSON.stringify({ p_token: token }) });
   if(!r.ok) throw new Error('Erro ' + r.status);
   return r.json();
+}
+const fmtS = d => d ? new Date(String(d).slice(0,10)+'T12:00:00').toLocaleDateString('pt-PT',{day:'numeric',month:'short'}) : '';
+const pc = x => String(Number(x) || 0).replace('.', ',');
+function showCalc(s, B){
+  const b = s.b || [], r = s.r || [];
+  const sum = (a, k, f) => a.filter(x => x.k === k && (!f || f(x))).reduce((n, x) => n + +x.a, 0);
+  const has = +s.sn > 0;
+  const pV = sum(b, 'credito', x => x.c === 'Vendas'), pC = sum(b, 'credito'), pCost = sum(b, 'debito');
+  const rCr = r.filter(x => x.k === 'credito' && !(has && x.c === 'Vendas'));
+  const rV = has ? +s.sa : rCr.filter(x => x.c === 'Vendas').reduce((n, x) => n + +x.a, 0);
+  const rC = (has ? +s.sa : 0) + rCr.reduce((n, x) => n + +x.a, 0), rCost = sum(r, 'debito');
+  const own = s.own !== false;
+  const tc = v => ({ fee: own ? v * +B.fee / 100 : 0, iva: own ? v * +B.vat / 100 : 0, arebe: v * +B.arebe / 100 });
+  const pT = tc(pV), rT = tc(rV);
+  if(r.some(x => x.k === 'debito' && x.c === 'Despesas Bancárias')) rT.fee = 0;
+  const pD = pCost + pT.fee + pT.iva + pT.arebe, rD = rCost + rT.fee + rT.iva + rT.arebe;
+  return { has, own, pV, rV, pC, rC, pD, rD, prev: pC - pD, real: rC - rD, n: r.length + (+s.sn || 0), nb: b.length, pT, rT };
+}
+function budgetHtml(B){
+  const shows = B.shows || [];
+  const rows = shows.map(s => ({ s, c: showCalc(s, B) }));
+  const T = rows.reduce((a, { s, c }) => ({ prev: a.prev + c.prev, real: a.real + c.real, pC: a.pC + c.pC, pD: a.pD + c.pD, rC: a.rC + c.rC, rD: a.rD + c.rD, pV: a.pV + c.pV, rV: a.rV + c.rV, q: a.q + (+s.sq || 0), cap: a.cap + (+s.cap || 0) }), { prev: 0, real: 0, pC: 0, pD: 0, rC: 0, rD: 0, pV: 0, rV: 0, q: 0, cap: 0 });
+  const money = (v, sign) => `<span class="${sign && v < 0 ? 'neg' : sign && v > 0 ? 'pos' : ''}">${eur(v)}</span>`;
+  const detail = (s, c) => {
+    const b = s.b || [], r = s.r || [];
+    const keys = [...new Set([...b.map(x => x.k + '|' + x.c), ...r.map(x => x.k + '|' + x.c), ...(c.has ? ['credito|Vendas'] : [])])].sort((x, y) => x.localeCompare(y));
+    const line = (label, p, q, kind, auto) => { const d = q - p, bad = kind === 'debito' ? d > 0.005 : d < -0.005;
+      return `<tr><td>${esc(label)}${auto ? '<span class="auto">auto</span>' : ''}</td><td class="r">${p ? eur(p) : '—'}</td><td class="r">${q ? eur(q) : '—'}</td><td class="r dc ${bad ? 'neg' : Math.abs(d) > 0.005 ? 'pos' : ''}">${Math.abs(d) < 0.005 ? '0' : (d > 0 ? '+' : '−') + eur(Math.abs(d))}</td></tr>`; };
+    const body = keys.map(k => { const [kind, cat] = k.split('|');
+      const p = b.filter(x => x.k === kind && x.c === cat).reduce((n, x) => n + +x.a, 0);
+      const q = kind === 'credito' && cat === 'Vendas' && c.has ? +s.sa : r.filter(x => x.k === kind && x.c === cat).reduce((n, x) => n + +x.a, 0);
+      const desc = [...new Set(b.filter(x => x.k === kind && x.c === cat && x.s).map(x => x.s))].join(', ');
+      return line(kind === 'credito' ? (cat === 'Vendas' ? 'Venda de bilhetes' : cat) : cat + (desc ? ' · ' + desc : ''), p, q, kind); }).join('');
+    const auto = [[`Comissão da bilhética (${pc(B.fee)}%)`, c.pT.fee, c.rT.fee, c.own], [`IVA dos bilhetes (${pc(B.vat)}%)`, c.pT.iva, c.rT.iva, c.own], [`% Are&Be (${pc(B.arebe)}%)`, c.pT.arebe, c.rT.arebe, true]].filter(x => x[3] && (x[1] || x[2])).map(x => line(x[0], x[1], x[2], 'debito', true)).join('');
+    return `<div class="tw2"><table><thead><tr><th></th><th class="r">Previsto</th><th class="r">Real</th><th class="r dc">Diferença</th></tr></thead><tbody>${body}${auto}</tbody>
+      <tfoot><tr><td>Lucro</td><td class="r">${eur(c.prev)}</td><td class="r">${c.n ? eur(c.real) : '—'}</td><td class="r dc">${c.n && c.nb ? (c.real - c.prev >= 0 ? '+' : '−') + eur(Math.abs(c.real - c.prev)) : '—'}</td></tr></tfoot></table></div>`;
+  };
+  return `<div class="kp"><div><span>Lucro previsto</span><strong>${eur(T.prev)}</strong><small>${eur(T.pC)} − ${eur(T.pD)}</small></div>
+      <div class="hl"><span>Lucro real até agora</span><strong>${eur(T.real)}</strong><small>${eur(T.rC)} − ${eur(T.rD)}</small></div>
+      <div><span>Bilhetes vendidos</span><strong>${Math.round(T.q)}${T.cap ? `<small style="display:inline;font-size:13px"> / ${T.cap}</small>` : ''}</strong><small>${eur(T.rV)} em bilheteira</small></div>
+      <div><span>Bilheteira vs previsão</span><strong>${T.pV ? Math.round(T.rV / T.pV * 100) + '%' : '—'}</strong><small>de ${eur(T.pV)} previstos</small></div></div>
+    ${rows.map(({ s, c }) => { const fut = s.d > today, oc = +s.cap ? Math.round((+s.sq || 0) / +s.cap * 100) : null;
+      return `<details class="sh${fut ? ' fu' : ''}"><summary>
+        <div class="sd"><b>${esc(fmtS(s.d))} · ${esc(s.n || '')}</b><span>${esc(s.v || '')}${fut ? ' · por realizar' : ''}</span></div>
+        <div class="sb">${c.has && !(+s.sq) ? `<div class="sx">valor fixo · ${eur(s.sa)}</div>` : c.has ? `<div class="sx">${Math.round(+s.sq || 0)}${+s.cap ? ' de ' + s.cap : ''} bilhetes${+s.sw ? ` · <span class="pos">+${Math.round(+s.sw)} esta semana</span>` : ''}</div>${oc != null ? `<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100, Math.max(2, oc))}%"></i></div>` : ''}` : '<div class="sx">sem vendas registadas</div>'}</div>
+        <div class="sv"><span class="sx">${c.nb ? 'previsto ' + eur(c.prev) : 'sem previsão'}</span><strong>${c.n ? money(c.real, true) : '—'}</strong></div></summary>
+        <div class="in">${detail(s, c)}</div></details>`; }).join('')}
+    <p style="color:var(--muted);font-size:13px;margin-top:16px">Lucro = receitas − despesas, como no budget: inclui a comissão da bilhética, o IVA dos bilhetes e a % Are&amp;Be, calculados sobre a venda de bilhetes. O real conta os bilhetes vendidos e as despesas já lançadas em cada data, por isso nas datas por realizar ainda está incompleto. Toca numa data para ver o detalhe.</p>`;
+}
+function addBudget(t){
+  const B = t.budget; if(!B || !(B.shows || []).length) return;
+  const meta = app.querySelector('.meta');
+  const cc = document.createElement('div'); while(meta.nextSibling) cc.append(meta.nextSibling);
+  const bd = document.createElement('div'); bd.hidden = true; bd.innerHTML = budgetHtml(B);
+  const tabs = document.createElement('div'); tabs.className = 'tabs'; tabs.setAttribute('role', 'tablist');
+  tabs.innerHTML = '<button type="button" role="tab" class="on" data-s="cc">Conta corrente</button><button type="button" role="tab" data-s="bd">Budget por data</button>';
+  meta.after(tabs, cc, bd);
+  const pick = s => { tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.s === s)); cc.hidden = s !== 'cc'; bd.hidden = s !== 'bd'; };
+  tabs.addEventListener('click', ev => { const b = ev.target.closest('button'); if(!b) return; pick(b.dataset.s); try{ history.replaceState(null, '', location.pathname + location.search + (b.dataset.s === 'bd' ? '#budget' : '')); }catch(e){} });
+  if(location.hash === '#budget') pick('bd');
 }
 function render(t){
   const es = t.entries || [];
@@ -180,6 +254,7 @@ function render(t){
       <tfoot><tr><td colspan="4">Total</td><td class="r">${eur(cred)}</td><td class="r">${eur(deb)}</td><td class="r">${eur(balEnd)}</td></tr></tfoot></table></div>
       <div class="ml">${mlist || '<p>Ainda sem movimentos.</p>'}</div></div>
     <p style="color:var(--muted);font-size:13px">Valores em euros, tal como recebidos e pagos. Movimentos com data futura são previstos. Dúvidas? Fala connosco.</p>`;
+  addBudget(t);
 }
 (async () => {
   if(!CFG.SUPABASE_URL && !window.__CONTA_MOCK) return state('⚙︎', 'Página por configurar', 'Falta preencher o ficheiro config.js.');
