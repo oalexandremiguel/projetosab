@@ -1208,7 +1208,7 @@ function feedbackMessage(p){
   const who = p.client_contact ? firstName(p.client_contact) : '';
   return {
     subject: `A sua opinião sobre ${p.name}`,
-    body: `Olá${who?' '+who:''},\n\nObrigado por ter trabalhado connosco em "${p.name}". Gostávamos muito de saber como correu do seu lado. Demora menos de 2 minutos:\n\n${feedbackLink(p)}\n\nA sua opinião ajuda-nos a fazer melhor no próximo projeto.\n\nCom os melhores cumprimentos,\n${me.full_name||''}\nAre&Be`
+    body: `Olá${who?' '+who:''},\n\nObrigado por ter trabalhado connosco em "${p.name}". Gostávamos muito de saber como correu do seu lado. Demora menos de 2 minutos:\n\n[Avalie-nos aqui](${feedbackLink(p)})\n\nA sua opinião ajuda-nos a fazer melhor no próximo projeto.\n\nCom os melhores cumprimentos,\n${me.full_name||''}\nAre&Be`
   };
 }
 
@@ -3836,7 +3836,7 @@ async function proposalPdf(x){
 }
 const blobB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 const downloadBlob = (b, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); };
-const mailHtml = txt => `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#141414">${String(txt || '').split(NL).map(l => esc(l).replace(/(https?:[/][/][^ <]+)/g, '<a href="$1">$1</a>')).join('<br>')}</div>`;
+const mailHtml = txt => `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#141414">${htmlOfMd(txt)}</div>`;
 async function zohoMail(body){
   const { data, error } = await sb.functions.invoke('zoho-mail', { body });
   if(error){ let m = error.message; try{ const j = await error.context.json(); m = j.error || m; }catch(x){} throw new Error(m); }
@@ -3892,7 +3892,7 @@ function proposalMailDialog(x){
     dlg.querySelector('[data-dl]').addEventListener('click', e => run(async () => downloadBlob(await getPdf(), fname), e.currentTarget));
     dlg.querySelector('[data-fallback]').addEventListener('click', e => run(async () => {
       downloadBlob(await getPdf(), fname);
-      setTimeout(() => { location.href = `mailto:${encodeURIComponent(V.to)}?subject=${encodeURIComponent(V.subject)}&body=${encodeURIComponent(V.body)}`; }, 400);
+      setTimeout(() => { location.href = `mailto:${encodeURIComponent(V.to)}?subject=${encodeURIComponent(V.subject)}&body=${encodeURIComponent(textOfMd(V.body))}`; }, 400);
       toast('PDF descarregado. Junta-o ao email que abriu.');
     }, e.currentTarget));
     dlg.querySelector('[data-draft]').addEventListener('click', e => {
@@ -5207,7 +5207,31 @@ function tplVars(ctx){
     assinatura: `${me.full_name || ''}${NL}Are&Be`,
   };
 }
-const fillTpl = (s, v) => String(s || '').replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m).replace(/Olá ,/g, 'Olá,').replace(/ ,/g, ',');
+/* ---------- links nas palavras: [texto](https://…) ---------- */
+const LINK_LABEL = { link_satisfacao: 'Avalie-nos aqui', link_reuniao: 'Escolha aqui o melhor horário', link_recusa: 'Dê-nos a sua opinião aqui' };
+const MDLINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+const textOfMd = s => String(s || '').replace(MDLINK, '$1: $2');
+const linkifyEsc = s => s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');
+function htmlOfMd(s){
+  return String(s || '').split(NL).map(l => {
+    let out = '', last = 0;
+    for(const m of l.matchAll(MDLINK)){ out += linkifyEsc(esc(l.slice(last, m.index))) + `<a href="${esc(m[2])}">${esc(m[1])}</a>`; last = m.index + m[0].length; }
+    return out + linkifyEsc(esc(l.slice(last)));
+  }).join('<br>');
+}
+async function copyRich(md, okMsg){
+  const html = `<div>${htmlOfMd(md)}</div>`, plain = textOfMd(md);
+  try{
+    if(!window.ClipboardItem || !navigator.clipboard?.write) throw new Error('sem suporte');
+    await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]);
+    toast(okMsg || 'Mensagem copiada, com os links nas palavras. Cola-a no email.');
+  }catch(e){ copyText(plain, 'Mensagem copiada. Cola-a no teu email.'); }
+}
+const fillTpl = (s, v) => String(s || '')
+  .replace(/(\]\()?[{](link_[a-z_]+)[}]/g, (m, pre, k) => pre ? m : `[${LINK_LABEL[k] || 'Clique aqui'}]({${k}})`)
+  .replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m)
+  .replace(/\[[^\]]*\]\(\)/g, '')
+  .replace(/Olá ,/g, 'Olá,').replace(/ ,/g, ',');
 function templateDialog(ctx){
   const list = [...state.email_templates].sort((a, b) => a.position - b.position);
   if(!list.length){ toast('Ainda não há modelos de email. Cria-os em CRM › Modelos.', 'error'); return; }
@@ -5221,25 +5245,35 @@ function templateDialog(ctx){
         <div class="f"><label>Modelo</label><select data-t>${list.map(t => `<option value="${t.id}" ${t.id === cur.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
         <div class="f"><label>Para</label><input data-to value="${esc(email || '')}" placeholder="email do contacto"></div>
         <div class="f"><label>Assunto</label><input data-s value="${esc(fillTpl(cur.subject, vars))}"></div>
-        <div class="f"><label>Mensagem</label><textarea data-b rows="12">${esc(fillTpl(cur.body, vars))}</textarea><span class="hint">Revê e personaliza antes de enviar. O texto do modelo edita-se em CRM › Modelos de email.</span></div>
-      </div></div>
+        <div class="f"><label>Mensagem</label><textarea data-b rows="12">${esc(fillTpl(cur.body, vars))}</textarea><span class="hint">Os links ficam na palavra entre [ ] — por exemplo <b>[Avalie-nos aqui](…)</b> aparece ao cliente só como “Avalie-nos aqui”. Para isso, cria o rascunho no Zoho Mail ou usa “Copiar mensagem” e cola no email. “Abrir no email” só aceita texto simples, por isso mostra o link completo.</span></div>
+      </div><div class="ferr" data-err></div></div>
       <footer>${ctx.step ? '<button type="button" class="btn ghost" data-done>' + icon('check') + 'Marcar passo como feito</button>' : ''}<span class="sp"></span>
-        <button type="button" class="btn" data-copy>${icon('copy')}Copiar texto</button><button type="button" class="btn primary" data-mail>${icon('mail')}Abrir no email</button></footer></form>`;
+        <button type="button" class="btn ghost" data-mail>${icon('mail')}Abrir no email</button><button type="button" class="btn" data-copy>${icon('copy')}Copiar mensagem</button>${zm?.connected ? `<button type="button" class="btn primary" data-zdraft>${icon('mail')}Criar rascunho no Zoho Mail</button>` : ''}</footer></form>`;
     dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
     dlg.querySelector('[data-t]').addEventListener('change', e => { cur = list.find(t => t.id === e.target.value) || cur; draw(); });
     const val = k => dlg.querySelector(`[data-${k}]`).value;
     const after = () => { if(ctx.onSent) ctx.onSent(); };
-    dlg.querySelector('[data-copy]').addEventListener('click', () => { copyText(`${val('s')}${NL}${NL}${val('b')}`, 'Texto copiado. Cola-o no teu email.'); after(); });
-    dlg.querySelector('[data-mail]').addEventListener('click', () => { location.href = `mailto:${encodeURIComponent(val('to'))}?subject=${encodeURIComponent(val('s'))}&body=${encodeURIComponent(val('b'))}`; after(); });
+    dlg.querySelector('[data-copy]').addEventListener('click', () => { copyRich(val('b')); after(); });
+    dlg.querySelector('[data-mail]').addEventListener('click', () => { location.href = `mailto:${encodeURIComponent(val('to'))}?subject=${encodeURIComponent(val('s'))}&body=${encodeURIComponent(textOfMd(val('b')))}`; after(); });
+    dlg.querySelector('[data-zdraft]')?.addEventListener('click', async ev => {
+      const btn = ev.currentTarget, err = dlg.querySelector('[data-err]'); err.textContent = '';
+      if(!val('to').trim()){ err.textContent = 'Indica o email do destinatário.'; return; }
+      const w = window.open('', '_blank'); btn.disabled = true; btn.textContent = 'A criar…';
+      try{ const r = await zohoMail({ action: 'draft', to: val('to').trim(), subject: val('s'), html: mailHtml(val('b')) }); if(w) w.location.href = r.open_url; toast('Rascunho criado no Zoho Mail. Revê e envia de lá.'); after(); close(); }
+      catch(e){ if(w) w.close(); err.textContent = errMsg(e); btn.disabled = false; btn.innerHTML = `${icon('mail')}Criar rascunho no Zoho Mail`; }
+    });
     dlg.querySelector('[data-done]')?.addEventListener('click', () => { close(); dealDone(byId('deals', ctx.deal.id)); });
   };
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  let zm = null;
   draw(); dlg.showModal();
+  zohoMail({ action: 'status' }).then(r => { zm = r; if(r?.connected && dlg.open){ const keep = { s: val0('s'), b: val0('b'), to: val0('to') }; draw(); dlg.querySelector('[data-s]').value = keep.s; dlg.querySelector('[data-b]').value = keep.b; dlg.querySelector('[data-to]').value = keep.to; } }).catch(() => {});
+  function val0(k){ return dlg.querySelector(`[data-${k}]`)?.value || ''; }
 }
 function tplForm(t){
   openForm({
     title: t ? 'Editar modelo' : 'Novo modelo de email', submitLabel: t ? 'Guardar' : 'Criar',
-    intro: 'Podes usar: <code>{nome}</code> (primeiro nome do contacto), <code>{empresa}</code>, <code>{oportunidade}</code>, <code>{link_reuniao}</code>, <code>{link_satisfacao}</code>, <code>{link_recusa}</code>, <code>{assinatura}</code>.',
+    intro: 'Podes usar: <code>{nome}</code> (primeiro nome do contacto), <code>{empresa}</code>, <code>{oportunidade}</code>, <code>{link_reuniao}</code>, <code>{link_satisfacao}</code>, <code>{link_recusa}</code>, <code>{assinatura}</code>. Os links aparecem ao cliente numa palavra: por defeito “Avalie-nos aqui”, “Escolha aqui o melhor horário” e “Dê-nos a sua opinião aqui”. Para escolher outra, escreve por exemplo <code>[Responda aqui]({link_satisfacao})</code>.',
     values: t ? { ...t } : { kind: 'outro', position: state.email_templates.length + 1 },
     fields: [
       { name:'name', label:'Nome', required:true, half:true }, { name:'kind', label:'Tipo', type:'select', options: TPL_KINDS, half:true },
@@ -6425,10 +6459,10 @@ const ACTIONS = {
   }, 'Pagamentos criados em "Pedir fatura".'),
   'fb-mail': d => {
     const p = byId('projects', d.id), m = feedbackMessage(p);
-    const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(projectEmail(p))}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`; a.click();
+    const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(projectEmail(p))}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(textOfMd(m.body))}`; a.click();
     act(() => markFeedbackSent(p));
   },
-  'fb-copy': d => { const p = byId('projects', d.id), m = feedbackMessage(p); copyText(m.body, 'Mensagem copiada. Cola-a no teu email.'); act(() => markFeedbackSent(p)); },
+  'fb-copy': d => { const p = byId('projects', d.id), m = feedbackMessage(p); copyRich(m.body); act(() => markFeedbackSent(p)); },
   'del-feedback': (d, el) => {
     if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Confirmar eliminar'; return; }
     act(() => remove('feedback', d.id), 'Resposta eliminada.');

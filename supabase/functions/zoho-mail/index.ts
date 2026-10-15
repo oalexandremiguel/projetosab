@@ -108,17 +108,21 @@ Deno.serve(async (req) => {
       if (!t?.refresh_token || !t.account_id) return json({ error: "Liga primeiro a tua conta Zoho Mail.", needs_connect: true }, 400);
       const to = String(body.to || "").trim();
       if (!/^[^@\s]+@[^@\s]+[.][^@\s]+$/.test(to.split(",")[0].trim())) return json({ error: "Indica o email do cliente." }, 400);
-      const fileName = String(body.file_name || "Proposta.pdf").replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120);
-      const bin = Uint8Array.from(atob(String(body.file_b64 || "")), (ch) => ch.charCodeAt(0));
-      if (!bin.length || bin.length > 15 * 1024 * 1024) return json({ error: "O PDF da proposta não foi gerado." }, 400);
       const access = await accessToken(uid, t, c);
       const base = `${t.api_domain || "https://mail.zoho.eu"}/api/accounts/${t.account_id}`;
-      const up = await fetch(`${base}/messages/attachments?fileName=${encodeURIComponent(fileName)}`, { method: "POST", headers: { Authorization: `Zoho-oauthtoken ${access}`, "Content-Type": "application/octet-stream" }, body: bin });
-      const uj = await up.json().catch(() => ({}));
-      const att = Array.isArray(uj?.data) ? uj.data[0] : uj?.data;
-      if (!up.ok || !att?.storeName) throw new Error(`O Zoho não aceitou o anexo (${up.status}): ${JSON.stringify(uj).slice(0, 200)}`);
-      const msg: Record<string, unknown> = { fromAddress: t.email, toAddress: to, subject: String(body.subject || ""), content: String(body.html || ""), mailFormat: "html", mode: "draft",
-        attachments: [{ storeName: att.storeName, attachmentPath: att.attachmentPath, attachmentName: att.attachmentName || fileName }] };
+      const attachments: Record<string, unknown>[] = [];
+      if (body.file_b64) {
+        const fileName = String(body.file_name || "Proposta.pdf").replace(/[\\/:*?"<>|]+/g, "-").slice(0, 120);
+        const bin = Uint8Array.from(atob(String(body.file_b64)), (ch) => ch.charCodeAt(0));
+        if (!bin.length || bin.length > 15 * 1024 * 1024) return json({ error: "O anexo não foi gerado." }, 400);
+        const up = await fetch(`${base}/messages/attachments?fileName=${encodeURIComponent(fileName)}`, { method: "POST", headers: { Authorization: `Zoho-oauthtoken ${access}`, "Content-Type": "application/octet-stream" }, body: bin });
+        const uj = await up.json().catch(() => ({}));
+        const att = Array.isArray(uj?.data) ? uj.data[0] : uj?.data;
+        if (!up.ok || !att?.storeName) throw new Error(`O Zoho não aceitou o anexo (${up.status}): ${JSON.stringify(uj).slice(0, 200)}`);
+        attachments.push({ storeName: att.storeName, attachmentPath: att.attachmentPath, attachmentName: att.attachmentName || fileName });
+      }
+      const msg: Record<string, unknown> = { fromAddress: t.email, toAddress: to, subject: String(body.subject || ""), content: String(body.html || ""), mailFormat: "html", mode: "draft" };
+      if (attachments.length) msg.attachments = attachments;
       if (body.cc) msg.ccAddress = String(body.cc);
       const r = await fetch(`${base}/messages`, { method: "POST", headers: { Authorization: `Zoho-oauthtoken ${access}`, "Content-Type": "application/json" }, body: JSON.stringify(msg) });
       const rj = await r.json().catch(() => ({}));
