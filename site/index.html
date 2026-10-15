@@ -3858,12 +3858,12 @@ function proposalMailDialog(x){
   window.addEventListener('message', onMsg);
   const loadStatus = async () => { try{ st = await zohoMail({ action: 'status' }); }catch(e){ st = { error: errMsg(e) }; } draw(); };
   const zohoBox = () => {
-    if(!st) return '<div class="faint" style="font-size:13px">A verificar a ligação ao Zoho Mail…</div>';
-    if(st.error) return `<div class="ferr" style="position:static">${esc(st.error)}</div>`;
+    if(!st || st.error) return '';
     if(st.connected) return `<div class="zm ok">${icon('check')}<span>Zoho Mail ligado${st.email ? ` · <b>${esc(st.email)}</b>` : ''}</span><button type="button" class="link u" data-zdis style="margin-left:auto;font-size:12.5px">Desligar</button></div>`;
-    if(st.configured) return `<div class="zm"><span>Para criar o rascunho na tua caixa do Zoho Mail, liga a tua conta (só uma vez).</span><button type="button" class="btn sm" data-zcon>${icon('mail')}Ligar o meu Zoho Mail</button></div>`;
-    if(!st.is_admin) return '<div class="zm"><span>O Zoho Mail ainda não está configurado. Pede a um administrador para o configurar.</span></div>';
-    return `<details class="zm setup"><summary>${icon('mail')}<span>Configurar o Zoho Mail (uma vez, para toda a equipa)</span></summary>
+    const opt = `<summary><span>Opcional: juntar o PDF automaticamente (Zoho Mail)</span></summary><p class="faint" style="font-size:12.5px;margin:10px 0 0">Com o Zoho Mail ligado, a plataforma cria o rascunho já com o PDF anexado. Nada é enviado sozinho.</p>`;
+    if(st.configured) return `<details class="zm setup">${opt}<div style="margin-top:10px"><button type="button" class="btn sm" data-zcon>${icon('mail')}Ligar o meu Zoho Mail</button></div></details>`;
+    if(!st.is_admin) return `<details class="zm setup">${opt}<p class="faint" style="font-size:12.5px">Pede a um administrador para configurar.</p></details>`;
+    return `<details class="zm setup">${opt}
       <ol class="steps">
         <li>Abre a <a class="u" href="https://api-console.zoho.eu/" target="_blank" rel="noopener">consola de API do Zoho</a> e escolhe <b>Add Client</b> › <b>Server-based Applications</b>.</li>
         <li>Nome: <b>Plataforma Are&amp;Be</b>. Homepage URL: <code>${esc(location.origin)}</code></li>
@@ -3876,26 +3876,30 @@ function proposalMailDialog(x){
   const draw = () => {
     dlg.innerHTML = `<form novalidate><header><h2>Preparar email · ${esc(x.number)}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
       <div class="body"><div class="fields">
-        <div class="f"><label>Para</label><input data-v="to" type="email" value="${esc(V.to)}" placeholder="email do cliente"><span class="hint">Vem dos dados do cliente na proposta. Confirma antes de criar o rascunho.</span></div>
+        <div class="f"><label>Para</label><input data-v="to" type="email" value="${esc(V.to)}" placeholder="email do cliente"><span class="hint">Vem dos dados do cliente na proposta.</span></div>
         <div class="f"><label>Assunto</label><input data-v="subject" value="${esc(V.subject)}"></div>
         <div class="f"><label>Mensagem</label><textarea data-v="body" rows="10">${esc(V.body)}</textarea></div>
-        <div class="f"><div class="attach">${icon('doc')}<span>${esc(fname)}</span><button type="button" class="link u" data-dl style="margin-left:auto;font-size:12.5px;white-space:nowrap">Descarregar PDF</button></div></div>
+        <div class="f"><span class="hint" style="margin:0 0 8px;display:block">“Copiar texto e abrir email” copia a mensagem (com os links nas palavras), descarrega o PDF e abre um email novo com o destinatário e o assunto. Aí é só colar o texto, juntar o PDF e enviar.</span><div class="attach">${icon('doc')}<span>${esc(fname)}</span><button type="button" class="link u" data-dl style="margin-left:auto;font-size:12.5px;white-space:nowrap">Descarregar PDF</button></div></div>
       </div>
       ${zohoBox()}</div>
       <div class="ferr" data-err></div>
-      <footer><button type="button" class="btn ghost" data-fallback title="Descarrega o PDF e abre o teu programa de email">${icon('download')}PDF + abrir email</button><span class="sp"></span>
-        <button type="button" class="btn primary" data-draft ${st?.connected ? '' : 'disabled'}>${icon('mail')}${busy ? 'A preparar…' : 'Criar rascunho no Zoho Mail'}</button></footer></form>`;
+      <footer>${st?.connected ? `<button type="button" class="btn ghost" data-draft>${icon('mail')}Rascunho no Zoho com PDF</button>` : ''}<span class="sp"></span>
+        <button type="button" class="btn primary" data-fallback>${icon('copy')}Copiar texto e abrir email</button></footer></form>`;
     const err = dlg.querySelector('[data-err]');
     dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
     dlg.querySelectorAll('[data-v]').forEach(el => el.addEventListener('input', () => { V[el.dataset.v] = el.value; }));
     const run = async (fn, btn) => { if(busy) return; busy = true; err.textContent = ''; if(btn){ btn.disabled = true; btn.dataset.l = btn.innerHTML; btn.textContent = 'A preparar…'; } try{ await fn(); }catch(e){ err.textContent = errMsg(e); } finally { busy = false; if(btn && document.body.contains(btn)){ btn.disabled = false; btn.innerHTML = btn.dataset.l; } } };
     dlg.querySelector('[data-dl]').addEventListener('click', e => run(async () => downloadBlob(await getPdf(), fname), e.currentTarget));
-    dlg.querySelector('[data-fallback]').addEventListener('click', e => run(async () => {
-      downloadBlob(await getPdf(), fname);
-      setTimeout(() => { location.href = `mailto:${encodeURIComponent(V.to)}?subject=${encodeURIComponent(V.subject)}&body=${encodeURIComponent(textOfMd(V.body))}`; }, 400);
-      toast('PDF descarregado. Junta-o ao email que abriu.');
-    }, e.currentTarget));
-    dlg.querySelector('[data-draft]').addEventListener('click', e => {
+    dlg.querySelector('[data-fallback]').addEventListener('click', e => {
+      copyRich(V.body, 'Texto copiado.');
+      run(async () => {
+        downloadBlob(await getPdf(), fname);
+        setTimeout(() => { location.href = `mailto:${encodeURIComponent(V.to)}?subject=${encodeURIComponent(V.subject)}`; }, 300);
+        toast('Texto copiado e PDF descarregado. No email novo, cola o texto (Ctrl+V / ⌘V) e arrasta o PDF para anexar.');
+        if(deal && !deal.client_email && /@/.test(V.to)) save('deals', { client_email: V.to.trim() }, deal.id).catch(() => {});
+      }, e.currentTarget);
+    });
+    dlg.querySelector('[data-draft]')?.addEventListener('click', e => {
       const to = V.to.trim();
       if(!to){ err.textContent = 'O Zoho só cria o rascunho com um destinatário. Indica o email do cliente.'; dlg.querySelector('[data-v="to"]').focus(); return; }
       const w = window.open('', '_blank');
