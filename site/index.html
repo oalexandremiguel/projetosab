@@ -1452,7 +1452,7 @@ function budgetCard(p, f, mode){
     if(isDeal) return `<tr class="${l.excluded ? 'off' : ''}">
       <td class="bx"><button class="icon-btn" data-act="bud-excl" data-id="${l.id}" title="${l.excluded ? 'Fora do cálculo · clica para voltar a incluir' : 'Incluído no cálculo · clica para tirar e comparar'}" aria-label="${l.excluded ? 'Incluir no cálculo' : 'Tirar do cálculo'}">${icon(l.excluded ? 'eyeoff' : 'eye')}</button></td>
       <td><button class="link" data-act="edit-budget" data-id="${l.id}">${esc(l.description)}</button>
-        <div class="tsm">${[l.category, s?.name || (num(l.cost_total)?'Sem fornecedor':'')].filter(Boolean).map(esc).join(' · ')}</div></td>
+        <div class="tsm">${[l.category, s?.name || (num(l.cost_total)?'Sem fornecedor':''), l.commission_pct != null && l.gross_unit != null ? `comissão ${num(l.commission_pct)}% de ${eur(l.gross_unit)}` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
       <td class="r tsm">${num(l.quantity)!==1?`${num(l.quantity).toLocaleString('pt-PT')} ×`:''}</td>
       <td class="r tsm">${num(l.quantity)!==1?eur(l.unit_cost):''}</td>
       <td class="r"><span class="money">${eur(l.cost_total)}</span></td></tr>`;
@@ -1463,7 +1463,7 @@ function budgetCard(p, f, mode){
     return `<tr class="${l.excluded ? 'off' : ''}">
       <td class="bx"><button class="icon-btn" data-act="bud-excl" data-id="${l.id}" title="${l.excluded ? 'Fora do cálculo · clica para voltar a incluir' : 'Incluído no cálculo · clica para tirar e comparar'}" aria-label="${l.excluded ? 'Incluir no cálculo' : 'Tirar do cálculo'}">${icon(l.excluded ? 'eyeoff' : 'eye')}</button></td>
       <td><button class="link" data-act="edit-budget" data-id="${l.id}">${esc(l.description)}</button>
-        <div class="tsm">${[l.category, s?.name || (num(l.cost_total)?'Sem fornecedor':'')].filter(Boolean).map(esc).join(' · ')}</div></td>
+        <div class="tsm">${[l.category, s?.name || (num(l.cost_total)?'Sem fornecedor':''), l.commission_pct != null && l.gross_unit != null ? `comissão ${num(l.commission_pct)}% de ${eur(l.gross_unit)}` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
       <td class="r tsm">${num(l.quantity)!==1?`${num(l.quantity).toLocaleString('pt-PT')} ×`:''}</td>
       <td class="r tsm">${num(l.quantity)!==1?eur(l.unit_cost):''}</td>
       <td class="r"><span class="money">${eur(l.cost_total)}</span></td>
@@ -1497,6 +1497,10 @@ function budgetCard(p, f, mode){
         <div><span>Valor ao cliente com IVA (${vat ? vat + '%' : 'isento'})</span><strong class="plain">${eur(bc.client * (1 + vat / 100))}</strong></div>
         <div><span>vs. recomendado</span><strong class="${bc.diff == null ? '' : bc.diff < -0.005 ? 'neg' : 'pos'}">${bc.diff == null ? '—' : (bc.diff > -0.005 ? '+' : '−') + eur(Math.abs(bc.diff) < 0.005 ? 0 : Math.abs(bc.diff))}</strong></div>
       </div>` : ''}
+      ${(() => { const act = lines.filter(l => !l.excluded && num(l.cost_total) > 0), cm = act.filter(l => l.commission_pct != null && l.gross_unit != null);
+        if(!cm.length) return ''; const gross = Math.round(cm.reduce((s2, l) => s2 + num(l.gross_unit) * num(l.quantity ?? 1), 0) * 100) / 100;
+        return cm.length === act.length ? `<div class="note">As linhas de comissão somam <b>${eur(gross)}</b> cobrados ao cliente (a vossa comissão é ${eur(gross - f.bCost)}).${Math.abs(num(bc.client) - gross) > 0.005 ? `<button class="btn sm" data-act="bud-use-rec" data-tbl="${T}" data-id="${p.id}" data-v="${gross}">Usar como valor ao cliente</button>` : ''}</div>`
+          : `<div class="note">Inclui linhas de comissão: ${eur(gross)} cobrados ao cliente nessas linhas, a somar ao preço das restantes.</div>`; })()}
       ${bc.client == null && legacy > 0 ? `<div class="note">Este orçamento foi feito com preços por linha (total ${eur(legacy)}).<button class="btn sm" data-act="bud-use-rec" data-tbl="${T}" data-id="${p.id}" data-v="${legacy}">Usar como valor ao cliente</button></div>` : ''}
     </div>`;
   const hide = false;
@@ -2343,7 +2347,10 @@ function cpayReceivedForm(x){
 }
 
 /* ---------- orçamento ---------- */
-const calcBudget = v => { const q = v.quantity ?? 1; return `Custo desta linha: <strong>${eur(q*num(v.unit_cost))}</strong> (sem IVA)`; };
+const lineUnitCost = v => v.cost_mode === 'comissao' ? Math.round(num(v.gross_unit) * (1 - num(v.commission_pct) / 100) * 100) / 100 : num(v.unit_cost);
+const calcBudget = v => { const q = v.quantity ?? 1, uc = lineUnitCost(v);
+  if(v.cost_mode === 'comissao'){ const g = num(v.gross_unit) * q; return `Cobrado ao cliente: <strong>${eur(g)}</strong> · comissão Are&amp;Be (${num(v.commission_pct)}%): <strong>${eur(g - uc * q)}</strong><br>Custo desta linha (o que pagamos): <strong>${eur(uc * q)}</strong> = ${q} × ${eur(uc)} (sem IVA)`; }
+  return `Custo desta linha: <strong>${eur(q*uc)}</strong> (sem IVA)`; };
 // Preço recomendado a partir dos custos, da margem de segurança e da margem de negócio
 function budgetCalc(p, cost){
   const safety = num(p.budget_safety_pct), m = p.budget_margin_pct == null ? null : num(p.budget_margin_pct);
@@ -2361,21 +2368,26 @@ function budgetForm(line, projectId, dealId){
   openForm({
     title: line ? 'Editar linha do orçamento' : 'Nova linha do orçamento',
     intro: 'Cada linha é um custo do projeto (sem IVA). O preço ao cliente é calculado no fim do orçamento, com a margem definida. Com fornecedor, a linha gera o pagamento num clique.',
-    values: line ? { ...line, supplier_name: s0?.name || '' } : { quantity:1 },
+    values: line ? { ...line, supplier_name: s0?.name || '', cost_mode: line.gross_unit != null && line.commission_pct != null ? 'comissao' : 'fixo' } : { quantity:1, cost_mode:'fixo', commission_pct: 30 },
     fields: [
       { name:'description', label:'Descrição', required:true, placeholder:'Ex.: Sistema de som para 300 pessoas' },
       { name:'category', label:'Categoria', type:'select', empty:'—', options:BUDGET_CATS.map(c=>[c,c]), half:true },
       { name:'supplier_name', idField:'supplier_id', type:'combo', label:'Fornecedor (opcional)', half:true, source: supplierSource, createLabel:'Criar fornecedor', placeholder:'Vazio = custo interno' },
+      { name:'cost_mode', label:'Como se calcula o custo', type:'select', options:[['fixo','Valor fixo (sei quanto pagamos)'],['comissao','Comissão (cobramos X e ficamos com uma %)']] },
       { name:'quantity', label:'Quantidade', type:'number', step:'0.5', half:true },
-      { name:'unit_cost', label:'Custo unitário (€)', type:'number', half:true, hint:'O que pagamos (sem IVA)' },
+      { name:'unit_cost', label:'Custo unitário (€)', type:'number', half:true, hint:'O que pagamos (sem IVA)', showIf: v => v.cost_mode !== 'comissao' },
+      { name:'gross_unit', label:'Valor cobrado ao cliente por unidade (€)', type:'number', half:true, hint:'Ex.: 900 € por menção (sem IVA)', showIf: v => v.cost_mode === 'comissao' },
+      { name:'commission_pct', label:'Comissão da Are&Be (%)', type:'number', step:'0.5', half:true, hint:'O resto é o custo (o que paga ao artista/fornecedor)', showIf: v => v.cost_mode === 'comissao' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     calc: calcBudget,
+    validate: v => v.cost_mode === 'comissao' && !(num(v.gross_unit) > 0) ? 'Indica o valor cobrado ao cliente por unidade.' : v.cost_mode === 'comissao' && (num(v.commission_pct) < 0 || num(v.commission_pct) >= 100) ? 'A comissão tem de estar entre 0% e 99%.' : null,
     onSubmit: async v => {
       const s = await ensureSupplier(v.supplier_id, v.supplier_name);
       const pid = line?.project_id || projectId || null, did = line?.deal_id || dealId || null;
       const vals = { project_id: pid, deal_id: did, description:v.description, category:v.category, supplier_id: s?.id || null,
-        quantity: v.quantity ?? 1, unit_cost: v.unit_cost ?? 0, unit_price: line ? num(line.unit_price) : 0, notes:v.notes };
+        quantity: v.quantity ?? 1, unit_cost: lineUnitCost(v), unit_price: line ? num(line.unit_price) : 0, notes:v.notes,
+        gross_unit: v.cost_mode === 'comissao' ? num(v.gross_unit) : null, commission_pct: v.cost_mode === 'comissao' ? num(v.commission_pct) : null };
       if(!line) vals.position = Math.max(0, ...state.budget_items.filter(b => pid ? b.project_id === pid : b.deal_id === did).map(b => b.position||0)) + 1;
       const r = await save('budget_items', vals, line?.id);
       const pay = state.supplier_payments.find(x => x.budget_item_id === r.id);
