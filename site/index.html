@@ -385,6 +385,11 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 .taxtbl tr.cur td:first-child{color:var(--accent)}
 .taxtbl td.pos{color:var(--ok)}
 .brevocard{border-color:var(--accent-line)}
+.zm{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);font-size:13.5px;color:var(--body)}
+.zm.ok{border-color:rgba(125,216,143,.35)}.zm.ok svg{color:var(--ok)}
+.zm.setup{display:block}.zm.setup summary{display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:600;color:var(--text)}
+.zm .steps{margin:12px 0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
+.attach{display:flex;gap:8px;align-items:center;padding:10px 12px;background:var(--card-2);border:1px solid var(--line);border-radius:var(--radius);font-size:13.5px}
 .kjump{display:none}
 @media (max-width:860px){
   .kanban,.kanban.crm{grid-auto-flow:column;grid-auto-columns:min(84vw,320px);overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:10px}
@@ -1547,7 +1552,7 @@ function budgetCard(p, f, mode){
     : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
     ${calcBox}
     ${clientLinesBox(p, T, lines)}
-    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button><div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
+    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button><div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span><button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
     ${isDeal ? '' : `    <div class="subhead">Fornecedores a pagar <span class="faint">${f.sp.length?eur(f.payable)+' por pagar':''}</span><button class="btn sm" data-act="new-spay" data-project="${p.id}">${icon('plus')}Pagamento</button></div>
     ${f.sp.length?`<div style="overflow-x:auto"><table class="minitbl">${spRows}</table></div>`:'<div class="empty">Sem pagamentos. Cria-os a partir das linhas do orçamento ou com "+ Pagamento".</div>'}
     <div class="subhead">Faturação ao cliente <span class="faint">${f.bPrice?`${eur(f.rev)} de ${eur(f.bPrice)} orçamentado`:''}</span><button class="btn sm" data-act="bill-client" data-project="${p.id}" data-amount="${toBill}">${icon('plus')}Faturar ao cliente</button></div>
@@ -3802,6 +3807,118 @@ function openProposalPrint(d){
   w.document.open(); w.document.write(proposalHTML(d, state.company || {})); w.document.close();
 }
 
+/* ---------- proposta: PDF e rascunho no Zoho Mail ---------- */
+const proposalFileName = x => `Proposta ${x.number}${x.title ? ' - ' + x.title : ''}`.replace(/[^0-9A-Za-zÀ-ÿ&().,' -]+/g, ' ').replace(/ +/g, ' ').trim().slice(0, 110) + '.pdf';
+async function proposalPdf(x){
+  const pj = (x.project_id && project(x.project_id)) || (x.deal_id && byId('deals', x.deal_id)) || {};
+  const d = { ...x, event_date: x.event_date ?? pj.event_date, location: x.location ?? pj.location };
+  const fr = document.createElement('iframe');
+  fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
+  fr.style.cssText = 'position:fixed;left:-12000px;top:0;width:740px;height:1123px;border:0;pointer-events:none';
+  fr.srcdoc = proposalHTML(d, state.company || {}, true).replace('</head>', '<style>html,body{background:#fff!important}.page{margin:0!important;padding:0!important;box-shadow:none!important;max-width:none!important;width:688px}.ttl{margin:22px 0 18px}.sec{margin-top:20px}.sign{margin-top:30px}.foot{margin-top:18px}</style></head>');
+  const loaded = new Promise(r => fr.addEventListener('load', r, { once: true }));
+  document.body.append(fr);
+  try{
+    await loaded;
+    const w = fr.contentWindow, doc = fr.contentDocument;
+    await new Promise((res, rej) => { const s = doc.createElement('script'); s.src = new URL('vendor/html2pdf.bundle.min.js', location.href).href; s.onload = res; s.onerror = () => rej(new Error('Não foi possível carregar o gerador de PDF. Tenta de novo.')); doc.head.append(s); });
+    try{ await Promise.race([doc.fonts.ready, new Promise(r => setTimeout(r, 3000))]); }catch(e){}
+    // as opções têm de ser criadas no contexto do iframe (o html2pdf verifica "instanceof Array")
+    const opts = w.JSON.parse(JSON.stringify({
+      margin: [14, 14, 16, 14], image: { type: 'jpeg', quality: 0.92 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: 740 },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['css', 'legacy'], avoid: ['tr', '.tot', '.sec', '.sign', '.cols', '.ttl', '.box'] },
+    }));
+    const out = await w.html2pdf().set(opts).from(doc.querySelector('.page')).outputPdf('arraybuffer');
+    return new Blob([new Uint8Array(out)], { type: 'application/pdf' });
+  } finally { fr.remove(); }
+}
+const blobB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+const downloadBlob = (b, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); };
+const mailHtml = txt => `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;color:#141414">${String(txt || '').split(NL).map(l => esc(l).replace(/(https?:[/][/][^ <]+)/g, '<a href="$1">$1</a>')).join('<br>')}</div>`;
+async function zohoMail(body){
+  const { data, error } = await sb.functions.invoke('zoho-mail', { body });
+  if(error){ let m = error.message; try{ const j = await error.context.json(); m = j.error || m; }catch(x){} throw new Error(m); }
+  if(data?.error) throw new Error(data.error);
+  return data;
+}
+function proposalMailDialog(x){
+  const deal = x.deal_id ? byId('deals', x.deal_id) : null, pj = x.project_id ? project(x.project_id) : null, cb = x.client_block || {};
+  const tpl = state.email_templates.find(t => t.kind === 'proposta') || { subject: 'Proposta {numero} · {oportunidade}', body: `Olá {nome},${NL}${NL}Envio em anexo a nossa proposta para {oportunidade}.${NL}${NL}Fico a aguardar o vosso feedback.${NL}${NL}Com os melhores cumprimentos,${NL}{assinatura}` };
+  const vars = { ...tplVars({ deal, project: pj }), numero: x.number, oportunidade: x.title || deal?.name || pj?.name || '' };
+  const first = String(cb.contact || '').trim().split(' ')[0]; if(first) vars.nome = first;
+  const V = { to: cb.email || deal?.client_email || (pj ? projectEmail(pj) : '') || '', subject: fillTpl(tpl.subject, vars), body: fillTpl(tpl.body, vars) };
+  const fname = proposalFileName(x);
+  let st = null, busy = false, pdf = null;
+  const getPdf = async () => pdf || (pdf = await proposalPdf(x));
+  const dlg = document.createElement('dialog'); dlg.className = 'modal'; document.body.append(dlg);
+  const close = () => { window.removeEventListener('message', onMsg); dlg.close(); dlg.remove(); };
+  const onMsg = ev => { if(ev.origin !== location.origin || !ev.data || typeof ev.data.zohoMail !== 'boolean') return; if(!ev.data.zohoMail) toast(`${ev.data.title || 'Não foi possível ligar'}${ev.data.msg ? ' · ' + ev.data.msg : ''}`, 'error'); loadStatus(); };
+  window.addEventListener('message', onMsg);
+  const loadStatus = async () => { try{ st = await zohoMail({ action: 'status' }); }catch(e){ st = { error: errMsg(e) }; } draw(); };
+  const zohoBox = () => {
+    if(!st) return '<div class="faint" style="font-size:13px">A verificar a ligação ao Zoho Mail…</div>';
+    if(st.error) return `<div class="ferr" style="position:static">${esc(st.error)}</div>`;
+    if(st.connected) return `<div class="zm ok">${icon('check')}<span>Zoho Mail ligado${st.email ? ` · <b>${esc(st.email)}</b>` : ''}</span><button type="button" class="link u" data-zdis style="margin-left:auto;font-size:12.5px">Desligar</button></div>`;
+    if(st.configured) return `<div class="zm"><span>Para criar o rascunho na tua caixa do Zoho Mail, liga a tua conta (só uma vez).</span><button type="button" class="btn sm" data-zcon>${icon('mail')}Ligar o meu Zoho Mail</button></div>`;
+    if(!st.is_admin) return '<div class="zm"><span>O Zoho Mail ainda não está configurado. Pede a um administrador para o configurar.</span></div>';
+    return `<details class="zm setup"><summary>${icon('mail')}<span>Configurar o Zoho Mail (uma vez, para toda a equipa)</span></summary>
+      <ol class="steps">
+        <li>Abre a <a class="u" href="https://api-console.zoho.eu/" target="_blank" rel="noopener">consola de API do Zoho</a> e escolhe <b>Add Client</b> › <b>Server-based Applications</b>.</li>
+        <li>Nome: <b>Plataforma Are&amp;Be</b>. Homepage URL: <code>${esc(location.origin)}</code></li>
+        <li>Authorized Redirect URI (copia exatamente):<div class="linkbox" style="margin-top:6px"><input readonly value="${esc(st.redirect_uri || '')}"><button type="button" class="btn sm" data-copyr>${icon('copy')}Copiar</button></div></li>
+        <li>Carrega em <b>Create</b> e cola aqui o Client ID e o Client Secret.</li>
+      </ol>
+      <div class="fields"><div class="f half"><label>Client ID</label><input data-cid autocomplete="off"></div><div class="f half"><label>Client Secret</label><input data-csec type="password" autocomplete="off"></div></div>
+      <button type="button" class="btn sm primary" data-zsave>Guardar configuração</button></details>`;
+  };
+  const draw = () => {
+    dlg.innerHTML = `<form novalidate><header><h2>Preparar email · ${esc(x.number)}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+      <div class="body"><div class="fields">
+        <div class="f"><label>Para</label><input data-v="to" type="email" value="${esc(V.to)}" placeholder="email do cliente"><span class="hint">Vem dos dados do cliente na proposta. Confirma antes de criar o rascunho.</span></div>
+        <div class="f"><label>Assunto</label><input data-v="subject" value="${esc(V.subject)}"></div>
+        <div class="f"><label>Mensagem</label><textarea data-v="body" rows="10">${esc(V.body)}</textarea></div>
+        <div class="f"><div class="attach">${icon('doc')}<span>${esc(fname)}</span><button type="button" class="link u" data-dl style="margin-left:auto;font-size:12.5px;white-space:nowrap">Descarregar PDF</button></div></div>
+      </div>
+      ${zohoBox()}</div>
+      <div class="ferr" data-err></div>
+      <footer><button type="button" class="btn ghost" data-fallback title="Descarrega o PDF e abre o teu programa de email">${icon('download')}PDF + abrir email</button><span class="sp"></span>
+        <button type="button" class="btn primary" data-draft ${st?.connected ? '' : 'disabled'}>${icon('mail')}${busy ? 'A preparar…' : 'Criar rascunho no Zoho Mail'}</button></footer></form>`;
+    const err = dlg.querySelector('[data-err]');
+    dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    dlg.querySelectorAll('[data-v]').forEach(el => el.addEventListener('input', () => { V[el.dataset.v] = el.value; }));
+    const run = async (fn, btn) => { if(busy) return; busy = true; err.textContent = ''; if(btn){ btn.disabled = true; btn.dataset.l = btn.innerHTML; btn.textContent = 'A preparar…'; } try{ await fn(); }catch(e){ err.textContent = errMsg(e); } finally { busy = false; if(btn && document.body.contains(btn)){ btn.disabled = false; btn.innerHTML = btn.dataset.l; } } };
+    dlg.querySelector('[data-dl]').addEventListener('click', e => run(async () => downloadBlob(await getPdf(), fname), e.currentTarget));
+    dlg.querySelector('[data-fallback]').addEventListener('click', e => run(async () => {
+      downloadBlob(await getPdf(), fname);
+      setTimeout(() => { location.href = `mailto:${encodeURIComponent(V.to)}?subject=${encodeURIComponent(V.subject)}&body=${encodeURIComponent(V.body)}`; }, 400);
+      toast('PDF descarregado. Junta-o ao email que abriu.');
+    }, e.currentTarget));
+    dlg.querySelector('[data-draft]').addEventListener('click', e => {
+      const to = V.to.trim();
+      if(!to){ err.textContent = 'O Zoho só cria o rascunho com um destinatário. Indica o email do cliente.'; dlg.querySelector('[data-v="to"]').focus(); return; }
+      const w = window.open('', '_blank');
+      run(async () => {
+        try{
+          const b = await getPdf();
+          const r = await zohoMail({ action: 'draft', to, subject: V.subject, html: mailHtml(V.body), file_name: fname, file_b64: await blobB64(b) });
+          if(w) w.location.href = r.open_url; else window.open(r.open_url, '_blank');
+          if(deal && !deal.client_email && /@/.test(to)) await save('deals', { client_email: to }, deal.id).catch(() => {});
+          toast('Rascunho criado no Zoho Mail, com a proposta em anexo. Revê e envia de lá.');
+          close();
+        }catch(ex){ if(w) w.close(); throw ex; }
+      }, e.currentTarget);
+    });
+    dlg.querySelector('[data-zcon]')?.addEventListener('click', () => { const w = window.open('', 'zohomail', 'width=560,height=720'); run(async () => { try{ const r = await zohoMail({ action: 'authurl' }); if(w) w.location.href = r.url; else location.href = r.url; }catch(ex){ if(w) w.close(); throw ex; } }); });
+    dlg.querySelector('[data-zdis]')?.addEventListener('click', () => run(async () => { await zohoMail({ action: 'disconnect' }); await loadStatus(); }));
+    dlg.querySelector('[data-copyr]')?.addEventListener('click', () => copyText(st.redirect_uri, 'Redirect URI copiado.'));
+    dlg.querySelector('[data-zsave]')?.addEventListener('click', () => run(async () => { await zohoMail({ action: 'setup', client_id: dlg.querySelector('[data-cid]').value, client_secret: dlg.querySelector('[data-csec]').value }); toast('Zoho Mail configurado. Agora liga a tua conta.'); await loadStatus(); }));
+  };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  draw(); dlg.showModal(); loadStatus();
+}
+
 function proposalDialog(p, existing, deal){
   if(!p && deal) p = dealAsProject(deal);
   const f = p.id ? projFin(p.id) : deal ? dealFin(deal.id) : { bi: [], bPrice: num(p.budget_client_price) }, co = state.company || {};
@@ -3860,7 +3977,7 @@ function proposalDialog(p, existing, deal){
       </div></div>
       <div class="ferr" data-err></div>
       <footer><span class="faint" style="font-size:12.5px">${existing ? 'Guardar atualiza esta proposta.' : p.id ? 'Fica guardada no projeto para consultar ou imprimir mais tarde.' : 'Fica guardada na oportunidade, que passa a "Proposta de preço" com follow-up automático. Ao adjudicar, passa para o projeto.'}</span><span class="sp"></span>
-        <button type="button" class="btn ghost" data-close>Fechar</button><button type="button" class="btn" data-save>${icon('check')}Guardar</button><button type="button" class="btn primary" data-print>${icon('download')}Guardar e imprimir / PDF</button></footer></form>`;
+        <button type="button" class="btn ghost" data-close>Fechar</button><button type="button" class="btn" data-save>${icon('check')}Guardar</button><button type="button" class="btn" data-mailp>${icon('mail')}Preparar email</button><button type="button" class="btn primary" data-print>${icon('download')}Guardar e imprimir / PDF</button></footer></form>`;
     preview();
     dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { dlg.close(); dlg.remove(); }));
     dlg.querySelector('form').addEventListener('submit', ev => ev.preventDefault());
@@ -3880,6 +3997,7 @@ function proposalDialog(p, existing, deal){
     dlg.querySelector('[data-add]').addEventListener('click', () => { D.items.push({ desc: '', detail: '', price: 0 }); draw(); });
     dlg.querySelector('[data-save]').addEventListener('click', () => doSave(false));
     dlg.querySelector('[data-print]').addEventListener('click', () => doSave(true));
+    dlg.querySelector('[data-mailp]').addEventListener('click', () => doSave('mail'));
   };
   let pt = 0;
   const preview = () => { clearTimeout(pt); pt = setTimeout(() => { const fr = dlg.querySelector('[data-prev]'); if(fr) fr.srcdoc = proposalHTML(D, CO, true); }, 150); };
@@ -3889,7 +4007,7 @@ function proposalDialog(p, existing, deal){
     if(!items.length){ err.textContent = 'Acrescenta pelo menos um serviço.'; return; }
     const net = r2c(D.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : D.net);
     if(!(net > 0)){ err.textContent = 'Indica o valor da proposta.'; return; }
-    const w = print ? window.open('', '_blank') : null;
+    const w = print === true ? window.open('', '_blank') : null;
     try{
       const changedCo = ['name','nif','address','email','phone','website','iban','footer_note'].some(k => (CO[k] || '') !== (co[k] || ''));
       if(changedCo){ const { data, error } = await sb.from('company_settings').update({ name: CO.name, nif: CO.nif || null, address: CO.address, email: CO.email, phone: CO.phone || null, website: CO.website, iban: CO.iban || null, footer_note: CO.footer_note }).eq('id', 1).select().single(); if(error) throw error; state.company = data; }
@@ -3902,6 +4020,7 @@ function proposalDialog(p, existing, deal){
       if(w){ w.document.open(); w.document.write(proposalHTML({ ...saved, event_date: p.event_date, location: p.location }, state.company || CO)); w.document.close(); }
       toast(`Proposta ${saved.number} guardada.`);
       dlg.close(); dlg.remove();
+      if(print === 'mail') setTimeout(() => proposalMailDialog(saved), 0);
     }catch(e){ if(w) w.close(); err.textContent = errMsg(e); }
   };
   dlg.addEventListener('cancel', ev => { ev.preventDefault(); dlg.close(); dlg.remove(); });
@@ -6171,6 +6290,14 @@ function showSalesDialog(sid){
   draw(); dlg.showModal();
 }
 
+// regresso da autorização do Zoho Mail (a janela foi aberta pela plataforma)
+(() => {
+  const q = new URLSearchParams(location.search), zm = q.get('zoho_mail'); if(!zm) return;
+  const ok = zm === 'ok', title = q.get('t') || '', msg = q.get('m') || '';
+  try{ if(window.opener && window.opener.location.origin === location.origin){ window.opener.postMessage({ zohoMail: ok, title, msg }, location.origin); window.close(); return; } }catch(e){}
+  history.replaceState(null, '', location.pathname + location.hash);
+  setTimeout(() => toast(`${title}${msg ? ' · ' + msg : ''}`, ok ? undefined : 'error'), 1500);
+})();
 document.addEventListener('scroll', e => {
   const k = e.target; if(!(k instanceof Element) || !k.matches('.kanban')) return;
   const cols = [...k.children], x = k.scrollLeft + 8; let i = 0; cols.forEach((c, j) => { if(c.offsetLeft - k.offsetLeft <= x) i = j; });
@@ -6320,6 +6447,7 @@ const ACTIONS = {
   'bud-hide': () => { state.ui.budHide = state.ui.budHide === '1' ? '' : '1'; persistUI(); render(); },
   'new-proposal': d => proposalDialog(project(d.id), null),
   'open-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(!x) return; const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); proposalDialog(pj || null, x, pj ? null : dl); },
+  'mail-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x) proposalMailDialog(x); },
   'print-proposal': d => { const x = state.proposals.find(y => y.id === d.id); const pj = (x && project(x.project_id)) || (x && byId('deals', x.deal_id)); if(x) openProposalPrint({ ...x, event_date: pj?.event_date, location: pj?.location }); },
   'del-proposal': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Apagar?'; return; } act(() => remove('proposals', d.id), 'Proposta apagada.'); },
   'bud-safety': d => act(() => save(d.tbl === 'deals' ? 'deals' : 'projects', { budget_safety_pct: +d.v }, d.id)),
