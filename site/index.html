@@ -1550,7 +1550,8 @@ function viewProjetos(){
       const ts = state.tasks.filter(t => t.project_id === p.id), done = ts.filter(t => t.status === 'feito').length;
       const fb = feedbackOf(p.id); const f = admin ? projFin(p.id) : null;
       let marginCell = '<span class="faint">—</span>';
-      if(admin && (f.rev || f.cost)) marginCell = `<span class="money ${f.margin<0?'neg':''}">${eur(f.margin)}</span>`;
+      // a margem "registada" só faz sentido quando já há recebimento do cliente; até lá mostra a do orçamento
+      if(admin && f.rev > 0) marginCell = `<span class="money ${f.margin<0?'neg':''}">${eur(f.margin)}</span>`;
       else if(admin && (f.bPrice || f.bCost)) marginCell = `<span class="money ${f.bMargin<0?'neg':''}">${eur(f.bMargin)}</span> <span class="faint mono" style="font-size:11px">orç.</span>`;
       return `<a class="prow" href="#/projeto/${p.id}">
         <div><div class="n">${esc(p.name)}</div><div class="c">${esc(p.client_name)}${p.client_contact?` · ${esc(p.client_contact)}`:''}${(p.client_phone||contact(p.contact_id)?.phone)?` · ${esc(p.client_phone||contact(p.contact_id)?.phone)}`:''}</div></div>
@@ -1707,8 +1708,9 @@ function viewProjeto(id){
           <span></span><span class="h">Orçamento</span><span class="h">Registado</span>
           <span class="muted">Venda ao cliente</span><span class="v">${eur(f.bPrice)}</span><span class="v">${eur(f.rev)}</span>
           <span class="muted">Custos fornecedores</span><span class="v">− ${eur(f.bCost)}</span><span class="v">− ${eur(f.cost)}</span>
-          <span class="tot">Margem</span><span class="tot v ${f.bMargin<0?'neg':'pos'}">${eur(f.bMargin)}<small>${pct(f.bPct)}</small></span><span class="tot v ${f.margin<0?'neg':'pos'}">${eur(f.margin)}<small>${pct(f.pct)}</small></span>
+          <span class="tot">Margem</span><span class="tot v ${f.bMargin<0?'neg':'pos'}">${eur(f.bMargin)}<small>${pct(f.bPct)}</small></span>${f.rev > 0 || !f.cost ? `<span class="tot v ${f.margin<0?'neg':'pos'}">${eur(f.margin)}<small>${pct(f.pct)}</small></span>` : `<span class="tot v faint" title="Ainda não há recebimento do cliente registado">—</span>`}
         </div>
+        ${!(f.rev > 0) && f.cost > 0 ? `<div class="faint" style="font-size:12.5px;margin-top:8px">Os pagamentos aos fornecedores já estão registados, mas ainda falta o recebimento do cliente (${eur(f.bPrice)} no orçamento). A margem registada aparece quando o registarem em Recebimentos.</div>` : ''}
         <div class="fin" style="margin-top:14px;font-size:13px">
           <span class="faint">Recebido / por receber</span><span>${eur(f.received)} / ${eur(f.receivable)}</span>
           <span class="faint">Pago / por pagar</span><span>${eur(f.paid)} / ${eur(f.payable)}</span>
