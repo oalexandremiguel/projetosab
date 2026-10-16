@@ -14,7 +14,7 @@
 <meta property="og:image" content="https://projetosab.areandbe.pt/og-image.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Work+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700;800;900&family=Work+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#08080a;--card:#121215;--card2:#1a1a1e;--line:rgba(247,245,240,.12);--text:#F7F5F0;--body:#c9c7bd;--muted:#98978f;--accent:#FCCB00;--ink:#08080a;
   --display:"Unbounded","Work Sans",system-ui,sans-serif;--font:"Work Sans",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace}
@@ -100,6 +100,106 @@ footer{padding:10px 0 40px;font-family:var(--mono);font-size:12px;color:var(--mu
 .cond{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:14px;padding:16px 20px;color:var(--body);white-space:pre-wrap}
 .prl{display:flex;flex-direction:column;gap:8px;max-width:620px}.prl div{display:flex;justify-content:space-between;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}.prl b{color:var(--accent);font-family:var(--display);font-weight:600}
 @media (max-width:760px){.hero{min-height:360px;border-radius:16px}.hero .in{flex-direction:column;align-items:flex-start;padding:22px;gap:14px}.av{width:86px;height:86px}.two{grid-template-columns:1fr}.gal{columns:2 140px}.cta{padding:24px}}
+
+/* ---------- campanhas ---------- */
+body.is-cp{background:#08080a}
+.cp{--y:#FCCB00;overflow:hidden}
+.cp-in{max-width:1180px;margin:0 auto;padding:0 24px}
+.cp-bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;padding:14px 24px;background:rgba(8,8,10,.82);backdrop-filter:blur(12px);max-width:none}
+.cp-bar img{height:40px}.cp-bar .sp{flex:1}
+.cp-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:99px;padding:15px 26px;font-family:var(--display);font-weight:600;font-size:14px;text-decoration:none;border:2px solid transparent;cursor:pointer;background:none;color:var(--text);transition:transform .2s,background .2s}
+.cp-btn:hover{transform:translateY(-2px)}.cp-btn:focus-visible{outline:3px solid var(--y);outline-offset:3px}
+.cp-btn.y{background:var(--y);color:var(--ink)}.cp-btn.ghost{border-color:var(--line)}.cp-btn.sm{padding:10px 18px;font-size:13px}
+.cp-btn.ink{background:var(--ink);color:var(--text)}.cp-btn.line{border-color:var(--ink);color:var(--ink)}
+.cp-hero{padding:56px 0 70px;position:relative}
+.cp-hero .cp-in{display:grid;grid-template-columns:1.15fr .85fr;gap:48px;align-items:center}
+.cp-live{display:inline-flex;align-items:center;gap:10px;border:1px solid rgba(252,203,0,.45);color:var(--y);border-radius:99px;padding:7px 16px;font-size:14px;font-weight:600}
+.cp-live i{width:9px;height:9px;border-radius:50%;background:var(--y);box-shadow:0 0 0 0 rgba(252,203,0,.6);animation:cpPulse 2s infinite}
+@keyframes cpPulse{70%{box-shadow:0 0 0 12px rgba(252,203,0,0)}100%{box-shadow:0 0 0 0 rgba(252,203,0,0)}}
+.cp-title{font-family:var(--display);font-weight:900;font-size:clamp(58px,10.5vw,148px);line-height:.86;letter-spacing:-.055em;margin:26px 0 22px;text-transform:none}
+.cp-title>span{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.06em}
+.cp-title>span>span{display:inline-block;animation:cpRise .9s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--d) * .12s + .1s)}
+.cp-title>span:nth-child(even)>span{color:var(--y)}
+@keyframes cpRise{from{transform:translateY(105%)}to{transform:none}}
+.cp-lede{font-size:clamp(18px,2vw,22px);color:#e4e2da;max-width:34ch;margin:0 0 30px;line-height:1.45}
+.cp-acts{display:flex;gap:12px;flex-wrap:wrap}
+.cp-hphoto{margin:0;position:relative;aspect-ratio:4/5;animation:cpIn 1.1s .35s cubic-bezier(.2,.8,.2,1) both}
+.cp-hphoto::before{content:"";position:absolute;inset:18px -18px -18px 18px;border:2px solid var(--y);border-radius:28px}
+.cp-hphoto img{position:relative;width:100%;height:100%;object-fit:cover;border-radius:28px;display:block;background:var(--card)}
+.cp-stamp{position:absolute;left:-26px;bottom:42px;background:var(--y);color:var(--ink);font-family:var(--display);font-weight:800;font-size:15px;padding:12px 20px;border-radius:12px;transform:rotate(-6deg);box-shadow:0 14px 30px rgba(0,0,0,.45)}
+@keyframes cpIn{from{opacity:0;transform:scale(.94) rotate(2deg)}to{opacity:1;transform:none}}
+.cp-band{background:var(--y);color:var(--ink);padding:16px 0;transform:rotate(-1.5deg);margin:10px -20px 40px;overflow:hidden}
+.cp-track{display:flex;width:max-content;animation:cpMarq 38s linear infinite}
+.cp-track span{font-family:var(--display);font-weight:800;font-size:22px;letter-spacing:-.02em;padding:0 26px;white-space:nowrap}
+@keyframes cpMarq{to{transform:translateX(-50%)}}
+.cp-sec{padding:64px 0}
+.cp-h{font-family:var(--display);font-weight:800;font-size:clamp(28px,4vw,44px);line-height:1.05;letter-spacing:-.03em;margin:0 0 18px;max-width:22ch}
+.cp-h.big{font-size:clamp(32px,4.6vw,56px)}
+.cp-sub p{color:var(--body);font-size:18px;max-width:58ch;margin:0 0 10px}
+.cp-intro{max-width:980px}
+.cp-quote{font-family:var(--display);font-weight:600;font-size:clamp(24px,3.2vw,38px);line-height:1.22;letter-spacing:-.02em;color:var(--text);margin:0 0 26px;max-width:28ch}
+.cp-intro p:not(.cp-quote){color:var(--body);font-size:18px;max-width:62ch;margin:0 0 12px;columns:1}
+.cp-split{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
+.cp-ticket{list-style:none;margin:0;padding:30px 30px 26px;background:var(--y);color:var(--ink);border-radius:22px;transform:rotate(1.2deg);position:relative;box-shadow:0 24px 50px rgba(0,0,0,.4)}
+.cp-ticket::before,.cp-ticket::after{content:"";position:absolute;left:24px;right:24px;height:12px;background:radial-gradient(circle at 6px 6px,#08080a 5px,transparent 5.5px) 0 0/18px 12px repeat-x}
+.cp-ticket::before{top:-6px}.cp-ticket::after{bottom:-6px}
+.cp-ticket li{display:flex;gap:14px;font-size:17.5px;font-weight:500;line-height:1.4;padding:14px 0;border-bottom:1.5px dashed rgba(8,8,10,.3)}
+.cp-ticket li:last-child{border-bottom:0}
+.cp-ticket li::before{content:"✓";flex:none;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--y);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;margin-top:-1px}
+.cp-steps{list-style:none;margin:36px 0 0;padding:0;display:grid;grid-template-columns:repeat(var(--n),1fr);gap:24px;counter-reset:st;position:relative}
+.cp-steps::before{content:"";position:absolute;left:28px;right:28px;top:28px;border-top:2px dashed rgba(252,203,0,.5)}
+.cp-steps li{counter-increment:st;position:relative}
+.cp-steps li::before{content:counter(st);display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:var(--y);color:var(--ink);font-family:var(--display);font-weight:800;font-size:22px;margin-bottom:18px;position:relative;box-shadow:0 0 0 8px #08080a}
+.cp-steps b{display:block;font-family:var(--display);font-size:21px;font-weight:700;margin-bottom:6px}
+.cp-steps p{margin:0;color:var(--body);font-size:16px;max-width:30ch}
+.cp-dark{background:#121215;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.cp-person{display:grid;grid-template-columns:.8fr 1.2fr;gap:56px;align-items:center}
+.cp-person figure{margin:0;aspect-ratio:4/5;border-radius:26px;overflow:hidden;transform:rotate(-2deg);box-shadow:0 30px 60px rgba(0,0,0,.5)}
+.cp-person figure img{width:100%;height:100%;object-fit:cover;display:block}
+.cp-body p{color:var(--body);font-size:17.5px;max-width:60ch;margin:0 0 14px}
+.cp-body p:last-child{font-family:var(--display);font-weight:600;color:var(--y);font-size:18px}
+.cp-pills{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.cp-pills span{border:2px solid var(--y);color:var(--text);border-radius:99px;padding:14px 24px;font-family:var(--display);font-weight:600;font-size:17px}
+.cp-pills span:nth-child(odd){background:var(--y);color:var(--ink)}
+.cp-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;margin-top:30px;align-items:stretch}
+.cp-opts article{background:var(--card);border:1px solid var(--line);border-radius:26px;padding:34px;position:relative}
+.cp-opts article.top{background:var(--y);color:var(--ink);border-color:var(--y)}
+.cp-opts h3{font-family:var(--display);font-size:clamp(26px,3vw,34px);font-weight:800;letter-spacing:-.03em;margin:0 0 18px}
+.cp-opts ul{list-style:none;margin:0;padding:0}
+.cp-opts li{position:relative;padding:12px 0 12px 30px;border-top:1px solid var(--line);font-size:16.5px;line-height:1.45;color:var(--body)}
+.cp-opts .top li{border-color:rgba(8,8,10,.18);color:var(--ink)}
+.cp-opts li::before{content:"";position:absolute;left:2px;top:19px;width:12px;height:12px;border-radius:3px;background:var(--y);transform:rotate(45deg)}
+.cp-opts .top li::before{background:var(--ink)}
+.cp-flag{position:absolute;top:-14px;right:28px;background:var(--ink);color:var(--y);font-size:13px;font-weight:600;border-radius:99px;padding:6px 14px}
+.cp-price{font-family:var(--display);font-size:28px;font-weight:800;margin:-6px 0 14px}.cp-price small{font-size:13px;font-weight:500}
+.cp-note{margin:26px 0 0;color:var(--body);font-size:16px;max-width:62ch}
+.cp-clients{display:flex;flex-wrap:wrap;gap:14px;margin-top:20px}
+.cp-clients span{font-family:var(--display);font-weight:800;font-size:clamp(26px,4vw,44px);letter-spacing:-.03em;color:var(--text);padding:14px 28px;border:1px solid var(--line);border-radius:18px}
+.cp-strip{display:flex;gap:16px;overflow-x:auto;padding:10px 24px 30px;scroll-snap-type:x mandatory}
+.cp-strip img{height:380px;width:auto;border-radius:22px;scroll-snap-align:center;flex:none;background:var(--card)}
+.cp-end{background:var(--y);color:var(--ink);padding:80px 0 70px;margin-top:40px}
+.cp-end h2{font-family:var(--display);font-weight:900;font-size:clamp(40px,7vw,96px);line-height:.92;letter-spacing:-.05em;margin:0 0 20px;max-width:14ch}
+.cp-end p{font-size:19px;margin:0 0 28px;max-width:46ch}
+.cp-contact{margin-top:30px;font-size:15px;line-height:1.7}
+.cp-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:18px 24px 30px;font-family:var(--mono);font-size:12px;color:var(--muted);background:#08080a}
+@media (max-width:860px){
+  .cp-hero{padding:28px 0 40px}.cp-hero .cp-in{grid-template-columns:1fr;gap:34px}
+  .cp-hphoto{max-width:440px;width:88%;margin-left:auto}.cp-stamp{left:-18px}
+  .cp-split,.cp-person{grid-template-columns:1fr;gap:30px}.cp-person figure{max-width:380px}
+  .cp-steps{grid-template-columns:1fr;gap:26px}.cp-steps::before{left:27px;right:auto;top:28px;bottom:28px;border-top:0;border-left:2px dashed rgba(252,203,0,.5)}
+  .cp-steps li{padding-left:76px}.cp-steps li::before{position:absolute;left:0;top:0}
+  .cp-sec{padding:44px 0}.cp-strip img{height:260px}.cp-bar img{height:34px}.cp-bar .cp-btn.y.sm{display:none}
+  .cp-in{padding:0 18px}.cp-bar{padding:12px 18px}
+}
+@media (prefers-reduced-motion:reduce){.cp-title>span>span,.cp-hphoto,.cp-track,.cp-live i{animation:none!important}}
+@media print{
+  .cp-bar{position:static;background:none}.cp-title>span>span,.cp-hphoto,.cp-track{animation:none!important}
+  .cp-band{transform:none;margin:0 0 6mm}.cp-track{flex-wrap:wrap;width:auto}.cp-track span:nth-child(n+9){display:none}
+  .cp-sec{padding:7mm 0;break-inside:avoid}.cp-hero{padding:4mm 0 8mm}.cp-title{font-size:72px}.cp-hphoto{aspect-ratio:4/4.4}
+  .cp-strip{display:none}.cp-end{padding:12mm 0;break-inside:avoid}.cp-end h2{font-size:54px}.cp-in{padding:0 12mm}
+  .wrap{padding:0}
+}
+
 @page{size:A4;margin:0}
 @media print{
   html,body{background:var(--bg)}
@@ -174,7 +274,62 @@ async function load(){
   if(!r.ok) throw new Error('Erro ' + r.status);
   return r.json();
 }
+/* ---------- campanhas e serviços: página de apresentação ---------- */
+function campaignHTML(d){
+  const photos = (d.media || []).filter(m => m.kind === 'foto').map(m => m.path);
+  const cover = d.cover_path || photos[0];
+  const rest = photos.filter(p => p !== cover);
+  const co = d.company || {};
+  const mail = co.email ? `mailto:${co.email}?subject=${encodeURIComponent(d.name)}` : '';
+  const cta = d.cta_url ? `<a class="cp-btn y" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || 'Falar connosco')}</a>` : mail ? `<a class="cp-btn y" href="${esc(mail)}">Pedir proposta</a>` : '';
+  const clients = (d.works || []).map(w => w.brand).filter(Boolean);
+  const band = [...(d.tags || []), ...(clients.length ? clients.map(c => `✦ ${c}`) : [])];
+  let photoIx = 0, listsSeen = 0;
+  const words = String(d.name || '').split(/\s+/);
+  const secs = (d.sections || []).filter(x => x && (x.title || x.text || (x.items || []).length)).map(x => {
+    const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
+    const para = t => String(t || '').split(/\n{2,}/).map(p => `<p>${esc(p)}</p>`).join('');
+    if(steps) return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}
+      <ol class="cp-steps" style="--n:${its.length}">${its.map(i => `<li><b>${esc(i.t)}</b><p>${esc(i.d)}</p></li>`).join('')}</ol></div></section>`;
+    if(its.length){ listsSeen++;
+      if(listsSeen === 1) return `<section class="cp-sec"><div class="cp-in cp-split"><div><h2 class="cp-h big">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}</div>
+        <ul class="cp-ticket">${its.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul></div></section>`;
+      return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}<div class="cp-pills">${its.map(i => `<span>${esc(i.t)}</span>`).join('')}</div></div></section>`; }
+    const ph = rest[photoIx++];
+    return `<section class="cp-sec cp-dark"><div class="cp-in ${ph ? 'cp-person' : ''}">${ph ? `<figure><img src="${esc(img(ph))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}<div><h2 class="cp-h">${esc(x.title)}</h2><div class="cp-body">${para(x.text)}</div></div></div></section>`;
+  }).join('');
+  const fm = (d.formats || []).filter(f => f && f.name);
+  const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${d.kind === 'servico' ? 'Formatos' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>
+      <div class="cp-opts">${fm.map((f, k) => `<article class="${k === fm.length - 1 && fm.length > 1 ? 'top' : ''}">${k === fm.length - 1 && fm.length > 1 ? '<span class="cp-flag">A mais completa</span>' : ''}<h3>${esc(f.name)}</h3>
+        ${d.show_prices && (f.price != null && f.price !== '') ? `<div class="cp-price">${eurf(f.price)} <small>+ IVA</small></div>` : ''}
+        <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ul></article>`).join('')}</div>
+      ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}</div></section>` : '';
+  return `<div class="cp">
+    <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span><button class="cp-btn ghost noprint" type="button" id="pdfBtn">PDF</button>${cta ? cta.replace('cp-btn y', 'cp-btn y noprint sm') : ''}</header>
+    <section class="cp-hero"><div class="cp-in">
+      <div class="cp-hcopy">
+        ${d.category ? `<span class="cp-live"><i></i>${esc(d.category)}</span>` : ''}
+        <h1 class="cp-title">${words.map((w, k) => `<span style="--d:${k}"><span>${esc(w)}</span></span>`).join(' ')}</h1>
+        ${d.tagline ? `<p class="cp-lede">${esc(d.tagline)}</p>` : ''}
+        <div class="cp-acts noprint">${cta}${fm.length ? `<a class="cp-btn ghost" href="#opcoes">Ver as opções</a>` : ''}</div>
+      </div>
+      ${cover ? `<figure class="cp-hphoto"><img src="${esc(img(cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${(d.tags || [])[0] ? `<span class="cp-stamp">${esc(d.tags[0])}</span>` : ''}</figure>` : ''}
+    </div></section>
+    ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1, 2, 3].map(() => band.map(t => `<span>${esc(t)}</span>`).join('')).join('')}</div></div>` : ''}
+    ${d.bio ? `<section class="cp-sec"><div class="cp-in cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => k === 0 ? `<p class="cp-quote">${esc(p)}</p>` : `<p>${esc(p)}</p>`).join('')}</div></section>` : ''}
+    ${secs}
+    ${opts}
+    ${clients.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">Já trabalhámos com</h2><div class="cp-clients">${clients.map(c => `<span>${esc(c)}</span>`).join('')}</div></div></section>` : ''}
+    ${rest.slice(photoIx).length ? `<div class="cp-strip">${rest.slice(photoIx).map(p => `<img src="${esc(img(p))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}">`).join('')}</div>` : ''}
+    <section class="cp-end"><div class="cp-in"><h2>${d.kind === 'servico' ? 'Vamos pôr isto no vosso evento?' : 'Vamos falar do vosso evento?'}</h2>
+      <p>Contem-nos como é a equipa e o que têm em mente. Tratamos do resto.</p>
+      <div class="cp-acts">${cta.replace('cp-btn y', 'cp-btn ink')}${mail && d.cta_url ? `<a class="cp-btn line" href="${esc(mail)}">Enviar email</a>` : ''}</div>
+      <div class="cp-contact">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join('<br>')}</div></div></section>
+    <footer class="cp-foot"><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
+  </div>`;
+}
 function render(d){
+  if(['campanha', 'servico'].includes(d.kind)){ document.title = `${d.name} · Are&Be`; document.body.classList.add('is-cp'); app.innerHTML = campaignHTML(d); return afterRender(); }
   const media = d.media || [], photos = media.filter(m => m.kind === 'foto'), stats = media.filter(m => m.kind === 'estatistica');
   const cover = d.cover_path || photos[0]?.path, avatar = d.avatar_path || d.cover_path || photos[0]?.path;
   const socials = (d.socials || []).filter(s => s.handle || s.followers), total = socials.reduce((a, s) => a + n(s.followers), 0);
@@ -202,6 +357,9 @@ function render(d){
     <div class="cta"><div><h2>${d.kind === 'criador' ? 'Vamos criar algo juntos?' : d.kind === 'campanha' ? 'Vamos falar do vosso evento?' : 'Leve este espetáculo ao seu palco'}</h2><p>${d.kind === 'campanha' ? `Contem-nos um pouco sobre a equipa e o evento que têm em mente. Tratamos do resto.` : `Fale com a Are&amp;Be para ${d.kind === 'criador' ? 'propostas e disponibilidade' : 'orçamento e datas disponíveis'} de ${esc(d.kind === 'criador' ? first : d.name)}.`}</p><div class="c">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join(' · ')}</div></div><span class="sp"></span><div class="ctab">${d.cta_url ? `<a class="btn noprint" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || 'Saber mais')}</a>` : ''}${co.email ? `<a class="btn noprint" style="${d.cta_url ? 'background:transparent;color:var(--ink);border:2px solid var(--ink)' : ''}" href="mailto:${esc(co.email)}?subject=${encodeURIComponent('Media kit · ' + d.name)}">${d.kind === 'criador' ? 'Pedir proposta' : 'Pedir orçamento'}</a>` : ''}</div></div>
     <footer><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
   </div>`;
+  afterRender();
+}
+function afterRender(){
   document.getElementById('pdfBtn').addEventListener('click', () => window.print());
   document.getElementById('backBtn')?.addEventListener('click', () => { if(history.length > 1) history.back(); else location.href = './#/catalogo'; });
   if(autoPdf){
