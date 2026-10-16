@@ -79,6 +79,28 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .brand img{height:44px;width:auto;display:block}
 .side a.brand{color:inherit;text-decoration:none}
 .menu-btn{display:none}
+.catgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-bottom:22px}
+.catcard{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
+.catcard:hover{border-color:var(--accent-line);transform:translateY(-2px)}
+.catcard.inativo{opacity:.6}
+.cc-img{position:relative;aspect-ratio:4/3;background:var(--card-2);display:grid;place-items:center;overflow:hidden}
+.cc-img img{width:100%;height:100%;object-fit:cover}.cc-img span{font-family:var(--display);font-size:34px;color:var(--muted)}
+.cc-img i{position:absolute;top:8px;left:8px;font-style:normal}
+.cc-b{padding:12px 14px;display:flex;flex-direction:column;gap:3px}.cc-b b{font-size:15.5px}.cc-b small{color:var(--muted);font-size:12.5px}
+.cc-k{font-family:var(--mono);font-size:11px;color:var(--accent);text-transform:uppercase;letter-spacing:.04em}
+.cc-m{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.cat-top{align-items:center}
+.cat-av{width:72px;height:72px;border-radius:50%;overflow:hidden;background:var(--card-2);display:grid;place-items:center;flex:none;border:2px solid var(--accent-line)}
+.cat-av img{width:100%;height:100%;object-fit:cover}.cat-av span{font-family:var(--display);font-size:24px;color:var(--muted)}
+.catgal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.catgal figure{margin:0;position:relative;border-radius:10px;overflow:hidden;background:var(--card-2);border:2px solid transparent}
+.catgal figure.feat{border-color:var(--accent)}
+.catgal img{width:100%;aspect-ratio:1;object-fit:cover;display:block;cursor:zoom-in}
+.catgal figcaption{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:flex-end;gap:2px;padding:4px;background:linear-gradient(transparent,rgba(0,0,0,.7))}
+.catgal figcaption .icon-btn{color:#fff}
+.catpend{align-items:center}.cp-img{width:56px;height:56px;border-radius:8px;overflow:hidden;background:var(--card-2);flex:none}.cp-img img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.shots{display:flex;flex-direction:column;gap:12px;align-items:center}.shots img{max-width:100%;max-height:75vh;border-radius:8px}
+@media (max-width:860px){.cat-top{flex-wrap:wrap}.catgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.catgal{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .fbr{border-top:1px solid var(--line);padding:10px 0;font-size:13.5px}
 .fbh{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:4px}.fbh b{color:var(--accent)}
 .fbq{margin-top:6px;color:var(--body);white-space:pre-wrap}
@@ -875,7 +897,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1071,6 +1093,8 @@ async function loadAll(){
     fetchAll(() => sb.from('project_day_crew').select('*').order('call_time').order('id')),
     sb.from('lost_feedback').select('*').order('created_at'),
     sb.from('contact_requests').select('*').order('created_at', { ascending:false }).limit(500),
+    sb.from('catalog_items').select('*').order('position').order('name'),
+    fetchAll(() => sb.from('catalog_media').select('*').neq('status', 'recusada').order('created_at').order('id')),
   ];
   if(isAdmin()) q.push(
     sb.from('suppliers').select('*').order('name'),
@@ -1096,8 +1120,8 @@ async function loadAll(){
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
-  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || [];
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(22).map(r => r.data||[]);
+  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items = res[22].data || []; state.catalog_media = res[23].data || [];
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(24).map(r => r.data||[]);
   if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
@@ -1270,6 +1294,7 @@ function searchIndex(){
   (state.proposals || []).forEach(x => { const to = x.project_id ? `#/projeto/${x.project_id}` : x.deal_id ? `#/oportunidade/${x.deal_id}` : null; if(to) add('Propostas', 'doc', `${x.number} · ${x.title || ''}`, `${eur(x.net)} s/ IVA${x.accepted_at ? ' · aceite' : ''}`, { href: to }, x.client_block?.name || ''); });
   (state.suppliers || []).forEach(s => add('Fornecedores', 'truck', s.name, [s.category, s.email].filter(Boolean).join(' · '), { act: 'edit-supplier', id: s.id }, `${s.nif || ''} ${s.phone || ''}`));
   state.newsletters.forEach(n => add('Newsletters', 'send', n.name, [n.send_date ? fmtShort(n.send_date) : '', n.segment].filter(Boolean).join(' · '), { href: `#/newsletter/${n.id}` }, n.subject || ''));
+  (state.catalog_items || []).forEach(c => add('Catálogo', 'list', c.name, [catKindLbl(c.kind), c.status === 'inativo' ? 'inativo' : '', c.tagline].filter(Boolean).join(' · '), { href: `#/catalogo/${c.id}` }, `${(c.socials || []).map(x => x.handle).join(' ')} ${c.city || ''} ${(c.tags || []).join(' ')}`));
   (state.tours || []).forEach(t => add('Tours', 'ticket', t.name, t.artist_name || '', { href: `#/tour/${t.id}` }));
   return out;
 }
@@ -1328,7 +1353,7 @@ function render(){
   updateNav(page);
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id),
-                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa };
+                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa };
   let fn = views[page] || viewHoje;
   if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
   const kbKey = location.hash, kbPos = [...document.querySelectorAll('#view .kanban')].map(k => k.scrollLeft);
@@ -1364,6 +1389,7 @@ function shell(){
         <a href="#/projetos" data-p="projetos">${icon('folder')}<span class="lbl">Projetos</span><span class="count" data-c="projetos"></span></a>
         <a href="#/tarefas" data-p="tarefas">${icon('check')}<span class="lbl">Tarefas</span><span class="count" data-c="tarefas"></span></a>
         <a href="#/clientes" data-p="clientes">${icon('building')}<span class="lbl">Clientes</span></a>
+        <a href="#/catalogo" data-p="catalogo">${icon('list')}<span class="lbl">Catálogo</span><span class="count" data-c="catalogo"></span></a>
         <a href="#/newsletters" data-p="newsletters">${icon('send')}<span class="lbl">Newsletters</span></a>
         <a href="#/marketing" data-p="marketing">${icon('star')}<span class="lbl">Marketing</span></a>
         ${admin?`<div class="sep"></div>
@@ -1391,6 +1417,7 @@ function updateNav(page){
     pagamentos: state.supplier_payments.filter(x => x.status !== 'pago').length,
     recebimentos: state.client_payments.filter(x => x.status !== 'recebido').length,
     equipa: isAdmin() ? state.profiles.filter(x => x.status === 'pendente').length : 0,
+    catalogo: state.catalog_media.filter(m => m.status === 'pendente').length,
     crm: state.deals.filter(d => DEAL_OPEN.includes(d.stage) && myDeal(d) && d.next_step_date && d.next_step_date <= todayISO()).length,
   };
   document.querySelectorAll('#nav [data-c]').forEach(el => { const v = c[el.dataset.c]; el.textContent = v || ''; el.style.display = v ? '' : 'none'; });
@@ -6174,6 +6201,258 @@ function comIndicators(){
     </div>`;
 }
 
+/* =====================================================================
+   CATÁLOGO · criadores, artistas, espetáculos, campanhas e serviços
+   ===================================================================== */
+const CAT_KINDS = [['criador', 'Criadores de conteúdos', 'Criador de conteúdos'], ['artista', 'Artistas de música', 'Artista de música'], ['espetaculo', 'Espetáculos', 'Espetáculo'], ['campanha', 'Campanhas', 'Campanha'], ['servico', 'Serviços', 'Serviço']];
+const catKindLbl = k => (CAT_KINDS.find(x => x[0] === k) || [])[2] || k;
+const NETS = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube' };
+const FMTS = { publicacao: 'Publicação', reel: 'Reel', story: 'Story', mencao: 'Menção' };
+const NET_FMTS = { instagram: ['publicacao', 'reel', 'story'], tiktok: ['publicacao', 'reel', 'story'], youtube: ['mencao'] };
+const MET_LBL = { views: 'Visualizações', reach: 'Alcance', impressions: 'Impressões', likes: 'Gostos', comments: 'Comentários', shares: 'Partilhas', saves: 'Guardados', clicks: 'Cliques' };
+const catImg = path => path ? `${CFG.SUPABASE_URL.replace(/[/]$/, '')}/storage/v1/object/public/catalog/${path.split('/').map(encodeURIComponent).join('/')}` : '';
+const catMedia = id => state.catalog_media.filter(m => m.item_id === id);
+const compact = n => { n = num(n); if(n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + ' M'; if(n >= 1e4) return Math.round(n / 1e3) + ' mil'; if(n >= 1e3) return (n / 1e3).toFixed(1).replace('.', ',') + ' mil'; return String(Math.round(n)); };
+const followersOf = it => (it.socials || []).reduce((s, x) => s + num(x.followers), 0);
+const engOf = m => { const base = num(m.reach) || num(m.views); const e = num(m.likes) + num(m.comments) + num(m.shares) + num(m.saves); return base && e ? e / base * 100 : null; };
+const catLink = it => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}kit.html?t=${it.share_token}`;
+const catUploadLink = it => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}criador.html?t=${it.upload_token}`;
+// reduz fotografias grandes antes de enviar (mantém o original se o browser não o conseguir ler)
+async function shrinkImage(file, max = 2400){
+  if(!/^image[/](jpeg|png|webp)$/i.test(file.type) || file.size < 900 * 1024) return file;
+  try{
+    const bmp = await createImageBitmap(file); const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    if(k === 1 && file.size < 3 * 1024 * 1024) return file;
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86));
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/[.][a-z0-9]+$/i, '') + '.jpg', { type: 'image/jpeg' }) : file;
+  }catch(e){ return file; }
+}
+async function catUpload(itemId, kind, file){
+  const f = kind === 'foto' ? await shrinkImage(file) : file;
+  const ext = (f.name.match(/[.]([a-zA-Z0-9]{2,5})$/) || [, 'jpg'])[1].toLowerCase();
+  const path = `${itemId}/${kind}/${crypto.randomUUID()}.${ext}`;
+  const { error } = await sb.storage.from('catalog').upload(path, f, { contentType: f.type || 'image/jpeg', upsert: false });
+  if(error) throw error;
+  return { path, name: file.name, mime: f.type, size: f.size };
+}
+
+function viewCatalogo(id){
+  if(id) return viewCatItem(id);
+  const ui = state.ui, k = ui.catKind || '', st = ui.catSt || 'ativo', q = norm(ui.catQ || '');
+  let list = state.catalog_items.slice();
+  if(st !== 'todos') list = list.filter(x => x.status === st);
+  if(k) list = list.filter(x => x.kind === k);
+  if(q) list = list.filter(x => norm(`${x.name} ${x.tagline || ''} ${x.city || ''} ${(x.tags || []).join(' ')} ${(x.socials || []).map(s => s.handle).join(' ')}`).includes(q));
+  list.sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name, 'pt'));
+  const pend = state.catalog_media.filter(m => m.status === 'pendente');
+  const card = it => { const m = catMedia(it.id), np = m.filter(x => x.status === 'pendente').length, cover = it.cover_path || it.avatar_path || m.find(x => x.kind === 'foto' && x.status === 'aprovada')?.file_path;
+    const fol = followersOf(it), stats = m.filter(x => x.kind === 'estatistica' && x.status === 'aprovada').length;
+    return `<a class="catcard ${it.status}" href="#/catalogo/${it.id}">
+      <div class="cc-img">${cover ? `<img src="${esc(catImg(cover))}" alt="" loading="lazy">` : `<span>${esc(initials(it.name))}</span>`}${np ? `<i class="chip warn">${np} por aprovar</i>` : ''}</div>
+      <div class="cc-b"><div class="cc-k">${esc(catKindLbl(it.kind))}${it.status === 'inativo' ? ' · inativo' : ''}</div><b>${esc(it.name)}</b>${it.tagline ? `<small>${esc(it.tagline)}</small>` : ''}
+        <div class="cc-m">${fol ? `<span>${compact(fol)} seguidores</span>` : ''}${stats ? `<span>${stats} estatística${stats === 1 ? '' : 's'}</span>` : ''}${it.share_enabled ? '<span class="pos">kit partilhado</span>' : ''}</div></div></a>`; };
+  const groups = k ? [[k, list]] : CAT_KINDS.map(([kk]) => [kk, list.filter(x => x.kind === kk)]).filter(g => g[1].length);
+  return `<div class="top"><div><h1>Catálogo</h1><div class="sub">Toda a oferta da Are&amp;Be: criadores de conteúdos, artistas, espetáculos, campanhas e serviços.</div></div><span class="sp"></span>
+      <button class="btn primary" data-act="cat-new" data-kind="${esc(k || 'criador')}">${icon('plus')}Novo</button></div>
+    ${pend.length ? `<div class="note" style="margin-bottom:14px">${icon('bell')} <b>${pend.length}</b> envio${pend.length === 1 ? '' : 's'} de criadores à espera de aprovação.</div>` : ''}
+    <div class="bar">${seg('catKind', [['', 'Tudo'], ...CAT_KINDS.map(([v, l]) => [v, l])])}</div>
+    <div class="bar">${seg('catSt', [['ativo', 'Ativos'], ['inativo', 'Inativos'], ['todos', 'Todos']])}<label class="search">${icon('search')}<input id="catQ" data-ui="catQ" placeholder="Nome, @, cidade" value="${esc(ui.catQ || '')}"></label></div>
+    ${groups.length ? groups.map(([kk, l]) => `${k ? '' : `<h2 class="ind-h">${esc((CAT_KINDS.find(x => x[0] === kk) || [])[1])} <span class="faint">${l.length}</span></h2>`}<div class="catgrid">${l.map(card).join('')}</div>`).join('')
+      : `<div class="card"><div class="empty">Nada ${st === 'inativo' ? 'inativo ' : ''}nesta categoria. ${st === 'ativo' ? 'Carreguem em “Novo” para acrescentar.' : ''}</div></div>`}`;
+}
+const initials = s => String(s || '?').split(/ +/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+
+function viewCatItem(id){
+  const it = byId('catalog_items', id);
+  if(!it) return `<a class="crumb" href="#/catalogo">${icon('back')}Catálogo</a><div class="card">Item não encontrado.</div>`;
+  const m = catMedia(id), pend = m.filter(x => x.status === 'pendente').sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  const photos = m.filter(x => x.kind === 'foto' && x.status === 'aprovada').sort((a, b) => (b.featured - a.featured) || (a.position - b.position) || String(b.created_at).localeCompare(String(a.created_at)));
+  const stats = m.filter(x => x.kind === 'estatistica' && x.status === 'aprovada');
+  const isCr = it.kind === 'criador', canUpload = ['criador', 'artista'].includes(it.kind);
+  const fol = followersOf(it);
+  const avatar = it.avatar_path || it.cover_path || photos[0]?.file_path;
+  const statRows = (net, fmt) => stats.filter(x => x.network === net && x.format === fmt).sort((a, b) => String(b.post_date || b.created_at).localeCompare(String(a.post_date || a.created_at)));
+  const avg = (rows, k) => { const v = rows.map(r => r[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + num(b), 0) / v.length : null; };
+  const statTables = Object.keys(NET_FMTS).map(net => NET_FMTS[net].map(fmt => { const rows = statRows(net, fmt); if(!rows.length) return '';
+    const cols = ['views', 'reach', 'likes', 'comments', 'shares', 'saves', 'clicks'].filter(k => rows.some(r => r[k] != null));
+    const er = rows.map(engOf).filter(x => x != null);
+    return `<div class="subhead">${NETS[net]} · ${FMTS[fmt]} <span class="faint">${rows.length}</span></div>
+      <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Data</th><th>Marca</th>${cols.map(k => `<th class="r">${MET_LBL[k]}</th>`).join('')}<th class="r">Envolvimento</th><th></th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${r.post_date ? esc(fmtShort(r.post_date)) : '<span class="faint">—</span>'}</td><td>${esc(r.brand || '')}${r.post_url ? ` <a class="u faint" href="${esc(r.post_url)}" target="_blank" rel="noopener">${icon('ext')}</a>` : ''}</td>${cols.map(k => `<td class="r">${r[k] != null ? num(r[k]).toLocaleString('pt-PT') : '—'}</td>`).join('')}<td class="r">${engOf(r) != null ? engOf(r).toFixed(1).replace('.', ',') + '%' : '—'}</td>
+        <td class="r" style="white-space:nowrap">${r.file_path ? `<button class="icon-btn" data-act="cat-shot" data-id="${r.id}" title="Ver captura">${icon('doc')}</button>` : ''}<button class="icon-btn" data-act="cat-stat-edit" data-id="${r.id}" title="Editar">${icon('edit')}</button></td></tr>`).join('')}
+      </tbody><tfoot><tr class="trow"><td colspan="2">Média</td>${cols.map(k => `<td class="r">${avg(rows, k) != null ? Math.round(avg(rows, k)).toLocaleString('pt-PT') : '—'}</td>`).join('')}<td class="r">${er.length ? (er.reduce((a, b) => a + b, 0) / er.length).toFixed(1).replace('.', ',') + '%' : '—'}</td><td></td></tr></tfoot></table></div>`; }).join('')).join('');
+  const pendRow = x => `<div class="row catpend"><div class="cp-img">${x.file_path ? `<img src="${esc(catImg(x.file_path))}" alt="" loading="lazy" data-act="cat-shot" data-id="${x.id}">` : ''}</div>
+      <div class="t"><b>${x.kind === 'foto' ? 'Fotografia' : `Estatísticas · ${NETS[x.network] || ''} ${FMTS[x.format] || ''}`}</b>
+        <div class="s">${esc([x.brand, x.post_date ? fmtShort(x.post_date) : '', x.kind === 'estatistica' ? ['views', 'reach', 'likes', 'comments'].filter(k => x[k] != null).map(k => `${MET_LBL[k]} ${num(x[k]).toLocaleString('pt-PT')}`).join(' · ') : x.caption].filter(Boolean).join(' · '))}${x.extra_paths?.length ? ` · +${x.extra_paths.length} captura${x.extra_paths.length > 1 ? 's' : ''}` : ''} · enviado ${esc(relTime(x.created_at))}</div></div>
+      <button class="btn sm primary" data-act="cat-ok" data-id="${x.id}">${icon('check')}Aprovar</button><button class="btn sm ghost danger" data-act="cat-no" data-id="${x.id}">Recusar</button></div>`;
+  return `<a class="crumb" href="#/catalogo">${icon('back')}Catálogo</a>
+    <div class="top cat-top"><div class="cat-av">${avatar ? `<img src="${esc(catImg(avatar))}" alt="">` : `<span>${esc(initials(it.name))}</span>`}</div>
+      <div><div class="eyebrow">${esc(catKindLbl(it.kind))}${it.city ? ' · ' + esc(it.city) : ''}</div><h1>${esc(it.name)}</h1><div class="sub">${esc(it.tagline || '')}</div></div><span class="sp"></span>
+      <button class="btn" data-act="cat-status" data-id="${it.id}">${it.status === 'ativo' ? 'Passar a inativo' : 'Reativar'}</button>
+      <button class="btn" data-act="cat-edit" data-id="${it.id}">${icon('edit')}Editar</button>
+      ${canUpload ? `<button class="btn" data-act="cat-uplink" data-id="${it.id}">${icon('users')}Link para ${isCr ? 'o criador' : 'o artista'}</button>` : ''}
+      <button class="btn primary" data-act="cat-share" data-id="${it.id}">${icon('send')}${isCr ? 'Partilhar media kit' : 'Partilhar'}</button></div>
+    ${it.status === 'inativo' ? '<div class="note" style="margin-bottom:14px">Inativo: fica no catálogo para consulta, mas não aparece nos ativos.</div>' : ''}
+    <div class="kpis">
+      ${isCr ? `<div class="kpi hl"><span>Seguidores</span><strong>${fol ? compact(fol) : '—'}</strong><small class="fk">${(it.socials || []).filter(s => s.handle || s.followers).map(s => `${NETS[s.network] || s.network} ${s.followers ? compact(s.followers) : ''}`).join(' · ') || 'acrescentem em Editar'}</small></div>
+      <div class="kpi"><span>Estatísticas aprovadas</span><strong>${stats.length}</strong><small class="fk">${[...new Set(stats.map(s => NETS[s.network]))].join(', ') || 'ainda nenhuma'}</small></div>` : ''}
+      <div class="kpi"><span>Fotografias</span><strong>${photos.length}</strong><small class="fk">${pend.length ? pend.length + ' por aprovar' : 'aprovadas'}</small></div>
+      <div class="kpi"><span>Media kit</span><strong style="font-size:18px">${it.share_enabled ? 'Partilhado' : 'Privado'}</strong><small class="fk">${it.share_enabled ? `<button class="link u" data-act="copy" data-text="${esc(catLink(it))}">copiar link</button> · <a class="u" href="${esc(catLink(it))}" target="_blank" rel="noopener">abrir</a>` : 'ativem em Partilhar'}</small></div>
+    </div>
+    ${pend.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('bell')}Por aprovar <span class="chip warn">${pend.length}</span>${pend.filter(x => x.kind === 'foto').length > 1 ? `<button class="btn sm" data-act="cat-ok-photos" data-id="${it.id}" style="margin-left:auto">${icon('check')}Aprovar todas as fotografias</button>` : ''}</h3><div class="rows">${pend.map(pendRow).join('')}</div></div>` : ''}
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="card"><h3>${icon('user')}Perfil</h3>
+        ${it.bio ? `<p style="white-space:pre-wrap;margin:0 0 12px">${esc(it.bio)}</p>` : '<p class="faint" style="margin:0 0 12px">Sem apresentação. Acrescentem em Editar.</p>'}
+        ${it.audience ? `<div class="sec-title">Público</div><p style="white-space:pre-wrap;margin:0 0 12px">${esc(it.audience)}</p>` : ''}
+        ${(it.socials || []).some(s => s.handle) ? `<div class="sec-title">Redes</div><div class="rows">${(it.socials || []).filter(s => s.handle).map(s => `<div class="row"><div class="t"><b>${NETS[s.network] || esc(s.network)}</b><div class="s">${s.url ? `<a class="u" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.handle)}</a>` : esc(s.handle)}</div></div><span class="money">${s.followers ? compact(s.followers) : ''}</span></div>`).join('')}</div>` : ''}
+        ${(it.works || []).length ? `<div class="sec-title">Trabalhos e marcas</div><div class="rows">${it.works.map(w => `<div class="row"><div class="t"><b>${esc(w.brand)}</b>${w.desc ? `<div class="s">${esc(w.desc)}</div>` : ''}</div></div>`).join('')}</div>` : ''}
+      </div>
+      <div class="card"><h3>${icon('star')}Interno <span class="chip" style="margin-left:auto">nunca aparece no media kit</span></h3>
+        ${it.contact_name || it.contact_email || it.contact_phone ? `<div class="sec-title" style="margin-top:0">Contacto</div><p style="margin:0 0 10px">${esc(it.contact_name || '')}${it.contact_email ? `<br><a class="u" href="mailto:${esc(it.contact_email)}">${esc(it.contact_email)}</a>` : ''}${it.contact_phone ? `<br><a class="u" href="tel:${esc(String(it.contact_phone).replace(/[^+0-9]/g, ''))}">${esc(it.contact_phone)}</a>` : ''}</p>` : ''}
+        ${(it.prices || []).length ? `<div class="sec-title">Preços</div><div class="rows">${it.prices.map(p => `<div class="row"><div class="t">${esc(p.label)}</div><span class="money">${esc(p.value)}</span></div>`).join('')}</div>` : '<p class="faint" style="margin:0 0 10px">Sem preços registados.</p>'}
+        ${it.internal_notes ? `<div class="sec-title">Notas</div><p style="white-space:pre-wrap;margin:0">${esc(it.internal_notes)}</p>` : ''}
+      </div>
+    </div>
+    ${isCr ? `<div class="card" style="margin-bottom:16px"><h3>${icon('chart')}Estatísticas <button class="btn sm" data-act="cat-stat-new" data-id="${it.id}" style="margin-left:auto">${icon('plus')}Estatística</button></h3>
+      ${stats.length ? statTables : '<div class="empty">Ainda sem estatísticas aprovadas. O criador envia-as pelo link, ou acrescentem aqui.</div>'}
+      <div class="faint" style="font-size:12px;margin-top:10px">Envolvimento = (gostos + comentários + partilhas + guardados) ÷ alcance (ou visualizações, se não houver alcance).</div></div>` : ''}
+    <div class="card"><h3>${icon('folder')}Fotografias <span class="faint" style="font-weight:500">${photos.length}</span><label class="btn sm" style="margin-left:auto;cursor:pointer">${icon('plus')}Carregar<input type="file" accept="image/*" multiple hidden data-catphotos="${it.id}"></label></h3>
+      ${photos.length ? `<div class="catgal">${photos.map(p => `<figure class="${p.featured ? 'feat' : ''}"><img src="${esc(catImg(p.file_path))}" alt="" loading="lazy" data-act="cat-shot" data-id="${p.id}">
+        <figcaption><button class="icon-btn" data-act="cat-feat" data-id="${p.id}" title="${p.featured ? 'Tirar do destaque' : 'Destacar no media kit'}">${p.featured ? '★' : '☆'}</button><button class="icon-btn" data-act="cat-cover" data-id="${p.id}" title="Usar como foto principal">${it.cover_path === p.file_path ? icon('check') : icon('user')}</button><button class="icon-btn" data-act="cat-hide" data-id="${p.id}" title="Tirar do media kit">✕</button></figcaption></figure>`).join('')}</div>
+        <div class="faint" style="font-size:12px;margin-top:8px">☆ destaca a fotografia no media kit · ${icon('user')} usa-a como foto principal · ✕ tira-a do media kit.</div>` : '<div class="empty">Ainda sem fotografias aprovadas.</div>'}</div>`;
+}
+
+function catItemForm(it, kind){
+  const so = n => (it?.socials || []).find(s => s.network === n) || {};
+  const v = it ? { ...it } : { kind: kind || 'criador', status: 'ativo' };
+  Object.keys(NETS).forEach(n => { v[n + '_h'] = so(n).handle || ''; v[n + '_f'] = so(n).followers ?? ''; v[n + '_u'] = so(n).url || ''; });
+  v.works_txt = (it?.works || []).map(w => w.desc ? `${w.brand} — ${w.desc}` : w.brand).join(NL);
+  v.prices_txt = (it?.prices || []).map(p => `${p.label} — ${p.value}`).join(NL);
+  v.tags_txt = (it?.tags || []).join(', ');
+  const isSoc = x => ['criador', 'artista'].includes(x.kind);
+  openForm({
+    title: it ? `Editar · ${it.name}` : 'Novo no catálogo', submitLabel: it ? 'Guardar' : 'Criar',
+    values: v,
+    fields: [
+      { name:'kind', label:'Tipo', type:'select', options: CAT_KINDS.map(([k, , l]) => [k, l]), half:true },
+      { name:'status', label:'Estado', type:'select', options: [['ativo', 'Ativo'], ['inativo', 'Inativo']], half:true },
+      { name:'name', label:'Nome', required:true },
+      { name:'tagline', label:'Frase de apresentação', placeholder:'Ex.: Humor, lifestyle e artesanato · 120 mil seguidores' },
+      { name:'city', label:'Cidade / zona', half:true },
+      { name:'tags_txt', label:'Temas', half:true, placeholder:'humor, lifestyle, família' },
+      { name:'bio', label:'Apresentação', type:'textarea', hint:'Aparece no media kit.' },
+      { name:'audience', label:'Público', type:'textarea', placeholder:'Ex.: 70% mulheres, 25–34 anos, Lisboa e Porto', showIf: isSoc },
+      ...Object.keys(NETS).flatMap(n => [
+        { name: n + '_h', label: `${NETS[n]} · @`, half:true, placeholder: n === 'youtube' ? 'Nome do canal' : '@utilizador', showIf: isSoc },
+        { name: n + '_f', label: `${NETS[n]} · seguidores`, type:'number', step:'1', half:true, showIf: isSoc },
+      ]),
+      { name:'works_txt', label:'Trabalhos e marcas', type:'textarea', placeholder:'Uma por linha. Ex.: Burger King — ativação no Marés Vivas 2026', hint:'Aparecem no media kit.' },
+      { name:'contact_name', label:'Contacto (interno)', half:true },
+      { name:'contact_email', label:'Email (interno)', half:true },
+      { name:'contact_phone', label:'Telefone (interno)', half:true },
+      { name:'prices_txt', label:'Preços (interno)', type:'textarea', placeholder:'Uma linha por formato. Ex.: Reel Instagram — 900 €', hint:'Nunca aparecem no media kit.' },
+      { name:'internal_notes', label:'Notas internas', type:'textarea' },
+    ],
+    onSubmit: async x => {
+      const urlOf = (n, h) => { const u = String(h || '').trim().replace(/^@/, ''); if(!u) return null; if(/^https?:/.test(u)) return u; return n === 'instagram' ? `https://instagram.com/${u}` : n === 'tiktok' ? `https://tiktok.com/@${u}` : null; };
+      const socials = Object.keys(NETS).map(n => ({ network: n, handle: String(x[n + '_h'] || '').trim(), followers: x[n + '_f'] != null ? Math.round(num(x[n + '_f'])) : null, url: urlOf(n, x[n + '_h']) })).filter(s => s.handle || s.followers);
+      const lines = t => String(t || '').split(NL).map(l => l.trim()).filter(Boolean);
+      const split = l => { const i = l.search(/ [—–-] /); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 3).trim()] : [l, '']; };
+      const row = { kind: x.kind, status: x.status, name: x.name.trim(), tagline: x.tagline || null, city: x.city || null, bio: x.bio || null, audience: x.audience || null,
+        tags: String(x.tags_txt || '').split(',').map(s => s.trim()).filter(Boolean), socials,
+        works: lines(x.works_txt).map(l => { const [brand, desc] = split(l); return { brand, desc }; }),
+        prices: lines(x.prices_txt).map(l => { const [label, value] = split(l); return { label, value }; }),
+        contact_name: x.contact_name || null, contact_email: x.contact_email || null, contact_phone: x.contact_phone || null, internal_notes: x.internal_notes || null, updated_at: new Date().toISOString() };
+      const r = await save('catalog_items', row, it?.id);
+      if(!it) location.hash = `#/catalogo/${r.id}`;
+    },
+    okMsg: it ? 'Guardado.' : 'Criado. Agora podem ativar o link para o criador carregar fotografias e estatísticas.',
+  });
+}
+function catStatForm(it, x, approving){
+  const fmts = n => (NET_FMTS[n] || []).map(f => [f, FMTS[f]]);
+  openForm({
+    title: approving ? 'Aprovar estatísticas' : x ? 'Editar estatística' : 'Nova estatística', submitLabel: approving ? 'Aprovar' : x ? 'Guardar' : 'Adicionar',
+    intro: x?.file_path ? `<button type="button" class="btn sm" data-act="cat-shot" data-id="${x.id}">${icon('doc')}Ver captura${x.extra_paths?.length ? 's' : ''}</button><div class="faint" style="font-size:12.5px;margin-top:6px">Confirmem os números com a captura.</div>` : '',
+    values: x ? { ...x } : { network: 'instagram', format: 'reel' },
+    fields: [
+      { name:'network', label:'Rede', type:'select', options: Object.entries(NETS), half:true },
+      { name:'format', label:'Tipo', type:'select', options: Object.entries(FMTS), half:true, hint:'YouTube: Menção · Instagram e TikTok: Publicação, Reel ou Story' },
+      { name:'post_date', label:'Data da publicação', type:'date', half:true },
+      { name:'brand', label:'Marca / campanha', half:true },
+      ...['views', 'reach', 'impressions', 'likes', 'comments', 'shares', 'saves', 'clicks'].map(k => ({ name: k, label: MET_LBL[k], type:'number', step:'1', half:true })),
+      { name:'post_url', label:'Link da publicação', placeholder:'https://' },
+      ...(x ? [] : [{ name:'file', label:'Captura de ecrã (opcional)', type:'file' }]),
+    ],
+    onChange: (form, v, ev) => { if(ev?.target?.name === 'network'){ const ok = NET_FMTS[v.network] || []; if(!ok.includes(v.format)) form.elements.format.value = ok[0]; } },
+    validate: v => !(NET_FMTS[v.network] || []).includes(v.format) ? `${NETS[v.network]}: escolham ${(NET_FMTS[v.network] || []).map(f => FMTS[f]).join(', ')}.` : v.views == null && v.reach == null && v.impressions == null ? 'Indiquem pelo menos as visualizações ou o alcance.' : null,
+    onSubmit: async v => {
+      const row = { network: v.network, format: v.format, post_date: v.post_date || null, brand: v.brand || null, post_url: v.post_url || null };
+      ['views', 'reach', 'impressions', 'likes', 'comments', 'shares', 'saves', 'clicks'].forEach(k => row[k] = v[k] == null ? null : Math.round(num(v[k])));
+      if(approving) Object.assign(row, { status: 'aprovada', reviewed_by: me.id, reviewed_at: new Date().toISOString() });
+      if(!x){
+        const fl = [...document.querySelectorAll('dialog[open] input[type=file]')].pop()?.files?.[0];
+        const up = fl ? await catUpload(it.id, 'estatistica', fl) : null;
+        Object.assign(row, { item_id: it.id, kind: 'estatistica', source: 'interno', status: 'aprovada', reviewed_by: me.id, reviewed_at: new Date().toISOString(), file_path: up?.path || null, file_name: up?.name || null, mime: up?.mime || null, size: up?.size || null });
+      }
+      await save('catalog_media', row, x?.id);
+    },
+    onDelete: x && !approving ? async () => { await save('catalog_media', { status: 'recusada', reject_reason: 'Removida pela equipa' }, x.id); } : null,
+    deleteConfirm: 'A estatística sai do media kit (o registo fica guardado). Carrega de novo para confirmar.',
+    okMsg: approving ? 'Estatísticas aprovadas.' : 'Estatística guardada.',
+  });
+}
+function catShot(x){
+  const paths = [x.file_path, ...(x.extra_paths || [])].filter(Boolean); if(!paths.length) return;
+  const dlg = document.createElement('dialog'); dlg.className = 'modal wide'; document.body.append(dlg);
+  dlg.innerHTML = `<form novalidate><header><h2>${x.kind === 'foto' ? 'Fotografia' : `${NETS[x.network] || ''} · ${FMTS[x.format] || ''}`}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+    <div class="body"><div class="shots">${paths.map(p => `<a href="${esc(catImg(p))}" target="_blank" rel="noopener"><img src="${esc(catImg(p))}" alt=""></a>`).join('')}</div></div>
+    <footer><span class="sp"></span><button type="button" class="btn primary" data-close>Fechar</button></footer></form>`;
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  dlg.showModal();
+}
+function catLinkDialog(it, which){
+  const dlg = document.createElement('dialog'); dlg.className = 'modal'; document.body.append(dlg);
+  const close = () => { dlg.close(); dlg.remove(); render(); };
+  const draw = () => {
+    const x = byId('catalog_items', it.id), up = which === 'upload', on = up ? x.upload_enabled : x.share_enabled, link = up ? catUploadLink(x) : catLink(x);
+    const first = String(x.contact_name || x.name).split(' ')[0];
+    const msg = up ? `Olá ${first}! Aqui podes carregar as tuas fotografias${x.kind === 'criador' ? ' e as estatísticas das tuas publicações (Instagram, TikTok e YouTube)' : ''} para o teu media kit da Are&Be: ${link}` : `Olá! Partilho o media kit de ${x.name}: ${link}`;
+    dlg.innerHTML = `<form novalidate><header><h2>${up ? `Link para ${x.kind === 'criador' ? 'o criador' : 'o artista'}` : 'Partilhar media kit'}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+      <div class="body"><p class="intro">${up ? `${esc(x.name)} abre o link no telemóvel e carrega fotografias${x.kind === 'criador' ? ' e estatísticas (rede, tipo de conteúdo, números e captura de ecrã)' : ''}. Tudo fica aqui à espera da vossa aprovação antes de aparecer no media kit.`
+        : `O link mostra o media kit com o design da Are&amp;Be: apresentação, redes, estatísticas aprovadas, fotografias e marcas. <b>Nunca mostra preços, contactos do criador nem notas internas.</b> Também dá para guardar em PDF.`}</p>
+        ${on ? `<div class="linkbox"><input readonly value="${esc(link)}"><button type="button" class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"><a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}Abrir</a>${up ? '' : `<a class="btn sm" href="${esc(link)}&pdf=1" target="_blank" rel="noopener">${icon('download')}PDF</a>`}
+            <a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>
+            <button type="button" class="btn sm ghost" data-regen>Gerar novo link</button><button type="button" class="btn sm ghost danger" data-off>Desativar</button></div>`
+          : `<button type="button" class="btn primary" data-on>${icon(up ? 'users' : 'send')}Ativar link</button>`}
+        ${!up && on && !catMedia(x.id).some(m => m.status === 'aprovada') ? '<div class="note" style="margin-top:12px">Ainda não há fotografias nem estatísticas aprovadas: o media kit vai mostrar só o perfil.</div>' : ''}
+      </div><div class="ferr" data-err></div><footer><span class="sp"></span><button type="button" class="btn ghost" data-close>Fechar</button></footer></form>`;
+    dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    const run = async patch => { try{ await save('catalog_items', patch, x.id); draw(); }catch(e){ dlg.querySelector('[data-err]').textContent = errMsg(e); } };
+    const k = up ? 'upload' : 'share';
+    dlg.querySelector('[data-on]')?.addEventListener('click', () => run({ [k + '_enabled']: true }));
+    dlg.querySelector('[data-off]')?.addEventListener('click', () => run({ [k + '_enabled']: false }));
+    dlg.querySelector('[data-regen]')?.addEventListener('click', () => { if(confirm('Gerar um novo link? O link atual deixa de funcionar.')) run({ [k + '_token']: crypto.randomUUID() }); });
+  };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  draw(); dlg.showModal();
+}
+async function catPhotosUpload(itemId, files){
+  const list = [...files].slice(0, 30); if(!list.length) return;
+  toast(`A carregar ${list.length} fotografia${list.length > 1 ? 's' : ''}…`);
+  for(const f of list){
+    const up = await catUpload(itemId, 'foto', f);
+    const { data, error } = await sb.from('catalog_media').insert({ item_id: itemId, kind: 'foto', file_path: up.path, file_name: up.name, mime: up.mime, size: up.size, source: 'interno', status: 'aprovada', reviewed_by: me.id, reviewed_at: new Date().toISOString() }).select().single();
+    if(error) throw error; state.catalog_media.push(data);
+  }
+  render();
+}
+
 /* ---------- tour: datas e faturas enviadas pelo artista ---------- */
 const TOUR_EXP_CATS = ['Alimentação','Alojamento','Deslocações','Material','Aluguer de Salas','Cachets','Publicidade','Despesas Bancárias','Outros'];
 const tourShows = tid => state.tour_shows.filter(s => s.tour_id === tid).sort((a, b) => String(a.show_date).localeCompare(String(b.show_date)));
@@ -6650,6 +6929,20 @@ const ACTIONS = {
   }),
   'tshow-plan': d => showPlanDialog(d.id),
   tsurvey: d => showSurveyDialog(d.id),
+  'cat-new': d => catItemForm(null, d.kind),
+  'cat-edit': d => catItemForm(byId('catalog_items', d.id)),
+  'cat-status': d => { const it = byId('catalog_items', d.id); if(it) act(() => save('catalog_items', { status: it.status === 'ativo' ? 'inativo' : 'ativo' }, it.id), it.status === 'ativo' ? 'Passou a inativo.' : 'Reativado.'); },
+  'cat-uplink': d => { const it = byId('catalog_items', d.id); if(it) catLinkDialog(it, 'upload'); },
+  'cat-share': d => { const it = byId('catalog_items', d.id); if(it) catLinkDialog(it, 'share'); },
+  'cat-ok': d => { const x = byId('catalog_media', d.id); if(!x) return; if(x.kind === 'estatistica') catStatForm(byId('catalog_items', x.item_id), x, true); else act(() => save('catalog_media', { status: 'aprovada', reviewed_by: me.id, reviewed_at: new Date().toISOString() }, x.id), 'Fotografia aprovada.'); },
+  'cat-ok-photos': d => act(async () => { for(const x of state.catalog_media.filter(m => m.item_id === d.id && m.kind === 'foto' && m.status === 'pendente')) await save('catalog_media', { status: 'aprovada', reviewed_by: me.id, reviewed_at: new Date().toISOString() }, x.id); }, 'Fotografias aprovadas.'),
+  'cat-no': d => { const x = byId('catalog_media', d.id); if(x) openForm({ title: 'Recusar', submitLabel: 'Recusar', values: {}, fields: [{ name:'reject_reason', label:'Motivo (o criador vê-o no link)', placeholder:'Ex.: foto desfocada; números não batem com a captura' }], onSubmit: async v => { await save('catalog_media', { status: 'recusada', reject_reason: v.reject_reason || null, reviewed_by: me.id, reviewed_at: new Date().toISOString() }, x.id); }, okMsg: 'Recusado.' }); },
+  'cat-stat-new': d => catStatForm(byId('catalog_items', d.id), null, false),
+  'cat-stat-edit': d => { const x = byId('catalog_media', d.id); if(x) catStatForm(byId('catalog_items', x.item_id), x, false); },
+  'cat-shot': d => { const x = byId('catalog_media', d.id); if(x) catShot(x); },
+  'cat-feat': d => { const x = byId('catalog_media', d.id); if(x) act(() => save('catalog_media', { featured: !x.featured }, x.id)); },
+  'cat-cover': d => { const x = byId('catalog_media', d.id); if(x) act(() => save('catalog_items', { cover_path: x.file_path }, x.item_id), 'Foto principal escolhida.'); },
+  'cat-hide': d => { const x = byId('catalog_media', d.id); if(x && confirm('Tirar esta fotografia do media kit?')) act(async () => { await save('catalog_media', { status: 'recusada', reject_reason: 'Retirada do media kit' }, x.id); state.catalog_media = state.catalog_media.filter(m => m.id !== x.id); }, 'Fotografia retirada.'); },
   kjump: (d, el) => { const k = el?.closest('.kjump')?.nextElementSibling, col = k?.children[+d.i]; if(col) k.scrollTo({ left: col.offsetLeft - k.offsetLeft, behavior: 'smooth' }); },
   'tsale-new': d => { const t = tourOf(d.id); if(t) ticketSalesGrid(t); },
   'tsale-show': d => showSalesDialog(d.id),
@@ -6879,6 +7172,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target;
+  if(el.dataset.catphotos){ const files = el.files; act(() => catPhotosUpload(el.dataset.catphotos, files), 'Fotografias carregadas.'); el.value = ''; return; }
   if(el.dataset.act === 'toggle-task'){
     act(() => save('tasks', { status: el.checked ? 'feito' : 'por_fazer' }, el.dataset.id), el.checked ? 'Tarefa concluída.' : null);
   } else if(el.dataset.act === 'proj-status'){
