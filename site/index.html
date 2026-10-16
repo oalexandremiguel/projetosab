@@ -6241,6 +6241,19 @@ const colLink = c => `${location.origin}${location.pathname.replace(/[^/]*$/, ''
 const isShowKind = k => ['artista', 'espetaculo', 'servico', 'campanha'].includes(k);
 const eur0 = v => v == null || v === '' ? '' : String(Math.round(num(v))).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €';
 const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/])([A-Za-z0-9_-]{11})/) || [])[1];
+// blocos de conteúdo (campanhas e serviços) ⇄ texto editável
+const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`)].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
+function textToSections(t){
+  const out = []; let cur = null;
+  String(t || '').split(/\r?\n/).forEach(raw => { const l = raw.trim();
+    if(l.startsWith('#')){ cur = { title: l.replace(/^#+/, '').trim(), text: '', items: [] }; out.push(cur); return; }
+    if(!cur){ if(!l) return; cur = { title: '', text: '', items: [] }; out.push(cur); }
+    if(/^[-•*]\s+/.test(l)){ const b = l.replace(/^[-•*]\s+/, ''), m = b.match(/^(.*?)\s+[—–]\s+(.*)$/); cur.items.push(m ? { t: m[1].trim(), d: m[2].trim() } : { t: b, d: '' }); return; }
+    cur.text = cur.text ? cur.text + (l ? NL + l : NL) : l;
+  });
+  out.forEach(x => { x.text = x.text.replace(/\n{3,}/g, NL + NL).trim(); });
+  return out.filter(x => x.title || x.text || x.items.length);
+}
 // visão geral por rede ⇄ texto editável
 function insightsToText(x){
   if(!x) return '';
@@ -6370,7 +6383,7 @@ function viewCatItem(id){
         <div class="rows">${(x.metrics || []).map(m => `<div class="row"><div class="t">${esc(m.label)}</div><span class="money">${num(m.value).toLocaleString('pt-PT')}${m.delta ? ` <small class="pos">${esc(m.delta)}</small>` : ''}</span></div>`).join('')}</div>
         ${(x.groups || []).map(g => `<div class="faint" style="font-size:12px;margin-top:10px">${esc(g.title)}</div><div style="font-size:13.5px">${(g.rows || []).map(r => `${esc(r.label)} <b>${String(r.pct).replace('.', ',')}%</b>`).join(' · ')}</div>`).join('')}</div>`).join('')}</div>`
         : '<div class="empty">Sem visão geral. Carreguem em “Atualizar” e copiem os números dos insights (alcance, visualizações, faixa etária, cidades, género).</div>'}</div>` : '';
-  const showCard = isShow ? `<div class="card" style="margin-bottom:16px"><h3>${icon('star')}${it.kind === 'servico' ? 'Formatos e venda' : 'Espetáculo e venda'}<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${visChip('show_prices', it.show_prices, 'Preços')}${visChip('show_conditions', it.show_conditions, 'Condições')}</span></h3>
+  const showCard = isShow ? `<div class="card" style="margin-bottom:16px"><h3>${icon('star')}${it.kind === 'servico' ? 'Formatos e venda' : it.kind === 'campanha' ? 'Opções e venda' : 'Espetáculo e venda'}<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${visChip('show_prices', it.show_prices, 'Preços')}${visChip('show_conditions', it.show_conditions, 'Condições')}</span></h3>
       ${fms.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Formato</th><th class="r">Comitiva</th><th class="r">Preço (+ IVA)</th><th>Notas</th></tr></thead><tbody>${fms.map(f => `<tr><td><b>${esc(f.name)}</b>${f.desc ? `<div class="faint" style="font-size:12px">${esc(f.desc)}</div>` : ''}</td><td class="r">${f.crew ? esc(f.crew) + ' pessoas' : '—'}</td><td class="r money">${f.price != null && f.price !== '' ? eur0(f.price) : '—'}</td><td>${esc(f.note || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sem formatos. Acrescentem em Editar (ex.: Quinteto, 7 pessoas, 5500 €).</div>'}
       <div class="grid g2" style="margin-top:12px">
         <div><div class="sec-title" style="margin-top:0">Ouvir / ver</div>${vids.length ? `<div class="rows">${vids.map(v => `<div class="row"><div class="t"><a class="u" href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.title || v.url)}</a><div class="s">${ytId(v.url) ? 'YouTube' : esc(String(v.url).replace(/^https?:[/][/](www[.])?/, '').split('/')[0])}</div></div></div>`).join('')}</div>` : '<p class="faint" style="margin:0">Sem vídeos.</p>'}
@@ -6426,6 +6439,9 @@ function viewCatItem(id){
         ${it.internal_notes ? `<div class="sec-title">Notas</div><p style="white-space:pre-wrap;margin:0">${esc(it.internal_notes)}</p>` : ''}
       </div>
     </div>
+    ${(it.sections || []).length ? `<div class="card" style="margin-bottom:16px"><h3>${icon('doc')}Conteúdo da página <button class="btn sm" data-act="cat-edit" data-id="${it.id}" style="margin-left:auto">${icon('edit')}Editar</button></h3>
+      ${it.sections.map(x => `<div class="sec-title">${esc(x.title || '')}</div>${x.text ? `<p style="white-space:pre-wrap;margin:0 0 6px">${esc(x.text)}</p>` : ''}${(x.items || []).length ? `<ol style="margin:0 0 6px;padding-left:20px">${x.items.map(i => `<li><b>${esc(i.t)}</b>${i.d ? ` — ${esc(i.d)}` : ''}</li>`).join('')}</ol>` : ''}`).join('')}
+      ${it.cta_url ? `<div class="faint" style="font-size:12.5px;margin-top:8px">Botão: <a class="u" href="${esc(it.cta_url)}" target="_blank" rel="noopener">${esc(it.cta_label || 'Saber mais')}</a></div>` : ''}</div>` : ''}
     ${showCard}${insCard}
     ${isCr ? `<div class="card" style="margin-bottom:16px"><h3>${icon('chart')}Estatísticas por publicação <button class="btn sm" data-act="cat-stat-new" data-id="${it.id}" style="margin-left:auto">${icon('plus')}Estatística</button></h3>
       ${stats.length ? statTables : '<div class="empty">Ainda sem estatísticas aprovadas. O criador envia-as pelo link, ou acrescentem aqui.</div>'}
@@ -6446,6 +6462,7 @@ function catItemForm(it, kind){
   v.formats_txt = (it?.formats || []).map(f => [f.name, f.crew ?? '', f.price ?? (f.note || ''), f.desc || ''].join(' | ').replace(/( [|] )+$/, '')).join(NL);
   v.videos_txt = (it?.videos || []).map(x => x.title && x.title !== 'Ouvir' ? `${x.title} — ${x.url}` : x.url).join(NL);
   v.hero_pos = it?.hero_pos || '';
+  v.sections_txt = sectionsToText(it?.sections);
   if(!it){ v.show_prices = false; v.show_conditions = false; }
   const isSoc = x => ['criador', 'artista'].includes(x.kind);
   openForm({
@@ -6464,6 +6481,9 @@ function catItemForm(it, kind){
       { name:'hero_pos', label:'Enquadramento da foto principal', type:'select', options:[['', 'Centro'], ['center top', 'Topo (rostos)'], ['center 30%', 'Um pouco acima'], ['center bottom', 'Base']], half:true },
       { name:'formats_txt', label:'Formatos e preços', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Formato | pessoas na comitiva | preço sem IVA | descrição\nQuinteto | 7 | 5500\nDJ Set | | Sob consulta', hint:'Um formato por linha, separado por “|”. O preço só aparece no kit se escolherem mostrar.' },
       { name:'videos_txt', label:'Ouvir / ver (links)', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Um link por linha (YouTube, Spotify, Instagram…). Opcional: Título — link' },
+      { name:'sections_txt', label:'Blocos da página', type:'textarea', showIf: x => ['campanha', 'servico'].includes(x.kind), placeholder:'# Como funciona\nDo questionário ao palco.\n- Questionário — A empresa preenche um questionário simples\n- O evento — 30 a 45 minutos de comédia', hint:'Cada bloco começa com “# Título”. Linhas com “-” viram lista; com “—” ficam passos numerados (título — texto).' },
+      { name:'cta_label', label:'Botão principal (texto)', half:true, placeholder:'Ex.: Agendar reunião', showIf: x => isShowKind(x.kind) },
+      { name:'cta_url', label:'Botão principal (link)', half:true, placeholder:'https://…', showIf: x => isShowKind(x.kind) },
       { name:'conditions', label:'Condições de venda', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Ex.: Estadia e alimentação de toda a comitiva a cargo do promotor. 50% na adjudicação.' },
       { name:'show_prices', label:'Mostrar preços no kit', type:'checkbox', half:true },
       { name:'show_conditions', label:'Mostrar condições e comitiva no kit', type:'checkbox', half:true, showIf: x => isShowKind(x.kind) },
@@ -6490,7 +6510,9 @@ function catItemForm(it, kind){
       const videos = lines(x.videos_txt).map(l => { const m = l.match(/^(.*?)\s*[—–-]\s*(https?:[/][/]\S+)$/); return m ? { title: m[1].trim() || 'Ouvir', url: m[2] } : /^https?:/.test(l) ? { title: /instagram|tiktok/.test(l) ? 'Ver' : 'Ouvir', url: l } : null; }).filter(Boolean);
       const row = { kind: x.kind, status: x.status, name: x.name.trim(),
         category: show ? (x.category || null) : (it?.category ?? null), hero_pos: x.hero_pos || null, formats: show ? formats : (it?.formats || []), videos: show ? videos : (it?.videos || []),
-        conditions: show ? (x.conditions || null) : (it?.conditions ?? null), show_prices: !!x.show_prices, show_conditions: !!x.show_conditions, tagline: x.tagline || null, city: x.city || null, bio: x.bio || null, audience: x.audience || null,
+        conditions: show ? (x.conditions || null) : (it?.conditions ?? null),
+        sections: ['campanha', 'servico'].includes(x.kind) ? textToSections(x.sections_txt) : (it?.sections || []),
+        cta_url: show && /^https?:[/][/]/.test(x.cta_url || '') ? x.cta_url.trim() : show ? null : (it?.cta_url ?? null), cta_label: show ? (x.cta_label || null) : (it?.cta_label ?? null), show_prices: !!x.show_prices, show_conditions: !!x.show_conditions, tagline: x.tagline || null, city: x.city || null, bio: x.bio || null, audience: x.audience || null,
         tags: String(x.tags_txt || '').split(',').map(s => s.trim()).filter(Boolean), socials,
         works: lines(x.works_txt).map(l => { const [brand, desc] = split(l); return { brand, desc }; }),
         prices: lines(show ? x.prices_txt2 : x.prices_txt).map(l => { const [label, value] = split(l); return { label, value }; }),
