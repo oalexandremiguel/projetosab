@@ -182,6 +182,9 @@ dialog.gsdlg{width:min(640px,calc(100vw - 24px));padding:0;margin-top:10vh;align
 .kpi.bad strong{color:var(--danger)}
 .chip{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:11.5px;font-weight:500;padding:3px 9px;border-radius:99px;background:var(--card-2);color:var(--muted);white-space:nowrap}
 .chip svg.i{width:13px;height:13px}
+.stage-sel{display:inline-flex;align-items:center;gap:8px;padding:4px 6px 4px 12px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--st);font-size:12.5px}
+.stage-sel select{background:transparent;border:0;color:var(--st);font:inherit;font-weight:600;padding:4px 2px;cursor:pointer;outline:none}
+.stage-sel select option{color:var(--text);background:var(--card)}
 .chip.danger{background:var(--danger-soft);color:var(--danger)}
 .chip.warn{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-line)}
 .chip.ok{background:var(--ok-soft);color:var(--ok)}
@@ -1245,7 +1248,7 @@ function viewOportunidade(id){
   const cl = client(d.client_id);
   return `<a class="crumb" href="#/crm">${icon('back')}CRM</a>
   <div class="top"><div><h1>${esc(d.name)}</h1><div class="sub">${cl ? `<a class="u" href="#/cliente/${cl.id}">${esc(cl.name)}</a>` : esc(d.client_name || '—')}${d.business_line ? ` · ${esc(d.business_line)}` : ''}</div></div><span class="sp"></span>
-    <span class="chip" style="color:${st?.[2]}">${esc(st?.[1] || d.stage)}</span>
+    <label class="stage-sel" title="Mudar o estado da oportunidade" style="--st:${st?.[2] || 'var(--muted)'}"><span class="faint">Estado</span><select data-act="deal-stage" data-id="${d.id}" aria-label="Estado da oportunidade">${DEAL_STAGES.map(([k, l]) => `<option value="${k}" ${k === d.stage ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     ${d.project_id ? `<a class="btn" href="#/projeto/${d.project_id}">${icon('folder')}Ver projeto</a>` : ''}
     <button class="btn" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Modelo de email</button>
     <button class="btn" data-act="edit-deal" data-id="${d.id}">${icon('edit')}Editar</button></div>
@@ -7680,6 +7683,13 @@ document.addEventListener('change', e => {
   const el = e.target;
   if(el.dataset.catrider){ const f = el.files[0]; act(() => catRiderUpload(el.dataset.catrider, f)); el.value = ''; return; }
   if(el.dataset.catphotos){ const files = el.files; act(() => catPhotosUpload(el.dataset.catphotos, files), 'Fotografias carregadas.'); el.value = ''; return; }
+  if(el.dataset.act === 'deal-stage'){
+    const d = byId('deals', el.dataset.id), to = el.value; if(!d || d.stage === to) return;
+    el.value = d.stage; // só muda depois de gravado (ou cancelado)
+    if(to === 'adjudicado' && !d.project_id && !confirm(`Marcar "${d.name}" como adjudicada? É criado o projeto automaticamente.`)) return;
+    handleDrop('deal', d.id, to);
+    return;
+  }
   if(el.dataset.act === 'goal-toggle'){
     const g = byId('catalog_goals', el.dataset.id); if(!g) return;
     act(() => save('catalog_goals', { status: el.checked ? 'concluido' : 'aberto', done_at: el.checked ? todayISO() : null, updated_at: new Date().toISOString() }, g.id), el.checked ? 'Objetivo cumprido!' : null);
