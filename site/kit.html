@@ -144,7 +144,7 @@ a.ot:focus-visible{outline:3px solid var(--y);outline-offset:4px;border-radius:2
 .cp-data h2{font-family:var(--display);font-weight:800;font-size:clamp(24px,2.8vw,34px);letter-spacing:-.03em;margin-bottom:22px}
 .cp-clients span small{display:block;font-family:var(--font);font-weight:500;font-size:13px;letter-spacing:0;color:var(--muted);margin-top:4px}
 .cp-person .cp-intro .cp-quote{font-size:clamp(20px,2.2vw,27px)}
-@media print{.cp-video{display:none}.cp-big b{font-size:30px}}
+@media print{.cp-video{max-width:120mm;box-shadow:none;margin-top:4mm}.cp-video img{opacity:1}.cp-play{width:44px;height:44px;margin:-22px 0 0 -22px;font-size:16px;box-shadow:none}.cp-big b{font-size:21px}}
 
 body.is-cp{background:#08080a}
 .cp{--y:#FCCB00;overflow:hidden}
@@ -254,6 +254,45 @@ body.is-cp{background:#08080a}
   .gal{columns:3}.gal img:nth-child(n+10){display:none}
   .vid img{opacity:1}.inc,.fc,.stp{break-inside:avoid}
   .cta{margin:10mm 0 4mm;break-inside:avoid}
+}
+/* PDF: layout compacto e organizado (sobrepõe o modo telemóvel que o A4 ativaria) */
+@media print{
+  body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .cp-in{padding:0 12mm!important;max-width:none}
+  .cp-sec{padding:6mm 0!important;break-inside:auto}
+  .cp-hero{padding:6mm 0 6mm!important}
+  .cp-hero .cp-in{grid-template-columns:1.3fr .7fr!important;gap:10mm!important;align-items:center}
+  .cp-hphoto{width:100%!important;max-width:none!important;margin:0!important;aspect-ratio:4/5!important;max-height:105mm}
+  .cp-hphoto::before{inset:8px -8px -8px 8px}.cp-stamp{left:-10px}
+  .cp-title{font-size:54px!important;margin:12px 0 12px}
+  .cp-lede{font-size:14px;margin:0 0 12px}.cp-live{font-size:11px;padding:5px 12px}
+  .cp-band{margin:0 0 4mm;padding:8px 0}.cp-track span{font-size:14px;padding:0 14px}
+  .cp-h{font-size:22px!important;margin:0 0 10px}.cp-h.big{font-size:26px!important}
+  .cp-quote{font-size:17px!important;margin:0 0 12px}
+  .cp-sub p,.cp-intro p:not(.cp-quote),.cp-body p,.cp-note{font-size:12.5px;margin:0 0 8px}
+  .cp-split{grid-template-columns:1fr 1fr!important;gap:8mm!important}
+  .cp-person{grid-template-columns:.65fr 1.35fr!important;gap:9mm!important}
+  .cp-person figure{max-width:none!important;transform:none;box-shadow:none}
+  .cp-big{grid-template-columns:repeat(auto-fit,minmax(28mm,1fr))!important;margin-top:4mm;border-radius:14px;break-inside:avoid}
+  .cp-big div{padding:12px 12px}
+  .cp-big b{font-size:21px!important}
+  .cp-big span{font-size:10px;margin-top:6px}
+  .cp-aud{font-size:12px;padding:12px 14px;margin-top:12px}
+  .cp-opts{grid-template-columns:repeat(auto-fit,minmax(55mm,1fr))!important;gap:10px;margin-top:4mm}
+  .cp-opts article{padding:18px;border-radius:16px;break-inside:avoid}.cp-opts h3{font-size:18px!important;margin:0 0 10px}.cp-opts li{font-size:12px;padding:7px 0 7px 22px}.cp-opts li::before{top:12px;width:9px;height:9px}
+  .cp-price{font-size:20px}
+  .cp-ticket{transform:none;padding:16px 18px;box-shadow:none;break-inside:avoid}.cp-ticket li{font-size:12.5px;padding:8px 0}
+  .cp-steps li{break-inside:avoid}.cp-steps b{font-size:15px}.cp-steps p{font-size:12px}
+  .cp-pills span{font-size:12px;padding:8px 14px}
+  .cp-clients{gap:8px;margin-top:3mm}.cp-clients span{font-size:14px!important;padding:8px 14px;border-radius:12px}
+  .cp-end{padding:10mm 0!important;margin-top:4mm;break-inside:avoid}.cp-end h2{font-size:34px!important}.cp-end p{font-size:13px;margin:0 0 12px}
+  .ins,.inc,.net,.fmtc,.vid,.grp,figure,img{break-inside:avoid}
+  h2,h3,.cp-h{break-after:avoid}
+  .cp-foot{padding:4px 12mm;break-before:avoid;font-size:9px}
+  .ot{width:22mm!important}.ot-img{border-radius:10px;margin-bottom:5px}.ot .nm,.ot b{font-size:11px}.ot-track{gap:8px!important;padding:0!important}
+  .cp-others .cp-sub p{margin:0 0 4px}
+  .ot-wrap{padding:0 12mm!important;overflow:visible!important}
+  .cp-svc div{padding:10px!important}.cp-svc svg{width:26px!important;height:26px!important}
 }
 .back{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:99px;padding:9px 16px;font-family:var(--display);font-weight:600;font-size:13px;cursor:pointer}
 </style>
