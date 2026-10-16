@@ -1910,14 +1910,22 @@ function clientHistoryCard(c){
     cliNl[c.id] = 'loading';
     loadClientNl(c).catch(() => { cliNl[c.id] = []; }).finally(() => { if(route().page === 'cliente') render(); });
   }
-  const ev = [];
-  state.deals.filter(d => d.client_id === c.id).forEach(d => {
+  const ev = [], cn = norm(c.name);
+  const cDeals = state.deals.filter(d => d.client_id === c.id || (!d.client_id && cn && norm(d.client_name || '') === cn));
+  cDeals.forEach(d => {
     const st = DEAL_STAGES.find(x => x[0] === d.stage);
     ev.push({ date: String(d.created_at || '').slice(0,10), kind: 'crm', title: `Oportunidade: ${d.name}`,
       sub: [d.client_contact, d.value_estimate != null ? eur(d.value_estimate) : ''].filter(Boolean).join(' · '),
-      chip: `<span class="chip" style="color:${st?.[2] || 'var(--muted)'}">${esc(st?.[1] || d.stage)}</span>` });
+      chip: `<span class="chip" style="color:${st?.[2] || 'var(--muted)'}">${esc(st?.[1] || d.stage)}</span>`, link: `#/oportunidade/${d.id}` });
     if(d.stage === 'adjudicado' && d.won_at) ev.push({ date: String(d.won_at).slice(0,10), kind: 'crm', title: `Adjudicada: ${d.name}`, sub: d.value_estimate != null ? eur(d.value_estimate) : '', chip: '<span class="chip ok">Adjudicado</span>', link: d.project_id ? `#/projeto/${d.project_id}` : '' });
-    if(d.stage === 'recusado') ev.push({ date: String(d.stage_changed_at || d.updated_at || '').slice(0,10), kind: 'crm', title: `Recusada: ${d.name}`, sub: d.lost_reason || '', chip: '<span class="chip danger">Recusado</span>' });
+    if(d.stage === 'recusado') ev.push({ date: String(d.stage_changed_at || d.updated_at || '').slice(0,10), kind: 'crm', title: `Recusada: ${d.name}`, sub: d.lost_reason || '', chip: '<span class="chip danger">Recusado</span>', link: `#/oportunidade/${d.id}` });
+  });
+  const dIds = new Set(cDeals.map(d => d.id)), pIds = new Set(clientStats(c).ps.map(p => p.id));
+  (state.proposals || []).filter(x => dIds.has(x.deal_id) || pIds.has(x.project_id) || (cn && !x.deal_id && !x.project_id && norm(x.client_block?.name || '') === cn)).forEach(x => {
+    const chip = x.accepted_at ? '<span class="chip ok">Aceite</span>' : approvalChip(x) || (x.viewed_at ? '<span class="chip">Vista pelo cliente</span>' : '<span class="chip">Enviada</span>');
+    ev.push({ date: String(x.issue_date || x.created_at || '').slice(0,10), kind: 'prop', title: `Proposta ${x.number}: ${x.title || ''}`,
+      sub: [`${eur(x.net)} s/ IVA`, x.accepted_at ? `aceite por ${x.accepted_name || 'cliente'} a ${fmtShort(String(x.accepted_at).slice(0,10))}` : '', profName(x.submitted_by || x.created_by) ? 'feita por ' + profName(x.submitted_by || x.created_by) : ''].filter(Boolean).join(' · '),
+      chip, act: 'prop-review', id: x.id });
   });
   clientStats(c).ps.forEach(p => ev.push({ date: p.event_date || String(p.created_at || '').slice(0,10), kind: 'proj', title: `Projeto: ${p.name}`,
     sub: p.client_contact || '', chip: `<span class="chip ${PS_CHIP[p.status] || ''}">${esc(label(PROJECT_STATUS, p.status))}</span>`, link: `#/projeto/${p.id}` }));
@@ -1928,16 +1936,16 @@ function clientHistoryCard(c){
       chip: `<span class="chip" style="color:${nlColor(x.status)}">${esc(label(NL_STATUS, x.status))}</span>`, link: n ? `#/newsletter/${n.id}` : '' });
   });
   ev.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  const ICON = { crm: 'funnel', proj: 'folder', nl: 'send' };
+  const ICON = { crm: 'funnel', prop: 'doc', proj: 'folder', nl: 'send' };
   const k = state.ui.cliHist || '';
   const list = k ? ev.filter(e => e.kind === k) : ev;
-  const counts = { crm: ev.filter(e => e.kind === 'crm').length, proj: ev.filter(e => e.kind === 'proj').length, nl: ev.filter(e => e.kind === 'nl').length };
+  const counts = { crm: ev.filter(e => e.kind === 'crm').length, prop: ev.filter(e => e.kind === 'prop').length, proj: ev.filter(e => e.kind === 'proj').length, nl: ev.filter(e => e.kind === 'nl').length };
   const show = state.ui.cliHistAll === c.id ? list : list.slice(0, 12);
   return `<div class="card chist"><h3>${icon('list')}Histórico</h3>
-    <div style="margin:-2px 0 12px">${seg('cliHist', [['', `Tudo ${ev.length}`], ['crm', `Oportunidades ${counts.crm}`], ['proj', `Projetos ${counts.proj}`], ['nl', `Newsletters ${counts.nl}`]])}</div>
+    <div style="margin:-2px 0 12px">${seg('cliHist', [['', `Tudo ${ev.length}`], ['crm', `Oportunidades ${counts.crm}`], ['prop', `Propostas ${counts.prop}`], ['proj', `Projetos ${counts.proj}`], ['nl', `Newsletters ${counts.nl}`]])}</div>
     ${cliNl[c.id] === 'loading' ? '<div class="faint" style="font-size:13px;margin-bottom:8px">A procurar newsletters enviadas a este cliente…</div>' : ''}
     ${show.length ? `<div class="tl">${show.map(e => `<div class="tl-i"><span class="tl-ic">${icon(ICON[e.kind])}</span>
-        <div class="t">${e.link ? `<a class="u" href="${e.link}">${esc(e.title)}</a>` : `<strong>${esc(e.title)}</strong>`}<div class="s">${e.date ? esc(fmtDate(e.date)) : 'Sem data'}${e.sub ? ` · ${esc(e.sub)}` : ''}</div></div>${e.chip}</div>`).join('')}</div>
+        <div class="t">${e.act ? `<button class="link u" data-act="${e.act}" data-id="${e.id}" style="text-align:left">${esc(e.title)}</button>` : e.link ? `<a class="u" href="${e.link}">${esc(e.title)}</a>` : `<strong>${esc(e.title)}</strong>`}<div class="s">${e.date ? esc(fmtDate(e.date)) : 'Sem data'}${e.sub ? ` · ${esc(e.sub)}` : ''}</div></div>${e.chip}</div>`).join('')}</div>
       ${list.length > show.length ? `<button class="btn sm ghost" data-act="ui" data-k="cliHistAll" data-v="${c.id}" style="margin-top:8px">Ver tudo (${list.length})</button>` : ''}`
     : '<div class="empty">Ainda sem oportunidades, projetos ou newsletters com este cliente.</div>'}
   </div>`;
@@ -5712,7 +5720,9 @@ function propReview(x){
   const btns = canValidate(x) && x.approval_status === 'pendente' && !x.draft
     ? `${fin}<button type="button" class="btn sm ghost" data-act="prop-edit" data-id="${x.id}">${icon('edit')}Corrigir</button><button type="button" class="btn sm ghost danger" data-act="prop-reject" data-id="${x.id}">Pedir alterações</button><button type="button" class="btn sm primary" data-act="prop-approve" data-id="${x.id}">${icon('check')}Validar</button>`
     : fin;
-  docViewer({ title: `Proposta ${x.number}${who ? ' · preparada por ' + who : ''}`, html: proposalHTML({ ...x, event_date: src?.event_date, location: src?.location }, state.company || {}, true), actions: btns, noPrint: !propOk(x) });
+  const go = dl ? `<button type="button" class="btn sm ghost" data-act="prop-goto" data-href="#/oportunidade/${dl.id}">${icon('funnel')}Abrir oportunidade</button>` : pj ? `<button type="button" class="btn sm ghost" data-act="prop-goto" data-href="#/projeto/${pj.id}">${icon('folder')}Abrir projeto</button>` : '';
+  const here = (dl && location.hash === `#/oportunidade/${dl.id}`) || (pj && location.hash === `#/projeto/${pj.id}`);
+  docViewer({ title: `Proposta ${x.number}${who ? ' · preparada por ' + who : ''}`, html: proposalHTML({ ...x, event_date: src?.event_date, location: src?.location }, state.company || {}, true), actions: (here ? '' : go) + btns, noPrint: !propOk(x) });
 }
 const closeViewer = () => document.querySelectorAll('dialog.docv').forEach(d => { d.close(); d.remove(); });
 function propDecide(id, ok){
@@ -7616,6 +7626,7 @@ const ACTIONS = {
   'open-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(!x) return; if(x.approval_status === 'pendente' && !x.draft && canValidate(x)) return propReview(x); const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); proposalDialog(pj || null, x, pj ? null : dl); },
   'mail-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x && propGate(x)) proposalMailDialog(x); },
   'prop-approve': d => propDecide(d.id, true),
+  'prop-goto': d => { const h = d.href; if(history.state?.docv){ history.back(); setTimeout(() => { location.hash = h; }, 60); } else { closeViewer(); location.hash = h; } },
   'prop-review': d => { const x = state.proposals.find(y => y.id === d.id); if(x) propReview(x); },
   'prop-edit': d => { closeViewer(); const x = state.proposals.find(y => y.id === d.id); if(!x) return; const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); proposalDialog(pj || null, x, pj ? null : dl); },
   'prop-submit': d => { const x = state.proposals.find(y => y.id === d.id); if(x) act(() => save('proposals', { draft: false }, x.id), `Proposta ${x.number} enviada para validação. Os administradores foram avisados.`); },
