@@ -827,6 +827,7 @@ const ICONS = {
   inn:'<path d="M17 7 7 17"/><path d="M16 17H7V8"/>',
   truck:'<path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>',
   users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+  phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   ext:'<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
@@ -898,7 +899,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1097,6 +1098,9 @@ async function loadAll(){
     sb.from('catalog_items').select('*').order('position').order('name'),
     fetchAll(() => sb.from('catalog_media').select('*').neq('status', 'recusada').order('created_at').order('id')),
     sb.from('catalog_collections').select('*').order('created_at'),
+    sb.from('deal_touches').select('*').gte('done_at', addDays(todayISO(), -120)).order('done_at'),
+    sb.from('cadence_weeks').select('*').order('week_start'),
+    sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,category_id,status,opened_at,meeting_at,called_at').eq('status', 'lido').gte('opened_at', addDays(todayISO(), -21)).order('opened_at', { ascending:false }).limit(500),
   ];
   if(isAdmin()) q.push(
     sb.from('suppliers').select('*').order('name'),
@@ -1122,8 +1126,8 @@ async function loadAll(){
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
-  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items = res[22].data || []; state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || [];
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(25).map(r => r.data||[]);
+  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items = res[22].data || []; state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || [];
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(28).map(r => r.data||[]);
   if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
@@ -2306,12 +2310,17 @@ function taskForm(t, defaults={}){
   });
 }
 
+const ICPS = [['icp1', 'ICP 1 · Entidades Públicas'], ['icp2', 'ICP 2 · Agências Digital'], ['icp3', 'ICP 3 · Entidades Privadas'], ['icp4', 'ICP 4 · Salas de Espetáculos']];
+const icpLbl = k => (ICPS.find(x => x[0] === k) || [])[1] || '';
+const icpShort = k => k ? k.replace('icp', 'ICP ') : '';
+const icpOf = d => d?.icp || client(d?.client_id)?.icp || null;
 function clientForm(c){
   openForm({
     title: c ? 'Editar cliente' : 'Novo cliente', values: c || {},
     fields: [
       { name:'name', label:'Nome', required:true, placeholder:'Ex.: Câmara Municipal de Setúbal' },
       { name:'client_type', label:'Tipo', type:'select', empty:'—', options:CLIENT_TYPES.map(t=>[t,t]), half:true },
+      { name:'icp', label:'ICP', type:'select', empty:'—', options:ICPS, half:true },
       { name:'nif', label:'NIF', half:true },
       { name:'email', label:'Email geral', type:'email', half:true },
       { name:'phone', label:'Telefone', half:true },
@@ -2697,6 +2706,7 @@ function dealForm(d, defaults={}){
       { name:'next_step', label:'Próximo passo', half:true, placeholder:'Ex.: ligar a confirmar proposta' },
       { name:'next_step_date', label:'Data do próximo passo', type:'date', half:true },
       { name:'business_line', label:'Linha de negócio', type:'select', empty:'—', options:LINES.map(l=>[l,l]), half:true },
+      { name:'icp', label:'ICP', type:'select', empty:'— (o do cliente)', options:ICPS, half:true },
       { name:'source', label:'Origem', half:true, list:'dl-dealsrc', placeholder:'Ex.: Referência' },
       { name:'event_date', label:'Data do evento / entrega', type:'date', half:true },
       { name:'location', label:'Local', half:true },
@@ -2705,7 +2715,7 @@ function dealForm(d, defaults={}){
       { name:'contract_monthly', label:'Avença mensal (€, contrato recorrente)', type:'number', half:true, hint:'Só para contratos recorrentes. Entra no MRR/ARR do Painel comercial.' },
       { name:'contract_start', label:'Início do contrato', type:'date', half:true, showIf: v => num(v.contract_monthly) > 0 },
       { name:'contract_end', label:'Fim do contrato', type:'date', half:true, showIf: v => num(v.contract_monthly) > 0 },
-      { name:'cadence', label:'Sequência de contactos', type:'select', empty:'— (próximos passos manuais)', options:[['frio','Prospeção a frio · 4 passos'],['reativacao','Reativação · 4 passos'],['proposta','Follow-up da proposta · 3 passos']], half:true, hint:'Ao escolher, o próximo passo e as datas passam a ser marcados automaticamente.' },
+      { name:'cadence', label:'Sequência de contactos', type:'select', empty:'— (próximos passos manuais)', options:[['frio','Prospeção a frio · 5 toques'],['reativacao','Reativação · 5 toques'],['proposta','Follow-up da proposta · 3 passos']], half:true, hint:'Ao escolher, o próximo passo e as datas passam a ser marcados automaticamente.' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     onSubmit: async v => {
@@ -2715,7 +2725,7 @@ function dealForm(d, defaults={}){
         name:v.name, client_id: cl?.id || null, client_name: cl?.name || v.client_name,
         contact_id: ct?.id || null, client_contact: ct?.name || v.client_contact, client_email: v.client_email || ct?.email || null, client_phone: v.client_phone || ct?.phone || null,
         stage:v.stage, value_estimate:v.value_estimate, lost_reason: v.stage === 'recusado' ? v.lost_reason : null,
-        next_step:v.next_step, next_step_date:v.next_step_date, business_line:v.business_line, source:v.source,
+        next_step:v.next_step, next_step_date:v.next_step_date, business_line:v.business_line, icp: v.icp || null, source:v.source,
         event_date:v.event_date, location:v.location, bigin_url:v.bigin_url, notes:v.notes,
         contract_monthly: num(v.contract_monthly) > 0 ? v.contract_monthly : null, contract_start: num(v.contract_monthly) > 0 ? v.contract_start : null, contract_end: num(v.contract_monthly) > 0 ? v.contract_end : null,
         owner_all: v.owner === ALL, owner_id: v.owner === ALL ? null : (v.owner || null),
@@ -5201,7 +5211,8 @@ function comSales(from, to, withImported){
   return { won, wonVal, wonImp, wonImpVal: wonImp.reduce((s, d) => s + num(d.value_estimate), 0), other, total: wonVal + other, invoiced };
 }
 function viewComercial(){
-  const comSeg = `<div class="bar">${seg('comTab', [['painel','Painel'],['indicadores','Indicadores'],['reuniao','Reunião semanal']])}</div>`;
+  const comSeg = `<div class="bar">${seg('comTab', [['painel','Painel'],['cadencia','Cadência'],['indicadores','Indicadores'],['reuniao','Reunião semanal']])}</div>`;
+  if(state.ui.comTab === 'cadencia') return `<div class="top"><div><h1>Cadência comercial</h1><div class="sub">O plano desta semana, as metas e quem ligar agora</div></div><span class="sp"></span><a class="btn ghost" href="https://claude.ai/code/artifact/5df20f1c-1cf7-4a03-bb59-ef9198010cb1" target="_blank" rel="noopener">${icon('doc')}Estratégia</a></div>${comSeg}${comCadence()}`;
   if(state.ui.comTab === 'indicadores') return `<div class="top"><div><h1>Indicadores</h1><div class="sub">Receita, margem e saúde da carteira de clientes · clica em "Como se calcula" em cada indicador</div></div></div>${comSeg}${comIndicators()}`;
   if(state.ui.comTab === 'reuniao') return `<div class="top"><div><h1>Reunião comercial</h1><div class="sub">Agenda preparada automaticamente para a reunião semanal: números, o que mudou, compromissos e alertas</div></div></div>${comSeg}${comMeeting()}`;
   const tg = comTarget(), today = todayISO(), withImp = state.ui.comImp === '1';
@@ -5346,8 +5357,8 @@ const STAGE_NEXT = {
   negociacao: ['Fechar condições e adjudicação', 3],
 };
 const CADENCES = {
-  reativacao: { label: 'Reativação', steps: [ { d:0, t:'Email de reativação', tpl:'reativacao' }, { d:3, t:'Chamada de seguimento' }, { d:7, t:'Follow-up por email', tpl:'followup' }, { d:14, t:'Último contacto', tpl:'ultimo' } ] },
-  frio: { label: 'Prospeção a frio', steps: [ { d:0, t:'Email de apresentação', tpl:'frio' }, { d:3, t:'Chamada de seguimento' }, { d:7, t:'Follow-up por email', tpl:'followup' }, { d:14, t:'Último contacto', tpl:'ultimo' } ] },
+  reativacao: { label: 'Reativação', steps: [ { d:0, t:'Email de reativação', tpl:'reativacao' }, { d:2, t:'Chamada de seguimento' }, { d:5, t:'Mensagem no LinkedIn' }, { d:9, t:'Email com um caso real', tpl:'followup' }, { d:16, t:'Último contacto', tpl:'ultimo' } ] },
+  frio: { label: 'Prospeção a frio', steps: [ { d:0, t:'Email de apresentação', tpl:'frio' }, { d:2, t:'Chamada de seguimento' }, { d:5, t:'Mensagem no LinkedIn' }, { d:9, t:'Email com um caso real', tpl:'followup' }, { d:16, t:'Último contacto', tpl:'ultimo' } ] },
   proposta: { label: 'Follow-up da proposta', steps: [ { d:3, t:'Follow-up da proposta', tpl:'followup_proposta' }, { d:7, t:'Chamada sobre a proposta' }, { d:14, t:'Último follow-up da proposta', tpl:'ultimo' } ] },
 };
 const TPL_KINDS = [['recusa','Proposta recusada'],['reativacao','Reativação'],['frio','Prospeção a frio'],['followup','Follow-up'],['followup_proposta','Follow-up da proposta'],['ultimo','Último contacto'],['satisfacao','Satisfação'],['referencia','Referência'],['outro','Outro']];
@@ -5356,7 +5367,7 @@ const cadStep = d => { const c = CADENCES[d?.cadence]; return c && d.cadence_ste
 const cadLabel = d => { const c = CADENCES[d?.cadence]; return c && d.cadence_step != null ? `${c.label} ${d.cadence_step + 1}/${c.steps.length}` : ''; };
 function startCadence(kind, base = todayISO()){
   const s = CADENCES[kind].steps[0];
-  return { cadence: kind, cadence_step: 0, next_step: s.t, next_step_date: addDays(base, s.d) };
+  return { cadence: kind, cadence_step: 0, next_step: s.t, next_step_date: addDays(base, s.d), ...(kind !== 'proposta' ? { cadence_started_at: new Date().toISOString() } : {}) };
 }
 // Próximo passo automático quando a fase muda (respeita o que foi escrito à mão)
 function stageAuto(old, vals, manual = false){
@@ -5373,6 +5384,7 @@ function dealDone(d){
   const st = cadStep(d);
   if(st){
     const c = CADENCES[d.cadence], i = d.cadence_step, nx = c.steps[i + 1];
+    logTouch(d, st, i);
     const patch = d.stage === 'por_contactar' && d.cadence !== 'proposta' ? { stage: 'contactado' } : {};
     if(nx){
       Object.assign(patch, { cadence_step: i + 1, next_step: nx.t, next_step_date: addDays(todayISO(), nx.d - st.d) });
@@ -5384,6 +5396,10 @@ function dealDone(d){
   }
   nextStepForm(d, d.next_step ? `Feito: ${d.next_step}. Qual é o próximo passo?` : 'Qual é o próximo passo?');
 }
+function logTouch(d, st, i){
+  sb.from('deal_touches').insert({ deal_id: d.id, cadence: d.cadence, step: i, title: st.t, icp: icpOf(d), done_by: me.id }).select().single()
+    .then(({ data }) => { if(data) state.deal_touches.push(data); }, () => {});
+}
 function nextStepForm(d, intro){
   const sug = STAGE_NEXT[d.stage];
   openForm({
@@ -5393,7 +5409,7 @@ function nextStepForm(d, intro){
       { name:'stage', label:'Fase', type:'select', options: DEAL_STAGES.map(s => [s[0], s[1]]), half:true },
       { name:'next_step_date', label:'Data', type:'date', half:true },
       { name:'next_step', label:'Próximo passo', placeholder:'Ex.: ligar a confirmar se receberam a proposta' },
-      { name:'cadence', label:'Ou iniciar uma sequência de contactos', type:'select', empty:'—', options: [['frio','Prospeção a frio (4 passos)'],['reativacao','Reativação (4 passos)']] },
+      { name:'cadence', label:'Ou iniciar uma sequência de contactos', type:'select', empty:'—', options: [['frio','Prospeção a frio (5 toques)'],['reativacao','Reativação (5 toques)']] },
     ],
     onSubmit: async v => {
       if(v.stage === 'recusado'){ await save('deals', { stage:'recusado', next_step_date:null, cadence:null, cadence_step:null }, d.id); return; }
@@ -6629,6 +6645,83 @@ async function catPhotosUpload(itemId, files){
   render();
 }
 
+
+/* ---------- cadência comercial: plano da semana, metas, ligar agora ---------- */
+const CAD_GOALS = { seq: 40, calls: 15, meet: 3, prop: 5, won: 2 };
+const CAD_WEIGHTS = { 4: { icp1: 30, icp2: 10, icp3: 45, icp4: 15 }, 1: { icp1: 45, icp2: 15, icp3: 20, icp4: 20 }, 2: { icp1: 30, icp2: 20, icp3: 35, icp4: 15 }, 3: { icp1: 25, icp2: 15, icp3: 40, icp4: 20 } };
+const CAD_OFFER = { 4: 'Galas de Natal, Vistoria Corporate, passagem de ano', 1: 'Verão: festas, artistas, palcos', 2: 'Eventos de verão das empresas, Santos Populares', 3: 'Regresso de setembro e preparar o Natal' };
+const weekStart = (d = todayISO()) => { const x = new Date(d + 'T12:00:00'); const k = (x.getDay() + 6) % 7; return addDays(d, -k); };
+const quarterOf = d => Math.floor((+String(d).slice(5, 7) - 1) / 3) + 1;
+function cadWeek(ws){
+  const row = (state.cadence_weeks || []).find(w => w.week_start === ws), wom = Math.floor((+ws.slice(8, 10) - 1) / 7) + 1;
+  const rot = { 1: 'icp1', 2: 'icp3', 3: 'icp4', 4: 'icp2' }[wom] || null;
+  return { ws, row, icp: row ? row.icp : rot, theme: row?.theme || (rot ? CAD_OFFER[quarterOf(ws)] : 'Revisão do mês e caso de sucesso'), focus: row?.focus || '', fifth: !(row ? row.icp : rot) };
+}
+function comCadence(){
+  const today = todayISO(), ws = weekStart(today), we = addDays(ws, 6), inW = t => t && String(t).slice(0, 10) >= ws && String(t).slice(0, 10) <= we;
+  const w = cadWeek(ws), q = quarterOf(today), weights = CAD_WEIGHTS[q];
+  const seqNew = state.deals.filter(d => inW(d.cadence_started_at));
+  const touches = (state.deal_touches || []).filter(t => inW(t.done_at));
+  const called = (state.nl_openers || []).filter(x => inW(x.called_at));
+  const meet = state.deal_stage_log.filter(l => l.to_stage === 'reuniao_agendada' && inW(l.changed_at));
+  const props = state.proposals.filter(x => inW(x.created_at));
+  const won = state.deals.filter(d => d.stage === 'adjudicado' && inW(d.won_at)), wonV = won.reduce((a, d) => a + num(d.value_estimate), 0);
+  const kpi = (lbl, v, goal, sub) => { const ok = v >= goal; return `<div class="kpi ${ok ? 'hl' : ''}"><span>${lbl}</span><strong>${v} <small style="font-size:14px;font-weight:500" class="faint">/ ${goal}</small></strong><div class="fbar" style="margin-top:6px"><i style="width:${Math.min(100, goal ? v / goal * 100 : 0)}%;${ok ? 'background:var(--ok)' : ''}"></i></div><small class="fk">${sub}</small></div>`; };
+  const byIcp = k => seqNew.filter(d => icpOf(d) === k).length;
+  // ligar agora: abriram a newsletter nos últimos 21 dias e ainda ninguém ligou
+  const nls = id => state.newsletters.find(n => n.id === id);
+  const toCall = (state.nl_openers || []).filter(x => !x.called_at && !x.meeting_at).sort((a, b) => String(b.opened_at).localeCompare(String(a.opened_at)));
+  const due = state.deals.filter(d => d.cadence && d.cadence !== 'proposta' && DEAL_OPEN.includes(d.stage) && d.next_step_date && d.next_step_date <= today).sort((a, b) => a.next_step_date.localeCompare(b.next_step_date));
+  const next4 = [1, 2, 3, 4].map(i => cadWeek(addDays(ws, 7 * i)));
+  const tasksW = state.tasks.filter(t => String(t.title).startsWith('Cadência ·') && t.due_date >= ws && t.due_date <= we);
+  return `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('cal')}Semana de ${esc(fmtShort(ws))} <span class="chip ${w.fifth ? '' : 'warn'}" style="margin-left:6px">${w.fifth ? '5.ª semana · revisão' : 'Newsletter ' + esc(icpLbl(w.icp))}</span><button class="btn sm ghost" data-act="cad-week" data-ws="${ws}" style="margin-left:auto">${icon('edit')}Ajustar semana</button></h3>
+      <div class="grid g2"><div><div class="sec-title" style="margin-top:0">Tema</div><p style="margin:0 0 8px">${esc(w.theme)}</p>${w.focus ? `<div class="sec-title">Foco da prospeção</div><p style="margin:0">${esc(w.focus)}</p>` : ''}
+        <div class="sec-title">Oferta do trimestre</div><p style="margin:0">${esc(CAD_OFFER[q])}</p></div>
+      <div><div class="sec-title" style="margin-top:0">Peso de cada ICP na prospeção (trimestre)</div><div class="catbars">${ICPS.map(([k, l]) => `<div class="cb"><span>${esc(l)}</span><div class="fbar"><i style="width:${weights[k]}%"></i></div><b class="money">${weights[k]}% · ${byIcp(k)}/${Math.round(CAD_GOALS.seq * weights[k] / 100)}</b></div>`).join('')}</div>
+        <div class="faint" style="font-size:12px;margin-top:6px">Ao lado: sequências iniciadas esta semana / meta para esse ICP.${seqNew.filter(d => !icpOf(d)).length ? ` ${seqNew.filter(d => !icpOf(d)).length} sem ICP (definam no cliente ou na oportunidade).` : ''}</div></div></div>
+      ${tasksW.length ? `<div class="sec-title">Tarefas da semana</div><div class="rows">${tasksW.map(t => `<div class="row"><input type="checkbox" data-act="toggle-task" data-id="${t.id}" ${t.status === 'feito' ? 'checked' : ''} aria-label="Concluída"><div class="t" style="${t.status === 'feito' ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(String(t.title).replace('Cadência · ', ''))}<div class="s">${esc(fmtShort(t.due_date))}</div></div></div>`).join('')}</div>` : '<div class="faint" style="font-size:12.5px;margin-top:10px">As tarefas da semana são criadas sozinhas à segunda-feira às 7h, para os dois.</div>'}
+    </div>
+    <div class="kpis">
+      ${kpi('Contactos novos em sequência', seqNew.length, CAD_GOALS.seq, `${touches.length} toques feitos`)}
+      ${kpi('Chamadas a quem abriu', called.length, CAD_GOALS.calls, `${toCall.length} por ligar`)}
+      ${kpi('Reuniões agendadas', meet.length, CAD_GOALS.meet, 'passagens a "Reunião agendada"')}
+      ${kpi('Propostas enviadas', props.length, CAD_GOALS.prop, 'propostas criadas')}
+      ${kpi('Adjudicações', won.length, CAD_GOALS.won, won.length ? `${eur(wonV)} · média ${eur(wonV / won.length)}` : 'meta: média ≥ 2.000 €')}
+    </div>
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="card"><h3>${icon('phone')}Ligar agora <span class="faint" style="font-weight:500">abriram a newsletter · ${toCall.length}</span></h3>
+        ${toCall.length ? `<div class="rows">${toCall.slice(0, 30).map(x => { const n = nls(x.newsletter_id); return `<div class="row"><div class="t"><b>${esc(x.company || x.name || x.email)}</b><div class="s">${esc([x.name && x.company ? x.name : '', x.phone || x.email, n ? n.name : '', x.opened_at ? 'abriu ' + fmtShort(x.opened_at) : ''].filter(Boolean).join(' · '))}</div></div>
+          ${x.phone ? `<a class="icon-btn" href="tel:${esc(String(x.phone).replace(/[^+0-9]/g, ''))}" title="Ligar">${icon('phone')}</a>` : ''}<button class="btn sm" data-act="nl-called" data-id="${x.id}">Liguei</button><button class="btn sm ghost" data-act="nl-called" data-id="${x.id}" data-meet="1" title="Marcou reunião">Reunião</button></div>`; }).join('')}</div>${toCall.length > 30 ? `<div class="faint" style="font-size:12px;margin-top:8px">+${toCall.length - 30} na newsletter.</div>` : ''}`
+          : '<div class="empty">Ninguém por ligar. Depois de cada newsletter, quem abrir aparece aqui (últimos 21 dias).</div>'}</div>
+      <div class="card"><h3>${icon('list')}Toques de hoje <span class="faint" style="font-weight:500">sequências · ${due.length}</span></h3>
+        ${due.length ? `<div class="rows">${due.slice(0, 30).map(d => `<div class="row"><div class="t"><a class="u" href="#/oportunidade/${d.id}"><b>${esc(d.client_name || d.name)}</b></a><div class="s">${esc(d.next_step || '')} · ${esc(cadLabel(d))}${icpOf(d) ? ' · ' + esc(icpShort(icpOf(d))) : ''}${d.next_step_date < today ? ` · <span style="color:var(--danger)">desde ${esc(fmtShort(d.next_step_date))}</span>` : ''}</div></div><button class="btn sm primary" data-act="deal-done" data-id="${d.id}">${icon('check')}Feito</button></div>`).join('')}</div>`
+          : '<div class="empty">Sem toques para hoje. Iniciem sequências nas oportunidades novas (Editar → Sequência de contactos).</div>'}</div>
+    </div>
+    <div class="card"><h3>${icon('cal')}Próximas semanas</h3><div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Semana</th><th>Newsletter</th><th>Tema</th><th>Foco</th><th></th></tr></thead><tbody>
+      ${next4.map(x => `<tr><td>${esc(fmtShort(x.ws))}</td><td>${x.fifth ? '<span class="faint">5.ª semana · revisão</span>' : esc(icpLbl(x.icp))}</td><td class="wrap">${esc(x.theme)}</td><td class="wrap">${esc(x.focus || '—')}</td><td><button class="icon-btn" data-act="cad-week" data-ws="${x.ws}" title="Ajustar">${icon('edit')}</button></td></tr>`).join('')}
+    </tbody></table></div><div class="faint" style="font-size:12px;margin-top:8px">Rotação da newsletter pela semana do mês: 1.ª ICP 1, 2.ª ICP 3, 3.ª ICP 4, 4.ª ICP 2, 5.ª revisão. Ajustem qualquer semana sem mexer no resto.</div></div>`;
+}
+function cadWeekForm(ws){
+  const w = cadWeek(ws);
+  openForm({
+    title: `Semana de ${fmtShort(ws)}`, submitLabel: 'Guardar',
+    intro: w.row?.tasks_created_at ? 'As tarefas desta semana já foram criadas; as mudanças aparecem aqui e nas próximas.' : 'As tarefas são criadas na segunda-feira às 7h, com o que estiver aqui.',
+    values: { icp: w.fifth ? '' : w.icp, theme: w.row?.theme || w.theme, focus: w.focus },
+    fields: [
+      { name:'icp', label:'Newsletter da semana', type:'select', empty:'— (sem newsletter: semana de revisão)', options: ICPS },
+      { name:'theme', label:'Tema / oferta', placeholder:'Ex.: Galas de Natal e Vistoria Corporate' },
+      { name:'focus', label:'Foco da prospeção', placeholder:'Ex.: empresas e agências de eventos' },
+    ],
+    onSubmit: async v => {
+      const row = { week_start: ws, icp: v.icp || null, theme: v.theme || null, focus: v.focus || null, updated_at: new Date().toISOString() };
+      const { data, error } = await sb.from('cadence_weeks').upsert(row, { onConflict: 'week_start' }).select().single();
+      if(error) throw error;
+      state.cadence_weeks = [...state.cadence_weeks.filter(x => x.week_start !== ws), data]; render();
+    },
+    okMsg: 'Semana guardada.',
+  });
+}
+
 /* ---------- tour: datas e faturas enviadas pelo artista ---------- */
 const TOUR_EXP_CATS = ['Alimentação','Alojamento','Deslocações','Material','Aluguer de Salas','Cachets','Publicidade','Despesas Bancárias','Outros'];
 const tourShows = tid => state.tour_shows.filter(s => s.tour_id === tid).sort((a, b) => String(a.show_date).localeCompare(String(b.show_date)));
@@ -7109,6 +7202,9 @@ const ACTIONS = {
   tsurvey: d => showSurveyDialog(d.id),
   'cat-new': d => catItemForm(null, d.kind),
   'col-new': () => collectionForm(null),
+  'cad-week': d => cadWeekForm(d.ws),
+  'nl-called': d => { const x = (state.nl_openers || []).find(y => y.id === d.id); if(!x) return; const patch = { called_at: todayISO(), ...(d.meet ? { meeting_at: todayISO() } : {}) };
+    act(async () => { const { error } = await sb.from('newsletter_contacts').update(patch).eq('id', x.id); if(error) throw error; Object.assign(x, patch); render(); }, d.meet ? 'Registado: reunião marcada. Criem a oportunidade no CRM.' : 'Chamada registada.'); },
   'col-edit': d => { const c = byId('catalog_collections', d.id); if(c) collectionForm(c); },
   'cat-vis': d => { const it = byId('catalog_items', d.id); if(it && ['show_prices', 'show_conditions'].includes(d.k)) act(() => save('catalog_items', { [d.k]: !it[d.k], updated_at: new Date().toISOString() }, it.id), `${d.k === 'show_prices' ? 'Preços' : 'Condições'} ${it[d.k] ? 'ocultos' : 'visíveis'} no kit.`); },
   'cat-insights': d => { const it = byId('catalog_items', d.id); if(it) catInsightsForm(it); },
