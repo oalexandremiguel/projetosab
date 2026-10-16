@@ -102,6 +102,28 @@ footer{padding:10px 0 40px;font-family:var(--mono);font-size:12px;color:var(--mu
 @media (max-width:760px){.hero{min-height:360px;border-radius:16px}.hero .in{flex-direction:column;align-items:flex-start;padding:22px;gap:14px}.av{width:86px;height:86px}.two{grid-template-columns:1fr}.gal{columns:2 140px}.cta{padding:24px}}
 
 /* ---------- campanhas ---------- */
+.cp-big{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:2px;margin-top:26px;background:var(--line);border-radius:24px;overflow:hidden}
+.cp-big div{background:#08080a;padding:26px 24px}
+.cp-big div:first-child{background:var(--y);color:var(--ink)}
+.cp-big b{display:block;font-family:var(--display);font-weight:900;font-size:clamp(40px,5vw,64px);line-height:1;letter-spacing:-.04em;color:var(--y)}
+.cp-big div:first-child b{color:var(--ink)}
+.cp-big span{display:block;margin-top:10px;font-size:15px;color:var(--body)}.cp-big div:first-child span{color:var(--ink)}
+.cp-big i{font-style:normal;color:#7ee2a8;font-weight:600}.cp-big div:first-child i{color:var(--ink)}
+.cp-aud{margin-top:22px;background:#121215;border:1px solid var(--line);border-left:4px solid var(--y);border-radius:16px;padding:18px 20px;color:var(--body);font-size:16px;max-width:60ch}
+.cp-aud b{display:block;color:var(--text);font-family:var(--display);font-size:15px;margin-bottom:4px}
+.cp-video{display:block;position:relative;width:100%;aspect-ratio:16/9;border-radius:24px;overflow:hidden;border:0;padding:0;background:#000;cursor:pointer;margin-top:26px;box-shadow:0 30px 60px rgba(0,0,0,.5)}
+.cp-video img{width:100%;height:100%;object-fit:cover;opacity:.75;transition:opacity .3s,transform .6s}
+.cp-video:hover img{opacity:.9;transform:scale(1.02)}
+.cp-video iframe{width:100%;height:100%;border:0;display:block}
+.cp-play{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px 0 0 -46px;border-radius:50%;background:var(--y);color:var(--ink);font-size:32px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 14px rgba(252,203,0,.25)}
+.cp-vt{position:absolute;left:24px;bottom:20px;font-family:var(--display);font-weight:700;font-size:18px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+.cp-video:focus-visible{outline:3px solid var(--y);outline-offset:4px}
+.cp-data section{margin-top:0;margin-bottom:46px}.cp-data section:last-child{margin-bottom:0}
+.cp-data h2{font-family:var(--display);font-weight:800;font-size:clamp(26px,3.4vw,40px);letter-spacing:-.03em;margin-bottom:22px}
+.cp-clients span small{display:block;font-family:var(--font);font-weight:500;font-size:13px;letter-spacing:0;color:var(--muted);margin-top:4px}
+.cp-person .cp-intro .cp-quote{font-size:clamp(22px,2.6vw,32px)}
+@media print{.cp-video{display:none}.cp-big b{font-size:40px}}
+
 body.is-cp{background:#08080a}
 .cp{--y:#FCCB00;overflow:hidden}
 .cp-in{max-width:1180px;margin:0 auto;padding:0 24px}
@@ -328,38 +350,97 @@ function campaignHTML(d){
     <footer class="cp-foot"><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
   </div>`;
 }
-function render(d){
-  if(['campanha', 'servico'].includes(d.kind)){ document.title = `${d.name} · Are&Be`; document.body.classList.add('is-cp'); app.innerHTML = campaignHTML(d); return afterRender(); }
-  const media = d.media || [], photos = media.filter(m => m.kind === 'foto'), stats = media.filter(m => m.kind === 'estatistica');
-  const cover = d.cover_path || photos[0]?.path, avatar = d.avatar_path || d.cover_path || photos[0]?.path;
+function talentHTML(d){
+  const media = d.media || [], photos = media.filter(m => m.kind === 'foto').map(m => m.path), stats = media.filter(m => m.kind === 'estatistica');
+  const isCr = d.kind === 'criador';
+  const cover = d.cover_path || photos[0], rest = photos.filter(p => p !== cover);
   const socials = (d.socials || []).filter(s => s.handle || s.followers), total = socials.reduce((a, s) => a + n(s.followers), 0);
-  const first = String(d.name || '').split(' ')[0];
+  const first = String(d.name || '').split(' ')[0], who = isCr ? first : d.name;
   const co = d.company || {};
-  document.title = `${d.name} · Media kit · Are&Be`;
-  // estatísticas por rede e formato
+  const fm = (d.formats || []).filter(f => f && f.name), vids = (d.videos || []).filter(v => v && v.url);
+  const body = isCr ? `Olá.\n\nTemos interesse em fazer uma campanha com ${d.name}. Podemos agendar uma reunião para [dia], às [horas]?\n\nCumprimentos,\n[nome e marca]`
+    : `Olá, Are&Be.\n\nTemos interesse em levar ${d.name} ao nosso evento, a [data], em [local]. Podem enviar-nos uma proposta?\n\nCumprimentos,\n[nome e entidade]`;
+  const mail = co.email ? `mailto:${co.email}?subject=${encodeURIComponent((isCr ? 'Parceria com ' : 'Pedido de orçamento · ') + d.name)}&body=${encodeURIComponent(body)}` : '';
+  const ctaLbl = isCr ? 'Quero uma parceria' : 'Pedir orçamento';
+  const cta = mail ? `<a class="cp-btn y" href="${esc(mail)}">${ctaLbl}</a>` : '';
+  // números por publicação (estatísticas aprovadas)
   const nets = Object.keys(NETS).map(net => ({ net, fmts: ['publicacao', 'reel', 'story', 'mencao'].map(f => ({ f, rows: stats.filter(s => s.network === net && s.format === f) })).filter(x => x.rows.length) })).filter(x => x.fmts.length);
   const best = [...stats].filter(s => s.views != null || s.reach != null).sort((a, b) => (n(b.views) || n(b.reach)) - (n(a.views) || n(a.reach))).slice(0, 4);
   const brandSet = new Map(); (d.works || []).forEach(w => w.brand && brandSet.set(w.brand.toLowerCase(), w)); stats.forEach(s => s.brand && !brandSet.has(s.brand.toLowerCase()) && brandSet.set(s.brand.toLowerCase(), { brand: s.brand, desc: '' }));
   const brands = [...brandSet.values()];
-  app.innerHTML = `<div class="wrap">
-    <div class="bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="k">${d.kind === 'criador' ? 'Media kit' : esc(KIND[d.kind] || 'Media kit')}</span><span class="sp"></span><button class="pdf noprint" type="button" id="pdfBtn">Guardar PDF</button></div>
-    <div class="hero">${cover ? `<img src="${esc(img(cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>` : ''}<div class="in">${avatar && avatar !== cover ? `<div class="av"><img src="${esc(img(avatar))}" alt=""></div>` : ''}
-      <div><div class="eyebrow">${esc(KIND[d.kind] || '')}${d.city ? ' · ' + esc(d.city) : ''}</div><h1>${esc(d.name)}</h1>${d.tagline ? `<p class="tag">${esc(d.tagline)}</p>` : ''}${(d.tags || []).length ? `<div class="chips">${d.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}</div></div></div>
-    ${socials.length ? `<section><h2>Comunidade</h2><div class="socials">${socials.length > 1 && total ? `<div class="soc tot"><div class="n">Total</div><b>${compact(total)}</b><div class="h">seguidores</div></div>` : ''}${socials.map(s => `<a class="soc" ${s.url ? `href="${esc(s.url)}" target="_blank" rel="noopener"` : ''}><div class="n">${NETS[s.network] || esc(s.network)}</div><b>${s.followers ? compact(s.followers) : '—'}</b><div class="h">${esc(s.handle || '')}</div></a>`).join('')}</div></section>` : ''}
-    ${d.bio || d.audience ? `<section class="${d.audience ? 'two' : ''}">${d.bio ? `<div><h2>${d.kind === 'campanha' || d.kind === 'servico' ? 'O conceito' : 'Sobre ' + esc(d.kind === 'criador' ? first : d.name)}</h2><p class="txt">${esc(d.bio)}</p></div>` : '<div></div>'}${d.audience ? `<div class="aud"><div class="n">Público</div><p class="txt" style="font-size:15px">${esc(d.audience)}</p></div>` : ''}</section>` : ''}
-    ${sectionsHTML(d)}${showHTML(d)}${insightsHTML(d)}
-    ${nets.length ? `<section><h2>Em números <small>média por conteúdo</small></h2><div class="nets">${nets.map(x => `<div class="net"><h3>${NETS[x.net]}</h3><div class="fmts">${x.fmts.map(({ f, rows }) => { const v = avg(rows, 'views'), r = avg(rows, 'reach'), er = rows.map(eng).filter(e => e != null);
-        return `<div class="fmt"><div class="t"><span>${FMTS[f]}</span><span>${rows.length} conteúdo${rows.length === 1 ? '' : 's'}</span></div><div class="big">${v != null ? compact(v) : r != null ? compact(r) : '—'}</div><div class="lb">${v != null ? 'visualizações' : 'contas alcançadas'}</div>
-          <div class="row">${v != null && r != null ? `<div><b>${compact(r)}</b><span>alcance</span></div>` : ''}<div><b>${er.length ? pct(er.reduce((a, b) => a + b, 0) / er.length) : '—'}</b><span>envolvimento</span></div>${avg(rows, 'clicks') != null ? `<div><b>${compact(avg(rows, 'clicks'))}</b><span>cliques</span></div>` : ''}</div></div>`; }).join('')}</div></div>`).join('')}</div></section>` : ''}
-    ${best.length ? `<section><h2>Destaques</h2><div class="best">${best.map(s => `<div class="bc">${s.path ? `<img src="${esc(img(s.path))}" alt="">` : ''}<div><b>${compact(s.views || s.reach)} ${s.views != null ? 'visualizações' : 'de alcance'}</b><span>${[s.brand, `${NETS[s.network]} · ${({ publicacao: 'Publicação', reel: 'Reel', story: 'Story', mencao: 'Menção' })[s.format] || ''}`, fmtD(s.post_date)].filter(Boolean).map(esc).join(' · ')}</span></div></div>`).join('')}</div></section>` : ''}
-    ${brands.length ? `<section><h2>${d.kind === 'campanha' || d.kind === 'servico' ? 'Clientes' : 'Marcas e trabalhos'}</h2><div class="brands">${brands.map(w => `<div class="brand"><b>${esc(w.brand)}</b>${w.desc ? `<span>${esc(w.desc)}</span>` : ''}</div>`).join('')}</div></section>` : ''}
-    ${photos.length ? `<section><h2>Galeria</h2><div class="gal">${photos.map(p => `<img src="${esc(img(p.path))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}">`).join('')}</div></section>` : ''}
-    <div class="cta"><div><h2>${d.kind === 'criador' ? 'Vamos criar algo juntos?' : d.kind === 'campanha' ? 'Vamos falar do vosso evento?' : 'Leve este espetáculo ao seu palco'}</h2><p>${d.kind === 'campanha' ? `Contem-nos um pouco sobre a equipa e o evento que têm em mente. Tratamos do resto.` : `Fale com a Are&amp;Be para ${d.kind === 'criador' ? 'propostas e disponibilidade' : 'orçamento e datas disponíveis'} de ${esc(d.kind === 'criador' ? first : d.name)}.`}</p><div class="c">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join(' · ')}</div></div><span class="sp"></span><div class="ctab">${d.cta_url ? `<a class="btn noprint" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || 'Saber mais')}</a>` : ''}${co.email ? `<a class="btn noprint" style="${d.cta_url ? 'background:transparent;color:var(--ink);border:2px solid var(--ink)' : ''}" href="mailto:${esc(co.email)}?subject=${encodeURIComponent('Media kit · ' + d.name)}">${d.kind === 'criador' ? 'Pedir proposta' : 'Pedir orçamento'}</a>` : ''}</div></div>
-    <footer><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
+  // grandes números: seguidores + os maiores números da visão geral
+  const big = [];
+  if(isCr){
+    if(socials.length > 1 && total) big.push({ v: total, l: 'seguidores no total' });
+    socials.filter(s => s.followers).forEach(s => big.push({ v: n(s.followers), l: `seguidores no ${NETS[s.network] || s.network}` }));
+    (d.insights || []).flatMap(x => (x.metrics || []).map(m => ({ v: n(m.value), l: `${m.label.toLowerCase()} · ${NETS[x.network] || ''}`, dl: m.delta }))).sort((a, b) => b.v - a.v).slice(0, 2).forEach(m => big.push(m));
+  }
+  const lede = d.tagline || (String(d.bio || '').match(/^[^.!?]+[.!?]/) || [''])[0];
+  const band = isCr ? [...(d.tags || []), ...brands.map(b => `✦ ${b.brand}`), ...socials.map(s => s.handle).filter(Boolean)]
+    : [d.category, ...fm.map(f => f.name).filter(x => x !== d.category), ...(d.tags || []), 'Ao vivo', vids.length ? 'Ouve antes de decidir' : '', d.rider_path ? 'Rider técnico disponível' : ''].filter(Boolean);
+  const stamp = isCr ? (total ? `${compact(total)} seguidores` : (d.tags || [])[0]) : (fm[0]?.name || d.category);
+  const words = String(d.name || '').split(/\s+/);
+  const para = t => String(t || '').split(/\n{2,}/).map((p, k) => k === 0 ? `<p class="cp-quote">${esc(p)}</p>` : `<p>${esc(p)}</p>`).join('');
+  const aboutPhoto = rest[0];
+  const vid0 = vids.find(v => ytId(v.url));
+  const numsHTML = nets.length ? `<section><h2>Resultados por conteúdo <small>média das publicações</small></h2><div class="nets">${nets.map(x => `<div class="net"><h3>${NETS[x.net]}</h3><div class="fmts">${x.fmts.map(({ f, rows }) => { const v = avg(rows, 'views'), r = avg(rows, 'reach'), er = rows.map(eng).filter(e => e != null);
+      return `<div class="fmt"><div class="t"><span>${FMTS[f]}</span><span>${rows.length} conteúdo${rows.length === 1 ? '' : 's'}</span></div><div class="big">${v != null ? compact(v) : r != null ? compact(r) : '—'}</div><div class="lb">${v != null ? 'visualizações' : 'contas alcançadas'}</div>
+        <div class="row">${v != null && r != null ? `<div><b>${compact(r)}</b><span>alcance</span></div>` : ''}<div><b>${er.length ? pct(er.reduce((a, b) => a + b, 0) / er.length) : '—'}</b><span>envolvimento</span></div>${avg(rows, 'clicks') != null ? `<div><b>${compact(avg(rows, 'clicks'))}</b><span>cliques</span></div>` : ''}</div></div>`; }).join('')}</div></div>`).join('')}</div></section>` : '';
+  const bestHTML = best.length ? `<section><h2>Os conteúdos que mais renderam</h2><div class="best">${best.map(s => `<div class="bc">${s.path ? `<img src="${esc(img(s.path))}" alt="">` : ''}<div><b>${compact(s.views || s.reach)} ${s.views != null ? 'visualizações' : 'de alcance'}</b><span>${[s.brand, `${NETS[s.network]} · ${({ publicacao: 'Publicação', reel: 'Reel', story: 'Story', mencao: 'Menção' })[s.format] || ''}`, fmtD(s.post_date)].filter(Boolean).map(esc).join(' · ')}</span></div></div>`).join('')}</div></section>` : '';
+  const optsHTML = fm.length ? `<section class="cp-sec" id="formatos"><div class="cp-in"><h2 class="cp-h">${fm.length > 1 ? 'Escolham o formato' : 'Em palco'}</h2>
+      <div class="cp-opts">${fm.map((f, k) => `<article class="${k === 0 ? 'top' : ''}"><h3>${esc(f.name)}</h3>
+        ${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="cp-price">${eurf(f.price)} <small>+ IVA</small></div>` : `<div class="cp-price" style="font-size:20px">${esc(f.note || 'Sob consulta')}</div>`) : ''}
+        <ul>${[f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('') || `<li>${esc(d.category || 'Espetáculo ao vivo')}</li>`}</ul></article>`).join('')}</div>
+      ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}
+      ${d.rider_path ? `<div class="cp-acts" style="margin-top:20px"><a class="cp-btn ghost" href="${esc(img(d.rider_path))}" target="_blank" rel="noopener">Descarregar rider técnico</a></div>` : ''}</div></section>`
+    : d.conditions ? `<section class="cp-sec"><div class="cp-in"><p class="cp-note">${esc(d.conditions)}</p></div></section>` : '';
+  const vidsHTML = vids.length ? `<section class="cp-sec cp-dark" id="ouvir"><div class="cp-in"><h2 class="cp-h">${vid0 ? 'Ouçam antes de decidir' : 'Vejam em ação'}</h2>
+      ${vid0 ? `<button type="button" class="cp-video" data-yt="${esc(ytId(vid0.url))}"><img src="https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/hqdefault.jpg'" alt=""><span class="cp-play">▶</span><span class="cp-vt">${esc(vid0.title && vid0.title !== 'Ouvir' ? vid0.title : 'Carreguem para ouvir')}</span></button>` : ''}
+      <div class="cp-acts" style="margin-top:18px">${vids.filter(v => v !== vid0).map(v => `<a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(v.title || 'Ver')}</a>`).join('')}</div></div></section>` : '';
+  const priceList = isCr && d.show_prices && (d.prices || []).length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">Formatos e valores</h2><div class="prl">${d.prices.map(x => `<div><span>${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join('')}</div></div></section>` : '';
+  return `<div class="cp">
+    <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span><button class="cp-btn ghost noprint sm" type="button" id="pdfBtn">PDF</button>${cta ? cta.replace('cp-btn y', 'cp-btn y noprint sm') : ''}</header>
+    <section class="cp-hero"><div class="cp-in">
+      <div class="cp-hcopy">
+        <span class="cp-live"><i></i>${esc(isCr ? (d.category || 'Criador de conteúdo') : (d.category || 'Artista'))}${d.city ? ' · ' + esc(d.city) : ''}</span>
+        <h1 class="cp-title">${words.map((w, k) => `<span style="--d:${k}"><span>${esc(w)}</span></span>`).join(' ')}</h1>
+        ${lede ? `<p class="cp-lede">${esc(lede)}</p>` : ''}
+        <div class="cp-acts noprint">${cta}${isCr ? (big.length ? `<a class="cp-btn ghost" href="#numeros">Ver os números</a>` : '') : vids.length ? `<a class="cp-btn ghost" href="#ouvir">${vid0 ? 'Ouvir' : 'Ver'}</a>` : ''}</div>
+      </div>
+      ${cover ? `<figure class="cp-hphoto"><img src="${esc(img(cover))}" alt="${esc(d.name)}"${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${stamp ? `<span class="cp-stamp">${esc(stamp)}</span>` : ''}</figure>` : ''}
+    </div></section>
+    ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1, 2, 3].map(() => band.map(t => `<span>${esc(t)}</span>`).join('')).join('')}</div></div>` : ''}
+    ${big.length ? `<section class="cp-sec" id="numeros"><div class="cp-in"><h2 class="cp-h">${esc(first)} em números</h2><div class="cp-big">${big.slice(0, 5).map(b => `<div><b data-count="${b.v}">${esc(compact(b.v))}</b><span>${esc(b.l)}${b.dl ? ` <i>${esc(b.dl)}</i>` : ''}</span></div>`).join('')}</div></div></section>` : ''}
+    ${d.bio ? `<section class="cp-sec"><div class="cp-in ${aboutPhoto ? 'cp-person' : ''}">${aboutPhoto ? `<figure><img src="${esc(img(aboutPhoto))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}<div class="cp-intro"><h2 class="cp-h">Quem é ${esc(who)}</h2>${para(d.bio)}
+      ${d.audience ? `<div class="cp-aud"><b>Quem ${isCr ? 'segue' : 'ouve'}</b>${esc(d.audience)}</div>` : ''}</div></div></section>` : ''}
+    ${vidsHTML}${optsHTML}
+    ${(d.insights || []).length || nets.length || best.length ? `<section class="cp-sec cp-data"><div class="cp-in">${insightsHTML(d)}${numsHTML}${bestHTML}</div></section>` : ''}
+    ${brands.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${isCr ? 'Marcas que já confiaram' : 'Já passou por'}</h2><div class="cp-clients">${brands.map(b => `<span title="${esc(b.desc || '')}">${esc(b.brand)}${b.desc ? `<small>${esc(b.desc)}</small>` : ''}</span>`).join('')}</div></div></section>` : ''}
+    ${priceList}
+    ${rest.slice(aboutPhoto ? 1 : 0).length ? `<div class="cp-strip">${rest.slice(aboutPhoto ? 1 : 0).map(p => `<img src="${esc(img(p))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}">`).join('')}</div>` : ''}
+    <section class="cp-end"><div class="cp-in"><h2>${isCr ? `Vamos pôr ${esc(first)} na vossa próxima campanha?` : `Levem ${esc(d.name)} ao vosso palco.`}</h2>
+      <p>${isCr ? 'Contem-nos a marca, o objetivo e as datas. Respondemos com uma proposta à medida.' : 'Digam-nos a data e o local. Tratamos da disponibilidade, da produção técnica e do resto.'}</p>
+      <div class="cp-acts">${cta.replace('cp-btn y', 'cp-btn ink')}</div>
+      <div class="cp-contact">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join('<br>')}</div></div></section>
+    <footer class="cp-foot"><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
   </div>`;
+}
+function render(d){
+  document.body.classList.add('is-cp');
+  if(['campanha', 'servico'].includes(d.kind)){ document.title = `${d.name} · Are&Be`; app.innerHTML = campaignHTML(d); return afterRender(); }
+  document.title = `${d.name} · ${d.kind === 'criador' ? 'Media kit' : 'Artista'} · Are&Be`;
+  app.innerHTML = talentHTML(d);
   afterRender();
 }
 function afterRender(){
+  document.querySelectorAll('[data-yt]').forEach(b => b.addEventListener('click', () => { b.outerHTML = `<div class="cp-video"><iframe src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?autoplay=1&rel=0" title="Vídeo" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`; }));
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const nums = [...document.querySelectorAll('[data-count]')];
+  if(nums.length && !reduce && !autoPdf && 'IntersectionObserver' in window){
+    const run = el => { const to = Number(el.dataset.count), t0 = performance.now(), D = 1300; const step = t => { const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3); el.textContent = compact(to * e); if(k < 1) requestAnimationFrame(step); else el.textContent = compact(to); }; requestAnimationFrame(step); };
+    const io = new IntersectionObserver(es => { if(es.some(e => e.isIntersecting)){ io.disconnect(); nums.forEach(run); } }, { threshold: .4 });
+    io.observe(nums[0]);
+  }
   document.getElementById('pdfBtn').addEventListener('click', () => window.print());
   document.getElementById('backBtn')?.addEventListener('click', () => { if(history.length > 1) history.back(); else location.href = './#/catalogo'; });
   if(autoPdf){
