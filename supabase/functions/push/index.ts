@@ -104,7 +104,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
               method: "POST",
               headers: {
                 Authorization: await vapidAuth(s.endpoint, cfg.vapid_public, cfg.vapid_private, SUBJECT),
-                "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "normal",
+                "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: n.kind === "approval" ? "high" : "normal",
               },
               body: await encryptPayload(payload, s.p256dh, s.auth),
             });
