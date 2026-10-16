@@ -1666,7 +1666,7 @@ function budgetCard(p, f, mode){
     if(isDeal) return `<tr class="${l.excluded ? 'off' : ''}">
       <td class="bx"><button class="icon-btn" data-act="bud-excl" data-id="${l.id}" title="${l.excluded ? 'Fora do cálculo · clica para voltar a incluir' : 'Incluído no cálculo · clica para tirar e comparar'}" aria-label="${l.excluded ? 'Incluir no cálculo' : 'Tirar do cálculo'}">${icon(l.excluded ? 'eyeoff' : 'eye')}</button></td>
       <td><button class="link" data-act="edit-budget" data-id="${l.id}">${esc(l.description)}</button>
-        <div class="tsm">${[l.category, s?.name || (num(l.cost_total)?'Sem fornecedor':''), l.commission_pct != null && l.gross_unit != null ? `comissão ${num(l.commission_pct)}% de ${eur(l.gross_unit)}` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
+        <div class="tsm">${[l.category, l.staff_id ? 'Técnico próprio · ' + (pname(l.staff_id) || '') : s?.name || (num(l.cost_total)?'Sem fornecedor':''), l.commission_pct != null && l.gross_unit != null ? `comissão ${num(l.commission_pct)}% de ${eur(l.gross_unit)}` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
       <td class="r tsm">${num(l.quantity)!==1?`${num(l.quantity).toLocaleString('pt-PT')} ×`:''}</td>
       <td class="r tsm">${num(l.quantity)!==1?eur(l.unit_cost):''}</td>
       <td class="r"><span class="money">${eur(l.cost_total)}</span></td></tr>`;
@@ -1677,7 +1677,7 @@ function budgetCard(p, f, mode){
     return `<tr class="${l.excluded ? 'off' : ''}">
       <td class="bx"><button class="icon-btn" data-act="bud-excl" data-id="${l.id}" title="${l.excluded ? 'Fora do cálculo · clica para voltar a incluir' : 'Incluído no cálculo · clica para tirar e comparar'}" aria-label="${l.excluded ? 'Incluir no cálculo' : 'Tirar do cálculo'}">${icon(l.excluded ? 'eyeoff' : 'eye')}</button></td>
       <td><button class="link" data-act="edit-budget" data-id="${l.id}">${esc(l.description)}</button>
-        <div class="tsm">${[l.category, s?.name || (num(l.cost_total)?'Sem fornecedor':''), l.commission_pct != null && l.gross_unit != null ? `comissão ${num(l.commission_pct)}% de ${eur(l.gross_unit)}` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
+        <div class="tsm">${[l.category, l.staff_id ? 'Técnico próprio · ' + (pname(l.staff_id) || '') : s?.name || (num(l.cost_total)?'Sem fornecedor':''), l.commission_pct != null && l.gross_unit != null ? `comissão ${num(l.commission_pct)}% de ${eur(l.gross_unit)}` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
       <td class="r tsm">${num(l.quantity)!==1?`${num(l.quantity).toLocaleString('pt-PT')} ×`:''}</td>
       <td class="r tsm">${num(l.quantity)!==1?eur(l.unit_cost):''}</td>
       <td class="r"><span class="money">${eur(l.cost_total)}</span></td>
@@ -2596,11 +2596,13 @@ function budgetForm(line, projectId, dealId){
   openForm({
     title: line ? 'Editar linha do orçamento' : 'Nova linha do orçamento',
     intro: 'Cada linha é um custo do projeto (sem IVA). O preço ao cliente é calculado no fim do orçamento, com a margem definida. Com fornecedor, a linha gera o pagamento num clique.',
-    values: line ? { ...line, supplier_name: s0?.name || '', cost_mode: line.gross_unit != null && line.commission_pct != null ? 'comissao' : 'fixo' } : { quantity:1, cost_mode:'fixo', commission_pct: 30 },
+    values: line ? { ...line, supplier_name: s0?.name || '', who: line.staff_id ? 'proprio' : 'fornecedor', cost_mode: line.gross_unit != null && line.commission_pct != null ? 'comissao' : 'fixo' } : { quantity:1, cost_mode:'fixo', commission_pct: 30, who: 'fornecedor' },
     fields: [
       { name:'description', label:'Descrição', required:true, placeholder:'Ex.: Sistema de som para 300 pessoas' },
       { name:'category', label:'Categoria', type:'select', empty:'—', options:BUDGET_CATS.map(c=>[c,c]), half:true },
-      { name:'supplier_name', idField:'supplier_id', type:'combo', label:'Fornecedor (opcional)', half:true, source: supplierSource, createLabel:'Criar fornecedor', placeholder:'Vazio = custo interno' },
+      { name:'who', label:'Quem executa', type:'select', options:[['fornecedor','Fornecedor ou freelancer'],['proprio','Técnico próprio (da equipa Are&Be)']] },
+      { name:'staff_id', label:'Técnico', type:'select', options: state.profiles.filter(x => x.status === 'ativo').map(x => [x.id, x.full_name || x.email]), half:true, showIf: v => v.who === 'proprio', hint:'Entra na equipa da planificação. Não gera pagamento.' },
+      { name:'supplier_name', idField:'supplier_id', type:'combo', label:'Fornecedor (opcional)', half:true, source: supplierSource, createLabel:'Criar fornecedor', placeholder:'Vazio = custo interno', showIf: v => v.who !== 'proprio' },
       { name:'cost_mode', label:'Como se calcula o custo', type:'select', options:[['fixo','Valor fixo (sei quanto pagamos)'],['comissao','Comissão (cobramos X e ficamos com uma %)']] },
       { name:'quantity', label:'Quantidade', type:'number', step:'0.5', half:true },
       { name:'unit_cost', label:'Custo unitário (€)', type:'number', half:true, hint:'O que pagamos (sem IVA)', showIf: v => v.cost_mode !== 'comissao' },
@@ -2611,9 +2613,10 @@ function budgetForm(line, projectId, dealId){
     calc: calcBudget,
     validate: v => v.cost_mode === 'comissao' && !(num(v.gross_unit) > 0) ? 'Indica o valor cobrado ao cliente por unidade.' : v.cost_mode === 'comissao' && (num(v.commission_pct) < 0 || num(v.commission_pct) >= 100) ? 'A comissão tem de estar entre 0% e 99%.' : null,
     onSubmit: async v => {
-      const s = await ensureSupplier(v.supplier_id, v.supplier_name);
+      const own = v.who === 'proprio';
+      const s = own ? null : await ensureSupplier(v.supplier_id, v.supplier_name);
       const pid = line?.project_id || projectId || null, did = line?.deal_id || dealId || null;
-      const vals = { project_id: pid, deal_id: did, description:v.description, category:v.category, supplier_id: s?.id || null,
+      const vals = { project_id: pid, deal_id: did, description:v.description, category:v.category, supplier_id: s?.id || null, staff_id: own ? (v.staff_id || null) : null,
         quantity: v.quantity ?? 1, unit_cost: lineUnitCost(v), unit_price: line ? num(line.unit_price) : 0, notes:v.notes,
         gross_unit: v.cost_mode === 'comissao' ? num(v.gross_unit) : null, commission_pct: v.cost_mode === 'comissao' ? num(v.commission_pct) : null };
       if(!line) vals.position = Math.max(0, ...state.budget_items.filter(b => pid ? b.project_id === pid : b.deal_id === did).map(b => b.position||0)) + 1;
@@ -6009,7 +6012,7 @@ function planCard(p){
     <div class="subhead">Horário <button class="btn sm" data-act="ditem-new" data-day="${sel.id}">${icon('plus')}Momento</button></div>
     ${its.length ? `<div style="overflow-x:auto"><table class="minitbl ptab"><tbody>${its.map(x => `<tr><td class="ph">${esc(hmRange(x.start_time, x.end_time)) || '—'}</td><td><button class="link" data-act="ditem-edit" data-id="${x.id}">${esc(x.title)}</button>${x.notes ? `<div class="tsm">${esc(x.notes)}</div>` : ''}</td><td class="tsm">${esc(x.place || '')}</td><td class="tsm">${esc(x.who || '')}</td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty" style="padding:12px">Sem horário. Ex.: 08:00 chegada e descarga · 09:00 montagem de som · 14:00 testes · 18:00 abertura de portas · 21:00 espetáculo.</div>'}
-    <div class="subhead">Equipa <span class="faint">${crew.length || ''}</span><button class="btn sm" data-act="dcrew-new" data-day="${sel.id}">${icon('plus')}Pessoa</button></div>
+    <div class="subhead">Equipa <span class="faint">${crew.length || ''}</span>${budgetCrew(p.id, sel.id).length ? `<button class="btn sm" data-act="dcrew-budget" data-day="${sel.id}" title="${esc(budgetCrew(p.id, sel.id).map(x => x.name).join(', '))}">${icon('users')}Equipa do orçamento · ${budgetCrew(p.id, sel.id).length}</button>` : ''}<button class="btn sm" data-act="dcrew-new" data-day="${sel.id}">${icon('plus')}Pessoa</button></div>
     ${crew.length ? `<div style="overflow-x:auto"><table class="minitbl ptab"><tbody>${crew.map(x => `<tr><td class="ph">${esc(hmRange(x.call_time, x.end_time)) || '—'}</td><td><button class="link" data-act="dcrew-edit" data-id="${x.id}">${esc(x.name)}</button>${x.role ? `<div class="tsm">${esc(x.role)}</div>` : ''}</td><td class="tsm">${x.phone ? `<a class="u" href="tel:${esc(String(x.phone).replace(/[^+0-9]/g, ''))}">${esc(x.phone)}</a>` : ''}</td><td class="tsm">${esc(x.notes || '')}</td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty" style="padding:12px">Sem equipa neste dia. Indica quem vem, a função, a hora de chamada e o telefone.</div>'}
     ${logi.length ? `<div class="subhead">Logística</div><div class="plogi">${logi.map(([l, v]) => `<div><span>${l}</span><p>${esc(v)}</p></div>`).join('')}</div>` : ''}
@@ -6044,7 +6047,7 @@ function dayItemForm(it, day){
   openForm({
     title: it ? 'Editar momento' : 'Novo momento do horário', submitLabel: it ? 'Guardar' : 'Adicionar',
     intro: esc(dayLong(d.day_date)),
-    values: it ? { ...it, start_time: hm(it.start_time), end_time: hm(it.end_time) } : { start_time: hm(prev?.end_time) || '' },
+    values: it ? { ...it, start_time: hm(it.start_time), end_time: hm(it.end_time) } : { start_time: hm(prev?.end_time) || '', place: prev?.place || '' },
     fields: [
       { name:'start_time', label:'Início', type:'time', half:true }, { name:'end_time', label:'Fim', type:'time', half:true, hint:'Depois da meia-noite? Usa a hora normal (ex.: 02:30). Até às 05:59 fica no fim deste dia, com +1.' },
       { name:'title', label:'O quê', required:true, placeholder:'Ex.: Montagem de som e luz' },
@@ -6057,9 +6060,29 @@ function dayItemForm(it, day){
     okMsg: it ? 'Guardado.' : 'Adicionado ao horário.',
   });
 }
+// pessoas e fornecedores das linhas do orçamento do projeto que ainda não estão na equipa deste dia
+function budgetCrew(pid, dayId){
+  const have = new Set(crewOf(dayId).map(x => String(x.name || '').toLowerCase()));
+  const m = new Map();
+  (state.budget_items || []).filter(b => b.project_id === pid && !b.excluded && (b.staff_id || b.supplier_id)).forEach(b => {
+    const pr = b.staff_id && state.profiles.find(x => x.id === b.staff_id), sp = !pr && b.supplier_id && supplier(b.supplier_id);
+    const name = pr ? (pr.full_name || pr.email) : sp?.name; if(!name) return;
+    const k = name.toLowerCase(); if(have.has(k)) return;
+    const role = b.category || b.description || '';
+    if(m.has(k)){ const x = m.get(k); if(role && !x.roles.includes(role)) x.roles.push(role); }
+    else m.set(k, { name, phone: pr ? pr.phone : sp?.phone, roles: role ? [role] : [] });
+  });
+  return [...m.values()].map(x => ({ name: x.name, phone: x.phone || null, role: x.roles.join(' · ').slice(0, 120) || null }));
+}
+async function addBudgetCrew(day){
+  const list = budgetCrew(day.project_id, day.id); if(!list.length) return;
+  const rows = list.map(x => ({ ...x, day_id: day.id, project_id: day.project_id }));
+  const { data, error } = await sb.from('project_day_crew').insert(rows).select(); if(error) throw error;
+  state.project_day_crew.push(...(data || [])); render();
+}
 function dayCrewForm(c, day){
   const d = c ? byId('project_days', c.day_id) : day;
-  const people = [...state.profiles.filter(x => x.status === 'ativo').map(x => ({ name: x.full_name || x.email, phone: x.phone, role: '' })),
+  const people = [...budgetCrew(d.project_id, d.id), ...state.profiles.filter(x => x.status === 'ativo').map(x => ({ name: x.full_name || x.email, phone: x.phone, role: '' })),
     ...(state.suppliers || []).map(x => ({ name: x.name, phone: x.phone, role: x.category || '' })),
     ...state.project_day_crew.map(x => ({ name: x.name, phone: x.phone, role: x.role || '' }))];
   const uniq = [...new Map(people.filter(x => x.name).map(x => [x.name.toLowerCase(), x])).values()];
@@ -7656,6 +7679,7 @@ const ACTIONS = {
   'ditem-new': d => dayItemForm(null, byId('project_days', d.day)),
   'ditem-edit': d => dayItemForm(byId('project_day_items', d.id)),
   'dcrew-new': d => dayCrewForm(null, byId('project_days', d.day)),
+  'dcrew-budget': d => { const day = byId('project_days', d.day); if(day) act(() => addBudgetCrew(day), 'Equipa do orçamento adicionada ao dia.'); },
   'dcrew-edit': d => dayCrewForm(byId('project_day_crew', d.id)),
   roadbook: d => openRoadbook(d.id, d.day),
   'crm-review': () => { document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); reviewDialog(); },
