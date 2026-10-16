@@ -899,7 +899,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1101,6 +1101,8 @@ async function loadAll(){
     sb.from('deal_touches').select('*').gte('done_at', addDays(todayISO(), -120)).order('done_at'),
     sb.from('cadence_weeks').select('*').order('week_start'),
     sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,category_id,status,opened_at,meeting_at,called_at').eq('status', 'lido').gte('opened_at', addDays(todayISO(), -21)).order('opened_at', { ascending:false }).limit(500),
+    sb.from('catalog_goals').select('*').order('position').order('created_at'),
+    sb.from('catalog_meetings').select('*').order('meeting_date', { ascending:false }),
   ];
   if(isAdmin()) q.push(
     sb.from('suppliers').select('*').order('name'),
@@ -1126,8 +1128,8 @@ async function loadAll(){
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
-  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items = res[22].data || []; state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || [];
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(28).map(r => r.data||[]);
+  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items = res[22].data || []; state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || []; state.catalog_goals = res[28].data || []; state.catalog_meetings = res[29].data || [];
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(30).map(r => r.data||[]);
   if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
@@ -6329,7 +6331,7 @@ function viewCatalogo(id){
     return `<a class="catcard ${it.status}" href="#/catalogo/${it.id}">
       <div class="cc-img">${cover ? `<img src="${esc(catImg(cover))}" alt="" loading="lazy">` : `<span>${esc(initials(it.name))}</span>`}${np ? `<i class="chip warn">${np} por aprovar</i>` : ''}</div>
       <div class="cc-b"><div class="cc-k">${esc(catKindLbl(it.kind))}${it.status === 'inativo' ? ' · inativo' : ''}</div><b>${esc(it.name)}</b>${it.tagline ? `<small>${esc(it.tagline)}</small>` : ''}
-        <div class="cc-m">${fol ? `<span>${compact(fol)} seguidores</span>` : ''}${stats ? `<span>${stats} estatística${stats === 1 ? '' : 's'}</span>` : ''}${it.share_enabled ? '<span class="pos">kit partilhado</span>' : ''}</div></div></a>`; };
+        <div class="cc-m">${fol ? `<span>${compact(fol)} seguidores</span>` : ''}${stats ? `<span>${stats} estatística${stats === 1 ? '' : 's'}</span>` : ''}${it.share_enabled ? '<span class="pos">kit partilhado</span>' : ''}${(() => { const g = (state.catalog_goals || []).filter(x => x.item_id === it.id && x.year === new Date().getFullYear() && x.status !== 'cancelado'); return g.length ? `<span>${g.filter(x => x.status === 'concluido').length}/${g.length} objetivos</span>` : ''; })()}</div></div></a>`; };
   const groups = k ? [[k, list]] : CAT_KINDS.map(([kk]) => [kk, list.filter(x => x.kind === kk)]).filter(g => g[1].length);
   return `<div class="top"><div><h1>Catálogo</h1><div class="sub">Toda a oferta da Are&amp;Be: criadores de conteúdo, artistas, campanhas e serviços.</div></div><span class="sp"></span>
       <button class="btn primary" data-act="cat-new" data-kind="${esc(k || 'criador')}">${icon('plus')}Novo</button></div>
@@ -6441,6 +6443,7 @@ function viewCatItem(id){
       <div class="kpi"><span>${isCr ? 'Media kit' : 'Ficha pública'}</span><strong style="font-size:18px">${it.share_enabled ? 'Partilhado' : 'Privado'}</strong><small class="fk">${it.share_enabled ? `<button class="link u" data-act="copy" data-text="${esc(catLink(it))}">copiar link</button> · <a class="u" href="${esc(catLink(it))}" target="_blank" rel="noopener">abrir</a>` : 'ativem em Partilhar'}</small></div>
     </div>
     ${pend.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('bell')}Por aprovar <span class="chip warn">${pend.length}</span>${pend.filter(x => x.kind === 'foto').length > 1 ? `<button class="btn sm" data-act="cat-ok-photos" data-id="${it.id}" style="margin-left:auto">${icon('check')}Aprovar todas as fotografias</button>` : ''}</h3><div class="rows">${pend.map(pendRow).join('')}</div></div>` : ''}
+    ${['criador', 'artista'].includes(it.kind) ? goalsCard(it) : ''}
     <div class="grid g2" style="margin-bottom:16px">
       <div class="card"><h3>${icon('user')}Perfil</h3>
         ${it.bio ? `<p style="white-space:pre-wrap;margin:0 0 12px">${esc(it.bio)}</p>` : '<p class="faint" style="margin:0 0 12px">Sem apresentação. Acrescentem em Editar.</p>'}
@@ -6806,6 +6809,87 @@ function trackingForm(){
       state.company = { ...(state.company || {}), ...patch }; render();
     },
     okMsg: 'IDs guardados. Já estão ativos nas páginas públicas.',
+  });
+}
+
+
+/* ---------- catálogo: objetivos e reuniões com cada talento ---------- */
+const MEET_KINDS = [['anual', 'Reunião anual'], ['trimestral', 'Reunião trimestral'], ['pontual', 'Conversa pontual']];
+const goalsOf = id => (state.catalog_goals || []).filter(g => g.item_id === id);
+const meetsOf = id => (state.catalog_meetings || []).filter(m => m.item_id === id).sort((a, b) => String(b.meeting_date).localeCompare(String(a.meeting_date)));
+function goalsCard(it){
+  const all = goalsOf(it.id), meets = meetsOf(it.id), today = todayISO(), thisY = new Date().getFullYear();
+  const years = [...new Set([thisY, ...all.map(g => g.year)])].sort((a, b) => b - a);
+  const y = +(state.ui.goalYear || thisY), list = all.filter(g => g.year === y).sort((a, b) => (a.status === 'concluido') - (b.status === 'concluido') || (a.position - b.position) || String(a.created_at).localeCompare(String(b.created_at)));
+  const valid = list.filter(g => g.status !== 'cancelado'), done = valid.filter(g => g.status === 'concluido').length;
+  const last = meets[0], next = meets.find(m => m.next_date)?.next_date || null;
+  const first = String(it.name).split(' ')[0];
+  const alert = next && next < today ? `<div class="note" style="margin:0 0 12px">${icon('bell')} A próxima reunião com ${esc(first)} estava marcada para ${esc(fmtShort(next))}.</div>`
+    : !last ? `<div class="note" style="margin:0 0 12px">${icon('bell')} Ainda sem reuniões registadas com ${esc(first)}. Marquem a reunião ${it.kind === 'criador' ? 'anual' : 'de alinhamento'} para definir os objetivos.</div>`
+    : daysBetween(last.meeting_date, today) > 120 && !next ? `<div class="note" style="margin:0 0 12px">${icon('bell')} A última reunião foi há ${daysBetween(last.meeting_date, today)} dias.</div>` : '';
+  return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('star')}Objetivos e reuniões <span class="faint" style="font-weight:500">só a equipa vê</span>
+      <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="goal-new" data-id="${it.id}" data-y="${y}">${icon('plus')}Objetivo</button><button class="btn sm primary" data-act="cmeet-new" data-id="${it.id}">${icon('cal')}Registar reunião</button></span></h3>
+    ${alert}
+    <div class="grid g2">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">${years.length > 1 ? seg('goalYear', years.map(v => [String(v), String(v)])) : `<b>${y}</b>`}<span class="faint" style="font-size:13px">${valid.length ? `${done} de ${valid.length} concluídos` : 'sem objetivos'}</span></div>
+        ${valid.length ? `<div class="fbar" style="margin:0 0 12px"><i style="width:${Math.round(done / valid.length * 100)}%;background:var(--ok)"></i></div>` : ''}
+        ${list.length ? `<div class="rows">${list.map(g => `<div class="row goal ${g.status}"><input type="checkbox" data-act="goal-toggle" data-id="${g.id}" ${g.status === 'concluido' ? 'checked' : ''} ${g.status === 'cancelado' ? 'disabled' : ''} aria-label="Concluído">
+            <div class="t" style="${g.status !== 'aberto' ? 'opacity:.65' : ''}"><span style="${g.status === 'concluido' ? 'text-decoration:line-through' : g.status === 'cancelado' ? 'text-decoration:line-through' : ''}">${esc(g.title)}</span>
+              <div class="s">${[g.status === 'concluido' && g.done_at ? 'concluído a ' + fmtShort(g.done_at) : '', g.status === 'cancelado' ? 'cancelado' : '', g.status === 'aberto' && g.target_date ? 'até ' + fmtShort(g.target_date) : '', g.notes || ''].filter(Boolean).map(esc).join(' · ')}</div></div>
+            ${g.status === 'aberto' && g.target_date && g.target_date < today ? '<span class="chip warn">em atraso</span>' : ''}<button class="icon-btn" data-act="goal-edit" data-id="${g.id}" title="Editar">${icon('edit')}</button></div>`).join('')}</div>`
+          : `<div class="empty">Sem objetivos para ${y}. Registem a reunião e escrevam os objetivos, um por linha.</div>`}
+      </div>
+      <div><div class="sec-title" style="margin-top:0">Reuniões ${next ? `<span class="chip ${next < today ? 'warn' : 'info'}" style="margin-left:6px">próxima: ${esc(fmtShort(next))}</span>` : ''}</div>
+        ${meets.length ? `<div class="rows">${meets.slice(0, 6).map(m => `<div class="row"><div class="t"><b>${esc(fmtShort(m.meeting_date))}</b> <span class="faint">· ${esc((MEET_KINDS.find(k => k[0] === m.kind) || [])[1] || m.kind)}</span>${m.notes ? `<div class="s" style="white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden">${esc(m.notes)}</div>` : ''}${goalsOf(it.id).filter(g => g.meeting_id === m.id).length ? `<div class="s">${goalsOf(it.id).filter(g => g.meeting_id === m.id).length} objetivos definidos nesta reunião</div>` : ''}</div><button class="icon-btn" data-act="cmeet-edit" data-id="${m.id}" title="Abrir">${icon('edit')}</button></div>`).join('')}</div>${meets.length > 6 ? `<div class="faint" style="font-size:12px;margin-top:6px">+${meets.length - 6} reuniões anteriores</div>` : ''}`
+          : '<div class="empty">Sem reuniões registadas.</div>'}
+      </div>
+    </div></div>`;
+}
+function cmeetForm(itemId, m){
+  const it = byId('catalog_items', itemId), first = String(it?.name || '').split(' ')[0];
+  openForm({
+    title: m ? `Reunião de ${fmtShort(m.meeting_date)} · ${it?.name || ''}` : `Reunião com ${it?.name || ''}`, submitLabel: m ? 'Guardar' : 'Registar',
+    values: m ? { ...m } : { meeting_date: todayISO(), kind: it?.kind === 'criador' ? 'anual' : 'trimestral', next_date: addDays(todayISO(), 91) },
+    fields: [
+      { name:'meeting_date', label:'Data', type:'date', required:true, half:true },
+      { name:'kind', label:'Tipo', type:'select', options: MEET_KINDS, half:true },
+      { name:'notes', label:'O que falámos', type:'textarea', placeholder:'Como correu o ano, o que quer fazer, marcas de sonho, formatos, temas, disponibilidade…' },
+      ...(m ? [] : [{ name:'goals_txt', label:'Objetivos combinados (um por linha)', type:'textarea', placeholder:`Ex.:\nLançar 1 podcast em 2026\nChegar aos 40 mil seguidores no TikTok\n3 campanhas com marcas de música`, hint:'Ficam na lista de objetivos do ano desta reunião, para irem marcando à medida que se cumprem.' }]),
+      { name:'next_date', label:'Próxima reunião', type:'date', half:true, hint:'Cria uma tarefa para não esquecer.' },
+    ],
+    onSubmit: async v => {
+      const row = { item_id: itemId, meeting_date: v.meeting_date, kind: v.kind, notes: v.notes || null, next_date: v.next_date || null, updated_at: new Date().toISOString() };
+      const saved = await save('catalog_meetings', row, m?.id);
+      const lines = String(v.goals_txt || '').split(/\r?\n/).map(l => l.replace(/^(?:[-•*]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+      const yy = +String(v.meeting_date).slice(0, 4), base = Math.max(0, ...goalsOf(itemId).map(g => g.position || 0));
+      for(const [i, t] of lines.entries()) await save('catalog_goals', { item_id: itemId, meeting_id: saved.id, title: t.slice(0, 300), year: yy, position: base + i + 1 });
+      if(v.next_date && v.next_date !== (m?.next_date || null)) await save('tasks', { title: `Reunião de objetivos com ${it?.name || first}`, description: `Rever os objetivos de ${yy} e marcar os que já foram cumpridos. Catálogo → ${it?.name || ''}.`, due_date: v.next_date, assignee_id: me.id, priority: 'normal', status: 'por_fazer' }).catch(() => {});
+      state.ui.goalYear = String(yy);
+    },
+    onDelete: m ? async () => { await remove('catalog_meetings', m.id); } : null,
+    deleteConfirm: 'A reunião é apagada; os objetivos que nasceram dela ficam na lista. Carrega de novo para confirmar.',
+    okMsg: m ? 'Reunião guardada.' : 'Reunião registada.',
+  });
+}
+function goalForm(itemId, g, year){
+  openForm({
+    title: g ? 'Editar objetivo' : 'Novo objetivo', submitLabel: g ? 'Guardar' : 'Adicionar',
+    values: g ? { ...g, year: String(g.year) } : { year: String(year || new Date().getFullYear()), status: 'aberto' },
+    fields: [
+      { name:'title', label:'Objetivo', required:true, placeholder:'Ex.: Lançar 1 podcast este ano' },
+      { name:'year', label:'Ano', type:'select', options: [-1, 0, 1].map(k => String(new Date().getFullYear() + k)).map(x => [x, x]), half:true },
+      { name:'target_date', label:'Prazo (opcional)', type:'date', half:true },
+      { name:'status', label:'Estado', type:'select', options: [['aberto', 'Em curso'], ['concluido', 'Concluído'], ['cancelado', 'Cancelado']], half:true },
+      { name:'notes', label:'Notas', type:'textarea', placeholder:'Ex.: estreia prevista para novembro, com a SAPO' },
+    ],
+    onSubmit: async v => {
+      const row = { item_id: itemId, title: v.title.trim(), year: +v.year, target_date: v.target_date || null, status: v.status, notes: v.notes || null, updated_at: new Date().toISOString(),
+        done_at: v.status === 'concluido' ? (g?.done_at || todayISO()) : null, ...(g ? {} : { position: Math.max(0, ...goalsOf(itemId).map(x => x.position || 0)) + 1 }) };
+      await save('catalog_goals', row, g?.id);
+    },
+    onDelete: g ? async () => { await remove('catalog_goals', g.id); } : null,
+    okMsg: g ? 'Objetivo guardado.' : 'Objetivo adicionado.',
   });
 }
 
@@ -7290,6 +7374,10 @@ const ACTIONS = {
   'cat-new': d => catItemForm(null, d.kind),
   'col-new': () => collectionForm(null),
   'cad-week': d => cadWeekForm(d.ws),
+  'goal-new': d => goalForm(d.id, null, d.y),
+  'goal-edit': d => { const g = byId('catalog_goals', d.id); if(g) goalForm(g.item_id, g); },
+  'cmeet-new': d => cmeetForm(d.id, null),
+  'cmeet-edit': d => { const m = byId('catalog_meetings', d.id); if(m) cmeetForm(m.item_id, m); },
   'trk-ids': () => trackingForm(),
   'nl-called': d => { const x = (state.nl_openers || []).find(y => y.id === d.id); if(!x) return; const patch = { called_at: todayISO(), ...(d.meet ? { meeting_at: todayISO() } : {}) };
     act(async () => { const { error } = await sb.from('newsletter_contacts').update(patch).eq('id', x.id); if(error) throw error; Object.assign(x, patch); render(); }, d.meet ? 'Registado: reunião marcada. Criem a oportunidade no CRM.' : 'Chamada registada.'); },
@@ -7553,6 +7641,11 @@ document.addEventListener('change', e => {
   const el = e.target;
   if(el.dataset.catrider){ const f = el.files[0]; act(() => catRiderUpload(el.dataset.catrider, f)); el.value = ''; return; }
   if(el.dataset.catphotos){ const files = el.files; act(() => catPhotosUpload(el.dataset.catphotos, files), 'Fotografias carregadas.'); el.value = ''; return; }
+  if(el.dataset.act === 'goal-toggle'){
+    const g = byId('catalog_goals', el.dataset.id); if(!g) return;
+    act(() => save('catalog_goals', { status: el.checked ? 'concluido' : 'aberto', done_at: el.checked ? todayISO() : null, updated_at: new Date().toISOString() }, g.id), el.checked ? 'Objetivo cumprido!' : null);
+    return;
+  }
   if(el.dataset.act === 'toggle-task'){
     act(() => save('tasks', { status: el.checked ? 'feito' : 'por_fazer' }, el.dataset.id), el.checked ? 'Tarefa concluída.' : null);
   } else if(el.dataset.act === 'proj-status'){
