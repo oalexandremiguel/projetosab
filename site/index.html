@@ -1439,7 +1439,7 @@ function updateNav(page){
     recebimentos: state.client_payments.filter(x => x.status !== 'recebido').length,
     equipa: isAdmin() ? state.profiles.filter(x => x.status === 'pendente').length : 0,
     catalogo: state.catalog_media.filter(m => m.status === 'pendente').length,
-    crm: state.deals.filter(d => DEAL_OPEN.includes(d.stage) && myDeal(d) && d.next_step_date && d.next_step_date <= todayISO()).length,
+    crm: state.deals.filter(d => DEAL_OPEN.includes(d.stage) && myDeal(d) && d.next_step_date && d.next_step_date <= todayISO()).length + toValidate().length,
   };
   document.querySelectorAll('#nav [data-c]').forEach(el => { const v = c[el.dataset.c]; el.textContent = v || ''; el.style.display = v ? '' : 'none'; });
   const dot = document.querySelector('#menuBtn .menu-dot'); if(dot) dot.hidden = !Object.values(c).some(Boolean);
@@ -1551,6 +1551,7 @@ function viewHoje(){
     <span class="sp"></span>
     <button class="btn" data-act="new-task">${icon('plus')}Tarefa</button>
     <button class="btn primary" data-act="new-project">${icon('plus')}Projeto</button></div>
+  ${approvalsBox()}
   ${projectStats()}
   ${money}
   <div class="grid g2">
@@ -2668,6 +2669,7 @@ function viewCRM(){
           <div class="kc-top"><a class="link" href="#/oportunidade/${d.id}" style="font-weight:600;text-align:left">${esc(d.name)}</a>${ownerAv(d)}</div>
           <div class="kc-sub">${esc(d.client_name || '—')}${d.client_contact?` · ${esc(d.client_contact)}`:''}</div>
           ${d.value_estimate?`<div class="kc-calc">${eur(d.value_estimate)} s/ IVA</div>`:''}
+          ${(() => { const ps = dealProposals(d.id); const v = ps.filter(x => x.approval_status === 'pendente' && !x.draft); const r = ps.filter(x => x.approval_status === 'recusado'); return v.length ? `<div><span class="chip warn">${icon('bell')}${v.some(canValidate) ? 'proposta por validar' : 'à espera de validação'}</span></div>` : r.length ? '<div><span class="chip danger">alterações pedidas</span></div>' : ''; })()}
           ${d.next_step || d.next_step_date ? `<div class="kc-meta">${d.next_step_date?`<span class="chip ${late?'danger':d.next_step_date===t?'warn':''}">${icon('cal')}${esc(relDate(d.next_step_date))}</span>`:''}${d.next_step?`<span class="faint" style="font-size:12px">${esc(d.next_step)}</span>`:''}${DEAL_OPEN.includes(d.stage) ? `<span class="kc-done">${cadStep(d)?.tpl ? `<button class="icon-btn" data-act="deal-tpl" data-id="${d.id}" title="Abrir o modelo de email deste passo">${icon('mail')}</button>` : ''}<button class="icon-btn" data-act="deal-done" data-id="${d.id}" title="Passo feito: marcar o seguinte">${icon('check')}</button></span>` : ''}</div>` : DEAL_OPEN.includes(d.stage) ? `<div class="kc-meta"><button class="btn sm ghost" data-act="deal-done" data-id="${d.id}">${icon('cal')}Marcar próximo passo</button></div>` : ''}
           ${d.cadence && DEAL_OPEN.includes(d.stage) ? `<div class="kc-cad">${esc(cadLabel(d))}</div>` : ''}
           ${d.stage==='adjudicado' && d.project_id ? `<div class="kc-actions"><a class="btn sm" href="#/projeto/${d.project_id}">${icon('folder')}Ver projeto</a></div>` : ''}
@@ -5689,6 +5691,18 @@ function approvalBanner(d){
         ${canValidate(x) ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="prop-review" data-id="${x.id}">${icon('eye')}Ver proposta como foi feita</button><button class="btn sm primary" data-act="prop-approve" data-id="${x.id}">${icon('check')}Validar</button><button class="btn sm ghost danger" data-act="prop-reject" data-id="${x.id}">Pedir alterações</button></div>`
           : `<div class="faint" style="font-size:13px">${canApprove() ? `À espera de validação de ${esc(otherAdmins().join(' ou ') || 'outro administrador')}.` : 'Um administrador vai rever.'} Até lá, o PDF, o email e o link para o cliente ficam bloqueados.</div>`}</div>`
     : `<div class="card" style="margin-bottom:16px;border-color:var(--danger)"><h3>${icon('edit')}Alterações pedidas <span class="chip danger" style="margin-left:6px">${esc(x.number)}</span></h3><p style="margin:0 0 10px">${esc(x.approval_note || 'Revejam o orçamento.')}</p><button class="btn sm" data-act="open-proposal" data-id="${x.id}">${icon('edit')}Abrir e corrigir</button></div>`).join('');
+}
+const toValidate = () => (state.proposals || []).filter(x => x.approval_status === 'pendente' && !x.draft && canValidate(x));
+function approvalsBox(){
+  const mineOpen = (state.proposals || []).filter(x => mineProp(x) && (x.approval_status === 'recusado' || (x.approval_status === 'pendente' && !x.draft)));
+  const list = [...toValidate().map(x => ({ x, mode: 'validar' })), ...mineOpen.map(x => ({ x, mode: x.approval_status === 'recusado' ? 'corrigir' : 'espera' }))];
+  if(!list.length) return '';
+  const name = x => { const d = x.deal_id && byId('deals', x.deal_id), pj = x.project_id && project(x.project_id); return (d || pj)?.name || x.title || ''; };
+  const href = x => x.deal_id ? `#/oportunidade/${x.deal_id}` : x.project_id ? `#/projeto/${x.project_id}` : '#/crm';
+  return `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('bell')}Orçamentos ${toValidate().length ? `<span class="chip warn" style="margin-left:6px">${toValidate().length} por validar</span>` : ''}</h3>
+    <div class="rows">${list.map(({ x, mode }) => `<div class="row"><div class="t"><a class="u" href="${href(x)}">${esc(name(x))}</a>
+      <div class="s">${esc(x.number)} · ${eur(x.net)} s/ IVA · ${mode === 'validar' ? `enviada por ${esc(profName(x.submitted_by) || '—')}${x.submitted_at ? ' · ' + esc(relDate(String(x.submitted_at).slice(0, 10))).toLowerCase() : ''}` : mode === 'espera' ? 'à espera de validação' : 'alterações pedidas' + (x.approval_note ? ': ' + esc(x.approval_note) : '')}</div></div>
+      ${mode === 'validar' ? `<button class="btn sm primary" data-act="prop-review" data-id="${x.id}">${icon('eye')}Rever e validar</button>` : mode === 'corrigir' ? `<a class="btn sm" href="${href(x)}">${icon('edit')}Corrigir</a>` : '<span class="chip">enviada</span>'}</div>`).join('')}</div></div>`;
 }
 function propReview(x){
   const dl = x.deal_id && byId('deals', x.deal_id), pj = x.project_id && project(x.project_id), src = pj || dl;
