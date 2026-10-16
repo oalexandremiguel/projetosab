@@ -69,6 +69,7 @@ footer{padding:10px 0 40px;font-family:var(--mono);font-size:12px;color:var(--mu
   .price{font-size:18px}.acts{display:none}
   .cta{margin:8mm 0 3mm;break-inside:avoid;padding:20px}
 }
+.back{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:99px;padding:9px 16px;font-family:var(--display);font-weight:600;font-size:13px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -76,6 +77,7 @@ footer{padding:10px 0 40px;font-family:var(--mono);font-size:12px;color:var(--mu
 <script src="config.js"></script>
 <script type="module">
 const CFG = window.ARE_BE_CONFIG || {};
+const canBack = window.top === window && (() => { try{ return new URL(document.referrer).origin === location.origin; }catch(e){ return false; } })();
 const app = document.getElementById('app');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const q = new URLSearchParams(location.search), token = q.get('t') || '', autoPdf = q.get('pdf') === '1';
@@ -103,7 +105,7 @@ function card(it){
   const specs = price || crew || fol ? `<div class="specs"><div>${price || (fol ? `<div class="price">${compact(fol)}<small>seguidores</small></div>` : '')}</div>${crew ? `<div class="crew">${esc(crew)}</div>` : ''}</div>` : '';
   return `<div class="card"><div class="media">${cover ? `<img src="${esc(img(cover))}" alt="${esc(it.name)}" loading="${autoPdf ? 'eager' : 'lazy'}"${it.hero_pos ? ` style="object-position:${esc(it.hero_pos)}"` : ''}>` : ''}</div>
     <div class="body">${tag ? `<span class="tag">${esc(tag)}</span>` : ''}<h3>${esc(it.name)}</h3><p class="desc">${esc(it.tagline || it.bio || '')}</p>${specs}
-      <div class="acts">${v ? `<a class="act y" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(v.title || 'Ouvir')}</a>` : ''}${it.rider_path ? `<a class="act" href="${esc(img(it.rider_path))}" target="_blank" rel="noopener">Rider técnico</a>` : ''}${it.kit ? `<a class="act" href="${esc(kitUrl(it.kit))}" target="_blank" rel="noopener">${it.kind === 'criador' ? 'Media kit' : 'Saber mais'}</a>` : ''}</div></div></div>`;
+      <div class="acts">${v ? `<a class="act y" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(v.title || 'Ouvir')}</a>` : ''}${it.rider_path ? `<a class="act" href="${esc(img(it.rider_path))}" target="_blank" rel="noopener">Rider técnico</a>` : ''}${it.kit ? `<a class="act" href="${esc(kitUrl(it.kit))}">${it.kind === 'criador' ? 'Media kit' : 'Saber mais'}</a>` : ''}</div></div></div>`;
 }
 function render(){
   const d = D, co = d.company || {}, items = d.items || [];
@@ -112,7 +114,7 @@ function render(){
   const mail = co.email ? `mailto:${co.email}?subject=${encodeURIComponent('Pedido de orçamento · ' + (d.name || 'Catálogo'))}` : '';
   document.title = `${d.name || 'Catálogo'} · Are&Be`;
   app.innerHTML = `<div class="wrap">
-    <div class="bar"><img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span><button class="pill noprint" type="button" id="pdfBtn">PDF</button>${mail ? `<a class="pill y noprint" href="${esc(mail)}">Pedir orçamento</a>` : ''}</div>
+    <div class="bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span><button class="pill noprint" type="button" id="pdfBtn">PDF</button>${mail ? `<a class="pill y noprint" href="${esc(mail)}">Pedir orçamento</a>` : ''}</div>
     <div class="hero"><div class="eyebrow">${esc(d.name || 'Catálogo')}</div><h1>${esc(d.title || 'Catálogo Are&Be')}</h1>${d.intro ? `<p class="sub">${esc(d.intro)}</p>` : ''}</div>
     ${tags.length > 1 ? `<div class="tools noprint"><button type="button" data-f="" class="${filt ? '' : 'on'}">Todos · ${items.length}</button>${tags.map(t => `<button type="button" data-f="${esc(t)}" class="${filt === t ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : ''}
     <div class="cards">${list.map(card).join('') || '<p style="color:var(--muted)">Sem artistas neste momento.</p>'}</div>
@@ -121,6 +123,7 @@ function render(){
     <footer><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
   </div>`;
   document.getElementById('pdfBtn').addEventListener('click', () => window.print());
+  document.getElementById('backBtn')?.addEventListener('click', () => { if(history.length > 1) history.back(); else location.href = './#/catalogo'; });
   document.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { filt = b.dataset.f; render(); }));
 }
 (async () => {
