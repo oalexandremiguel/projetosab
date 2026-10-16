@@ -1,6 +1,7 @@
 /*
   X-Robots-Tag: noindex, nofollow
-  X-Frame-Options: DENY
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'
   X-Content-Type-Options: nosniff
   Referrer-Policy: same-origin
 /sw.js
