@@ -156,6 +156,8 @@ Deno.serve(async (req) => {
         recipients: { listIds: [listId] },
       };
       if (n.preview_text) campaign.previewText = n.preview_text;
+      // links com origem: o Brevo acrescenta utm_source/utm_medium/utm_campaign a cada link
+      campaign.utmCampaign = String(n.name || "newsletter").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "newsletter";
       if (n.reply_to) campaign.replyTo = n.reply_to;
       let campaignId = n.brevo_campaign_id;
       if (campaignId) {

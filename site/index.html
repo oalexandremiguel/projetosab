@@ -4991,10 +4991,10 @@ const metMin = (c, t) => MKT_CH.every(([k]) => c[k] >= num(t.min?.[k]));
 
 function viewMarketing(){
   const tab = state.ui.mktTab || 'calendario';
-  const body = tab === 'ideias' ? mktIdeas() : tab === 'estrategia' ? mktStrategy() : tab === 'campanhas' ? mktCampaigns() : tab === 'resultados' ? mktResults() : mktCalendar();
+  const body = tab === 'ideias' ? mktIdeas() : tab === 'estrategia' ? mktStrategy() : tab === 'campanhas' ? mktCampaigns() : tab === 'resultados' ? mktResults() : tab === 'medicao' ? mktTracking() : mktCalendar();
   return `<div class="top"><div><h1>Marketing</h1><div class="sub">Redes sociais, campanhas e resultados · o que publicamos e o que isso traz para o CRM</div></div><span class="sp"></span>
-      ${tab === 'campanhas' ? `<button class="btn primary" data-act="new-camp">${icon('plus')}Campanha</button>` : tab === 'estrategia' || tab === 'resultados' ? '' : `<button class="btn primary" data-act="new-post" data-status="${tab === 'ideias' ? 'ideia' : ''}">${icon('plus')}${tab === 'ideias' ? 'Ideia' : 'Publicação'}</button>`}</div>
-    <div class="bar">${seg('mktTab', [['calendario','Calendário'],['ideias',`Ideias ${state.mkt_posts.filter(p => p.status === 'ideia').length || ''}`],['estrategia','Estratégia'],['campanhas','Campanhas'],['resultados','Resultados']])}</div>
+      ${tab === 'campanhas' ? `<button class="btn primary" data-act="new-camp">${icon('plus')}Campanha</button>` : tab === 'estrategia' || tab === 'resultados' || tab === 'medicao' ? '' : `<button class="btn primary" data-act="new-post" data-status="${tab === 'ideias' ? 'ideia' : ''}">${icon('plus')}${tab === 'ideias' ? 'Ideia' : 'Publicação'}</button>`}</div>
+    <div class="bar">${seg('mktTab', [['calendario','Calendário'],['ideias',`Ideias ${state.mkt_posts.filter(p => p.status === 'ideia').length || ''}`],['estrategia','Estratégia'],['campanhas','Campanhas'],['resultados','Resultados'],['medicao','Links e medição']])}</div>
     ${body}`;
 }
 
@@ -6722,6 +6722,93 @@ function cadWeekForm(ws){
   });
 }
 
+
+/* ---------- links com origem (UTM) e medição (Meta Pixel, Google tag) ---------- */
+const UTM_CHANNELS = [['newsletter','Newsletter','email'],['meta-ads','Meta Ads (anúncio)','paid_social'],['google-ads','Google Ads (anúncio)','cpc'],['linkedin','LinkedIn','social'],['instagram','Instagram (publicação ou bio)','social'],['facebook','Facebook','social'],['whatsapp','WhatsApp','messaging'],['email','Email direto / proposta','email'],['qr','QR code / impresso','offline']];
+const LANDINGS = [['https://vistoriacorporate.areandbe.pt/','Landing · Vistoria Corporate'],['https://artistas.areandbe.pt/','Landing · Catálogo de Artistas (sem valores)'],['https://tabelaartistas.areandbe.pt/','Landing · Catálogo de Artistas (com valores)'],['https://tiagodavid.areandbe.pt/','Landing · Tiago David'],['https://ritamedinas.areandbe.pt/','Landing · Rita Medinas'],['https://areandbe.pt/','Site Are&Be'],['https://newslettersetembro.areandbe.pt/','Landing · Newsletter de setembro']];
+const slugify = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+function utmTargets(){
+  const out = [['contacto', 'Formulário de pedido de contacto', formDomainOk ? FORM_DOMAIN : location.origin + location.pathname.replace(/[^/]*$/, '') + 'contacto.html']];
+  (state.catalog_collections || []).filter(c => c.share_enabled).forEach(c => out.push(['col-' + c.id, 'Catálogo · ' + c.name, colLink(c)]));
+  (state.catalog_items || []).filter(i => i.share_enabled && i.status === 'ativo').sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, 'pt')).forEach(i => out.push(['kit-' + i.id, `${catKindLbl(i.kind)} · ${i.name}`, catLink(i)]));
+  LANDINGS.forEach(([u, l]) => out.push(['lp-' + u, l, u]));
+  out.push(['booking', 'Marcação de reunião (Bigin)', BOOKING_DEFAULT]);
+  out.push(['custom', 'Outro link…', '']);
+  return out;
+}
+function utmLink(base, ch, camp, content){
+  if(!base) return '';
+  try{ const u = new URL(base); const c = UTM_CHANNELS.find(x => x[0] === ch) || UTM_CHANNELS[0];
+    u.searchParams.set('utm_source', c[0]); u.searchParams.set('utm_medium', c[2]); if(camp) u.searchParams.set('utm_campaign', slugify(camp)); if(content) u.searchParams.set('utm_content', slugify(content));
+    return u.toString(); }catch(e){ return ''; }
+}
+const originOf = r => { const u = r.utm || {}; const s = String(r.source || u.utm_source || '').toLowerCase(); return s === 'brevo' ? 'newsletter' : s || 'site'; };
+function mktTracking(){
+  checkFormDomain();
+  const co = state.company || {}, ui = state.ui;
+  const targets = utmTargets(), tk = ui.utmT || 'contacto', tgt = targets.find(t => t[0] === tk) || targets[0];
+  const base = tgt[0] === 'custom' ? (ui.utmUrl || '') : tgt[2];
+  const link = utmLink(base, ui.utmCh || 'newsletter', ui.utmCamp || '', ui.utmCont || '');
+  const has = { meta: !!co.meta_pixel_id, ga4: !!co.ga4_id, gads: !!co.gads_id };
+  const snippet = '<script src="https://projetosab.areandbe.pt/track.js"><' + '/script>';
+  const d90 = addDays(todayISO(), -90);
+  const reqs = state.contact_requests.filter(r => String(r.created_at).slice(0, 10) >= d90), by = {};
+  reqs.forEach(r => { const k = originOf(r); by[k] = by[k] || { n: 0, deals: 0, won: 0 }; by[k].n++; const d = r.deal_id && byId('deals', r.deal_id); if(d){ by[k].deals++; if(d.stage === 'adjudicado') by[k].won++; } });
+  const dsrc = {}; state.deals.filter(d => String(d.created_at).slice(0, 10) >= d90).forEach(d => { const k = (d.source || '—').trim() || '—'; dsrc[k] = dsrc[k] || { n: 0, won: 0, v: 0 }; dsrc[k].n++; if(d.stage === 'adjudicado'){ dsrc[k].won++; dsrc[k].v += num(d.value_estimate); } });
+  return `<div class="grid g2" style="margin-bottom:16px">
+    <div class="card"><h3>${icon('send')}Criar link com origem</h3>
+      <p class="muted" style="font-size:13.5px;margin:0 0 12px">Usem um link destes sempre que partilham uma página. Quem chega por ele leva a origem até ao pedido de contacto e ao assunto do email, e o Google e o Meta contam a visita no canal certo.</p>
+      <div class="fields">
+        <div class="f"><label for="utmT">Página</label><select id="utmT" class="plain" data-uisel="utmT">${targets.map(t => `<option value="${esc(t[0])}" ${t[0] === tgt[0] ? 'selected' : ''}>${esc(t[1])}</option>`).join('')}</select></div>
+        ${tgt[0] === 'custom' ? `<div class="f"><label for="utmUrl">Link</label><input id="utmUrl" data-ui="utmUrl" value="${esc(ui.utmUrl || '')}" placeholder="https://"></div>` : ''}
+        <div class="f half"><label for="utmCh">Onde vai ser partilhado</label><select id="utmCh" class="plain" data-uisel="utmCh">${UTM_CHANNELS.map(c => `<option value="${c[0]}" ${c[0] === (ui.utmCh || 'newsletter') ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select></div>
+        <div class="f half"><label for="utmCamp">Campanha</label><input id="utmCamp" data-ui="utmCamp" value="${esc(ui.utmCamp || '')}" placeholder="Ex.: natal-2026 ou icp1-verao"></div>
+        <div class="f"><label for="utmCont">Detalhe (opcional)</label><input id="utmCont" data-ui="utmCont" value="${esc(ui.utmCont || '')}" placeholder="Ex.: botão do topo, story 2, anúncio vídeo"></div>
+      </div>
+      ${link ? `<div class="linkbox" style="margin-top:12px"><input readonly value="${esc(link)}" aria-label="Link com origem"><button class="btn sm primary" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button></div>` : '<div class="faint" style="font-size:12.5px;margin-top:10px">Escolham a página (ou colem o link) para gerar.</div>'}
+      <div class="faint" style="font-size:12px;margin-top:10px">As newsletters enviadas pela plataforma já levam a origem em todos os links, sozinhas.</div></div>
+    <div class="card"><h3>${icon('chart')}Meta Pixel e Google tag</h3>
+      <div class="rows">
+        <div class="row"><div class="t"><b>Meta Pixel</b><div class="s">${has.meta ? esc(co.meta_pixel_id) : 'por definir'}</div></div><span class="chip ${has.meta ? 'ok' : ''}">${has.meta ? 'ativo' : 'falta o ID'}</span></div>
+        <div class="row"><div class="t"><b>Google Analytics 4</b><div class="s">${has.ga4 ? esc(co.ga4_id) : 'por definir'}</div></div><span class="chip ${has.ga4 ? 'ok' : ''}">${has.ga4 ? 'ativo' : 'falta o ID'}</span></div>
+        <div class="row"><div class="t"><b>Google Ads</b><div class="s">${has.gads ? esc(co.gads_id) + (co.gads_lead_label ? ' · conversão ' + esc(co.gads_lead_label) : '') : 'por definir'}</div></div><span class="chip ${has.gads ? 'ok' : ''}">${has.gads ? 'ativo' : 'falta o ID'}</span></div>
+      </div>
+      <button class="btn sm primary" data-act="trk-ids" style="margin-top:12px">${icon('edit')}Definir IDs</button>
+      <p class="muted" style="font-size:13px;margin:12px 0 0">Já estão nos media kits, nos catálogos e no formulário de contacto. Só carregam depois de o visitante aceitar o aviso de cookies. Contam como contacto (Lead): pedir orçamento por email, marcar reunião, ligar e enviar o formulário.</p>
+      <div class="sec-title">Para as landing pages de fora da plataforma</div>
+      <p class="muted" style="font-size:13px;margin:0 0 8px">Uma linha antes de &lt;/body&gt; em cada landing page (Vistoria Corporate, artistas, Tiago David, Rita Medinas, site):</p>
+      <div class="linkbox" style="margin:0"><input readonly value="${esc(snippet)}" aria-label="Linha a colar nas landing pages"><button class="btn sm" data-act="copy" data-text="${esc(snippet)}">${icon('copy')}Copiar</button></div></div>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>${icon('funnel')}Pedidos de contacto por origem <span class="faint" style="font-weight:500">90 dias</span></h3>
+      ${reqs.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Origem</th><th class="r">Pedidos</th><th class="r">Oportunidades</th><th class="r">Adjudicadas</th></tr></thead><tbody>${Object.entries(by).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${v.n}</td><td class="r">${v.deals}</td><td class="r">${v.won}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Ainda sem pedidos pelo formulário nos últimos 90 dias.</div>'}</div>
+    <div class="card"><h3>${icon('list')}Oportunidades por origem <span class="faint" style="font-weight:500">criadas em 90 dias</span></h3>
+      ${Object.keys(dsrc).length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Origem</th><th class="r">Oportunidades</th><th class="r">Adjudicadas</th><th class="r">Valor</th></tr></thead><tbody>${Object.entries(dsrc).sort((a, b) => b[1].n - a[1].n).slice(0, 12).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${v.n}</td><td class="r">${v.won}</td><td class="r money">${v.v ? eur(v.v) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sem oportunidades nos últimos 90 dias.</div>'}
+      <div class="faint" style="font-size:12px;margin-top:8px">Preencham sempre a "Origem" ao criar uma oportunidade. Os emails que chegam dos media kits trazem a origem no assunto (ex.: "· via newsletter / natal-2026").</div></div>
+  </div>`;
+}
+function trackingForm(){
+  const co = state.company || {};
+  openForm({
+    title: 'Meta Pixel e Google tag', submitLabel: 'Guardar',
+    intro: 'Copiem os IDs das contas de anúncios. Ficam ativos nas páginas públicas logo a seguir, sem nova publicação.',
+    values: { meta_pixel_id: co.meta_pixel_id || '', ga4_id: co.ga4_id || '', gads_id: co.gads_id || '', gads_lead_label: co.gads_lead_label || '' },
+    fields: [
+      { name:'meta_pixel_id', label:'Meta Pixel ID', placeholder:'Ex.: 123456789012345', hint:'Gestor de Eventos do Meta → Origens de dados → o número do pixel.' },
+      { name:'ga4_id', label:'Google Analytics 4 · ID de medição', half:true, placeholder:'G-XXXXXXXXXX' },
+      { name:'gads_id', label:'Google Ads · ID da tag', half:true, placeholder:'AW-XXXXXXXXX' },
+      { name:'gads_lead_label', label:'Google Ads · etiqueta da conversão "Lead" (opcional)', placeholder:'Ex.: AbCdEfGhIjk', hint:'Na conversão do Google Ads, o texto depois de "/" em send_to.' },
+    ],
+    validate: v => v.meta_pixel_id && !/^[0-9]{8,20}$/.test(String(v.meta_pixel_id || '').trim()) ? 'O Meta Pixel ID tem só números.' : v.ga4_id && !/^G-[A-Z0-9]+$/i.test(String(v.ga4_id || '').trim()) ? 'O ID do Google Analytics começa por G-.' : v.gads_id && !/^AW-[0-9]+$/i.test(String(v.gads_id || '').trim()) ? 'O ID do Google Ads começa por AW-.' : null,
+    onSubmit: async v => {
+      const patch = { meta_pixel_id: String(v.meta_pixel_id || '').trim() || null, ga4_id: String(v.ga4_id || '').trim().toUpperCase() || null, gads_id: String(v.gads_id || '').trim().toUpperCase() || null, gads_lead_label: String(v.gads_lead_label || '').trim() || null };
+      const { error } = await sb.from('company_settings').update(patch).eq('id', 1); if(error) throw error;
+      state.company = { ...(state.company || {}), ...patch }; render();
+    },
+    okMsg: 'IDs guardados. Já estão ativos nas páginas públicas.',
+  });
+}
+
 /* ---------- tour: datas e faturas enviadas pelo artista ---------- */
 const TOUR_EXP_CATS = ['Alimentação','Alojamento','Deslocações','Material','Aluguer de Salas','Cachets','Publicidade','Despesas Bancárias','Outros'];
 const tourShows = tid => state.tour_shows.filter(s => s.tour_id === tid).sort((a, b) => String(a.show_date).localeCompare(String(b.show_date)));
@@ -7203,6 +7290,7 @@ const ACTIONS = {
   'cat-new': d => catItemForm(null, d.kind),
   'col-new': () => collectionForm(null),
   'cad-week': d => cadWeekForm(d.ws),
+  'trk-ids': () => trackingForm(),
   'nl-called': d => { const x = (state.nl_openers || []).find(y => y.id === d.id); if(!x) return; const patch = { called_at: todayISO(), ...(d.meet ? { meeting_at: todayISO() } : {}) };
     act(async () => { const { error } = await sb.from('newsletter_contacts').update(patch).eq('id', x.id); if(error) throw error; Object.assign(x, patch); render(); }, d.meet ? 'Registado: reunião marcada. Criem a oportunidade no CRM.' : 'Chamada registada.'); },
   'col-edit': d => { const c = byId('catalog_collections', d.id); if(c) collectionForm(c); },

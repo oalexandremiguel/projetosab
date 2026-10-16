@@ -105,15 +105,18 @@ input[type=email]:focus,input[type=tel]:focus,input[type=date]:focus{border-colo
 </div>
 
 <script src="config.js"></script>
+<script src="track.js"></script>
 <script type="module">
 const CFG = window.ARE_BE_CONFIG || {};
 const app = document.getElementById('app');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const stateMsg = (big, title, text) => app.innerHTML = `<div class="state"><div class="big">${big}</div><h1>${title}</h1><p>${text}</p></div>`;
 const qs = new URLSearchParams(location.search);
-const ORIGEM = qs.get('origem') || qs.get('o') || qs.get('utm_source') || 'site';
-const CAMPANHA = qs.get('campanha') || qs.get('utm_campaign') || '';
+const ORIG0 = window.AREBE_ORIGIN || {};
+const ORIGEM = qs.get('origem') || qs.get('o') || qs.get('utm_source') || ((ORIG0.utm_source || '').toLowerCase() === 'brevo' ? 'newsletter' : ORIG0.utm_source) || (ORIG0.gclid ? 'google' : ORIG0.fbclid ? 'meta' : '') || 'site';
+const CAMPANHA = qs.get('campanha') || qs.get('utm_campaign') || ORIG0.utm_campaign || '';
 const UTM = Object.fromEntries([...qs.entries()].filter(([k]) => k.startsWith('utm_') || k === 'gclid' || k === 'fbclid').map(([k, v]) => [k, v.slice(0, 200)]));
+if(!Object.keys(UTM).length && ORIG0.ts) Object.entries(ORIG0).forEach(([k, v]) => { if(k.startsWith('utm_') || k === 'gclid' || k === 'fbclid' || k === 'landing') UTM[k] = String(v).slice(0, 200); });
 const SERVICES = [['Audiovisual','Som, luz, vídeo, fotografia ou streaming'],['Comunicação Digital','Comunicação digital e marketing de influência'],['Agenciamento de Artistas','Artistas e talentos para o meu evento'],['Outro','Outro / ainda não sei']];
 const TYPES = [['Setor público','Câmara municipal, junta ou entidade pública'],['Privado','Empresa ou marca'],['Agência de eventos','Agência de eventos'],['Agência de marketing de influência','Agência de marketing / influência'],['Outro','Associação, particular ou outro']];
 
@@ -176,7 +179,7 @@ function render(sb){
     if(error){ btn.disabled = false; btn.textContent = 'Quero ser contactado/a'; err.textContent = /^(Já recebemos|Muitos pedidos|Indica|O email|Falta)/.test(error.message || '') ? error.message : 'Não foi possível enviar. Tenta novamente ou escreve-nos para hello@areandbe.pt.'; return; }
     window.scrollTo({ top:0, behavior:'smooth' });
     stateMsg('★','Obrigado!','Recebemos o teu pedido. Vamos entrar em contacto contigo no próximo dia útil.');
-    try{ window.dataLayer && window.dataLayer.push({ event: 'pedido_contacto' }); window.fbq && window.fbq('track', 'Lead'); }catch(x){}
+    try{ window.arebeLead ? window.arebeLead('Pedido de contacto') : (window.fbq && window.fbq('track', 'Lead')); }catch(x){}
   });
 }
 </script>
