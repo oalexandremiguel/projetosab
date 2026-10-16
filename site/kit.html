@@ -244,7 +244,7 @@ body.is-cp{background:#08080a}
   .wrap{padding:0}
 }
 
-@page{size:A4;margin:0}
+@page{size:A4;margin:11mm 11mm 12mm}
 @media print{
   html,body{background:var(--bg)}
   .noprint{display:none!important}
@@ -294,11 +294,74 @@ body.is-cp{background:#08080a}
   .ot-wrap{padding:0 12mm!important;overflow:visible!important}
   .cp-svc div{padding:10px!important}.cp-svc svg{width:26px!important;height:26px!important}
 }
+
+/* ===== versão para PDF: ficha compacta, fundo branco (imprime bem mesmo sem "gráficos de fundo") ===== */
+#print{display:none}
+@media print{
+  #app{display:none!important}
+  html,body,body.is-cp{background:#fff!important;color:#141416!important}
+  #print{display:block;font-family:var(--font);color:#141416;font-size:10.5pt;line-height:1.42}
+  #print *{box-sizing:border-box}
+  #print h1,#print h2,#print h3{font-family:var(--display);color:#08080a;margin:0;letter-spacing:-.02em}
+  .pk-head{display:grid;grid-template-columns:1fr 46mm;gap:7mm;align-items:start;padding-bottom:5mm;border-bottom:2.5pt solid #FCCB00;margin-bottom:5mm}
+  .pk-logo{height:13mm;width:auto;display:block;margin-bottom:4mm}
+  .pk-kind{font-family:var(--mono);font-size:8pt;text-transform:uppercase;letter-spacing:.08em;color:#6b6a63;margin:0 0 1.5mm}
+  .pk-head h1{font-size:25pt;line-height:1.02;font-weight:800}
+  .pk-lede{font-size:11pt;margin:2.5mm 0 0;color:#2b2b2e;max-width:120mm}
+  .pk-social{margin:3mm 0 0;font-size:9pt;color:#4a4943}
+  .pk-photo{width:46mm;height:56mm;object-fit:cover;border-radius:3mm;display:block}
+  .pk-sec{margin:0 0 5mm;break-inside:avoid}
+  .pk-sec.flow{break-inside:auto}
+  .pk-sec h2{font-size:12.5pt;font-weight:800;margin:0 0 2.5mm;padding-left:2.5mm;border-left:2.2mm solid #FCCB00;line-height:1.15;break-after:avoid}
+  .pk-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(30mm,1fr));gap:2.5mm}
+  .pk-nums div{border:.8pt solid #d9d6cc;border-radius:2.5mm;padding:2.5mm 3mm}
+  .pk-nums div:first-child{border:1.6pt solid #08080a}
+  .pk-nums b{display:block;font-family:var(--display);font-size:16pt;font-weight:800;line-height:1.05;white-space:nowrap}
+  .pk-nums span{display:block;font-size:8pt;color:#55544e;margin-top:1mm;line-height:1.3}
+  .pk-nums i{font-style:normal;color:#147a3d;font-weight:600}
+  .pk-2{display:grid;grid-template-columns:1.15fr .85fr;gap:6mm;align-items:start}
+  .pk-txt p{margin:0 0 2mm}
+  .pk-box{border:.8pt solid #d9d6cc;border-radius:2.5mm;padding:3mm 3.5mm;break-inside:avoid;margin-bottom:3mm}
+  .pk-box h3{font-size:10pt;margin:0 0 1.5mm}
+  .pk-box .pk-per{font-family:var(--mono);font-size:7.5pt;color:#6b6a63;font-weight:400;margin-left:1.5mm}
+  .pk-kv{display:grid;grid-template-columns:1fr auto;gap:.6mm 3mm;font-size:9pt}
+  .pk-kv b{font-weight:700;text-align:right}
+  .pk-gt{font-family:var(--mono);font-size:7.5pt;text-transform:uppercase;letter-spacing:.06em;color:#6b6a63;margin:2mm 0 .8mm}
+  .pk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(52mm,1fr));gap:3mm}
+  .pk-card{border:.8pt solid #d9d6cc;border-radius:2.5mm;padding:3mm 3.5mm;break-inside:avoid}
+  .pk-card.top{border:1.6pt solid #08080a}
+  .pk-card h3{font-size:10.5pt;margin:0 0 1.5mm}
+  .pk-card ul,.pk-ul{margin:0;padding-left:4.2mm;font-size:9pt}
+  .pk-card li,.pk-ul li{margin:0 0 .6mm}
+  .pk-price{font-family:var(--display);font-weight:800;font-size:12pt;margin:0 0 1.5mm}
+  .pk-note{font-size:9pt;color:#4a4943;margin:2mm 0 0}
+  .pk-chips{display:flex;flex-wrap:wrap;gap:1.5mm}
+  .pk-chips span{border:.8pt solid #c9c5b8;border-radius:99px;padding:.8mm 3mm;font-size:9pt;font-weight:600}
+  .pk-best{display:grid;grid-template-columns:repeat(2,1fr);gap:2.5mm}
+  .pk-best div{display:flex;gap:2.5mm;align-items:center;border:.8pt solid #d9d6cc;border-radius:2.5mm;padding:2mm;break-inside:avoid;font-size:8.5pt}
+  .pk-best img{width:13mm;height:13mm;object-fit:cover;border-radius:1.5mm;flex:none}
+  .pk-best b{display:block;font-size:9.5pt}
+  .pk-steps{counter-reset:k;list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(40mm,1fr));gap:3mm}
+  .pk-steps li{counter-increment:k;border-top:1.6pt solid #08080a;padding-top:1.5mm;font-size:9pt;break-inside:avoid}
+  .pk-steps li::before{content:counter(k,decimal-leading-zero);font-family:var(--mono);font-size:8pt;color:#6b6a63;display:block}
+  .pk-steps b{display:block;font-size:10pt}
+  .pk-others{display:grid;grid-template-columns:repeat(auto-fill,minmax(36mm,1fr));gap:2mm 3mm;font-size:8.5pt}
+  .pk-others div{display:flex;gap:2mm;align-items:center;break-inside:avoid}
+  .pk-others img{width:9mm;height:9mm;border-radius:50%;object-fit:cover;flex:none}
+  .pk-others b{display:block;font-size:9pt;line-height:1.2}
+  .pk-links a{color:#08080a;text-decoration:underline;font-size:9pt;word-break:break-all}
+  .pk-end{border:1.6pt solid #08080a;border-radius:3mm;padding:4mm 5mm;display:grid;grid-template-columns:1fr auto;gap:5mm;align-items:center;break-inside:avoid;margin-top:2mm}
+  .pk-end h2{font-size:13pt;border:0;padding:0;margin:0 0 1mm}
+  .pk-end p{margin:0;font-size:9.5pt}
+  .pk-end .pk-ct{font-size:9.5pt;text-align:right;line-height:1.5;font-weight:600}
+  .pk-foot{font-family:var(--mono);font-size:7.5pt;color:#8a887f;margin-top:3mm;display:flex;justify-content:space-between}
+}
 .back{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:99px;padding:9px 16px;font-family:var(--display);font-weight:600;font-size:13px;cursor:pointer}
 </style>
 </head>
 <body>
 <div id="app"><div class="state"><p>A carregar…</p></div></div>
+<div id="print" aria-hidden="true"></div>
 <script src="config.js"></script>
 <script src="track.js"></script>
 <script type="module">
@@ -520,8 +583,78 @@ function talentHTML(d){
     <footer class="cp-foot"><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
   </div>`;
 }
+
+/* ---------- versão compacta para PDF ---------- */
+function printHTML(d){
+  const isCr = d.kind === 'criador', isCp = ['campanha', 'servico'].includes(d.kind);
+  const media = d.media || [], photos = media.filter(m => m.kind === 'foto').map(m => m.path), stats = media.filter(m => m.kind === 'estatistica');
+  const cover = d.cover_path || photos[0];
+  const co = d.company || {};
+  const socials = (d.socials || []).filter(s => s.handle || s.followers), total = socials.reduce((a, s) => a + n(s.followers), 0);
+  const first = String(d.name || '').split(' ')[0];
+  const fm = (d.formats || []).filter(f => f && f.name), vids = (d.videos || []).filter(v => v && v.url);
+  const paras = t => String(t || '').split(/\n{2,}/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('');
+  const sec = (t, body, cls = '') => body ? `<section class="pk-sec ${cls}"><h2>${t}</h2>${body}</section>` : '';
+  // números
+  const big = [];
+  if(isCr){
+    if(socials.length > 1 && total) big.push({ v: total, l: 'seguidores no total' });
+    socials.filter(s => s.followers).forEach(s => big.push({ v: n(s.followers), l: `seguidores · ${NETS[s.network] || s.network}` }));
+    (d.insights || []).flatMap(x => (x.metrics || []).map(m => ({ v: n(m.value), l: `${String(m.label).toLowerCase()} · ${NETS[x.network] || ''}`, dl: m.delta }))).sort((a, b) => b.v - a.v).slice(0, 2).forEach(m => big.push(m));
+  }
+  const numsH = big.length ? `<section class="pk-sec"><div class="pk-nums">${big.slice(0, 5).map(b => `<div><b>${esc(compact(b.v))}</b><span>${esc(b.l)}${b.dl ? ` <i>${esc(b.dl)}</i>` : ''}</span></div>`).join('')}</div></section>` : '';
+  // insights compactos
+  const ins = (d.insights || []).filter(x => x && ((x.metrics || []).length || (x.groups || []).length));
+  const insH = ins.map(x => `<div class="pk-box"><h3>${NETS[x.network] || esc(x.network)}<span class="pk-per">${esc(x.period || '')}</span></h3>
+    ${(x.metrics || []).length ? `<div class="pk-kv">${x.metrics.map(m => `<span>${esc(m.label)}${m.delta ? ` <i style="font-style:normal;color:#147a3d">${esc(m.delta)}</i>` : ''}</span><b>${m.value >= 1e5 ? compact(m.value) : nfull(m.value)}</b>`).join('')}</div>` : ''}
+    ${(x.groups || []).map(g => `<div class="pk-gt">${esc(g.title)}</div><div class="pk-kv">${(g.rows || []).map(r => `<span>${esc(r.label)}</span><b>${String(r.pct).replace('.', ',')}%</b>`).join('')}</div>`).join('')}</div>`).join('');
+  // resultados por formato
+  const nets = Object.keys(NETS).map(net => ({ net, fmts: ['publicacao', 'reel', 'story', 'mencao'].map(f => ({ f, rows: stats.filter(s => s.network === net && s.format === f) })).filter(x => x.rows.length) })).filter(x => x.fmts.length);
+  const resH = nets.length ? `<div class="pk-grid">${nets.flatMap(x => x.fmts.map(({ f, rows }) => { const v = avg(rows, 'views'), r = avg(rows, 'reach'), er = rows.map(eng).filter(e => e != null);
+    return `<div class="pk-card"><h3>${NETS[x.net]} · ${FMTS[f]}<span class="pk-per">· ${rows.length} conteúdo${rows.length === 1 ? '' : 's'}</span></h3><div class="pk-kv">${v != null ? `<span>Visualizações</span><b>${compact(v)}</b>` : ''}${r != null ? `<span>Alcance</span><b>${compact(r)}</b>` : ''}<span>Envolvimento</span><b>${er.length ? pct(er.reduce((a, b) => a + b, 0) / er.length) : '—'}</b></div></div>`; })).join('')}</div>` : '';
+  const best = [...stats].filter(s => s.views != null || s.reach != null).sort((a, b) => (n(b.views) || n(b.reach)) - (n(a.views) || n(a.reach))).slice(0, 4);
+  const bestH = best.length ? `<div class="pk-best">${best.map(s => `<div>${s.path ? `<img src="${esc(img(s.path))}" alt="">` : ''}<span><b>${compact(s.views || s.reach)} ${s.views != null ? 'visualizações' : 'de alcance'}</b>${[s.brand, NETS[s.network], fmtD(s.post_date)].filter(Boolean).map(esc).join(' · ')}</span></div>`).join('')}</div>` : '';
+  // marcas
+  const bm = new Map(); (d.works || []).forEach(w => w.brand && bm.set(w.brand.toLowerCase(), w.brand)); stats.forEach(s => s.brand && bm.set(s.brand.toLowerCase(), bm.get(s.brand.toLowerCase()) || s.brand));
+  const brands = [...bm.values()];
+  // formatos / opções
+  const fmH = fm.length ? `<div class="pk-grid">${fm.map((f, k) => { const top = isCp ? k === fm.length - 1 && fm.length > 1 : k === 0 && fm.length > 1;
+    const items = [f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean);
+    return `<div class="pk-card${top ? ' top' : ''}"><h3>${esc(f.name)}</h3>${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="pk-price">${eurf(f.price)} <small style="font-size:8pt;font-weight:500">+ IVA</small></div>` : f.note ? `<div class="pk-price" style="font-size:10pt">${esc(f.note)}</div>` : '') : ''}${items.length ? `<ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}</div>${d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : ''}` : (d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : '');
+  // secções das campanhas
+  const secsH = (d.sections || []).filter(x => x && (x.title || x.text || (x.items || []).length)).map(x => { const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
+    return sec(esc(x.title || ''), `${x.text ? `<div class="pk-txt">${paras(x.text)}</div>` : ''}${its.length ? (steps ? `<ol class="pk-steps">${its.map(i => `<li><b>${esc(i.t)}</b>${esc(i.d || '')}</li>`).join('')}</ol>` : `<ul class="pk-ul">${its.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul>`) : ''}`); }).join('');
+  const prices = isCr && d.show_prices && (d.prices || []).length ? `<div class="pk-kv" style="max-width:120mm">${d.prices.map(x => `<span>${esc(x.label)}</span><b>${esc(x.value)}</b>`).join('')}</div>` : '';
+  const linksH = vids.length || d.rider_path ? `<div class="pk-links">${vids.map(v => `<div>▶ ${esc(v.title || 'Vídeo')}: <a href="${esc(v.url)}">${esc(v.url)}</a></div>`).join('')}${d.rider_path ? `<div>Rider técnico: <a href="${esc(img(d.rider_path))}">descarregar</a></div>` : ''}</div>` : '';
+  const os = (d.others || []).filter(o => o && o.name);
+  const othersH = os.length ? `<div class="pk-others">${os.slice(0, 12).map(o => `<div>${o.photo ? `<img src="${esc(img(o.photo))}" alt="">` : ''}<span><b>${esc(o.name)}</b>${isCr ? (o.followers ? `${compact(o.followers)} seguidores` : '') : esc(o.category || '')}</span></div>`).join('')}</div>` : '';
+  const svcList = SERVICES.filter(([k]) => k !== 'digital' || isCp).map(x => x[1]);
+  const lede = d.tagline || (String(d.bio || '').match(/^[^.!?]+[.!?]/) || [''])[0];
+  const about = d.bio ? `<div class="pk-txt">${paras(d.bio)}</div>${d.audience ? `<div class="pk-box" style="margin-top:2mm"><h3>Quem ${isCr ? 'segue' : 'ouve'}</h3>${esc(d.audience)}</div>` : ''}` : '';
+  const cta = isCr ? `Vamos pôr ${esc(first)} na vossa próxima campanha?` : isCp ? (d.kind === 'servico' ? 'Vamos pôr isto no vosso evento?' : 'Vamos falar do vosso evento?') : `Levem ${esc(d.name)} ao vosso palco.`;
+  const ctaSub = isCr ? 'Contem-nos a marca, o objetivo e as datas. Respondemos com uma proposta à medida.' : isCp ? 'Contem-nos como é a equipa e o que têm em mente. Tratamos do resto.' : 'Digam-nos a data e o local. Tratamos da disponibilidade, da produção técnica e do resto.';
+  return `<header class="pk-head"><div><img class="pk-logo" src="${LOGO}" alt="Are&amp;Be">
+      <p class="pk-kind">${esc(KIND[d.kind] || '')}${d.category ? ' · ' + esc(d.category) : ''}${d.city ? ' · ' + esc(d.city) : ''}</p>
+      <h1>${esc(d.name)}</h1>${lede ? `<p class="pk-lede">${esc(lede)}</p>` : ''}
+      ${socials.length ? `<p class="pk-social">${socials.map(s => `${NETS[s.network] || s.network} ${esc(s.handle || '')}${s.followers ? ` · ${compact(s.followers)}` : ''}`).join(' &nbsp;|&nbsp; ')}</p>` : ''}</div>
+      ${cover ? `<img class="pk-photo" src="${esc(img(cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>` : '<span></span>'}</header>
+    ${numsH}
+    ${isCr && insH ? `<div class="pk-2"><div>${sec('Quem é ' + esc(first), about)}</div><div>${sec('Visão geral', insH)}</div></div>` : sec(isCp ? 'Sobre' : 'Quem é ' + esc(isCr ? first : d.name), about)}
+    ${secsH}
+    ${sec(isCp ? 'Opções' : fm.length > 1 ? 'Formatos' : 'Em palco', fmH)}
+    ${sec('Resultados por conteúdo', resH)}
+    ${sec('Os conteúdos que mais renderam', bestH)}
+    ${sec(isCr ? 'Marcas que já confiaram' : isCp ? 'Já trabalhámos com' : 'Já passou por', brands.length ? `<div class="pk-chips">${brands.map(b => `<span>${esc(b)}</span>`).join('')}</div>` : '')}
+    ${sec('Formatos e valores', prices)}
+    ${sec('Ouvir, ver e rider', linksH)}
+    ${!isCr ? sec('Também tratamos de', `<div class="pk-chips">${svcList.map(t => `<span>${esc(t)}</span>`).join('')}</div>`) : ''}
+    ${sec(isCr ? 'Mais talentos Are&amp;Be' : isCp ? '' : 'Mais artistas Are&amp;Be', isCp ? '' : othersH)}
+    <section class="pk-end"><div><h2>${cta}</h2><p>${ctaSub}</p></div><div class="pk-ct">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join('<br>')}</div></section>
+    <div class="pk-foot"><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></div>`;
+}
 function render(d){
   document.body.classList.add('is-cp');
+  try{ document.getElementById('print').innerHTML = printHTML(d); }catch(e){ console.error(e); }
   if(['campanha', 'servico'].includes(d.kind)){ document.title = `${d.name} · Are&Be`; app.innerHTML = campaignHTML(d); return afterRender(); }
   document.title = `${d.name} · ${d.kind === 'criador' ? 'Media kit' : 'Artista'} · Are&Be`;
   app.innerHTML = talentHTML(d);
