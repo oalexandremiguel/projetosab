@@ -187,6 +187,21 @@ dialog.gsdlg{width:min(640px,calc(100vw - 24px));padding:0;margin-top:10vh;align
 .stage-sel{display:inline-flex;align-items:center;gap:8px;padding:4px 6px 4px 12px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--st);font-size:12.5px}
 .stage-sel select{background:transparent;border:0;color:var(--st);font:inherit;font-weight:600;padding:4px 2px;cursor:pointer;outline:none}
 .stage-sel select option{color:var(--text);background:var(--card)}
+.docman .docman-ic{width:56px;height:56px;display:grid;place-items:center;background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--accent)}
+.docman .docman-ic svg{width:26px;height:26px}
+.scripts{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.script{border-bottom:1px solid var(--line)}
+.script summary{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:14px 4px;cursor:pointer;list-style:none}
+.script summary::-webkit-details-marker{display:none}
+.script summary .s{flex-basis:100%;font-size:13px}
+.script[open] summary b{color:var(--accent)}
+.script-body{padding:0 4px 8px;max-width:820px;color:var(--body)}
+.script-body h4{margin:16px 0 6px;font-size:13px;font-family:var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:.06em;font-weight:500}
+.script-body p{margin:6px 0;line-height:1.55}
+.script-body p.say{border-left:3px solid var(--accent);padding:6px 0 6px 14px;color:var(--text);font-size:15.5px}
+.script-body ul{margin:6px 0;padding-left:20px;line-height:1.55}
+.script-body .ph{color:var(--accent-2);font-family:var(--mono);font-size:.9em}
+.script-acts{display:flex;gap:8px;padding:6px 4px 16px}
 .chip.danger{background:var(--danger-soft);color:var(--danger)}
 .chip.warn{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-line)}
 .chip.ok{background:var(--ok-soft);color:var(--ok)}
@@ -825,6 +840,7 @@ function relDate(d){
 
 const ICONS = {
   home:'<path d="M3 10.5 12 3l9 7.5V21H3z"/><path d="M9 21v-6h6v6"/>',
+  book:'<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 21.5A2.5 2.5 0 0 1 6.5 19H20v3H6.5"/><path d="M8 7h8M8 11h6"/>',
   folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   check:'<path d="m9 11 3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
   building:'<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"/><path d="M15 9h4a1 1 0 0 1 1 1v11"/><path d="M8 8h3M8 12h3M8 16h3"/><path d="M2 21h20"/>',
@@ -904,7 +920,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1135,6 +1151,13 @@ async function loadAll(){
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
   state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items = res[22].data || []; state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || []; state.catalog_goals = res[28].data || []; state.catalog_meetings = res[29].data || [];
   if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(30).map(r => r.data||[]);
+  {
+    const [dm, dd] = await Promise.all([
+      sb.from('documents').select('id,kind,title,phase,summary,position,file_path,file_name,version_label,updated_at').eq('kind', 'manual'),
+      sb.from('documents').select('*').neq('kind', 'manual').order('position').order('created_at'),
+    ]);
+    state.documents = [...(dm.data || []), ...(dd.data || [])];
+  }
   if(!isAdmin()){
     const [sp, bi, pr] = await Promise.all([
       sb.from('suppliers').select('*').order('name'),
@@ -1374,7 +1397,7 @@ function render(){
   updateNav(page);
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id),
-                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa };
+                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:viewDocumentacao };
   let fn = views[page] || viewHoje;
   if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
   const kbKey = location.hash, kbPos = [...document.querySelectorAll('#view .kanban')].map(k => k.scrollLeft);
@@ -1413,6 +1436,7 @@ function shell(){
         <a href="#/catalogo" data-p="catalogo">${icon('list')}<span class="lbl">Catálogo</span><span class="count" data-c="catalogo"></span></a>
         <a href="#/newsletters" data-p="newsletters">${icon('send')}<span class="lbl">Newsletters</span></a>
         <a href="#/marketing" data-p="marketing">${icon('star')}<span class="lbl">Marketing</span></a>
+        <a href="#/documentacao" data-p="documentacao">${icon('book')}<span class="lbl">Documentação</span></a>
         ${admin?`<div class="sep"></div>
         <a href="#/comercial" data-p="comercial">${icon('board')}<span class="lbl">Painel comercial</span></a>
         <a href="#/financeiro" data-p="financeiro">${icon('chart')}<span class="lbl">Financeiro</span></a>
@@ -2135,7 +2159,7 @@ function fieldHTML(f, values){
   if(f.type === 'select'){
     input = `<select id="${id}" name="${f.name}">${f.empty!==undefined?`<option value="">${esc(f.empty)}</option>`:''}${f.options.map(([ov,ol]) => `<option value="${esc(ov)}" ${String(v??'')===String(ov)?'selected':''}>${esc(ol)}</option>`).join('')}</select>`;
   } else if(f.type === 'textarea'){
-    input = `<textarea id="${id}" name="${f.name}" placeholder="${esc(f.placeholder||'')}">${esc(v??'')}</textarea>`;
+    input = `<textarea id="${id}" name="${f.name}" placeholder="${esc(f.placeholder||'')}"${f.rows ? ` rows="${f.rows}" style="min-height:${f.rows * 22}px"` : ''}>${esc(v??'')}</textarea>`;
   } else if(f.type === 'combo'){
     input = `<div class="combo"><input id="${id}" name="${f.name}" value="${esc(v??'')}" autocomplete="off" placeholder="${esc(f.placeholder||'Escreve para procurar…')}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}_list">
       <input type="hidden" name="${f.idField}" value="${esc(values?.[f.idField]??'')}"><div class="combo-list" id="${id}_list" role="listbox" hidden></div></div>`;
@@ -2841,7 +2865,7 @@ async function uploadFiles(pid, fileList){
 /* ---------- visualizador de documentos dentro da app (com "Voltar") ---------- */
 // Na app instalada no telemóvel não há botão de recuar: abrir um documento deixava-vos presos. Aqui abre por cima, com Voltar.
 const inApp = () => { try{ return isStandalone(); }catch(e){ return false; } };
-async function docViewer({ title, html, path, name, url, actions, noPrint }){
+async function docViewer({ title, html, path, name, url, actions, noPrint, bucket = 'project-files' }){
   document.querySelectorAll('dialog.docv').forEach(d => { d.close(); d.remove(); });
   const dlg = document.createElement('dialog'); dlg.className = 'docv'; document.body.append(dlg);
   const ext = String(name || path || '').toLowerCase().match(/[.]([a-z0-9]{2,5})$/)?.[1] || '';
@@ -2865,8 +2889,8 @@ async function docViewer({ title, html, path, name, url, actions, noPrint }){
   const body = dlg.querySelector('.docv-body');
   try{
     const [{ data: v, error: e1 }, { data: dl, error: e2 }] = await Promise.all([
-      sb.storage.from('project-files').createSignedUrl(path, 600),
-      sb.storage.from('project-files').createSignedUrl(path, 600, { download: name || true }),
+      sb.storage.from(bucket).createSignedUrl(path, 600),
+      sb.storage.from(bucket).createSignedUrl(path, 600, { download: name || true }),
     ]);
     if(e1 || e2) throw (e1 || e2);
     if(closed) return;
@@ -5678,6 +5702,120 @@ function reviewDialog(){
 /* ---------- 2 · propostas a partir da oportunidade ---------- */
 const dealAsProject = d => ({ id: null, name: d.name, client_id: d.client_id, contact_id: d.contact_id, client_name: d.client_name, client_contact: d.client_contact,
   client_email: d.client_email, client_phone: d.client_phone, event_date: d.event_date, location: d.location, budget_client_price: d.budget_client_price != null ? num(d.budget_client_price) : d.value_estimate != null ? num(d.value_estimate) : null, budget_vat_rate: d.budget_vat_rate ?? 23 });
+
+/* =====================================================================
+   DOCUMENTAÇÃO · manual de procedimentos, scripts comerciais e ficheiros
+   ===================================================================== */
+const SCRIPT_PHASES = ['Prospeção', 'Reativação', 'Newsletter', 'Follow-up', 'Reunião', 'Proposta', 'Negociação', 'Fecho', 'Pós-evento'];
+function mdLite(t){
+  const out = []; let list = null;
+  const flush = () => { if(list){ out.push(`<ul>${list.join('')}</ul>`); list = null; } };
+  const inl = x => esc(x).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]/g, '<span class="ph">[$1]</span>');
+  String(t || '').split(/\r?\n/).forEach(l => {
+    const v = l.trim();
+    if(!v){ flush(); return; }
+    if(v.startsWith('## ')){ flush(); out.push(`<h4>${inl(v.slice(3))}</h4>`); return; }
+    if(v.startsWith('- ')){ (list = list || []).push(`<li>${inl(v.slice(2))}</li>`); return; }
+    flush();
+    if(v.startsWith('> ')) out.push(`<p class="say">${inl(v.slice(2))}</p>`); else out.push(`<p>${inl(v)}</p>`);
+  });
+  flush(); return out.join('');
+}
+const scriptPlain = x => `${x.title}\n\n` + String(x.body || '').split(/\r?\n/).map(l => l.replace(/^## (.*)$/, (m, a) => a.toUpperCase()).replace(/^> /, '“').replace(/^(“.*)$/, '$1”').replace(/^- /, '• ')).join('\n');
+function viewDocumentacao(){
+  const admin = isAdmin(), docs = state.documents || [];
+  const manual = docs.find(d => d.kind === 'manual');
+  const scripts = docs.filter(d => d.kind === 'script').sort((a, b) => a.position - b.position);
+  const files = docs.filter(d => d.kind === 'file').sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  if(state.ui.docPhase === undefined) state.ui.docPhase = '';
+  const ph = state.ui.docPhase || '';
+  const phases = SCRIPT_PHASES.filter(p => scripts.some(x => x.phase === p));
+  const shown = ph ? scripts.filter(x => x.phase === ph) : scripts;
+  return `<div class="top"><div><h1>Documentação</h1><div class="sub">O manual da plataforma e os scripts comerciais. Para quem chega à equipa e para consultar sempre que nos esquecermos.</div></div></div>
+  <div class="card docman" style="margin-bottom:16px">
+    <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+      <div class="docman-ic">${icon('book')}</div>
+      <div style="flex:1;min-width:220px"><div class="eyebrow" style="margin:0 0 4px">Manual</div><h2 style="margin:0;font-size:22px">${esc(manual?.title || 'Manual de Procedimentos')}</h2>
+        <div class="faint" style="font-size:13px;margin-top:4px">${manual ? `${esc(manual.summary || '')}${manual.version_label ? ` · ${esc(manual.version_label)}` : ''}` : 'Ainda não disponível.'}</div></div>
+      ${manual ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="doc-manual">${icon('eye')}Consultar</button><button class="btn primary" data-act="doc-manual" data-print="1">${icon('download')}Descarregar PDF</button></div>` : ''}
+    </div>
+  </div>
+  <div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('phone')}Scripts comerciais <span class="faint" style="font-weight:500">${scripts.length}</span>
+      ${admin ? `<button class="btn sm" data-act="doc-script-new" style="margin-left:auto">${icon('plus')}Script</button>` : ''}</h3>
+    <p class="muted" style="font-size:13.5px;margin:0 0 12px">O que dizer em cada fase, da primeira chamada ao pós-evento. Os emails prontos estão no CRM, em <button class="link u" data-act="go-tpl">Modelos de email</button>. As frases destacadas são para dizer; o que está entre [ ] muda em cada contacto.</p>
+    ${phases.length > 1 ? `<div style="margin-bottom:12px">${seg('docPhase', [['', 'Todas'], ...phases.map(p => [p, p])])}</div>` : ''}
+    ${shown.length ? `<div class="scripts">${shown.map(x => `<details class="script"><summary><span class="chip">${esc(x.phase || '')}</span><b>${esc(x.title)}</b><span class="faint s">${esc(x.summary || '')}</span></summary>
+        <div class="script-body">${mdLite(x.body)}</div>
+        <div class="script-acts"><button class="btn sm" data-act="doc-script-copy" data-id="${x.id}">${icon('copy')}Copiar</button>${admin ? `<button class="btn sm ghost" data-act="doc-script-edit" data-id="${x.id}">${icon('edit')}Editar</button>` : ''}</div></details>`).join('')}</div>`
+      : '<div class="empty">Ainda sem scripts.</div>'}
+  </div>
+  <div class="card"><h3>${icon('folder')}Outros documentos <span class="faint" style="font-weight:500">${files.length || ''}</span>
+      ${admin ? `<label class="btn sm" style="margin-left:auto;cursor:pointer">${icon('plus')}Documento<input type="file" hidden data-docupload></label>` : ''}</h3>
+    ${files.length ? `<div class="rows">${files.map(x => `<div class="row"><div class="t"><button class="link" data-act="doc-file-open" data-id="${x.id}">${esc(x.title)}</button><div class="s">${esc(x.file_name || '')} · ${esc(fmtShort(String(x.updated_at).slice(0, 10)))}</div></div>${admin ? `<button class="icon-btn" data-act="doc-file-del" data-id="${x.id}" title="Apagar">✕</button>` : ''}</div>`).join('')}</div>`
+      : `<div class="empty">${admin ? 'Carreguem aqui contratos-tipo, apresentações, riders ou outros documentos da equipa.' : 'Ainda sem documentos.'}</div>`}
+  </div>`;
+}
+function scriptForm(x){
+  openForm({
+    title: x ? 'Editar script' : 'Novo script', values: x ? { ...x } : { phase: 'Prospeção', position: (Math.max(0, ...state.documents.filter(d => d.kind === 'script').map(d => d.position || 0)) + 1) },
+    fields: [
+      { name: 'title', label: 'Título', required: true, placeholder: 'Ex.: Chamada a frio' },
+      { name: 'phase', label: 'Fase', type: 'select', options: SCRIPT_PHASES.map(p => [p, p]), half: true },
+      { name: 'position', label: 'Ordem', type: 'number', half: true },
+      { name: 'summary', label: 'Para que serve', placeholder: 'Uma frase' },
+      { name: 'body', label: 'Script', type: 'textarea', rows: 16, hint: '“## ” no início da linha faz um título, “- ” um ponto, “> ” uma frase para dizer. Usem [ ] para o que muda em cada contacto.' },
+    ],
+    onSubmit: async v => { await save('documents', { kind: 'script', title: v.title, phase: v.phase, summary: v.summary || null, body: v.body || '', position: +v.position || 0, updated_at: new Date().toISOString() }, x?.id); },
+    onDelete: x ? async () => { await remove('documents', x.id); } : null,
+    okMsg: 'Script guardado.',
+  });
+}
+async function docUpload(f){
+  if(f.size > 50 * 1048576) throw new Error('O ficheiro passa de 50 MB.');
+  const path = `files/${crypto.randomUUID()}-${safeFileName(f.name)}`;
+  const { error } = await sb.storage.from('docs').upload(path, f, { contentType: f.type || undefined });
+  if(error) throw error;
+  await save('documents', { kind: 'file', title: f.name.replace(/\.[^.]+$/, ''), file_path: path, file_name: f.name });
+}
+let manualCache = null;
+async function openManual(print){
+  const m = state.documents.find(d => d.kind === 'manual'); if(!m) return;
+  try{
+    if(!manualCache || manualCache.updated_at !== m.updated_at){
+      const { data, error } = await sb.from('documents').select('body,updated_at').eq('id', m.id).single(); if(error) throw error;
+      manualCache = data;
+    }
+    let body = manualCache.body || '';
+    const names = [...new Set([...body.matchAll(/\{\{img:([a-z0-9-]+)\}\}/g)].map(x => x[1]))];
+    if(names.length){
+      const { data, error } = await sb.storage.from('docs').createSignedUrls(names.map(n => `manual/${n}.png`), 3600); if(error) throw error;
+      names.forEach((n, i) => { body = body.split(`{{img:${n}}}`).join(esc(data[i]?.signedUrl || '')); });
+    }
+    const html = `<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(m.title)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400..800&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+@page{size:1920px 1080px;margin:0}
+html,body{margin:0;background:#2a2a2e}
+body{padding:24px 0}
+.slide{position:relative;width:1920px;height:1080px;overflow:hidden;box-sizing:border-box;margin:0 auto 24px;page-break-after:always;break-after:page}
+.slide *{margin:0;box-sizing:border-box}
+.slide ul,.slide ol{padding-left:1.15em}
+.slide li{margin:0 0 .25em}
+.slide table{border-collapse:collapse;width:100%}
+.slide th{text-align:left;padding:.35em .6em;border-bottom:2px solid currentColor;font-weight:600}
+.slide td{padding:.35em .6em;border-bottom:1px solid rgba(127,127,127,.35)}
+.slide img{display:block}
+@media screen{body{zoom:var(--z,1)}}
+@media print{html,body{background:none;padding:0}.slide{margin:0}}
+</style></head><body>${body}
+<script>
+function fit(){document.documentElement.style.setProperty('--z',Math.min(1,(window.innerWidth-16)/1920));}
+fit();window.addEventListener('resize',fit);
+${print ? "(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){window.print();},600);});" : ''}
+<\/script></body></html>`;
+    docViewer({ title: m.title, html });
+  }catch(e){ toast(errMsg(e), 'error'); }
+}
 /* ---------- validação de orçamentos (por agora: administradores; depois: diretor do departamento) ---------- */
 const canApprove = () => isAdmin();
 const propOk = x => !x || (x.approval_status || 'aprovado') === 'aprovado';
@@ -7626,6 +7764,13 @@ const ACTIONS = {
   'open-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(!x) return; if(x.approval_status === 'pendente' && !x.draft && canValidate(x)) return propReview(x); const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); proposalDialog(pj || null, x, pj ? null : dl); },
   'mail-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x && propGate(x)) proposalMailDialog(x); },
   'prop-approve': d => propDecide(d.id, true),
+  'doc-manual': d => openManual(!!d.print),
+  'go-tpl': () => { state.ui.crmView = 'modelos'; location.hash = '#/crm'; },
+  'doc-script-new': () => scriptForm(null),
+  'doc-script-edit': d => scriptForm(state.documents.find(x => x.id === d.id)),
+  'doc-script-copy': d => { const x = state.documents.find(y => y.id === d.id); if(x) copyText(scriptPlain(x), 'Script copiado.'); },
+  'doc-file-open': d => { const x = state.documents.find(y => y.id === d.id); if(x?.file_path) docViewer({ title: x.title, path: x.file_path, name: x.file_name, bucket: 'docs' }); },
+  'doc-file-del': d => { const x = state.documents.find(y => y.id === d.id); if(!x) return; if(!confirm(`Apagar "${x.title}"?`)) return; act(async () => { if(x.file_path) await sb.storage.from('docs').remove([x.file_path]); await remove('documents', x.id); }, 'Documento apagado.'); },
   'prop-goto': d => { const h = d.href; if(history.state?.docv){ history.back(); setTimeout(() => { location.hash = h; }, 60); } else { closeViewer(); location.hash = h; } },
   'prop-review': d => { const x = state.proposals.find(y => y.id === d.id); if(x) propReview(x); },
   'prop-edit': d => { closeViewer(); const x = state.proposals.find(y => y.id === d.id); if(!x) return; const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); proposalDialog(pj || null, x, pj ? null : dl); },
@@ -7738,6 +7883,7 @@ document.addEventListener('change', e => {
   const el = e.target;
   if(el.dataset.catrider){ const f = el.files[0]; act(() => catRiderUpload(el.dataset.catrider, f)); el.value = ''; return; }
   if(el.dataset.catphotos){ const files = el.files; act(() => catPhotosUpload(el.dataset.catphotos, files), 'Fotografias carregadas.'); el.value = ''; return; }
+  if(el.dataset.docupload !== undefined){ const f = el.files[0]; el.value = ''; if(f) act(() => docUpload(f), 'Documento carregado.'); return; }
   if(el.dataset.act === 'deal-stage'){
     const d = byId('deals', el.dataset.id), to = el.value; if(!d || d.stage === to) return;
     el.value = d.stage; // só muda depois de gravado (ou cancelado)
