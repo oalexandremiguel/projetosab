@@ -108,6 +108,8 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 dialog.docv{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--bg);color:var(--text);display:flex;flex-direction:column}
 dialog.docv:not([open]){display:none}
 dialog.docv header{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid var(--line);background:#0d0d10}
+dialog.docv header .dv-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media (max-width:700px){dialog.docv header{flex-wrap:wrap}dialog.docv header strong{flex:1}dialog.docv header .dv-acts{order:3;width:100%;justify-content:flex-end}}
 dialog.docv header strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
 .docv-body{flex:1;min-height:0;background:#e9e8e4;display:flex;align-items:stretch;justify-content:center;overflow:auto;-webkit-overflow-scrolling:touch}
 .docv-body iframe{flex:1;width:100%;border:0;background:#fff}
@@ -2829,13 +2831,13 @@ async function uploadFiles(pid, fileList){
 /* ---------- visualizador de documentos dentro da app (com "Voltar") ---------- */
 // Na app instalada no telemóvel não há botão de recuar: abrir um documento deixava-vos presos. Aqui abre por cima, com Voltar.
 const inApp = () => { try{ return isStandalone(); }catch(e){ return false; } };
-async function docViewer({ title, html, path, name, url }){
+async function docViewer({ title, html, path, name, url, actions, noPrint }){
   document.querySelectorAll('dialog.docv').forEach(d => { d.close(); d.remove(); });
   const dlg = document.createElement('dialog'); dlg.className = 'docv'; document.body.append(dlg);
   const ext = String(name || path || '').toLowerCase().match(/[.]([a-z0-9]{2,5})$/)?.[1] || '';
   const isImg = /^(jpe?g|png|gif|webp|heic|heif|avif)$/.test(ext);
-  dlg.innerHTML = `<header><button type="button" class="btn sm" data-back>${icon('back')}Voltar</button><strong>${esc(title || name || 'Documento')}</strong><span class="sp"></span>
-      ${url ? `<button type="button" class="btn sm" data-act="copy" data-text="${esc(url)}">${icon('copy')}Copiar link</button>` : html ? `<button type="button" class="btn sm" data-print>${icon('download')}Imprimir / PDF</button>` : `<button type="button" class="btn sm" data-share disabled>${icon('download')}Guardar / partilhar</button><a class="btn sm ghost" data-open target="_blank" rel="noopener" hidden>${icon('ext')}Abrir</a>`}</header>
+  dlg.innerHTML = `<header><button type="button" class="btn sm" data-back>${icon('back')}Voltar</button><strong>${esc(title || name || 'Documento')}</strong><span class="sp"></span>${actions ? `<span class="dv-acts">${actions}</span>` : ''}
+      ${noPrint ? '' : url ? `<button type="button" class="btn sm" data-act="copy" data-text="${esc(url)}">${icon('copy')}Copiar link</button>` : html ? `<button type="button" class="btn sm" data-print>${icon('download')}Imprimir / PDF</button>` : `<button type="button" class="btn sm" data-share disabled>${icon('download')}Guardar / partilhar</button><a class="btn sm ghost" data-open target="_blank" rel="noopener" hidden>${icon('ext')}Abrir</a>`}</header>
     <div class="docv-body">${url ? `<iframe title="${esc(title || 'Página')}" src="${esc(url)}"></iframe>` : html ? '<iframe title="Documento" data-fr></iframe>' : '<div class="docv-wait">A abrir…</div>'}</div>`;
   let closed = false;
   const close = () => { if(closed) return; closed = true; dlg.close(); dlg.remove(); window.removeEventListener('popstate', onPop); };
@@ -2847,7 +2849,7 @@ async function docViewer({ title, html, path, name, url }){
   if(url) return;
   if(html){
     const fr = dlg.querySelector('[data-fr]'); fr.srcdoc = html.replace('</head>', '<style>.bar.noprint{display:none!important}</style></head>');
-    dlg.querySelector('[data-print]').addEventListener('click', () => { try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ toast('Não foi possível imprimir aqui.', 'error'); } });
+    dlg.querySelector('[data-print]')?.addEventListener('click', () => { try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ toast('Não foi possível imprimir aqui.', 'error'); } });
     return;
   }
   const body = dlg.querySelector('.docv-body');
@@ -4207,8 +4209,8 @@ function proposalDialog(p, existing, deal){
         <div class="pprev"><iframe title="Pré-visualização da proposta" data-prev></iframe></div>
       </div></div>
       <div class="ferr" data-err></div>
-      <footer><span class="faint" style="font-size:12.5px">${canApprove() && !(existing && !propOk(existing) && !mineProp(existing)) ? '"Enviar para validação": o outro administrador revê antes de seguir para o cliente. "Guardar": fica logo validada.' : !canApprove() ? 'Podem guardar como rascunho e continuar mais tarde. Quando estiver pronto, enviem para validação: um administrador valida antes de seguir para o cliente.' : existing ? 'Guardar atualiza esta proposta.' : p.id ? 'Fica guardada no projeto para consultar ou imprimir mais tarde.' : 'Fica guardada na oportunidade, que passa a "Proposta de preço" com follow-up automático. Ao adjudicar, passa para o projeto.'}</span><span class="sp"></span>
-        <button type="button" class="btn ghost" data-close>Fechar</button>${canApprove() ? `<button type="button" class="btn ghost" data-draft>Guardar rascunho</button><button type="button" class="btn" data-submit>${icon('send')}Enviar para validação</button><button type="button" class="btn" data-save>${icon('check')}Guardar</button><button type="button" class="btn" data-mailp>${icon('mail')}Preparar email</button><button type="button" class="btn primary" data-print>${icon('download')}Guardar e imprimir / PDF</button>` : `<button type="button" class="btn" data-draft>${icon('check')}Guardar rascunho</button><button type="button" class="btn primary" data-save>${icon('send')}Enviar para validação</button>`}</footer></form>`;
+      <footer><span class="faint" style="font-size:12.5px">${canApprove() && existing && !propOk(existing) && !mineProp(existing) ? `Estás a corrigir a proposta de ${esc(profName(existing.submitted_by) || 'outra pessoa')}. Continua por validar: depois de guardar, valida-a na oportunidade.` : canApprove() ? '"Enviar para validação": o outro administrador revê antes de seguir para o cliente. "Guardar": fica logo validada.' : !canApprove() ? 'Podem guardar como rascunho e continuar mais tarde. Quando estiver pronto, enviem para validação: um administrador valida antes de seguir para o cliente.' : existing ? 'Guardar atualiza esta proposta.' : p.id ? 'Fica guardada no projeto para consultar ou imprimir mais tarde.' : 'Fica guardada na oportunidade, que passa a "Proposta de preço" com follow-up automático. Ao adjudicar, passa para o projeto.'}</span><span class="sp"></span>
+        <button type="button" class="btn ghost" data-close>Fechar</button>${canApprove() && existing && !propOk(existing) && !mineProp(existing) ? `<button type="button" class="btn primary" data-save>${icon('check')}Guardar correções</button>` : canApprove() ? `<button type="button" class="btn ghost" data-draft>Guardar rascunho</button><button type="button" class="btn" data-submit>${icon('send')}Enviar para validação</button><button type="button" class="btn" data-save>${icon('check')}Guardar</button><button type="button" class="btn" data-mailp>${icon('mail')}Preparar email</button><button type="button" class="btn primary" data-print>${icon('download')}Guardar e imprimir / PDF</button>` : `<button type="button" class="btn" data-draft>${icon('check')}Guardar rascunho</button><button type="button" class="btn primary" data-save>${icon('send')}Enviar para validação</button>`}</footer></form>`;
     preview();
     dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { dlg.close(); dlg.remove(); }));
     dlg.querySelector('form').addEventListener('submit', ev => ev.preventDefault());
@@ -5684,11 +5686,23 @@ function approvalBanner(d){
     : x.approval_status === 'pendente'
     ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('bell')}Orçamento por validar <span class="chip warn" style="margin-left:6px">${esc(x.number)}</span></h3>
         <p style="margin:0 0 10px">${esc(profName(x.submitted_by) || 'Um membro')} preparou a proposta de <b>${eur(x.net)}</b> s/ IVA${x.submitted_at ? ` a ${esc(fmtShort(String(x.submitted_at).slice(0, 10)))}` : ''}. ${(() => { const f = dealFin(d.id); return f && f.bCost > 0 && num(x.net) > 0 ? `Custos do orçamento: ${eur(f.bCost)} · margem ${Math.round((num(x.net) - f.bCost) / num(x.net) * 100)}%.` : ''; })()}</p>
-        ${canValidate(x) ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="open-proposal" data-id="${x.id}">${icon('eye')}Ver proposta</button><button class="btn sm primary" data-act="prop-approve" data-id="${x.id}">${icon('check')}Validar</button><button class="btn sm ghost danger" data-act="prop-reject" data-id="${x.id}">Pedir alterações</button></div>`
+        ${canValidate(x) ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="prop-review" data-id="${x.id}">${icon('eye')}Ver proposta como foi feita</button><button class="btn sm primary" data-act="prop-approve" data-id="${x.id}">${icon('check')}Validar</button><button class="btn sm ghost danger" data-act="prop-reject" data-id="${x.id}">Pedir alterações</button></div>`
           : `<div class="faint" style="font-size:13px">${canApprove() ? `À espera de validação de ${esc(otherAdmins().join(' ou ') || 'outro administrador')}.` : 'Um administrador vai rever.'} Até lá, o PDF, o email e o link para o cliente ficam bloqueados.</div>`}</div>`
     : `<div class="card" style="margin-bottom:16px;border-color:var(--danger)"><h3>${icon('edit')}Alterações pedidas <span class="chip danger" style="margin-left:6px">${esc(x.number)}</span></h3><p style="margin:0 0 10px">${esc(x.approval_note || 'Revejam o orçamento.')}</p><button class="btn sm" data-act="open-proposal" data-id="${x.id}">${icon('edit')}Abrir e corrigir</button></div>`).join('');
 }
+function propReview(x){
+  const dl = x.deal_id && byId('deals', x.deal_id), pj = x.project_id && project(x.project_id), src = pj || dl;
+  const f = dl ? dealFin(dl.id) : null, net = num(x.net);
+  const fin = f && f.bCost > 0 && net > 0 ? `<span class="faint tsm hide-sm">Custos ${eur(f.bCost)} · margem ${Math.round((net - f.bCost) / net * 100)}%</span>` : '';
+  const who = profName(x.submitted_by);
+  const btns = canValidate(x) && x.approval_status === 'pendente' && !x.draft
+    ? `${fin}<button type="button" class="btn sm ghost" data-act="prop-edit" data-id="${x.id}">${icon('edit')}Corrigir</button><button type="button" class="btn sm ghost danger" data-act="prop-reject" data-id="${x.id}">Pedir alterações</button><button type="button" class="btn sm primary" data-act="prop-approve" data-id="${x.id}">${icon('check')}Validar</button>`
+    : fin;
+  docViewer({ title: `Proposta ${x.number}${who ? ' · preparada por ' + who : ''}`, html: proposalHTML({ ...x, event_date: src?.event_date, location: src?.location }, state.company || {}, true), actions: btns, noPrint: !propOk(x) });
+}
+const closeViewer = () => document.querySelectorAll('dialog.docv').forEach(d => { d.close(); d.remove(); });
 function propDecide(id, ok){
+  closeViewer();
   const x = state.proposals.find(y => y.id === id); if(!x || !canApprove()) return;
   if(!canValidate(x)) return toast('A validação tem de ser feita por outro administrador.', 'error');
   if(ok) return act(async () => {
@@ -7585,9 +7599,11 @@ const ACTIONS = {
   'bud-excl': d => { const l = byId('budget_items', d.id); if(l) act(() => save('budget_items', { excluded: !l.excluded }, l.id), l.excluded ? 'Custo de volta ao cálculo.' : 'Custo tirado do cálculo.'); },
   'bud-hide': () => { state.ui.budHide = state.ui.budHide === '1' ? '' : '1'; persistUI(); render(); },
   'new-proposal': d => proposalDialog(project(d.id), null),
-  'open-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(!x) return; const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); proposalDialog(pj || null, x, pj ? null : dl); },
+  'open-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(!x) return; if(x.approval_status === 'pendente' && !x.draft && canValidate(x)) return propReview(x); const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); proposalDialog(pj || null, x, pj ? null : dl); },
   'mail-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x && propGate(x)) proposalMailDialog(x); },
   'prop-approve': d => propDecide(d.id, true),
+  'prop-review': d => { const x = state.proposals.find(y => y.id === d.id); if(x) propReview(x); },
+  'prop-edit': d => { closeViewer(); const x = state.proposals.find(y => y.id === d.id); if(!x) return; const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); proposalDialog(pj || null, x, pj ? null : dl); },
   'prop-submit': d => { const x = state.proposals.find(y => y.id === d.id); if(x) act(() => save('proposals', { draft: false }, x.id), `Proposta ${x.number} enviada para validação. Os administradores foram avisados.`); },
   'prop-reject': d => propDecide(d.id, false),
   'print-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x && !propGate(x)) return; const pj = (x && project(x.project_id)) || (x && byId('deals', x.deal_id)); if(x) openProposalPrint({ ...x, event_date: pj?.event_date, location: pj?.location }); },
