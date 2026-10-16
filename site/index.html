@@ -99,6 +99,7 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .catgal figcaption{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:flex-end;gap:2px;padding:4px;background:linear-gradient(transparent,rgba(0,0,0,.7))}
 .catgal figcaption .icon-btn{color:#fff}
 .catpend{align-items:center}.cp-img{width:56px;height:56px;border-radius:8px;overflow:hidden;background:var(--card-2);flex:none}.cp-img img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.pchip{cursor:pointer;margin-top:4px;border:0;font:inherit;font-size:11.5px}.pchip:hover{filter:brightness(.95)}
 .shots{display:flex;flex-direction:column;gap:12px;align-items:center}.shots img{max-width:100%;max-height:75vh;border-radius:8px}
 @media (max-width:860px){.cat-top{flex-wrap:wrap}.catgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.catgal{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .fbr{border-top:1px solid var(--line);padding:10px 0;font-size:13.5px}
@@ -897,7 +898,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1095,6 +1096,7 @@ async function loadAll(){
     sb.from('contact_requests').select('*').order('created_at', { ascending:false }).limit(500),
     sb.from('catalog_items').select('*').order('position').order('name'),
     fetchAll(() => sb.from('catalog_media').select('*').neq('status', 'recusada').order('created_at').order('id')),
+    sb.from('catalog_collections').select('*').order('created_at'),
   ];
   if(isAdmin()) q.push(
     sb.from('suppliers').select('*').order('name'),
@@ -1120,8 +1122,8 @@ async function loadAll(){
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
-  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items = res[22].data || []; state.catalog_media = res[23].data || [];
-  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(24).map(r => r.data||[]);
+  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items = res[22].data || []; state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || [];
+  if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(25).map(r => r.data||[]);
   if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
@@ -3174,7 +3176,7 @@ function finRows(kind, year){
   const y = String(year), rows = [];
   state.fin_entries.filter(e => e.kind === kind && String(e.entry_date).startsWith(y)).forEach(e => rows.push({
     id: e.id, src: e.source === 'importacao' ? 'imp' : 'man', date: e.entry_date, desc: e.description, party: e.party, cat: e.category,
-    net: num(e.amount_net), vat: num(e.vat_amount), total: num(e.total), inv: e.invoice_number, batch: e.import_batch }));
+    net: num(e.amount_net), vat: num(e.vat_amount), total: num(e.total), inv: e.invoice_number, batch: e.import_batch, paid: e.paid, due_date: e.due_date, tbl: 'fin_entries' }));
   if(kind === 'venda'){
     state.deals.filter(d => d.stage === 'adjudicado' && String(d.won_at || '').startsWith(y)).forEach(d => rows.push({
       src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: '#/crm' }));
@@ -3187,7 +3189,7 @@ function finRows(kind, year){
     });
   }
   tourFinItems(year).filter(it => it.kind === kind).forEach(it => rows.push({ src: 'tour', date: it.date, desc: it.desc, party: it.party, cat: `${it.cat} · ${it.tour.name}`,
-    net: it.net, vat: it.vat, total: it.total, link: `#/tour/${it.tour.id}` }));
+    net: it.net, vat: it.vat, total: it.total, link: `#/tour/${it.tour.id}`, pid: it.id, paid: it.paid, due_date: it.due_date, tbl: 'tour_entries' }));
   return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 const SRC = { imp:['Importado','info'], man:['Manual',''], crm:['CRM','warn'], pag:['Pagamentos','warn'], tour:['Tour','ok'] };
@@ -3196,7 +3198,8 @@ function finEntriesTab(kind, year){
   const K = KIND_LBL[kind], all = finRows(kind, year);
   const q = norm(state.ui.finQ || ''), srcF = state.ui.finSrc || '';
   let list = all;
-  if(srcF) list = list.filter(r => srcF === 'reg' ? ['imp','man'].includes(r.src) : ['crm','pag','tour'].includes(r.src));
+  if(srcF === 'pend') list = list.filter(r => r.paid === false);
+  else if(srcF) list = list.filter(r => srcF === 'reg' ? ['imp','man'].includes(r.src) : ['crm','pag','tour'].includes(r.src));
   if(q) list = list.filter(r => norm(`${r.desc} ${r.party || ''} ${r.cat || ''} ${r.inv || ''}`).includes(q));
   const totNet = list.reduce((s, r) => s + r.net, 0);
   const byMonth = zeros(); all.forEach(r => { const m = +String(r.date).slice(5,7) - 1; if(m >= 0) byMonth[m] += r.net; });
@@ -3213,13 +3216,14 @@ function finEntriesTab(kind, year){
       <button class="btn" data-act="new-entry" data-kind="${kind}">${icon('plus')}${kind === 'venda' ? 'Venda' : 'Despesa'}</button>
       <button class="btn ghost" data-act="fin-template" data-kind="${kind}">${icon('doc')}Modelo de ficheiro</button>
       <span class="sp"></span>
-      ${seg('finSrc', [['','Tudo'],['reg','Registos'],['ext', crmLbl]])}
+      ${seg('finSrc', [['','Tudo'],['reg','Registos'],['ext', crmLbl],['pend', paidWord(kind, false) + (all.some(r => r.paid === false) ? ' · ' + all.filter(r => r.paid === false).length : '')]])}
       <label class="search">${icon('search')}<input id="finQ" data-ui="finQ" placeholder="Descrição, ${K.party.toLowerCase()}, categoria, fatura" value="${esc(state.ui.finQ || '')}"></label>
     </div>
     <div class="kpis">
       <div class="kpi hl"><span>${K.many} ${year} · sem IVA</span><strong>${eur(all.reduce((s, r) => s + r.net, 0))}</strong><small class="fk">${all.length} movimento${all.length === 1 ? '' : 's'}</small></div>
       <div class="kpi"><span>Registos (manuais e importados)</span><strong>${eur(all.filter(r => ['imp','man'].includes(r.src)).reduce((s, r) => s + r.net, 0))}</strong><small class="fk">${all.filter(r => ['imp','man'].includes(r.src)).length} registos</small></div>
       <div class="kpi"><span>${kind === 'venda' ? 'Adjudicado no CRM' : 'Pagamentos a fornecedores'}</span><strong>${eur(all.filter(r => ['crm','pag'].includes(r.src)).reduce((s, r) => s + r.net, 0))}</strong><small class="fk">${all.filter(r => ['crm','pag'].includes(r.src)).length} movimentos</small></div>
+      ${all.some(r => r.paid === false) ? `<div class="kpi bad"><span>${paidWord(kind, false)} · com IVA</span><strong>${eur(all.filter(r => r.paid === false).reduce((s, r) => s + num(r.total ?? r.net), 0))}</strong><small class="fk">${all.filter(r => r.paid === false).length} registo${all.filter(r => r.paid === false).length === 1 ? '' : 's'}</small></div>` : ''}
       <div class="kpi"><span>Mês com mais ${kind === 'venda' ? 'vendas' : 'despesas'}</span><strong>${Math.max(...byMonth) > 0 ? MONTHS[byMonth.indexOf(Math.max(...byMonth))] : '—'}</strong><small class="fk">${Math.max(...byMonth) > 0 ? eur(Math.max(...byMonth)) : 'sem movimentos'}</small></div>
     </div>
     ${blist.length ? `<div class="card" style="margin-bottom:16px"><h3>${icon('download')}Importações em ${year}</h3><div class="rows">${blist.map(b => `<div class="row"><div class="t"><strong>${esc(b.file || 'Ficheiro')}</strong><div class="s">${b.n} registo${b.n === 1 ? '' : 's'} · ${eur(b.net)} · importado a ${fmtShort(String(b.at).slice(0,10))}</div></div>
@@ -3227,7 +3231,7 @@ function finEntriesTab(kind, year){
     <div class="card"><div style="overflow-x:auto"><table class="taxtbl fentries">
       <thead><tr><th>Data</th><th>Descrição</th><th>${K.party}</th><th>Categoria</th><th class="r">Sem IVA</th><th class="r">IVA</th><th class="r">Total</th><th>Origem</th><th></th></tr></thead>
       <tbody>${list.length ? list.slice(0, lim).map(r => `<tr>
-        <td>${esc(fmtShort(r.date))}</td>
+        <td>${esc(fmtShort(r.date))}${r.tbl ? paidChip(r.tbl, kind, { id: r.id || r.pid, paid: r.paid, due_date: r.due_date }) : ''}</td>
         <td class="wrap">${esc(r.desc)}${r.inv ? `<div class="faint" style="font-size:12px">Fatura ${esc(r.inv)}</div>` : ''}</td>
         <td class="wrap">${esc(r.party || '—')}</td><td>${esc(r.cat || '—')}</td>
         <td class="r money">${eur(r.net)}</td><td class="r money faint">${r.vat == null ? '—' : eur(r.vat)}</td><td class="r money">${r.total == null ? '—' : eur(r.total)}</td>
@@ -3245,7 +3249,7 @@ function finEntryForm(kind, e){
   const parties = kind === 'venda' ? state.clients.map(c => c.name) : state.suppliers.map(s => s.name);
   openForm({
     title: e ? `Editar ${K.one}` : `Nova ${K.one}`, submitLabel: e ? 'Guardar' : 'Criar',
-    values: e ? { ...e, vat_rate: String(num(e.vat_rate)) } : { entry_date: todayISO(), vat_rate: '23' },
+    values: e ? { ...e, vat_rate: String(num(e.vat_rate)), paid: e.paid === false ? '0' : '1' } : { entry_date: todayISO(), vat_rate: '23', paid: '1' },
     fields: [
       { name:'entry_date', label:'Data', type:'date', required:true, half:true },
       { name:'invoice_number', label:'N.º da fatura (opcional)', half:true },
@@ -3254,13 +3258,14 @@ function finEntryForm(kind, e){
       { name:'category', label:'Categoria', type:'select', empty:'—', options:K.cats().map(c => [c, c]), half:true },
       { name:'amount_net', label:'Valor sem IVA (€)', type:'number', required:true, half:true },
       { name:'vat_rate', label:'IVA', type:'select', options:[['23','23%'],['13','13%'],['6','6%'],['0','Isento / sem IVA']], half:true },
+      ...paidFields(kind),
       ...(kind === 'despesa' ? [{ name:'withholding_amount', label:'Retenção na fonte (€, opcional)', type:'number', half:true }] : []),
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     calc: v => { const c = entryCalc({ amount_net: v.amount_net, vat_rate: v.vat_rate }); return v.amount_net != null ? `IVA ${eur(c.vat_amount)} · Total <b>${eur(c.total)}</b>` : ''; },
     onSubmit: async v => {
       const c = entryCalc({ amount_net: v.amount_net, vat_rate: v.vat_rate });
-      await save('fin_entries', { ...v, ...c, kind, withholding_amount: num(v.withholding_amount), source: e?.source || 'manual' }, e?.id);
+      await save('fin_entries', { ...v, ...c, ...paidRow(v), kind, withholding_amount: num(v.withholding_amount), source: e?.source || 'manual' }, e?.id);
     },
     onDelete: e ? async () => { await remove('fin_entries', e.id); } : null,
     okMsg: e ? 'Registo atualizado.' : 'Registo criado.',
@@ -3568,6 +3573,17 @@ const tourOf = id => state.tours.find(t => t.id === id);
 const tourEntries = id => state.tour_entries.filter(e => e.tour_id === id)
   .sort((a, b) => String(a.entry_date).localeCompare(String(b.entry_date)) || a.position - b.position || String(a.created_at).localeCompare(String(b.created_at)));
 const signed = e => e.kind === 'credito' ? num(e.amount) : -num(e.amount);
+/* pago / por pagar (débitos e despesas) · recebido / por receber (créditos e vendas) */
+const isIn = k => k === 'credito' || k === 'venda';
+const paidWord = (k, paid) => paid ? (isIn(k) ? 'Recebido' : 'Pago') : (isIn(k) ? 'Por receber' : 'Por pagar');
+const paidOpts = k => [['1', paidWord(k, true)], ['0', paidWord(k, false)]];
+const paidFields = k => [
+  { name:'paid', label:'Estado', type:'select', options: paidOpts(k), half:true },
+  { name:'due_date', label: isIn(k) ? 'Recebimento previsto (opcional)' : 'Pagar até (opcional)', type:'date', half:true, showIf: v => v.paid === '0' },
+];
+const paidRelabel = (form, k) => { const o = form.elements.paid?.options; if(o){ o[0].text = paidWord(k, true); o[1].text = paidWord(k, false); } const l = form.elements.due_date?.closest('.f')?.querySelector('label'); if(l) l.textContent = isIn(k) ? 'Recebimento previsto (opcional)' : 'Pagar até (opcional)'; };
+const paidRow = v => ({ paid: v.paid !== '0', due_date: v.paid === '0' ? (v.due_date || null) : null });
+const paidChip = (tbl, k, e) => e.paid === false ? `<div><button type="button" class="chip warn pchip" data-act="mark-paid" data-tbl="${tbl}" data-id="${e.id}" title="Marcar como ${paidWord(k, true).toLowerCase()}">${paidWord(k, false)}${e.due_date ? ' · ' + esc(fmtShort(e.due_date)) : ''}</button></div>` : '';
 const tourNet = e => num(e.amount) / (1 + num(e.vat_rate) / 100);
 const tourLink = t => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}conta.html?t=${t.share_token}`;
 async function reloadTour(tid){
@@ -3575,7 +3591,7 @@ async function reloadTour(tid){
   if(r.error) throw r.error;
   state.tour_entries = [...state.tour_entries.filter(e => e.tour_id !== tid), ...(r.data || [])]; render();
 }
-function tourBalanceAt(id, date){ return tourEntries(id).filter(e => e.entry_date <= date).reduce((s, e) => s + signed(e), 0); }
+function tourBalanceAt(id, date){ return tourEntries(id).filter(e => e.entry_date <= date && e.paid !== false).reduce((s, e) => s + signed(e), 0); }
 
 // Movimentos da tour que entram no Financeiro (sem IVA nem % Are&Be)
 function tourFinItems(year){
@@ -3585,7 +3601,7 @@ function tourFinItems(year){
     if(t.fin_since && e.entry_date < t.fin_since) return;
     const net = tourNet(e);
     out.push({ kind: e.kind === 'credito' ? 'venda' : 'despesa', date: e.entry_date, net, vat: num(e.amount) - net, total: num(e.amount),
-      desc: e.description || e.category, party: e.entity, cat: e.category, tour: t });
+      desc: e.description || e.category, party: e.entity, cat: e.category, tour: t, id: e.id, paid: e.paid, due_date: e.due_date });
   }));
   return out;
 }
@@ -3601,7 +3617,8 @@ function viewTour(id){
   const cred = all.filter(e => e.kind === 'credito').reduce((s, e) => s + num(e.amount), 0);
   const debAll = all.filter(e => e.kind === 'debito').reduce((s, e) => s + num(e.amount), 0);
   const past = all.filter(e => e.entry_date <= today), future = all.filter(e => e.entry_date > today);
-  const balNow = past.reduce((s, e) => s + signed(e), 0), balEnd = cred - debAll;
+  const balNow = past.filter(e => e.paid !== false).reduce((s, e) => s + signed(e), 0), balEnd = cred - debAll;
+  const unpaid = all.filter(e => e.paid === false), toPay = unpaid.filter(e => e.kind === 'debito').reduce((s, e) => s + num(e.amount), 0), toGet = unpaid.filter(e => e.kind === 'credito').reduce((s, e) => s + num(e.amount), 0);
   const daysLeft = t.end_date ? daysBetween(today, t.end_date) : null;
   // conciliação bancária
   const banks = state.tour_bank_balances.filter(b => b.tour_id === t.id).sort((a, b) => String(b.balance_date).localeCompare(String(a.balance_date)) || String(b.created_at).localeCompare(String(a.created_at)));
@@ -3616,7 +3633,8 @@ function viewTour(id){
   // tabela com saldo corrido
   let run = 0; const rows = all.map(e => { run += signed(e); return { e, bal: run }; });
   let list = rows;
-  if(f) list = list.filter(r => r.e.kind === f);
+  if(f === 'pend') list = list.filter(r => r.e.paid === false);
+  else if(f) list = list.filter(r => r.e.kind === f);
   if(cf) list = list.filter(r => r.e.category === cf);
   if(q) list = list.filter(r => norm(`${r.e.category} ${r.e.entity || ''} ${r.e.description || ''}`).includes(q));
   let lastY = '';
@@ -3624,7 +3642,7 @@ function viewTour(id){
     const y = String(e.entry_date).slice(0, 4), sep = y !== lastY ? `<tr class="ysep"><td colspan="9">${y}</td></tr>` : ''; lastY = y;
     const fut = e.entry_date > today;
     return `${sep}<tr class="${fut ? 'fut' : ''}">
-      <td>${esc(fmtShort(e.entry_date))}${fut ? '<div><span class="chip warn">Previsto</span></div>' : ''}</td>
+      <td>${esc(fmtShort(e.entry_date))}${fut ? '<div><span class="chip warn">Previsto</span></div>' : ''}${paidChip('tour_entries', e.kind, e)}</td>
       <td>${esc(e.category)}${e.auto_calc ? `<div><span class="chip info" title="Calculado automaticamente">auto · ${num(t.arebe_pct)}%</span></div>` : ''}${e.kind === 'credito' && e.ticket_sale ? '<div class="fin-off">bilhetes</div>' : ''}</td><td class="wrap">${esc(e.entity || '—')}</td>
       <td class="wrap desc">${e.description ? esc(e.description).split('\n').join('<br>') : '<span class="faint">—</span>'}${e.file_path ? `<div><button class="link u" data-act="tentry-file" data-id="${e.id}" style="font-size:12px">${icon('doc')} ${esc(e.file_name || 'fatura')}</button></div>` : ''}</td>
       <td class="r money pos">${e.kind === 'credito' ? eur(e.amount) : ''}</td>
@@ -3641,9 +3659,9 @@ function viewTour(id){
       <button class="btn primary" data-act="new-tour-entry" data-id="${t.id}">${icon('plus')}Movimento</button></div>
     ${tours.length > 1 ? `<div class="bar">${tours.map(x => `<a class="btn sm ${x.id === t.id ? 'primary' : ''}" href="#/tour/${x.id}">${esc(x.name)}</a>`).join('')}<span class="sp"></span><button class="btn sm ghost" data-act="new-tour">${icon('plus')}Nova conta corrente</button></div>` : ''}
     ${tourTabs()}${tab !== 'cc' ? (tab === 'res' ? tourResultsCard(t) + salasCard(t) : tourSalesView(t)) : `<div class="kpis">
-      <div class="kpi"><span>Faturação (créditos)</span><strong>${eur(cred)}</strong><small class="fk">${all.filter(e => e.kind === 'credito').length} entradas</small></div>
-      <div class="kpi"><span>Despesas (débitos)</span><strong>${eur(debAll)}</strong><small class="fk">${future.length ? `inclui ${eur(future.filter(e => e.kind === 'debito').reduce((s, e) => s + num(e.amount), 0))} previstos` : `${all.filter(e => e.kind === 'debito').length} saídas`}</small></div>
-      <div class="kpi hl"><span>Saldo hoje</span><strong>${eur(balNow)}</strong><small class="fk">movimentos até ${esc(fmtShort(today))}</small></div>
+      <div class="kpi"><span>Faturação (créditos)</span><strong>${eur(cred)}</strong><small class="fk">${toGet ? `${eur(toGet)} por receber` : `${all.filter(e => e.kind === 'credito').length} entradas`}</small></div>
+      <div class="kpi"><span>Despesas (débitos)</span><strong>${eur(debAll)}</strong><small class="fk">${[toPay ? `${eur(toPay)} por pagar` : '', future.length ? `inclui ${eur(future.filter(e => e.kind === 'debito').reduce((s, e) => s + num(e.amount), 0))} previstos` : ''].filter(Boolean).join(' · ') || `${all.filter(e => e.kind === 'debito').length} saídas`}</small></div>
+      <div class="kpi hl"><span>Saldo hoje</span><strong>${eur(balNow)}</strong><small class="fk">${unpaid.length ? 'pago e recebido' : 'movimentos'} até ${esc(fmtShort(today))}</small></div>
       <div class="kpi ${balEnd < 0 ? 'bad' : ''}"><span>Saldo final previsto</span><strong>${eur(balEnd)}</strong><small class="fk">${future.length ? `depois de ${future.length} movimento${future.length === 1 ? '' : 's'} previsto${future.length === 1 ? '' : 's'} (${future.map(e => esc(e.category)).join(', ')})` : 'igual ao saldo de hoje'}</small></div>
     </div>
     ${tourExpensesCards(t)}
@@ -3664,7 +3682,7 @@ function viewTour(id){
         ${ents.length ? `<div class="sec-title" style="margin-top:16px">Faturação por entidade</div><div class="catbars">${ents.slice(0, 6).map(([c, v]) => `<div class="cb"><span>${esc(c)}</span><div class="fbar"><i style="width:${Math.max(2, v / ents[0][1] * 100)}%;background:var(--ok)"></i></div><b class="money">${eur(v)}</b></div>`).join('')}</div>` : ''}
       </div>
     </div>
-    <div class="bar">${seg('tourF', [['','Tudo'],['credito','Créditos'],['debito','Débitos']])}
+    <div class="bar">${seg('tourF', [['','Tudo'],['credito','Créditos'],['debito','Débitos'],['pend',`Por pagar / receber${unpaid.length ? ' · ' + unpaid.length : ''}`]])}
       <select class="plain" data-uisel="tourCat"><option value="">Todas as categorias</option>${usedCats.map(c => `<option ${cf === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
       <label class="search">${icon('search')}<input id="tourQ" data-ui="tourQ" placeholder="Entidade ou descrição" value="${esc(ui.tourQ || '')}"></label></div>
     <div class="card"><div style="overflow-x:auto"><table class="taxtbl tourtbl">
@@ -3672,7 +3690,7 @@ function viewTour(id){
       <tbody>${body || '<tr><td colspan="9"><div class="empty">Sem movimentos com estes filtros.</div></td></tr>'}</tbody>
       <tfoot><tr class="trow"><td colspan="4">Total${f || cf || q ? ' (filtrado)' : ''}</td><td class="r money">${eur(list.filter(r => r.e.kind === 'credito').reduce((s, r) => s + num(r.e.amount), 0))}</td><td class="r money">${eur(list.filter(r => r.e.kind === 'debito').reduce((s, r) => s + num(r.e.amount), 0))}</td><td class="r money">${f || cf || q ? '' : eur(balEnd)}</td><td colspan="2"></td></tr></tfoot>
     </table></div>
-    <div class="faint" style="font-size:12px;margin-top:10px">Valores com IVA, tal como pagos/recebidos. Os movimentos desde ${t.fin_since ? esc(fmtDate(t.fin_since)) : 'o início'} entram no Financeiro da Are&amp;Be (vendas a ${'6%'} e despesas com a taxa de cada movimento), exceto IVA e % Are&amp;Be. Movimentos com data futura contam como previstos.</div></div>`}`;
+    <div class="faint" style="font-size:12px;margin-top:10px">Valores com IVA, tal como pagos/recebidos. Os movimentos desde ${t.fin_since ? esc(fmtDate(t.fin_since)) : 'o início'} entram no Financeiro da Are&amp;Be (vendas a ${'6%'} e despesas com a taxa de cada movimento), exceto IVA e % Are&amp;Be. Movimentos com data futura contam como previstos. O saldo de hoje e a conciliação só contam o que já está pago ou recebido; carrega em “Por pagar” para marcar como pago.</div></div>`}`;
 }
 
 function tourForm(t){
@@ -3703,7 +3721,7 @@ function tourEntryForm(tourId, e){
   openForm({
     title: e ? 'Editar movimento' : 'Novo movimento', submitLabel: e ? 'Guardar' : 'Adicionar',
     intro: auto ? `Valor calculado automaticamente: <b>${num(t?.arebe_pct)}%</b> da venda de bilhetes (com IVA). Atualiza-se sozinho a cada venda. Para mudar a percentagem, usa "Editar" na tour.` : '',
-    values: e ? { ...e, vat_rate: String(num(e.vat_rate)) } : { entry_date: todayISO(), kind: 'debito', category: 'Material', vat_rate: '23', in_finance: true, ticket_sale: true },
+    values: e ? { ...e, vat_rate: String(num(e.vat_rate)), paid: e.paid === false ? '0' : '1' } : { entry_date: todayISO(), kind: 'debito', category: 'Material', vat_rate: '23', in_finance: true, ticket_sale: true, paid: '1' },
     fields: [
       { name:'entry_date', label:'Data', type:'date', required:true, half:true },
       { name:'kind', label:'Movimento', type:'select', options:[['debito','Débito · despesa / saída'],['credito','Crédito · venda / entrada']], half:true },
@@ -3713,19 +3731,21 @@ function tourEntryForm(tourId, e){
       { name:'description', label:'Descrição', type:'textarea' },
       { name:'amount', label: auto ? 'Valor (calculado automaticamente)' : 'Valor com IVA (€)', type:'number', required:!auto, half:true },
       { name:'vat_rate', label:'Taxa de IVA', type:'select', options:VAT_OPTS, half:true },
+      ...paidFields(e?.kind || 'debito'),
       { name:'ticket_sale', label:`Venda de bilhetes (conta para os ${num(t?.arebe_pct)}% da Are&Be)`, type:'checkbox', showIf: v => v.kind === 'credito' },
       { name:'in_finance', label:'Contar no Financeiro da Are&Be', type:'checkbox' },
       { name:'notes', label:'Notas internas', type:'textarea' },
     ],
     onChange: (form, v, ev) => {
       const n = ev?.target?.name;
+      if(n === 'kind') paidRelabel(form, v.kind);
       if(n === 'kind' && v.kind === 'credito'){ form.elements.category.value = 'Vendas'; form.elements.vat_rate.value = '6'; form.elements.ticket_sale.checked = true; }
       if(n === 'category'){ form.elements.vat_rate.value = String(tourDefRate(v.category, v.kind)); if(v.category === 'Vendas') form.elements.kind.value = 'credito'; if(TOUR_NOFIN.includes(v.category)) form.elements.in_finance.checked = false; }
     },
     calc: v => { if(v.amount == null) return ''; const net = num(v.amount) / (1 + num(v.vat_rate) / 100); return `Sem IVA <b>${eur(net)}</b> · IVA ${eur(num(v.amount) - net)}${TOUR_NOFIN.includes(v.category) ? ' · este tipo não entra no Financeiro' : ''}${t?.fin_since && v.entry_date && v.entry_date < t.fin_since ? ' · data anterior ao início do Financeiro' : ''}`; },
     onSubmit: async v => {
       const pos = e ? e.position : Math.max(0, ...state.tour_entries.filter(x => x.tour_id === tourId).map(x => x.position || 0)) + 1;
-      const row = { ...v, show_id: v.show_id || null, tour_id: tourId, vat_rate: +v.vat_rate || 0, amount: Math.abs(num(v.amount)), position: pos, ticket_sale: v.kind === 'credito' && !!v.ticket_sale };
+      const row = { ...v, ...paidRow(v), show_id: v.show_id || null, tour_id: tourId, vat_rate: +v.vat_rate || 0, amount: Math.abs(num(v.amount)), position: pos, ticket_sale: v.kind === 'credito' && !!v.ticket_sale };
       if(auto) delete row.amount;
       await save('tour_entries', row, e?.id);
       await reloadTour(tourId);
@@ -6204,8 +6224,8 @@ function comIndicators(){
 /* =====================================================================
    CATÁLOGO · criadores, artistas, espetáculos, campanhas e serviços
    ===================================================================== */
-const CAT_KINDS = [['criador', 'Criadores de conteúdos', 'Criador de conteúdos'], ['artista', 'Artistas de música', 'Artista de música'], ['espetaculo', 'Espetáculos', 'Espetáculo'], ['campanha', 'Campanhas', 'Campanha'], ['servico', 'Serviços', 'Serviço']];
-const catKindLbl = k => (CAT_KINDS.find(x => x[0] === k) || [])[2] || k;
+const CAT_KINDS = [['criador', 'Criadores de conteúdo', 'Criador de conteúdo'], ['artista', 'Artistas', 'Artista'], ['campanha', 'Campanhas', 'Campanha'], ['servico', 'Serviços', 'Serviço']];
+const catKindLbl = k => (CAT_KINDS.find(x => x[0] === k) || [])[2] || (k === 'espetaculo' ? 'Artista' : k);
 const NETS = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube' };
 const FMTS = { publicacao: 'Publicação', reel: 'Reel', story: 'Story', mencao: 'Menção' };
 const NET_FMTS = { instagram: ['publicacao', 'reel', 'story'], tiktok: ['publicacao', 'reel', 'story'], youtube: ['mencao'] };
@@ -6216,6 +6236,33 @@ const compact = n => { n = num(n); if(n >= 1e6) return (n / 1e6).toFixed(n >= 1e
 const followersOf = it => (it.socials || []).reduce((s, x) => s + num(x.followers), 0);
 const engOf = m => { const base = num(m.reach) || num(m.views); const e = num(m.likes) + num(m.comments) + num(m.shares) + num(m.saves); return base && e ? e / base * 100 : null; };
 const catLink = it => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}kit.html?t=${it.share_token}`;
+const colLink = c => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}catalogo.html?t=${c.share_token}`;
+const isShowKind = k => ['artista', 'espetaculo', 'servico', 'campanha'].includes(k);
+const eur0 = v => v == null || v === '' ? '' : String(Math.round(num(v))).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €';
+const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/])([A-Za-z0-9_-]{11})/) || [])[1];
+// visão geral por rede ⇄ texto editável
+function insightsToText(x){
+  if(!x) return '';
+  const L = [];
+  if(x.period) L.push(`Período: ${x.period}`);
+  (x.metrics || []).forEach(m => L.push(`${m.label}: ${num(m.value).toLocaleString('pt-PT')}${m.delta ? ` (${m.delta})` : ''}`));
+  (x.groups || []).forEach(g => { L.push('', `# ${g.title}`); (g.rows || []).forEach(r => L.push(`${r.label}: ${String(r.pct).replace('.', ',')}`)); });
+  return L.join(NL);
+}
+function textToInsights(net, t){
+  const out = { network: net, period: '', metrics: [], groups: [] }; let g = null;
+  String(t || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(l => {
+    if(l.startsWith('#')){ g = { title: l.replace(/^#+/, '').trim(), rows: [] }; out.groups.push(g); return; }
+    const i = l.lastIndexOf(':'); if(i < 1) return;
+    const k = l.slice(0, i).trim(), rest = l.slice(i + 1).trim();
+    if(!g && /^per[ií]odo$/i.test(k)){ out.period = rest; return; }
+    const m = rest.match(/^([0-9.,\s]+)\s*(?:\(([^)]*)\))?/); if(!m) return;
+    const raw = m[1].replace(/\s/g, '');
+    if(g){ const v = parseFloat(raw.replace(/[.](?=[0-9]{3}(?:[^0-9]|$))/g, '').replace(',', '.')); if(Number.isFinite(v)) g.rows.push({ label: k, pct: v }); }
+    else { const v = Math.round(parseFloat(raw.replace(/[.]/g, '').replace(',', '.'))); if(Number.isFinite(v)) out.metrics.push({ label: k, value: v, ...(m[2] ? { delta: m[2].trim() } : {}) }); }
+  });
+  return out.metrics.length || out.groups.length ? out : null;
+}
 const catUploadLink = it => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}criador.html?t=${it.upload_token}`;
 // reduz fotografias grandes antes de enviar (mantém o original se o browser não o conseguir ler)
 async function shrinkImage(file, max = 2400){
@@ -6254,13 +6301,57 @@ function viewCatalogo(id){
       <div class="cc-b"><div class="cc-k">${esc(catKindLbl(it.kind))}${it.status === 'inativo' ? ' · inativo' : ''}</div><b>${esc(it.name)}</b>${it.tagline ? `<small>${esc(it.tagline)}</small>` : ''}
         <div class="cc-m">${fol ? `<span>${compact(fol)} seguidores</span>` : ''}${stats ? `<span>${stats} estatística${stats === 1 ? '' : 's'}</span>` : ''}${it.share_enabled ? '<span class="pos">kit partilhado</span>' : ''}</div></div></a>`; };
   const groups = k ? [[k, list]] : CAT_KINDS.map(([kk]) => [kk, list.filter(x => x.kind === kk)]).filter(g => g[1].length);
-  return `<div class="top"><div><h1>Catálogo</h1><div class="sub">Toda a oferta da Are&amp;Be: criadores de conteúdos, artistas, espetáculos, campanhas e serviços.</div></div><span class="sp"></span>
+  return `<div class="top"><div><h1>Catálogo</h1><div class="sub">Toda a oferta da Are&amp;Be: criadores de conteúdo, artistas, campanhas e serviços.</div></div><span class="sp"></span>
       <button class="btn primary" data-act="cat-new" data-kind="${esc(k || 'criador')}">${icon('plus')}Novo</button></div>
     ${pend.length ? `<div class="note" style="margin-bottom:14px">${icon('bell')} <b>${pend.length}</b> envio${pend.length === 1 ? '' : 's'} de criadores à espera de aprovação.</div>` : ''}
     <div class="bar">${seg('catKind', [['', 'Tudo'], ...CAT_KINDS.map(([v, l]) => [v, l])])}</div>
     <div class="bar">${seg('catSt', [['ativo', 'Ativos'], ['inativo', 'Inativos'], ['todos', 'Todos']])}<label class="search">${icon('search')}<input id="catQ" data-ui="catQ" placeholder="Nome, @, cidade" value="${esc(ui.catQ || '')}"></label></div>
     ${groups.length ? groups.map(([kk, l]) => `${k ? '' : `<h2 class="ind-h">${esc((CAT_KINDS.find(x => x[0] === kk) || [])[1])} <span class="faint">${l.length}</span></h2>`}<div class="catgrid">${l.map(card).join('')}</div>`).join('')
-      : `<div class="card"><div class="empty">Nada ${st === 'inativo' ? 'inativo ' : ''}nesta categoria. ${st === 'ativo' ? 'Carreguem em “Novo” para acrescentar.' : ''}</div></div>`}`;
+      : `<div class="card"><div class="empty">Nada ${st === 'inativo' ? 'inativo ' : ''}nesta categoria. ${st === 'ativo' ? 'Carreguem em “Novo” para acrescentar.' : ''}</div></div>`}
+    ${collectionsCard()}`;
+}
+function colItems(c){
+  const ids = c.item_ids || [];
+  return ids.length ? ids.map(id => byId('catalog_items', id)).filter(x => x && x.status === 'ativo')
+    : state.catalog_items.filter(x => x.status === 'ativo' && (c.kinds || []).includes(x.kind)).sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name, 'pt'));
+}
+function collectionsCard(){
+  const cols = state.catalog_collections || [];
+  return `<div class="card" style="margin-top:22px"><h3>${icon('send')}Catálogos para partilhar <button class="btn sm" data-act="col-new" style="margin-left:auto">${icon('plus')}Catálogo</button></h3>
+    <p class="muted" style="font-size:13.5px;margin:0 0 10px">Páginas geradas a partir das fichas ativas, com o design da Are&amp;Be. Cada catálogo tem o seu link e PDF; escolhem se mostra valores e condições. Quando atualizam uma ficha, o catálogo atualiza-se sozinho.</p>
+    ${cols.length ? `<div class="rows">${cols.map(c => { const n = colItems(c).length;
+      return `<div class="row"><div class="t"><b>${esc(c.name)}</b><div class="s">${n} ${n === 1 ? 'ficha' : 'fichas'} · ${(c.item_ids || []).length ? 'seleção' : (c.kinds || []).map(k => (CAT_KINDS.find(x => x[0] === k) || [])[1] || k).join(', ').toLowerCase()} · ${c.show_prices ? '<b>com valores</b>' : 'sem valores'}${c.show_conditions ? ' · com condições' : ''}${c.share_enabled ? '' : ' · <span class="faint">link desativado</span>'}</div></div>
+        ${c.share_enabled ? `<button class="btn sm" data-act="copy" data-text="${esc(colLink(c))}">${icon('copy')}Link</button><a class="btn sm ghost" href="${esc(colLink(c))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a><a class="btn sm ghost" href="${esc(colLink(c))}&pdf=1" target="_blank" rel="noopener">${icon('download')}PDF</a>` : ''}
+        <button class="icon-btn" data-act="col-edit" data-id="${c.id}" title="Editar">${icon('edit')}</button></div>`; }).join('')}</div>` : '<div class="empty">Ainda sem catálogos. Criem por exemplo “Catálogo de Artistas 2027”, com e sem valores.</div>'}</div>`;
+}
+function collectionForm(c){
+  const items = state.catalog_items.filter(x => x.status === 'ativo').sort((a, b) => a.kind.localeCompare(b.kind) || (a.position - b.position) || a.name.localeCompare(b.name, 'pt'));
+  const v = c ? { ...c, kind: (c.kinds || [])[0] || 'artista', all: !(c.item_ids || []).length } : { kind: 'artista', all: true, show_prices: false, show_conditions: false, share_enabled: true, title: 'O nosso ritmo é Are&Be.', conditions: 'Estadia e alimentação de toda a comitiva ficam a cargo do promotor, para todos os artistas do catálogo.' };
+  items.forEach(x => { v['i_' + x.id] = c ? (c.item_ids || []).includes(x.id) : false; });
+  openForm({
+    title: c ? `Editar · ${c.name}` : 'Novo catálogo', submitLabel: c ? 'Guardar' : 'Criar',
+    intro: 'O link mostra as fichas ativas com fotografia, apresentação, formato e o botão para ouvir/ver. Os preços e as condições só aparecem se os ativarem aqui.',
+    values: v,
+    fields: [
+      { name:'name', label:'Nome (aparece no topo e no PDF)', required:true, placeholder:'Ex.: Catálogo de Artistas 2027' },
+      { name:'title', label:'Título', placeholder:'Ex.: O nosso ritmo é Are&Be.' },
+      { name:'intro', label:'Texto de abertura', type:'textarea' },
+      { name:'kind', label:'Tipo de fichas', type:'select', options: CAT_KINDS.map(([k, l]) => [k, l]), half:true },
+      { name:'all', label:'Incluir todas as fichas ativas deste tipo', type:'checkbox', half:true },
+      ...items.map(x => ({ name: 'i_' + x.id, label: x.name, type:'checkbox', half:true, showIf: f => !f.all && f.kind === x.kind })),
+      { name:'show_prices', label:'Mostrar valores (+ IVA)', type:'checkbox', half:true },
+      { name:'show_conditions', label:'Mostrar condições e comitiva', type:'checkbox', half:true },
+      { name:'conditions', label:'Nota geral de condições', type:'textarea', showIf: f => f.show_conditions },
+      { name:'share_enabled', label:'Link ativo', type:'checkbox' },
+    ],
+    onSubmit: async x => {
+      const ids = x.all ? [] : items.filter(it => it.kind === x.kind && x['i_' + it.id]).map(it => it.id);
+      await save('catalog_collections', { name: x.name.trim(), title: x.title || null, intro: x.intro || null, kinds: [x.kind], item_ids: ids, show_prices: !!x.show_prices, show_conditions: !!x.show_conditions, conditions: x.conditions || null, share_enabled: !!x.share_enabled, updated_at: new Date().toISOString() }, c?.id);
+    },
+    onDelete: c ? async () => { await remove('catalog_collections', c.id); } : null,
+    deleteConfirm: 'O link deste catálogo deixa de funcionar (as fichas ficam). Carrega de novo para confirmar.',
+    okMsg: c ? 'Catálogo guardado.' : 'Catálogo criado. Copiem o link ou abram o PDF.',
+  });
 }
 const initials = s => String(s || '?').split(/ +/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
@@ -6270,7 +6361,23 @@ function viewCatItem(id){
   const m = catMedia(id), pend = m.filter(x => x.status === 'pendente').sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   const photos = m.filter(x => x.kind === 'foto' && x.status === 'aprovada').sort((a, b) => (b.featured - a.featured) || (a.position - b.position) || String(b.created_at).localeCompare(String(a.created_at)));
   const stats = m.filter(x => x.kind === 'estatistica' && x.status === 'aprovada');
-  const isCr = it.kind === 'criador', canUpload = ['criador', 'artista'].includes(it.kind);
+  const isCr = it.kind === 'criador', canUpload = ['criador', 'artista'].includes(it.kind), isShow = isShowKind(it.kind);
+  const fms = (it.formats || []).filter(f => f && f.name), vids = (it.videos || []).filter(v => v && v.url);
+  const visChip = (k, on, lbl) => `<button class="chip ${on ? 'ok' : ''} pchip" data-act="cat-vis" data-id="${it.id}" data-k="${k}" title="Carregar para ${on ? 'esconder' : 'mostrar'}">${lbl}: ${on ? 'visível no kit' : 'oculto no kit'}</button>`;
+  const insCard = isCr ? `<div class="card" style="margin-bottom:16px"><h3>${icon('chart')}Visão geral da conta <span class="faint" style="font-weight:500">dados das plataformas</span><button class="btn sm" data-act="cat-insights" data-id="${it.id}" style="margin-left:auto">${icon('edit')}Atualizar</button></h3>
+      ${(it.insights || []).length ? `<div class="grid g2">${it.insights.map(x => `<div><div class="sec-title" style="margin-top:0">${NETS[x.network] || esc(x.network)}${x.period ? ` <span class="faint" style="font-weight:400;text-transform:none">· ${esc(x.period)}</span>` : ''}</div>
+        <div class="rows">${(x.metrics || []).map(m => `<div class="row"><div class="t">${esc(m.label)}</div><span class="money">${num(m.value).toLocaleString('pt-PT')}${m.delta ? ` <small class="pos">${esc(m.delta)}</small>` : ''}</span></div>`).join('')}</div>
+        ${(x.groups || []).map(g => `<div class="faint" style="font-size:12px;margin-top:10px">${esc(g.title)}</div><div style="font-size:13.5px">${(g.rows || []).map(r => `${esc(r.label)} <b>${String(r.pct).replace('.', ',')}%</b>`).join(' · ')}</div>`).join('')}</div>`).join('')}</div>`
+        : '<div class="empty">Sem visão geral. Carreguem em “Atualizar” e copiem os números dos insights (alcance, visualizações, faixa etária, cidades, género).</div>'}</div>` : '';
+  const showCard = isShow ? `<div class="card" style="margin-bottom:16px"><h3>${icon('star')}${it.kind === 'servico' ? 'Formatos e venda' : 'Espetáculo e venda'}<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${visChip('show_prices', it.show_prices, 'Preços')}${visChip('show_conditions', it.show_conditions, 'Condições')}</span></h3>
+      ${fms.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Formato</th><th class="r">Comitiva</th><th class="r">Preço (+ IVA)</th><th>Notas</th></tr></thead><tbody>${fms.map(f => `<tr><td><b>${esc(f.name)}</b>${f.desc ? `<div class="faint" style="font-size:12px">${esc(f.desc)}</div>` : ''}</td><td class="r">${f.crew ? esc(f.crew) + ' pessoas' : '—'}</td><td class="r money">${f.price != null && f.price !== '' ? eur0(f.price) : '—'}</td><td>${esc(f.note || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sem formatos. Acrescentem em Editar (ex.: Quinteto, 7 pessoas, 5500 €).</div>'}
+      <div class="grid g2" style="margin-top:12px">
+        <div><div class="sec-title" style="margin-top:0">Ouvir / ver</div>${vids.length ? `<div class="rows">${vids.map(v => `<div class="row"><div class="t"><a class="u" href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.title || v.url)}</a><div class="s">${ytId(v.url) ? 'YouTube' : esc(String(v.url).replace(/^https?:[/][/](www[.])?/, '').split('/')[0])}</div></div></div>`).join('')}</div>` : '<p class="faint" style="margin:0">Sem vídeos.</p>'}
+          <div class="sec-title">Rider técnico</div>${it.rider_path ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><a class="btn sm" href="${esc(catImg(it.rider_path))}" target="_blank" rel="noopener">${icon('doc')}${esc(it.rider_name || 'Rider')}</a><label class="btn sm ghost" style="cursor:pointer">Substituir<input type="file" accept=".pdf,image/*" hidden data-catrider="${it.id}"></label><button class="btn sm ghost danger" data-act="cat-rider-off" data-id="${it.id}">Retirar</button></div>`
+            : `<label class="btn sm" style="cursor:pointer">${icon('plus')}Carregar rider (PDF)<input type="file" accept=".pdf,image/*" hidden data-catrider="${it.id}"></label>`}</div>
+        <div><div class="sec-title" style="margin-top:0">Condições de venda</div>${it.conditions ? `<p style="white-space:pre-wrap;margin:0">${esc(it.conditions)}</p>` : '<p class="faint" style="margin:0">Sem condições. Acrescentem em Editar.</p>'}</div>
+      </div>
+      <div class="faint" style="font-size:12px;margin-top:10px">Os preços e as condições só aparecem no link desta ficha quando estão “visíveis”. Nos catálogos partilháveis, quem decide é cada catálogo (com ou sem valores).</div></div>` : '';
   const fol = followersOf(it);
   const avatar = it.avatar_path || it.cover_path || photos[0]?.file_path;
   const statRows = (net, fmt) => stats.filter(x => x.network === net && x.format === fmt).sort((a, b) => String(b.post_date || b.created_at).localeCompare(String(a.post_date || a.created_at)));
@@ -6293,13 +6400,15 @@ function viewCatItem(id){
       <button class="btn" data-act="cat-status" data-id="${it.id}">${it.status === 'ativo' ? 'Passar a inativo' : 'Reativar'}</button>
       <button class="btn" data-act="cat-edit" data-id="${it.id}">${icon('edit')}Editar</button>
       ${canUpload ? `<button class="btn" data-act="cat-uplink" data-id="${it.id}">${icon('users')}Link para ${isCr ? 'o criador' : 'o artista'}</button>` : ''}
-      <button class="btn primary" data-act="cat-share" data-id="${it.id}">${icon('send')}${isCr ? 'Partilhar media kit' : 'Partilhar'}</button></div>
+      <button class="btn primary" data-act="cat-share" data-id="${it.id}">${icon('send')}${isCr ? 'Partilhar media kit' : 'Partilhar ficha'}</button></div>
     ${it.status === 'inativo' ? '<div class="note" style="margin-bottom:14px">Inativo: fica no catálogo para consulta, mas não aparece nos ativos.</div>' : ''}
     <div class="kpis">
+      ${isShow ? `<div class="kpi hl"><span>${fms.length > 1 ? 'Preço desde' : 'Preço'} · + IVA</span><strong>${fms.some(f => f.price != null && f.price !== '') ? eur0(Math.min(...fms.filter(f => f.price != null && f.price !== '').map(f => num(f.price)))) : '—'}</strong><small class="fk">${fms.map(f => esc(f.name)).join(' · ') || 'sem formatos'}${it.show_prices ? ' · visível' : ' · oculto no kit'}</small></div>
+      <div class="kpi"><span>Comitiva</span><strong>${fms.some(f => f.crew) ? fms.filter(f => f.crew).map(f => f.crew).join(' / ') : '—'}</strong><small class="fk">pessoas</small></div>` : ''}
       ${isCr ? `<div class="kpi hl"><span>Seguidores</span><strong>${fol ? compact(fol) : '—'}</strong><small class="fk">${(it.socials || []).filter(s => s.handle || s.followers).map(s => `${NETS[s.network] || s.network} ${s.followers ? compact(s.followers) : ''}`).join(' · ') || 'acrescentem em Editar'}</small></div>
       <div class="kpi"><span>Estatísticas aprovadas</span><strong>${stats.length}</strong><small class="fk">${[...new Set(stats.map(s => NETS[s.network]))].join(', ') || 'ainda nenhuma'}</small></div>` : ''}
       <div class="kpi"><span>Fotografias</span><strong>${photos.length}</strong><small class="fk">${pend.length ? pend.length + ' por aprovar' : 'aprovadas'}</small></div>
-      <div class="kpi"><span>Media kit</span><strong style="font-size:18px">${it.share_enabled ? 'Partilhado' : 'Privado'}</strong><small class="fk">${it.share_enabled ? `<button class="link u" data-act="copy" data-text="${esc(catLink(it))}">copiar link</button> · <a class="u" href="${esc(catLink(it))}" target="_blank" rel="noopener">abrir</a>` : 'ativem em Partilhar'}</small></div>
+      <div class="kpi"><span>${isCr ? 'Media kit' : 'Ficha pública'}</span><strong style="font-size:18px">${it.share_enabled ? 'Partilhado' : 'Privado'}</strong><small class="fk">${it.share_enabled ? `<button class="link u" data-act="copy" data-text="${esc(catLink(it))}">copiar link</button> · <a class="u" href="${esc(catLink(it))}" target="_blank" rel="noopener">abrir</a>` : 'ativem em Partilhar'}</small></div>
     </div>
     ${pend.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('bell')}Por aprovar <span class="chip warn">${pend.length}</span>${pend.filter(x => x.kind === 'foto').length > 1 ? `<button class="btn sm" data-act="cat-ok-photos" data-id="${it.id}" style="margin-left:auto">${icon('check')}Aprovar todas as fotografias</button>` : ''}</h3><div class="rows">${pend.map(pendRow).join('')}</div></div>` : ''}
     <div class="grid g2" style="margin-bottom:16px">
@@ -6309,13 +6418,15 @@ function viewCatItem(id){
         ${(it.socials || []).some(s => s.handle) ? `<div class="sec-title">Redes</div><div class="rows">${(it.socials || []).filter(s => s.handle).map(s => `<div class="row"><div class="t"><b>${NETS[s.network] || esc(s.network)}</b><div class="s">${s.url ? `<a class="u" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.handle)}</a>` : esc(s.handle)}</div></div><span class="money">${s.followers ? compact(s.followers) : ''}</span></div>`).join('')}</div>` : ''}
         ${(it.works || []).length ? `<div class="sec-title">Trabalhos e marcas</div><div class="rows">${it.works.map(w => `<div class="row"><div class="t"><b>${esc(w.brand)}</b>${w.desc ? `<div class="s">${esc(w.desc)}</div>` : ''}</div></div>`).join('')}</div>` : ''}
       </div>
-      <div class="card"><h3>${icon('star')}Interno <span class="chip" style="margin-left:auto">nunca aparece no media kit</span></h3>
+      <div class="card"><h3>${icon('star')}Interno <span class="chip" style="margin-left:auto">${isCr ? 'contactos e notas nunca aparecem' : 'nunca aparece no kit'}</span></h3>
         ${it.contact_name || it.contact_email || it.contact_phone ? `<div class="sec-title" style="margin-top:0">Contacto</div><p style="margin:0 0 10px">${esc(it.contact_name || '')}${it.contact_email ? `<br><a class="u" href="mailto:${esc(it.contact_email)}">${esc(it.contact_email)}</a>` : ''}${it.contact_phone ? `<br><a class="u" href="tel:${esc(String(it.contact_phone).replace(/[^+0-9]/g, ''))}">${esc(it.contact_phone)}</a>` : ''}</p>` : ''}
-        ${(it.prices || []).length ? `<div class="sec-title">Preços</div><div class="rows">${it.prices.map(p => `<div class="row"><div class="t">${esc(p.label)}</div><span class="money">${esc(p.value)}</span></div>`).join('')}</div>` : '<p class="faint" style="margin:0 0 10px">Sem preços registados.</p>'}
+        ${isCr ? `<div style="margin-bottom:6px">${visChip('show_prices', it.show_prices, 'Preços')}</div>` : ''}
+        ${(it.prices || []).length ? `<div class="sec-title">${isShow ? 'Valores internos (cachê, custos)' : 'Preços'}</div><div class="rows">${it.prices.map(p => `<div class="row"><div class="t">${esc(p.label)}</div><span class="money">${esc(p.value)}</span></div>`).join('')}</div>` : '<p class="faint" style="margin:0 0 10px">Sem preços registados.</p>'}
         ${it.internal_notes ? `<div class="sec-title">Notas</div><p style="white-space:pre-wrap;margin:0">${esc(it.internal_notes)}</p>` : ''}
       </div>
     </div>
-    ${isCr ? `<div class="card" style="margin-bottom:16px"><h3>${icon('chart')}Estatísticas <button class="btn sm" data-act="cat-stat-new" data-id="${it.id}" style="margin-left:auto">${icon('plus')}Estatística</button></h3>
+    ${showCard}${insCard}
+    ${isCr ? `<div class="card" style="margin-bottom:16px"><h3>${icon('chart')}Estatísticas por publicação <button class="btn sm" data-act="cat-stat-new" data-id="${it.id}" style="margin-left:auto">${icon('plus')}Estatística</button></h3>
       ${stats.length ? statTables : '<div class="empty">Ainda sem estatísticas aprovadas. O criador envia-as pelo link, ou acrescentem aqui.</div>'}
       <div class="faint" style="font-size:12px;margin-top:10px">Envolvimento = (gostos + comentários + partilhas + guardados) ÷ alcance (ou visualizações, se não houver alcance).</div></div>` : ''}
     <div class="card"><h3>${icon('folder')}Fotografias <span class="faint" style="font-weight:500">${photos.length}</span><label class="btn sm" style="margin-left:auto;cursor:pointer">${icon('plus')}Carregar<input type="file" accept="image/*" multiple hidden data-catphotos="${it.id}"></label></h3>
@@ -6329,8 +6440,12 @@ function catItemForm(it, kind){
   const v = it ? { ...it } : { kind: kind || 'criador', status: 'ativo' };
   Object.keys(NETS).forEach(n => { v[n + '_h'] = so(n).handle || ''; v[n + '_f'] = so(n).followers ?? ''; v[n + '_u'] = so(n).url || ''; });
   v.works_txt = (it?.works || []).map(w => w.desc ? `${w.brand} — ${w.desc}` : w.brand).join(NL);
-  v.prices_txt = (it?.prices || []).map(p => `${p.label} — ${p.value}`).join(NL);
+  v.prices_txt = v.prices_txt2 = (it?.prices || []).map(p => `${p.label} — ${p.value}`).join(NL);
   v.tags_txt = (it?.tags || []).join(', ');
+  v.formats_txt = (it?.formats || []).map(f => [f.name, f.crew ?? '', f.price ?? (f.note || ''), f.desc || ''].join(' | ').replace(/( [|] )+$/, '')).join(NL);
+  v.videos_txt = (it?.videos || []).map(x => x.title && x.title !== 'Ouvir' ? `${x.title} — ${x.url}` : x.url).join(NL);
+  v.hero_pos = it?.hero_pos || '';
+  if(!it){ v.show_prices = false; v.show_conditions = false; }
   const isSoc = x => ['criador', 'artista'].includes(x.kind);
   openForm({
     title: it ? `Editar · ${it.name}` : 'Novo no catálogo', submitLabel: it ? 'Guardar' : 'Criar',
@@ -6343,7 +6458,14 @@ function catItemForm(it, kind){
       { name:'city', label:'Cidade / zona', half:true },
       { name:'tags_txt', label:'Temas', half:true, placeholder:'humor, lifestyle, família' },
       { name:'bio', label:'Apresentação', type:'textarea', hint:'Aparece no media kit.' },
-      { name:'audience', label:'Público', type:'textarea', placeholder:'Ex.: 70% mulheres, 25–34 anos, Lisboa e Porto', showIf: isSoc },
+      { name:'audience', label:'Público', type:'textarea', placeholder:'Ex.: 70% mulheres, 25–34 anos, Lisboa e Porto', showIf: x => x.kind === 'criador' },
+      { name:'category', label:'Formação / género', half:true, placeholder:'Ex.: Quinteto · Comédia · DJ Set', showIf: x => isShowKind(x.kind) },
+      { name:'hero_pos', label:'Enquadramento da foto principal', type:'select', options:[['', 'Centro'], ['center top', 'Topo (rostos)'], ['center 30%', 'Um pouco acima'], ['center bottom', 'Base']], half:true },
+      { name:'formats_txt', label:'Formatos e preços', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Formato | pessoas na comitiva | preço sem IVA | descrição\nQuinteto | 7 | 5500\nDJ Set | | Sob consulta', hint:'Um formato por linha, separado por “|”. O preço só aparece no kit se escolherem mostrar.' },
+      { name:'videos_txt', label:'Ouvir / ver (links)', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Um link por linha (YouTube, Spotify, Instagram…). Opcional: Título — link' },
+      { name:'conditions', label:'Condições de venda', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Ex.: Estadia e alimentação de toda a comitiva a cargo do promotor. 50% na adjudicação.' },
+      { name:'show_prices', label:'Mostrar preços no kit', type:'checkbox', half:true },
+      { name:'show_conditions', label:'Mostrar condições e comitiva no kit', type:'checkbox', half:true, showIf: x => isShowKind(x.kind) },
       ...Object.keys(NETS).flatMap(n => [
         { name: n + '_h', label: `${NETS[n]} · @`, half:true, placeholder: n === 'youtube' ? 'Nome do canal' : '@utilizador', showIf: isSoc },
         { name: n + '_f', label: `${NETS[n]} · seguidores`, type:'number', step:'1', half:true, showIf: isSoc },
@@ -6352,7 +6474,8 @@ function catItemForm(it, kind){
       { name:'contact_name', label:'Contacto (interno)', half:true },
       { name:'contact_email', label:'Email (interno)', half:true },
       { name:'contact_phone', label:'Telefone (interno)', half:true },
-      { name:'prices_txt', label:'Preços (interno)', type:'textarea', placeholder:'Uma linha por formato. Ex.: Reel Instagram — 900 €', hint:'Nunca aparecem no media kit.' },
+      { name:'prices_txt', label:'Preços', type:'textarea', placeholder:'Uma linha por formato. Ex.: Reel Instagram — 900 €', hint:'Só aparecem no media kit se ativarem “Mostrar preços no kit”.', showIf: x => !isShowKind(x.kind) },
+      { name:'prices_txt2', label:'Valores internos (cachê do artista, custos)', type:'textarea', placeholder:'Ex.: Cachê — 3000 €', hint:'Nunca aparecem fora da plataforma.', showIf: x => isShowKind(x.kind) },
       { name:'internal_notes', label:'Notas internas', type:'textarea' },
     ],
     onSubmit: async x => {
@@ -6360,16 +6483,45 @@ function catItemForm(it, kind){
       const socials = Object.keys(NETS).map(n => ({ network: n, handle: String(x[n + '_h'] || '').trim(), followers: x[n + '_f'] != null ? Math.round(num(x[n + '_f'])) : null, url: urlOf(n, x[n + '_h']) })).filter(s => s.handle || s.followers);
       const lines = t => String(t || '').split(NL).map(l => l.trim()).filter(Boolean);
       const split = l => { const i = l.search(/ [—–-] /); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 3).trim()] : [l, '']; };
-      const row = { kind: x.kind, status: x.status, name: x.name.trim(), tagline: x.tagline || null, city: x.city || null, bio: x.bio || null, audience: x.audience || null,
+      const show = isShowKind(x.kind);
+      const formats = lines(x.formats_txt).map(l => { const [nm, crew, price, desc] = l.split('|').map(z => (z || '').trim()); const pv = String(price || '').replace(/[€\s]/g, '').replace(/[.](?=[0-9]{3}(?:[^0-9]|$))/g, '').replace(',', '.');
+        const isN = pv !== '' && Number.isFinite(Number(pv)); return { name: nm, crew: crew && Number.isFinite(Number(crew)) ? Number(crew) : null, price: isN ? Number(pv) : null, note: !isN && price ? price : null, desc: desc || '' }; }).filter(f => f.name);
+      const videos = lines(x.videos_txt).map(l => { const m = l.match(/^(.*?)\s*[—–-]\s*(https?:[/][/]\S+)$/); return m ? { title: m[1].trim() || 'Ouvir', url: m[2] } : /^https?:/.test(l) ? { title: /instagram|tiktok/.test(l) ? 'Ver' : 'Ouvir', url: l } : null; }).filter(Boolean);
+      const row = { kind: x.kind, status: x.status, name: x.name.trim(),
+        category: show ? (x.category || null) : (it?.category ?? null), hero_pos: x.hero_pos || null, formats: show ? formats : (it?.formats || []), videos: show ? videos : (it?.videos || []),
+        conditions: show ? (x.conditions || null) : (it?.conditions ?? null), show_prices: !!x.show_prices, show_conditions: !!x.show_conditions, tagline: x.tagline || null, city: x.city || null, bio: x.bio || null, audience: x.audience || null,
         tags: String(x.tags_txt || '').split(',').map(s => s.trim()).filter(Boolean), socials,
         works: lines(x.works_txt).map(l => { const [brand, desc] = split(l); return { brand, desc }; }),
-        prices: lines(x.prices_txt).map(l => { const [label, value] = split(l); return { label, value }; }),
+        prices: lines(show ? x.prices_txt2 : x.prices_txt).map(l => { const [label, value] = split(l); return { label, value }; }),
         contact_name: x.contact_name || null, contact_email: x.contact_email || null, contact_phone: x.contact_phone || null, internal_notes: x.internal_notes || null, updated_at: new Date().toISOString() };
       const r = await save('catalog_items', row, it?.id);
       if(!it) location.hash = `#/catalogo/${r.id}`;
     },
     okMsg: it ? 'Guardado.' : 'Criado. Agora podem ativar o link para o criador carregar fotografias e estatísticas.',
   });
+}
+function catInsightsForm(it){
+  const v = {}; Object.keys(NETS).forEach(n => { v['ins_' + n] = insightsToText((it.insights || []).find(x => x.network === n)); });
+  const ex = `Período: últimos 30 dias${NL}Contas alcançadas: 628 493 (+4,9%)${NL}Visualizações: 1 400 142${NL}${NL}# Faixa etária${NL}25 a 34 anos: 35,9${NL}18 a 24 anos: 18${NL}${NL}# Principais cidades${NL}Lisboa: 5,4`;
+  openForm({
+    title: `Visão geral · ${it.name}`, submitLabel: 'Guardar',
+    intro: `Copiem dos insights de cada rede. Linhas “Nome: número” são números da conta (pode levar a variação entre parênteses); depois de uma linha “# Título”, são percentagens (faixa etária, cidades, género, tipo de conteúdo mais visto). Os seguidores vêm da ficha (Editar).<pre class="faint" style="font-size:12px;margin:8px 0 0;white-space:pre-wrap">${esc(ex)}</pre>`,
+    values: v,
+    fields: Object.keys(NETS).map(n => ({ name: 'ins_' + n, label: NETS[n], type:'textarea' })),
+    onSubmit: async x => { const ins = Object.keys(NETS).map(n => textToInsights(n, x['ins_' + n])).filter(Boolean); await save('catalog_items', { insights: ins, updated_at: new Date().toISOString() }, it.id); },
+    okMsg: 'Visão geral guardada.',
+  });
+}
+async function catRiderUpload(itemId, file){
+  if(!file) return;
+  if(file.size > 20 * 1024 * 1024){ toast('O rider tem mais de 20 MB.', 'error'); return; }
+  toast('A carregar o rider…');
+  const ext = (file.name.match(/[.]([a-zA-Z0-9]{2,5})$/) || [, 'pdf'])[1].toLowerCase();
+  const path = `${itemId}/rider/${crypto.randomUUID()}.${ext}`;
+  const { error } = await sb.storage.from('catalog').upload(path, file, { contentType: file.type || 'application/pdf', upsert: false });
+  if(error) throw error;
+  await save('catalog_items', { rider_path: path, rider_name: file.name.slice(0, 120), updated_at: new Date().toISOString() }, itemId);
+  toast('Rider carregado.');
 }
 function catStatForm(it, x, approving){
   const fmts = n => (NET_FMTS[n] || []).map(f => [f, FMTS[f]]);
@@ -6421,10 +6573,11 @@ function catLinkDialog(it, which){
   const draw = () => {
     const x = byId('catalog_items', it.id), up = which === 'upload', on = up ? x.upload_enabled : x.share_enabled, link = up ? catUploadLink(x) : catLink(x);
     const first = String(x.contact_name || x.name).split(' ')[0];
-    const msg = up ? `Olá ${first}! Aqui podes carregar as tuas fotografias${x.kind === 'criador' ? ' e as estatísticas das tuas publicações (Instagram, TikTok e YouTube)' : ''} para o teu media kit da Are&Be: ${link}` : `Olá! Partilho o media kit de ${x.name}: ${link}`;
-    dlg.innerHTML = `<form novalidate><header><h2>${up ? `Link para ${x.kind === 'criador' ? 'o criador' : 'o artista'}` : 'Partilhar media kit'}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+    const msg = !up && x.kind !== 'criador' ? `Olá! Partilho a apresentação de ${x.name}: ${link}` : up ? `Olá ${first}! Aqui podes carregar as tuas fotografias${x.kind === 'criador' ? ' e as estatísticas das tuas publicações (Instagram, TikTok e YouTube)' : ''} para o teu media kit da Are&Be: ${link}` : `Olá! Partilho o media kit de ${x.name}: ${link}`;
+    dlg.innerHTML = `<form novalidate><header><h2>${up ? `Link para ${x.kind === 'criador' ? 'o criador' : 'o artista'}` : x.kind === 'criador' ? 'Partilhar media kit' : 'Partilhar ficha'}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
       <div class="body"><p class="intro">${up ? `${esc(x.name)} abre o link no telemóvel e carrega fotografias${x.kind === 'criador' ? ' e estatísticas (rede, tipo de conteúdo, números e captura de ecrã)' : ''}. Tudo fica aqui à espera da vossa aprovação antes de aparecer no media kit.`
-        : `O link mostra o media kit com o design da Are&amp;Be: apresentação, redes, estatísticas aprovadas, fotografias e marcas. <b>Nunca mostra preços, contactos do criador nem notas internas.</b> Também dá para guardar em PDF.`}</p>
+        : x.kind === 'criador' ? `O link mostra o media kit com o design da Are&amp;Be: apresentação, redes, visão geral, estatísticas aprovadas, fotografias e marcas. <b>Preços só ${x.show_prices ? 'aparecem porque estão visíveis' : 'se os tornarem visíveis'}; contactos e notas internas nunca.</b> Também dá para guardar em PDF.`
+          : `O link mostra a ficha com o design da Are&amp;Be: apresentação, formatos, links para ouvir/ver, rider e fotografias. <b>Preços: ${x.show_prices ? 'visíveis' : 'ocultos'} · condições: ${x.show_conditions ? 'visíveis' : 'ocultas'}</b> (mudam na ficha). Contactos e valores internos nunca aparecem. Também dá para guardar em PDF.`}</p>
         ${on ? `<div class="linkbox"><input readonly value="${esc(link)}"><button type="button" class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"><a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}Abrir</a>${up ? '' : `<a class="btn sm" href="${esc(link)}&pdf=1" target="_blank" rel="noopener">${icon('download')}PDF</a>`}
             <a class="btn sm" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>
@@ -6517,7 +6670,7 @@ async function texpCreateEntry(x, v){
   const pos = Math.max(0, ...state.tour_entries.filter(e => e.tour_id === x.tour_id).map(e => e.position || 0)) + 1;
   const desc = [s ? (s.name || s.city) : null, v.description].filter(Boolean).join(' · ');
   const entry = await save('tour_entries', { tour_id: x.tour_id, entry_date: v.entry_date, kind: 'debito', category: v.category, entity: v.entity || null,
-    description: desc || null, amount: Math.abs(num(v.amount)), vat_rate: +v.vat_rate || 0, in_finance: !!v.in_finance, position: pos,
+    description: desc || null, amount: Math.abs(num(v.amount)), vat_rate: +v.vat_rate || 0, in_finance: !!v.in_finance, position: pos, ...paidRow(v),
     show_id: s?.id || null, file_path: x.file_path || null, file_name: x.file_name || null, notes: x.invoice_date ? `Data da fatura: ${fmtDate(x.invoice_date)}` : null });
   return entry;
 }
@@ -6526,7 +6679,7 @@ function texpApproveForm(x){
   openForm({
     title: 'Aprovar fatura', submitLabel: 'Aprovar e lançar na conta corrente',
     intro: `<button type="button" class="btn sm" data-act="texp-file" data-id="${x.id}">${icon('doc')}Ver a fatura (${esc(x.file_name || 'ficheiro')})</button><div class="faint" style="font-size:12.5px;margin-top:6px">Confirma ou corrige os dados que o artista preencheu.</div>`,
-    values: { entry_date: s?.show_date || x.invoice_date || todayISO(), show_id: x.show_id || '', category: x.category, entity: x.supplier || '', description: x.description || '', amount: x.amount, vat_rate: String(x.vat_rate != null ? num(x.vat_rate) : tourDefRate(x.category, 'debito')), in_finance: true },
+    values: { entry_date: s?.show_date || x.invoice_date || todayISO(), show_id: x.show_id || '', category: x.category, entity: x.supplier || '', description: x.description || '', amount: x.amount, vat_rate: String(x.vat_rate != null ? num(x.vat_rate) : tourDefRate(x.category, 'debito')), in_finance: true, paid: '1' },
     fields: [
       { name:'show_id', label:'Data da tour', type:'select', empty:'—', options: tourShows(x.tour_id).map(y => [y.id, showLbl(y)]), half:true },
       { name:'entry_date', label:'Data do movimento', type:'date', required:true, half:true },
@@ -6534,6 +6687,7 @@ function texpApproveForm(x){
       { name:'entity', label:'Entidade / fornecedor', half:true },
       { name:'amount', label:'Valor com IVA (€)', type:'number', required:true, half:true },
       { name:'vat_rate', label:'Taxa de IVA', type:'select', options: VAT_OPTS, half:true },
+      ...paidFields('debito'),
       { name:'description', label:'Descrição' },
       { name:'in_finance', label:'Contar no Financeiro da Are&Be', type:'checkbox' },
     ],
@@ -6563,7 +6717,7 @@ function texpInternalForm(tourId){
   openForm({
     title: 'Registar fatura', submitLabel: 'Guardar e lançar',
     intro: 'Para faturas que vos chegam por email ou WhatsApp. Fica logo aprovada e lançada na conta corrente, com o ficheiro anexado e o nome data-local.',
-    values: { show_id: def.id, entry_date: def.show_date, category: 'Alojamento', vat_rate: String(tourDefRate('Alojamento', 'debito')), in_finance: true },
+    values: { show_id: def.id, entry_date: def.show_date, category: 'Alojamento', vat_rate: String(tourDefRate('Alojamento', 'debito')), in_finance: true, paid: '1' },
     fields: [
       { name:'file', label:'Fatura (fotografia ou PDF)', type:'file' },
       { name:'show_id', label:'Data da tour', type:'select', options: shows.map(y => [y.id, showLbl(y)]), half:true },
@@ -6572,6 +6726,7 @@ function texpInternalForm(tourId){
       { name:'entity', label:'Entidade / fornecedor', half:true },
       { name:'amount', label:'Valor com IVA (€)', type:'number', required:true, half:true },
       { name:'vat_rate', label:'Taxa de IVA', type:'select', options: VAT_OPTS, half:true },
+      ...paidFields('debito'),
       { name:'description', label:'Descrição' },
       { name:'in_finance', label:'Contar no Financeiro da Are&Be', type:'checkbox' },
     ],
@@ -6930,6 +7085,11 @@ const ACTIONS = {
   'tshow-plan': d => showPlanDialog(d.id),
   tsurvey: d => showSurveyDialog(d.id),
   'cat-new': d => catItemForm(null, d.kind),
+  'col-new': () => collectionForm(null),
+  'col-edit': d => { const c = byId('catalog_collections', d.id); if(c) collectionForm(c); },
+  'cat-vis': d => { const it = byId('catalog_items', d.id); if(it && ['show_prices', 'show_conditions'].includes(d.k)) act(() => save('catalog_items', { [d.k]: !it[d.k], updated_at: new Date().toISOString() }, it.id), `${d.k === 'show_prices' ? 'Preços' : 'Condições'} ${it[d.k] ? 'ocultos' : 'visíveis'} no kit.`); },
+  'cat-insights': d => { const it = byId('catalog_items', d.id); if(it) catInsightsForm(it); },
+  'cat-rider-off': d => { const it = byId('catalog_items', d.id); if(it && confirm('Retirar o rider desta ficha?')) act(() => save('catalog_items', { rider_path: null, rider_name: null }, it.id), 'Rider retirado.'); },
   'cat-edit': d => catItemForm(byId('catalog_items', d.id)),
   'cat-status': d => { const it = byId('catalog_items', d.id); if(it) act(() => save('catalog_items', { status: it.status === 'ativo' ? 'inativo' : 'ativo' }, it.id), it.status === 'ativo' ? 'Passou a inativo.' : 'Reativado.'); },
   'cat-uplink': d => { const it = byId('catalog_items', d.id); if(it) catLinkDialog(it, 'upload'); },
@@ -7086,6 +7246,9 @@ const ACTIONS = {
   'new-tour': () => tourForm(null),
   'edit-tour': d => tourForm(tourOf(d.id)),
   'new-tour-entry': d => tourEntryForm(d.id, null),
+  'mark-paid': async d => { const e = (state[d.tbl] || []).find(x => x.id === d.id); if(!e) return; const k = e.kind;
+    if(!confirm(`Marcar como ${paidWord(k, true).toLowerCase()}?`)) return;
+    try{ await save(d.tbl, { paid: true, due_date: null }, d.id); toast(`Marcado como ${paidWord(k, true).toLowerCase()}.`); }catch(ex){ toast(errMsg(ex), 'error'); } },
   'edit-tour-entry': d => { const e = state.tour_entries.find(x => x.id === d.id); if(e) tourEntryForm(e.tour_id, e); },
   'tour-bank': d => tourBankForm(d.id),
   'del-tour-bank': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Apagar?'; return; } act(() => remove('tour_bank_balances', d.id), 'Registo apagado.'); },
@@ -7172,6 +7335,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target;
+  if(el.dataset.catrider){ const f = el.files[0]; act(() => catRiderUpload(el.dataset.catrider, f)); el.value = ''; return; }
   if(el.dataset.catphotos){ const files = el.files; act(() => catPhotosUpload(el.dataset.catphotos, files), 'Fotografias carregadas.'); el.value = ''; return; }
   if(el.dataset.act === 'toggle-task'){
     act(() => save('tasks', { status: el.checked ? 'feito' : 'por_fazer' }, el.dataset.id), el.checked ? 'Tarefa concluída.' : null);
