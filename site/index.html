@@ -1130,6 +1130,14 @@ async function loadAll(){
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
   state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items = res[22].data || []; state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || []; state.catalog_goals = res[28].data || []; state.catalog_meetings = res[29].data || [];
   if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(30).map(r => r.data||[]);
+  if(!isAdmin()){
+    const [sp, bi, pr] = await Promise.all([
+      sb.from('suppliers').select('*').order('name'),
+      sb.from('budget_items').select('*').not('deal_id', 'is', null).is('project_id', null).order('position').order('created_at'),
+      sb.from('proposals').select('*').not('deal_id', 'is', null).is('project_id', null).order('created_at'),
+    ]);
+    state.suppliers = sp.data || []; state.budget_items = bi.data || []; state.proposals = pr.data || [];
+  }
   if(isAdmin()) state.company = res[res.length - 1].data || {};
   Object.keys(nlCache).forEach(k => delete nlCache[k]);
   Object.keys(cliNl).forEach(k => delete cliNl[k]);
@@ -1243,8 +1251,8 @@ function viewOportunidade(id){
     <button class="btn" data-act="edit-deal" data-id="${d.id}">${icon('edit')}Editar</button></div>
   <div class="pd">
     <div>
-      ${admin ? (d.project_id ? `<div class="card"><h3>${icon('calc')}Orçamento</h3><div class="empty">Esta oportunidade já foi adjudicada: o orçamento passou para o <a class="u" href="#/projeto/${d.project_id}">projeto</a>, onde continua a ser trabalhado.</div></div>` : budgetCard(d, dealFin(d.id), 'deal'))
-        : `<div class="card"><h3>${icon('calc')}Orçamento</h3><div class="empty">O orçamento é visível só para administradores.</div></div>`}
+      ${approvalBanner(d)}
+      ${d.project_id ? `<div class="card"><h3>${icon('calc')}Orçamento</h3><div class="empty">Esta oportunidade já foi adjudicada: o orçamento passou para o <a class="u" href="#/projeto/${d.project_id}">projeto</a>, onde continua a ser trabalhado.</div></div>` : budgetCard(d, dealFin(d.id), 'deal')}
     </div>
     <div>
       <div class="card"><h3>${icon('cal')}Próximo passo</h3>
@@ -1690,7 +1698,7 @@ function budgetCard(p, f, mode){
     : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
     ${calcBox}
     ${clientLinesBox(p, T, lines)}
-    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button><div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <span class="chip ok">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}</span>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : x.viewed_at ? ` · <span class="chip">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</span>` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span>${x.accept_token ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
+    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button> ${approvalChip(x)}<div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <span class="chip ok">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}</span>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : x.viewed_at ? ` · <span class="chip">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</span>` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span>${x.accept_token && propOk(x) ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
     ${isDeal ? '' : `    <div class="subhead">Fornecedores a pagar <span class="faint">${f.sp.length?eur(f.payable)+' por pagar':''}</span><button class="btn sm" data-act="new-spay" data-project="${p.id}">${icon('plus')}Pagamento</button></div>
     ${f.sp.length?`<div style="overflow-x:auto"><table class="minitbl">${spRows}</table></div>`:'<div class="empty">Sem pagamentos. Cria-os a partir das linhas do orçamento ou com "+ Pagamento".</div>'}
     <div class="subhead">Faturação ao cliente <span class="faint">${f.bPrice?`${eur(f.rev)} de ${eur(f.bPrice)} orçamentado`:''}</span><button class="btn sm" data-act="bill-client" data-project="${p.id}" data-amount="${toBill}">${icon('plus')}Faturar ao cliente</button></div>
@@ -2684,8 +2692,8 @@ function dealForm(d, defaults={}){
   openForm({
     title: d ? 'Editar oportunidade' : 'Nova oportunidade',
     intro: (d?.project_id ? `Já adjudicada · <a class="u" href="#/projeto/${d.project_id}">abrir o projeto</a>` : 'Ao passar para "Adjudicado", é criado automaticamente um projeto com estes dados.')
-      + (d ? `<div class="dprops"><div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn sm" href="#/oportunidade/${d.id}" data-closedlg>${icon('calc')}${isAdmin() ? 'Orçamento e ficha' : 'Abrir ficha'}</a>${isAdmin() ? `<button type="button" class="btn sm" data-act="deal-proposal" data-id="${d.id}">${icon('doc')}Gerar proposta</button>` : ''}<button type="button" class="btn sm" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Modelo de email</button>${d.cadence ? `<span class="chip warn">${esc(cadLabel(d))}</span>` : ''}</div>
-        ${isAdmin() ? dealProposals(d.id).map(x => `<div class="faint" style="font-size:12.5px">${icon('doc')} <button type="button" class="link u" data-act="open-proposal" data-id="${x.id}">${esc(x.number)}</button> · ${esc(fmtShort(x.issue_date))} · ${eur(x.net)} s/ IVA</div>`).join('') : ''}</div>` : ''),
+      + (d ? `<div class="dprops"><div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn sm" href="#/oportunidade/${d.id}" data-closedlg>${icon('calc')}Orçamento e ficha</a><button type="button" class="btn sm" data-act="deal-proposal" data-id="${d.id}">${icon('doc')}Gerar proposta</button><button type="button" class="btn sm" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Modelo de email</button>${d.cadence ? `<span class="chip warn">${esc(cadLabel(d))}</span>` : ''}</div>
+        ${dealProposals(d.id).map(x => `<div class="faint" style="font-size:12.5px">${icon('doc')} <button type="button" class="link u" data-act="open-proposal" data-id="${x.id}">${esc(x.number)}</button> · ${esc(fmtShort(x.issue_date))} · ${eur(x.net)} s/ IVA ${approvalChip(x)}</div>`).join('')}</div>` : ''),
     values,
     fields: [
       { name:'name', label:'Oportunidade', required:true, placeholder:'Ex.: Festas de Verão 2027 · som e luz' },
@@ -4195,8 +4203,8 @@ function proposalDialog(p, existing, deal){
         <div class="pprev"><iframe title="Pré-visualização da proposta" data-prev></iframe></div>
       </div></div>
       <div class="ferr" data-err></div>
-      <footer><span class="faint" style="font-size:12.5px">${existing ? 'Guardar atualiza esta proposta.' : p.id ? 'Fica guardada no projeto para consultar ou imprimir mais tarde.' : 'Fica guardada na oportunidade, que passa a "Proposta de preço" com follow-up automático. Ao adjudicar, passa para o projeto.'}</span><span class="sp"></span>
-        <button type="button" class="btn ghost" data-close>Fechar</button><button type="button" class="btn" data-save>${icon('check')}Guardar</button><button type="button" class="btn" data-mailp>${icon('mail')}Preparar email</button><button type="button" class="btn primary" data-print>${icon('download')}Guardar e imprimir / PDF</button></footer></form>`;
+      <footer><span class="faint" style="font-size:12.5px">${!canApprove() ? 'Um administrador valida o orçamento antes de seguir para o cliente. Até lá, o PDF, o email e o link ficam bloqueados.' : existing ? 'Guardar atualiza esta proposta.' : p.id ? 'Fica guardada no projeto para consultar ou imprimir mais tarde.' : 'Fica guardada na oportunidade, que passa a "Proposta de preço" com follow-up automático. Ao adjudicar, passa para o projeto.'}</span><span class="sp"></span>
+        <button type="button" class="btn ghost" data-close>Fechar</button>${canApprove() ? `<button type="button" class="btn" data-save>${icon('check')}Guardar</button><button type="button" class="btn" data-mailp>${icon('mail')}Preparar email</button><button type="button" class="btn primary" data-print>${icon('download')}Guardar e imprimir / PDF</button>` : `<button type="button" class="btn primary" data-save>${icon('send')}Guardar e enviar para validação</button>`}</footer></form>`;
     preview();
     dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { dlg.close(); dlg.remove(); }));
     dlg.querySelector('form').addEventListener('submit', ev => ev.preventDefault());
@@ -4215,8 +4223,8 @@ function proposalDialog(p, existing, deal){
     dlg.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { D.items.splice(+b.dataset.rm, 1); draw(); }));
     dlg.querySelector('[data-add]').addEventListener('click', () => { D.items.push({ desc: '', detail: '', price: 0 }); draw(); });
     dlg.querySelector('[data-save]').addEventListener('click', () => doSave(false));
-    dlg.querySelector('[data-print]').addEventListener('click', () => doSave(true));
-    dlg.querySelector('[data-mailp]').addEventListener('click', () => doSave('mail'));
+    dlg.querySelector('[data-print]')?.addEventListener('click', () => doSave(true));
+    dlg.querySelector('[data-mailp]')?.addEventListener('click', () => doSave('mail'));
   };
   let pt = 0;
   const preview = () => { clearTimeout(pt); pt = setTimeout(() => { const fr = dlg.querySelector('[data-prev]'); if(fr) fr.srcdoc = proposalHTML(D, CO, true); }, 150); };
@@ -4228,14 +4236,15 @@ function proposalDialog(p, existing, deal){
     if(!(net > 0)){ err.textContent = 'Indica o valor da proposta.'; return; }
     const w = print === true && !inApp() ? window.open('', '_blank') : null;
     try{
-      const changedCo = ['name','nif','address','email','phone','website','iban','footer_note'].some(k => (CO[k] || '') !== (co[k] || ''));
+      const changedCo = canApprove() && ['name','nif','address','email','phone','website','iban','footer_note'].some(k => (CO[k] || '') !== (co[k] || ''));
       if(changedCo){ const { data, error } = await sb.from('company_settings').update({ name: CO.name, nif: CO.nif || null, address: CO.address, email: CO.email, phone: CO.phone || null, website: CO.website, iban: CO.iban || null, footer_note: CO.footer_note }).eq('id', 1).select().single(); if(error) throw error; state.company = data; }
       const row = { project_id: p.id || existing?.project_id || null, deal_id: deal?.id || existing?.deal_id || null, number: D.number, issue_date: D.issue_date, valid_until: D.valid_until || null, title: D.title, client_block: D.client_block, intro: D.intro,
         items: items.map(it => ({ desc: it.desc, detail: it.detail || '', price: r2c(it.price) })), show_line_prices: D.show_line_prices, vat_rate: num(D.vat_rate),
         net, vat: r2c(net * num(D.vat_rate) / 100), total: r2c(net * (1 + num(D.vat_rate) / 100)), payment_terms: D.payment_terms, notes: D.notes };
       const saved = await save('proposals', row, existing?.id || D.id);
       D.id = saved.id; existing = saved;
-      if(deal && !p.id) await afterDealProposal(byId('deals', deal.id) || deal, saved);
+      if(deal && !p.id && propOk(saved)) await afterDealProposal(byId('deals', deal.id) || deal, saved);
+      if(!propOk(saved)){ toast(canApprove() ? `Proposta ${saved.number} guardada. Continua por validar.` : `Proposta ${saved.number} guardada e enviada para validação.`); dlg.close(); dlg.remove(); if(w) w.close(); render(); return; }
       if(w){ w.document.open(); w.document.write(proposalHTML({ ...saved, event_date: p.event_date, location: p.location }, state.company || CO)); w.document.close(); }
       else if(print === true) setTimeout(() => docViewer({ title: `Proposta ${saved.number}`, html: proposalHTML({ ...saved, event_date: p.event_date, location: p.location }, state.company || CO, true) }), 0);
       toast(`Proposta ${saved.number} guardada.`);
@@ -5647,6 +5656,33 @@ function reviewDialog(){
 /* ---------- 2 · propostas a partir da oportunidade ---------- */
 const dealAsProject = d => ({ id: null, name: d.name, client_id: d.client_id, contact_id: d.contact_id, client_name: d.client_name, client_contact: d.client_contact,
   client_email: d.client_email, client_phone: d.client_phone, event_date: d.event_date, location: d.location, budget_client_price: d.budget_client_price != null ? num(d.budget_client_price) : d.value_estimate != null ? num(d.value_estimate) : null, budget_vat_rate: d.budget_vat_rate ?? 23 });
+/* ---------- validação de orçamentos (por agora: administradores; depois: diretor do departamento) ---------- */
+const canApprove = () => isAdmin();
+const propOk = x => !x || (x.approval_status || 'aprovado') === 'aprovado';
+const propGate = x => { if(propOk(x)) return true; toast(x.approval_status === 'recusado' ? 'Este orçamento tem alterações pedidas. Corrijam e guardem para voltar a validação.' : 'Este orçamento ainda está à espera de validação de um administrador.', 'error'); return false; };
+const approvalChip = x => x.approval_status === 'pendente' ? '<span class="chip warn">por validar</span>' : x.approval_status === 'recusado' ? '<span class="chip danger">alterações pedidas</span>' : '';
+const profName = id => { const p = state.profiles.find(x => x.id === id); return p ? (p.full_name || p.email || '').split(' ')[0] : ''; };
+function approvalBanner(d){
+  const ps = dealProposals(d.id).filter(x => x.approval_status === 'pendente' || x.approval_status === 'recusado');
+  if(!ps.length) return '';
+  return ps.map(x => x.approval_status === 'pendente'
+    ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('bell')}Orçamento por validar <span class="chip warn" style="margin-left:6px">${esc(x.number)}</span></h3>
+        <p style="margin:0 0 10px">${esc(profName(x.submitted_by) || 'Um membro')} preparou a proposta de <b>${eur(x.net)}</b> s/ IVA${x.submitted_at ? ` a ${esc(fmtShort(String(x.submitted_at).slice(0, 10)))}` : ''}. ${(() => { const f = dealFin(d.id); return f && f.bCost > 0 && num(x.net) > 0 ? `Custos do orçamento: ${eur(f.bCost)} · margem ${Math.round((num(x.net) - f.bCost) / num(x.net) * 100)}%.` : ''; })()}</p>
+        ${canApprove() ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="open-proposal" data-id="${x.id}">${icon('eye')}Ver proposta</button><button class="btn sm primary" data-act="prop-approve" data-id="${x.id}">${icon('check')}Validar</button><button class="btn sm ghost danger" data-act="prop-reject" data-id="${x.id}">Pedir alterações</button></div>`
+          : '<div class="faint" style="font-size:13px">Um administrador vai rever. Até lá, o PDF, o email e o link para o cliente ficam bloqueados.</div>'}</div>`
+    : `<div class="card" style="margin-bottom:16px;border-color:var(--danger)"><h3>${icon('edit')}Alterações pedidas <span class="chip danger" style="margin-left:6px">${esc(x.number)}</span></h3><p style="margin:0 0 10px">${esc(x.approval_note || 'Revejam o orçamento.')}</p><button class="btn sm" data-act="open-proposal" data-id="${x.id}">${icon('edit')}Abrir e corrigir</button></div>`).join('');
+}
+function propDecide(id, ok){
+  const x = state.proposals.find(y => y.id === id); if(!x || !canApprove()) return;
+  if(ok) return act(async () => {
+    const saved = await save('proposals', { approval_status: 'aprovado', approved_by: me.id, approved_at: new Date().toISOString(), approval_note: null }, x.id);
+    const deal = x.deal_id && byId('deals', x.deal_id); if(deal) await afterDealProposal(deal, saved);
+  }, 'Orçamento validado. Já pode seguir para o cliente.');
+  openForm({ title: `Pedir alterações · ${x.number}`, submitLabel: 'Enviar', values: {},
+    fields: [{ name: 'approval_note', label: 'O que é preciso mudar', type: 'textarea', required: true, placeholder: 'Ex.: margem abaixo de 25%; faltam os custos de transporte; rever o preço do som' }],
+    onSubmit: async v => { await save('proposals', { approval_status: 'recusado', approval_note: v.approval_note, approved_by: null, approved_at: null }, x.id); },
+    okMsg: 'Pedido de alterações enviado.' });
+}
 async function afterDealProposal(deal, saved){
   const patch = {};
   if(stageIdx(deal.stage) < stageIdx('proposta')) Object.assign(patch, { stage: 'proposta' });
@@ -7533,8 +7569,10 @@ const ACTIONS = {
   'bud-hide': () => { state.ui.budHide = state.ui.budHide === '1' ? '' : '1'; persistUI(); render(); },
   'new-proposal': d => proposalDialog(project(d.id), null),
   'open-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(!x) return; const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); proposalDialog(pj || null, x, pj ? null : dl); },
-  'mail-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x) proposalMailDialog(x); },
-  'print-proposal': d => { const x = state.proposals.find(y => y.id === d.id); const pj = (x && project(x.project_id)) || (x && byId('deals', x.deal_id)); if(x) openProposalPrint({ ...x, event_date: pj?.event_date, location: pj?.location }); },
+  'mail-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x && propGate(x)) proposalMailDialog(x); },
+  'prop-approve': d => propDecide(d.id, true),
+  'prop-reject': d => propDecide(d.id, false),
+  'print-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x && !propGate(x)) return; const pj = (x && project(x.project_id)) || (x && byId('deals', x.deal_id)); if(x) openProposalPrint({ ...x, event_date: pj?.event_date, location: pj?.location }); },
   'del-proposal': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Apagar?'; return; } act(() => remove('proposals', d.id), 'Proposta apagada.'); },
   'bud-safety': d => act(() => save(d.tbl === 'deals' ? 'deals' : 'projects', { budget_safety_pct: +d.v }, d.id)),
   'bud-use-rec': d => { const v = Math.round(num(d.v) * 100) / 100, dl = d.tbl === 'deals'; act(() => save(dl ? 'deals' : 'projects', { budget_client_price: v, ...(dl ? { value_estimate: v } : {}) }, d.id), 'Valor ao cliente atualizado.'); },
