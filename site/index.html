@@ -783,6 +783,13 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .ycol b{font-family:var(--mono);font-size:12px}.ycol span{font-size:11.5px;color:var(--muted)}
 .cmptbl td:first-child{white-space:nowrap}.cmptbl td.r{min-width:110px}
 .mbar{display:inline-block;width:calc(var(--w) * .6);max-width:60px;height:6px;border-radius:3px;background:var(--c);margin-right:8px;vertical-align:middle;opacity:.8}
+dialog.modal.dupdlg{width:min(760px,calc(100vw - 24px));max-width:none}.dupdlg .body{display:block}
+.dupg{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}.dupg.lv-dup{border-color:color-mix(in srgb,var(--warn, #e0a800) 55%,transparent)}
+.dupw{font-size:13.5px;margin-bottom:6px}.dupi{display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px dashed var(--line)}.dupi .t{flex:1;min-width:0}.dupi .s{font-size:12px;color:var(--muted)}
+.warnbtn{border-color:color-mix(in srgb,var(--warn, #e0a800) 60%,transparent)!important;color:var(--warn, #e0a800)!important}
+.dupwarn{display:flex;gap:8px;align-items:flex-start;text-align:left;color:var(--text)}.dupwarn .i{flex:none;color:var(--warn, #e0a800);margin-top:2px}
+.lanc{font-family:var(--mono);font-size:10px;color:var(--ok, #3fb37f);border:1px solid currentColor;border-radius:99px;padding:0 6px;margin-left:6px;vertical-align:1px}
+.outrow td{opacity:.55}.outrow td:nth-last-child(2){opacity:1}
 .ind-h{font-family:var(--display);font-size:16px;margin:18px 0 10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.ind-h .faint{font-family:var(--mono);font-size:11.5px;font-weight:400}
 .kpi.ind .how{margin-top:8px}.kpi.ind .how summary{font-family:var(--mono);font-size:11px;color:var(--muted);cursor:pointer;list-style:none}.kpi.ind .how summary::-webkit-details-marker{display:none}.kpi.ind .how summary::before{content:"ⓘ ";}
 .kpi.ind .how p{font-size:12.5px;color:var(--body);margin:6px 0 0;line-height:1.45}.kpi.ind.warn strong{color:var(--danger)}
@@ -926,7 +933,7 @@ const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
-  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], fin_history:[], fin_invoices_hist:[], tours:[], tour_entries:[], tour_bank_balances:[],
+  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], fin_history:[], fin_invoices_hist:[], tours:[], tour_entries:[], tour_bank_balances:[],
   email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
@@ -1172,6 +1179,8 @@ async function loadAll(){
     ]);
     state.fin_history = fh.data || []; state.fin_invoices_hist = fi.data || [];
   }
+  { const di = await sb.from('dup_ignores').select('*'); state.dup_ignores = di.data || []; }
+  DATA_REV++;
   if(!isAdmin()){
     const [sp, bi, pr] = await Promise.all([
       sb.from('suppliers').select('*').order('name'),
@@ -1193,6 +1202,7 @@ window.addEventListener('focus', async () => {
 });
 
 /* ---------- gravar / eliminar ---------- */
+let DATA_REV = 0;
 async function save(table, values, id){
   const q = id ? sb.from(table).update(values).eq('id', id).select().single()
                : sb.from(table).insert(values).select().single();
@@ -1200,13 +1210,13 @@ async function save(table, values, id){
   if(error) throw error;
   const arr = state[table]; const i = arr.findIndex(r => r.id === data.id);
   if(i >= 0) arr[i] = data; else arr.push(data);
-  render(); return data;
+  DATA_REV++; render(); return data;
 }
 async function remove(table, id){
   const { error } = await sb.from(table).delete().eq('id', id);
   if(error) throw error;
   state[table] = state[table].filter(r => r.id !== id);
-  render();
+  DATA_REV++; render();
 }
 async function act(fn, okMsg){
   try{ await fn(); if(okMsg) toast(okMsg); }catch(e){ toast(errMsg(e), 'error'); }
@@ -1627,7 +1637,7 @@ function viewProjetos(){
   const admin = isAdmin();
   const filters = [['ativos','Ativos'],...PROJECT_STATUS.filter(s=>s[0]!=='cancelado'),['todos','Todos']];
   return `
-  <div class="top"><div><h1>Projetos</h1><div class="sub">Os negócios ganhos no Bigin, em produção.</div></div><span class="sp"></span>
+  <div class="top"><div><h1>Projetos</h1><div class="sub">Os negócios ganhos no Bigin, em produção.</div></div><span class="sp"></span>${dupBtn('projetos')}
     ${admin?`<button class="btn" data-act="export-projects">${icon('download')}Exportar</button>`:''}
     <button class="btn primary" data-act="new-project">${icon('plus')}Novo projeto</button></div>
   <div class="bar">
@@ -1883,7 +1893,7 @@ function viewTarefas(){
     }).join('')}</div>`;
   }
   return `
-  <div class="top"><div><h1>Tarefas</h1><div class="sub">${ui.taskView==='projeto'?'Agrupadas por projeto.':'Arrasta os cartões entre colunas.'}</div></div><span class="sp"></span>
+  <div class="top"><div><h1>Tarefas</h1><div class="sub">${ui.taskView==='projeto'?'Agrupadas por projeto.':'Arrasta os cartões entre colunas.'}</div></div><span class="sp"></span>${dupBtn('tarefas')}
     <button class="btn primary" data-act="new-task">${icon('plus')}Nova tarefa</button></div>
   <div class="bar">
     ${seg('taskView', [['quadro',`${icon('board')} Quadro`],['projeto',`${icon('list')} Por projeto`]])}
@@ -1910,7 +1920,7 @@ function viewClientes(){
   if(ui.cliType) list = list.filter(c => c.client_type === ui.cliType);
   if(q) list = list.filter(c => norm(`${c.name} ${c.nif||''} ${c.email||''} ${contactsOf(c.id).map(x=>x.name+' '+(x.email||'')).join(' ')}`).includes(q));
   return `
-  <div class="top"><div><h1>Clientes</h1><div class="sub">Entidades, pessoas de contacto e histórico de projetos.</div></div><span class="sp"></span>
+  <div class="top"><div><h1>Clientes</h1><div class="sub">Entidades, pessoas de contacto e histórico de projetos.</div></div><span class="sp"></span>${dupBtn('clientes')}
     <button class="btn" data-act="export-clients">${icon('download')}Exportar</button>
     <button class="btn primary" data-act="new-client">${icon('plus')}Novo cliente</button></div>
   <div class="bar">
@@ -2067,7 +2077,7 @@ function viewPagamentos(){
         </div>`;}).join('') || '<div class="empty">—</div>'}</div></div>`;
   }).join('');
   return `
-  <div class="top"><div><h1>Pagamentos a fornecedores</h1><div class="sub">Pedir fatura → A aguardar fatura → A pagamento → Pago. Só passa a pagamento com a fatura registada.</div></div><span class="sp"></span>
+  <div class="top"><div><h1>Pagamentos a fornecedores</h1><div class="sub">Pedir fatura → A aguardar fatura → A pagamento → Pago. Só passa a pagamento com a fatura registada.</div></div><span class="sp"></span>${dupBtn('despesas')}
     <button class="btn primary" data-act="new-spay">${icon('plus')}Novo pagamento</button></div>
   <div class="bar"><label class="search">${icon('search')}<input id="payQ" data-ui="payQ" placeholder="Fornecedor, projeto ou nº de fatura" value="${esc(state.ui.payQ)}"></label></div>
   <div class="kanban">${cols}</div>`;
@@ -2255,6 +2265,7 @@ function openForm(o){
     for(const f of o.fields){ const w = wrapOf(f.name); if(!w || w.hidden) continue; const miss = f.required && (v[f.name]==null || v[f.name]===''); w.classList.toggle('bad', miss); bad ||= miss; }
     if(bad){ errEl.textContent = 'Preenche os campos obrigatórios.'; return; }
     if(o.validate){ const m = o.validate(v); if(m){ errEl.textContent = m; return; } }
+    if(o.dupCheck && form.dataset.dupok !== '1'){ let m = null; try{ m = o.dupCheck(v); }catch(x){ console.warn(x); } if(m){ errEl.innerHTML = `<span class="dupwarn">${icon('copy')}<span><b>Possível duplicado.</b> ${m} Se não for repetido, carrega outra vez em “${esc(o.submitLabel || 'Guardar')}”.</span></span>`; form.dataset.dupok = '1'; return; } }
     const btn = form.querySelector('[type=submit]'); btn.disabled = true;
     try{ await o.onSubmit(v); close(); if(o.okMsg) toast(o.okMsg); }
     catch(err){ errEl.textContent = errMsg(err); }
@@ -2333,6 +2344,7 @@ function projectForm(p, defaults={}){
       { name:'bigin_url', label:'Link do negócio no Bigin', type:'url', placeholder:'https://bigin.zoho.eu/…' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
+    dupCheck: p ? null : DUP_GUARD.project,
     onSubmit: async v => {
       const cl = await ensureClient(v.client_id, v.client_name);
       const ct = await ensureContact(cl, v.contact_id, v.client_contact, v.client_email, v.client_phone);
@@ -2363,6 +2375,7 @@ function taskForm(t, defaults={}){
       { name:'status', label:'Estado', type:'select', options:TASK_STATUS, half:true },
       { name:'description', label:'Notas', type:'textarea' },
     ],
+    dupCheck: t ? null : DUP_GUARD.task,
     onSubmit: v => save('tasks', {
       title:v.title, project_id:v.project_id, due_date:v.due_date, priority:v.priority, status:v.status, description:v.description,
       assign_all: v.assignee === ALL, assignee_id: v.assignee === ALL ? null : v.assignee,
@@ -2391,6 +2404,7 @@ function clientForm(c){
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     validate: v => state.clients.some(x => x.id !== c?.id && norm(x.name) === norm(v.name)) ? 'Já existe um cliente com esse nome.' : null,
+    dupCheck: c ? null : DUP_GUARD.client,
     onSubmit: async v => {
       const r = await save('clients', v, c?.id);
       if(!c) location.hash = '#/cliente/'+r.id;
@@ -2471,6 +2485,7 @@ function spayForm(x, defaults={}){
     ],
     calc: calcSupplier,
     validate: v => hasInvoice(v) && !v.invoice_number ? 'Para "A pagamento" ou "Pago" é preciso o nº da fatura.' : null,
+    dupCheck: x ? null : DUP_GUARD.spay,
     onSubmit: async v => {
       const s = await ensureSupplier(v.supplier_id, v.supplier_name);
       const vals = { supplier_id:s.id, project_id:v.project_id, description:v.description, amount_net:v.amount_net,
@@ -2685,7 +2700,7 @@ const myDeal = d => !!d.owner_all || d.owner_id === me.id;
 
 function crmTop(){
   const nr = state.deals.filter(needsReview).length;
-  return `<div class="top"><div><h1>CRM</h1><div class="sub">Oportunidades de negócio, do primeiro contacto à adjudicação. Ao adjudicar, o projeto é criado automaticamente.</div></div><span class="sp"></span>
+  return `<div class="top"><div><h1>CRM</h1><div class="sub">Oportunidades de negócio, do primeiro contacto à adjudicação. Ao adjudicar, o projeto é criado automaticamente.</div></div><span class="sp"></span>${dupBtn('crm')}
     ${nr ? `<button class="btn" data-act="crm-review">${icon('check')}Rever pipeline <span class="chip warn" style="margin-left:4px">${nr}</span></button>` : ''}
     <button class="btn primary" data-act="new-deal">${icon('plus')}Nova oportunidade</button></div>
   <div class="bar">${seg('crmView', [['pipeline','Pipeline'],['reativacao',`Reativação`],['modelos','Modelos de email']])}</div>`;
@@ -2784,6 +2799,7 @@ function dealForm(d, defaults={}){
       { name:'cadence', label:'Sequência de contactos', type:'select', empty:'— (próximos passos manuais)', options:[['frio','Prospeção a frio · 5 toques'],['reativacao','Reativação · 5 toques'],['proposta','Follow-up da proposta · 3 passos']], half:true, hint:'Ao escolher, o próximo passo e as datas passam a ser marcados automaticamente.' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
+    dupCheck: d ? null : DUP_GUARD.deal,
     onSubmit: async v => {
       const cl = await ensureClient(v.client_id, v.client_name);
       const ct = await ensureContact(cl, v.contact_id, v.client_contact, v.client_email, v.client_phone);
@@ -2988,7 +3004,7 @@ function taxCard(forceYear){
 /* =====================================================================
    FINANCEIRO · vendas, despesas e orçamento (previsto vs real)
    ===================================================================== */
-const FIXED_CATS = ['Espaço / renda','Salários e honorários','Contabilidade e jurídico','Software e subscrições','Telecomunicações e internet','Seguros','Viaturas e deslocações','Marketing e publicidade','Equipamento','Bancos e comissões','Outros'];
+const FIXED_CATS = ['Espaço / renda','Salários e honorários','Contabilidade e jurídico','Software e subscrições','Telecomunicações e internet','Seguros','Viaturas e deslocações','Combustível, portagens e carregamentos','Restauração','Marketing e publicidade','Equipamento','Bancos e comissões','Outros'];
 const FREQ = [['mensal','Mensal'],['trimestral','Trimestral'],['semestral','Semestral'],['anual','Anual'],['pontual','Pontual (uma vez)']];
 const FREQ_N = { mensal:1, trimestral:3, semestral:6, anual:12 };
 const MONTHS_S = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
@@ -3020,30 +3036,58 @@ function finElapsed(year){
   return year < nowY ? 12 : year > nowY ? 0 : new Date().getMonth() + 1;
 }
 
+// Meses "lançados": meses com faturas/despesas importadas da contabilidade. Nesses meses a contabilidade é a verdade e as
+// adjudicações do CRM, os pagamentos a fornecedores, as contas das tours e os gastos fixos previstos ficam de fora (já estão nas faturas e despesas).
+function finClosed(year){
+  const y = String(year), v = Array(12).fill(false), d = Array(12).fill(false);
+  state.fin_entries.forEach(e => { if(e.source !== 'importacao' || !String(e.entry_date).startsWith(y)) return; const m = +String(e.entry_date).slice(5, 7) - 1; (e.kind === 'venda' ? v : d)[m] = true; });
+  return { v, d };
+}
+const MES_RX = new RegExp('\\b(' + ['janeiro','fevereiro','março','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'].join('|') + ')\\b', 'i');
+const MES_IDX = { janeiro:0, fevereiro:1, 'março':2, marco:2, abril:3, maio:4, junho:5, julho:6, agosto:7, setembro:8, outubro:9, novembro:10, dezembro:11 };
+// Uma receita de tour do tipo "Vendas BOL Agosto" lançada em setembro pertence a agosto
+function tourEffDate(it){
+  if(it.kind !== 'venda') return it.date;
+  const mt = String(it.desc || '').toLowerCase().match(MES_RX); if(!mt) return it.date;
+  const m = MES_IDX[mt[1]], y = +it.date.slice(0, 4), dm = +it.date.slice(5, 7) - 1;
+  if(m === dm - 1) return `${y}-${String(m + 1).padStart(2, '0')}-28`;
+  if(m === 11 && dm === 0) return `${y - 1}-12-28`;
+  return it.date;
+}
+function tourFinItemsEff(year){
+  return [...tourFinItems(year), ...tourFinItems(year + 1)].map(it => ({ ...it, effDate: tourEffDate(it) })).filter(it => it.effDate.startsWith(String(year)));
+}
 function finReal(year){
   const y = String(year), mOf = d => d && String(d).slice(0,4) === y ? +String(d).slice(5,7) - 1 : -1;
-  const vendas = zeros(), faturado = zeros(), fornecedores = zeros(), fixos = {};
+  const vendas = zeros(), faturado = zeros(), fornecedores = zeros(), fixos = {}, closed = finClosed(year);
+  const src = { fat: zeros(), crm: zeros(), tour: zeros(), man: zeros(), series: {} };
   const won = state.deals.filter(d => d.stage === 'adjudicado' && mOf(d.won_at) >= 0);
-  won.forEach(d => { vendas[mOf(d.won_at)] += num(d.value_estimate); });
+  won.forEach(d => { const m = mOf(d.won_at); if(closed.v[m]) return; vendas[m] += num(d.value_estimate); src.crm[m] += num(d.value_estimate); });
   state.client_payments.filter(x => ['faturado','recebido'].includes(x.status)).forEach(x => { const m = mOf(x.invoice_date); if(m >= 0) faturado[m] += num(x.amount_net); });
   const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
-  state.supplier_payments.forEach(x => { const m = mOf(spDate(x)); if(m >= 0) fornecedores[m] += num(x.amount_net); });
+  state.supplier_payments.forEach(x => { const m = mOf(spDate(x)); if(m >= 0 && !closed.d[m]) fornecedores[m] += num(x.amount_net); });
   const el = finElapsed(year);
   FIXED_CATS.forEach(c => { fixos[c] = zeros(); });
   state.fin_entries.forEach(e => {
     const m = mOf(e.entry_date); if(m < 0) return;
-    if(e.kind === 'venda') vendas[m] += num(e.amount_net);
+    if(e.kind === 'venda'){
+      vendas[m] += num(e.amount_net);
+      if(e.source === 'importacao'){ src.fat[m] += num(e.amount_net); const s = (String(e.notes || '').match(/^Série [A-Z]+/) || ['Outras faturas'])[0]; (src.series[s] ||= zeros())[m] += num(e.amount_net); }
+      else src.man[m] += num(e.amount_net);
+    }
     else if(FIXED_CATS.includes(e.category)) fixos[e.category][m] += num(e.amount_net);
     else fornecedores[m] += num(e.amount_net);
   });
-  tourFinItems(year).forEach(it => { const m = +it.date.slice(5,7) - 1; if(it.kind === 'venda') vendas[m] += it.net; else fornecedores[m] += it.net; });
+  tourFinItemsEff(year).forEach(it => { const m = +it.effDate.slice(5,7) - 1;
+    if(it.kind === 'venda'){ if(closed.v[m]) return; vendas[m] += it.net; src.tour[m] += it.net; }
+    else { if(closed.d[m]) return; fornecedores[m] += it.net; } });
   state.fixed_costs.forEach(fc => {
     const cat = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros';
-    fixedCostMonths(fc, year).forEach((v, m) => { if(m < el) fixos[cat][m] += v; });
+    fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !closed.d[m]) fixos[cat][m] += v; });
   });
   const fixosTot = zeros(); Object.values(fixos).forEach(a => a.forEach((v, m) => { fixosTot[m] += v; }));
   const despesas = fornecedores.map((v, m) => v + fixosTot[m]);
-  return { vendas, faturado, fornecedores, fixos, fixosTot, despesas, won };
+  return { vendas, faturado, fornecedores, fixos, fixosTot, despesas, won, closed, src };
 }
 
 function finPlan(year){
@@ -3067,9 +3111,9 @@ const numIn = v => v ? String(Math.round(v * 100) / 100).replace('.', ',') : '';
 
 /* ---------- Histórico importado (orçamentos 2023–2025) · comparativo anual · CAC e LTV ---------- */
 const HIST_EXP = ['Fornecedores','Gastos com pessoal','Gastos fixos','Restauração','Viaturas','Combustível','Portagens','Marketing','Softwares','Equipamentos','Rendas','Impostos'];
-const HIST_REV = ['Série AB','Série ES','Série BOL','Adjudicado'];
-const REV_LBL = { 'Série AB':'Are&Be (série AB)', 'Série ES':'Estrada dos Sons (série ES)', 'Série BOL':'Bilheteira (série BOL)', 'Adjudicado':'Adjudicado no CRM', 'Total faturado':'Faturação total (sem detalhe)' };
-const FIX2HIST = { 'Salários e honorários':'Gastos com pessoal', 'Viaturas e deslocações':'Viaturas', 'Marketing e publicidade':'Marketing', 'Software e subscrições':'Softwares', 'Equipamento':'Equipamentos', 'Espaço / renda':'Rendas' };
+const HIST_REV = ['Série AB','Série ES','Série AV','Série A','Série E','Série BOL','Outras faturas','Vendas registadas','Tour','Adjudicado'];
+const REV_LBL = { 'Série AB':'Are&Be (série AB)', 'Série ES':'Estrada dos Sons (série ES)', 'Série AV':'Audiovisual (série AV)', 'Série A':'Série A', 'Série E':'Série E', 'Série BOL':'Bilheteira (série BOL)', 'Outras faturas':'Outras faturas', 'Vendas registadas':'Vendas registadas à mão', 'Tour':'Tour (meses por lançar)', 'Adjudicado':'Adjudicado no CRM (meses por lançar)', 'Total faturado':'Faturação total (sem detalhe)' };
+const FIX2HIST = { 'Salários e honorários':'Gastos com pessoal', 'Viaturas e deslocações':'Viaturas', 'Combustível, portagens e carregamentos':'Combustível', 'Restauração':'Restauração', 'Marketing e publicidade':'Marketing', 'Software e subscrições':'Softwares', 'Equipamento':'Equipamentos', 'Espaço / renda':'Rendas' };
 const ACQ_STAFF = ['Alexandre', 'Mariana'];
 const KPI_DEF = { cacLines: ['Marketing','Viaturas','Combustível','Portagens'], salaryShare: 60, newClients: {}, lifetime: null };
 const kpiCfg = () => { const c = state.company?.kpi_config || {}; return { ...KPI_DEF, ...c, newClients: { ...(c.newClients || {}) } }; };
@@ -3102,9 +3146,14 @@ function yearFin(y){
   Object.entries(r.fixos).forEach(([c, a]) => { const k = FIX2HIST[c] || 'Gastos fixos'; exp[k] = (exp[k] || 0) + tot(a, el); });
   Object.keys(exp).forEach(k => { if(!exp[k]) delete exp[k]; });
   const expT = Object.values(exp).reduce((s, v) => s + v, 0), p = hasPlan(y) ? finPlan(y) : null;
-  return { y, src: 'plat', months: el, rev: { 'Adjudicado': tot(r.vendas, el) }, revT: tot(r.vendas, el), exp: expT ? exp : null, expT,
+  const rev = {}; Object.entries(r.src.series).forEach(([k, a]) => { rev[k] = tot(a, el); });
+  rev['Adjudicado'] = tot(r.src.crm, el); rev['Tour'] = tot(r.src.tour, el); rev['Vendas registadas'] = tot(r.src.man, el);
+  Object.keys(rev).forEach(k => { if(!rev[k]) delete rev[k]; });
+  const staffA = (r.fixos['Salários e honorários'] || zeros()).slice(0, el), staffMonths = staffA.filter(v => v > 0).length;
+  return { y, src: 'plat', months: el, rev, revT: tot(r.vendas, el), exp: expT ? exp : null, expT,
     revM: r.vendas.map((v, i) => i < el ? v : 0), expM: expT ? r.despesas.map((v, i) => i < el ? v : 0) : null,
-    staff: tot(r.fixos['Salários e honorários'] || zeros(), el), staffMonths: el, plan: p ? { rev: tot(p.vendas), exp: tot(p.despesas) } : null, carried: 0 };
+    staff: staffMonths ? tot(staffA) / staffMonths * el : 0, staffReal: tot(staffA), staffMonths: el, staffKnown: staffMonths, plan: p ? { rev: tot(p.vendas), exp: tot(p.despesas) } : null, carried: 0,
+    closedV: r.closed.v.slice(0, el).filter(Boolean).length };
 }
 function compYears(){
   const nowY = new Date().getFullYear(), ys = new Set(histYears());
@@ -3114,19 +3163,23 @@ function compYears(){
 // Clientes faturados num ano: faturas importadas (B2B, sem consumidor final) ou, nos anos da plataforma, trabalhos adjudicados
 function yearClients(y){
   const m = new Map(), inv = (state.fin_invoices_hist || []).filter(i => i.year === y);
+  const add = (k, name, id, v) => { const o = m.get(k) || { name: (id && state.clients.find(c => c.id === id)?.name) || name, rev: 0, id }; o.rev += num(v); m.set(k, o); };
+  const b2c = (name, nif) => !name || nif === '999999990' || /consumidor final|bilheteira/i.test(name);
   if(inv.length){
-    inv.forEach(i => {
-      if(!i.client || i.nif === '999999990' || /consumidor final/i.test(i.client)) return;
-      const k = i.client_id || 'h:' + normCo(i.client);
-      const o = m.get(k) || { name: (i.client_id && state.clients.find(c => c.id === i.client_id)?.name) || i.client, rev: 0, id: i.client_id };
-      o.rev += num(i.net); m.set(k, o);
-    });
+    inv.forEach(i => { if(b2c(i.client, i.nif)) return; add(i.client_id || (i.nif ? 'nif:' + i.nif : 'h:' + normCo(i.client)), i.client, i.client_id, i.net); });
     return { src: 'hist', map: m };
   }
   if(histRows(y).length) return { src: 'none', map: m };
-  clientWorks(true).filter(w => w.date.slice(0, 4) === String(y)).forEach(w => {
-    const o = m.get(w.client) || { name: w.name, rev: 0, id: w.client.startsWith('n:') ? null : w.client }; o.rev += w.val; m.set(w.client, o);
+  // anos da plataforma: faturas lançadas (meses fechados) + adjudicações dos meses por lançar
+  const nif2id = {}; (state.fin_invoices_hist || []).forEach(i => { if(i.nif && i.client_id) nif2id[i.nif] = i.client_id; });
+  const byName = {}; state.clients.forEach(c => { byName[normCo(c.name)] = c.id; });
+  const cl = finClosed(y).v;
+  state.fin_entries.filter(e => e.kind === 'venda' && e.source === 'importacao' && String(e.entry_date).startsWith(String(y))).forEach(e => {
+    const nif = (String(e.notes || '').match(/NIF ([A-Z]*\d+)/) || [])[1]; if(b2c(e.party, nif)) return;
+    const id = (nif && nif2id[nif]) || byName[normCo(e.party)] || null;
+    add(id || (nif ? 'nif:' + nif : 'h:' + normCo(e.party)), e.party, id, e.amount_net);
   });
+  clientWorks(true).filter(w => w.date.slice(0, 4) === String(y) && !cl[+w.date.slice(5, 7) - 1]).forEach(w => add(w.client, w.name, w.client.startsWith('n:') ? null : w.client, w.val));
   return { src: 'plat', map: m };
 }
 function acqYear(y){
@@ -3166,11 +3219,11 @@ function acqSection(){
   let sel = +state.ui.cacY; if(!ys.includes(sel)) sel = ys.includes(nowY) ? nowY : ys[ys.length - 1];
   const a = acqYear(sel), cfg = kpiCfg(), A = ys.map(acqYear);
   const lines = cfg.cacLines.length ? cfg.cacLines.join(', ').toLowerCase() : 'nenhuma linha';
-  const spendTxt = `${eur(a.lineCost)} em ${lines} + ${cfg.salaryShare}% dos vencimentos do Alexandre e da Mariana (${eur(a.staff * a.share)}${a.staffEst ? `, estimado pela média mensal de ${a.staffEst}` : ''})`;
+  const spendTxt = `${eur(a.lineCost)} em ${lines} + ${cfg.salaryShare}% dos vencimentos do Alexandre e da Mariana (${eur(a.staff * a.share)}${a.staffEst ? `, estimado pela média mensal de ${a.staffEst}` : a.yf.staffKnown != null && a.yf.staffKnown < a.yf.months ? `; ${a.yf.months - a.yf.staffKnown} ${a.yf.months - a.yf.staffKnown === 1 ? 'mês ainda sem salários lançados, estimado' : 'meses ainda sem salários lançados, estimados'} pela média dos restantes` : ''})`;
   const newTxt = a.override ? `${a.newN} novos clientes (valor indicado em Configurar)` : a.firstYear && a.src === 'hist' ? `${a.newN} clientes faturados (primeiro ano com faturas por cliente: contam todos como novos)` : `${a.newN} clientes que nunca tinham comprado`;
   const tbl = `<div class="card" style="margin-bottom:16px"><h3>${icon('calc')}CAC e LTV por ano</h3><div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Ano</th><th class="r">Investimento</th><th class="r">Novos clientes</th><th class="r">CAC</th><th class="r">Média por cliente</th><th class="r">Margem bruta</th><th class="r">Anos</th><th class="r">LTV</th><th class="r">LTV : CAC</th></tr></thead><tbody>
     ${A.map(x => `<tr${x.y === sel ? ' class="cur"' : ''}><td>${x.y}${x.partial ? ` <span class="faint">até ${MONTHS[x.yf.months - 1].toLowerCase()}</span>` : ''}</td><td class="r money">${eur(x.spend)}</td><td class="r">${x.newN}</td><td class="r money">${x.cac != null ? eur(x.cac) : '—'}</td><td class="r money">${x.arpa != null ? eur(x.arpa) : '—'}</td><td class="r">${x.gm != null ? pct(x.gm * 100) : '—'}</td><td class="r">${x.life.toFixed(1).replace('.', ',')}</td><td class="r money">${x.ltv != null ? eur(x.ltv) : '—'}</td><td class="r"><b class="${x.ratio == null ? '' : x.ratio >= 3 ? 'okc' : 'badc'}">${ratioTxt(x.ratio)}</b></td></tr>`).join('')}
-    </tbody></table></div><div class="faint" style="font-size:12px;margin-top:8px">${A.some(x => x.src === 'plat') ? `Nos anos da plataforma, a faturação por cliente é o valor adjudicado no CRM e os vencimentos, enquanto não estiverem registados em Gastos fixos, são estimados pela média mensal do último ano importado. ` : ''}Os anos ${histYears().join(', ')} vêm dos orçamentos importados (a bilheteira, série BOL, não conta como cliente).</div></div>`;
+    </tbody></table></div><div class="faint" style="font-size:12px;margin-top:8px">${A.some(x => x.src === 'plat') ? `Nos anos da plataforma, a faturação por cliente vem das faturas lançadas e, nos meses por lançar, das adjudicações do CRM; os clientes são ligados às fichas pelo NIF das faturas de anos anteriores ou pelo nome. ` : ''}Os anos ${histYears().join(', ')} vêm dos orçamentos importados (a bilheteira, série BOL, não conta como cliente).</div></div>`;
   return `<h2 class="ind-h">Angariação e valor do cliente <span class="faint">CAC, LTV e relação LTV : CAC</span><span class="sp" style="flex:1"></span>${ys.length > 1 ? seg('cacY', ys.map(y => [String(y), String(y)])) : ''}<button class="btn sm" data-act="kpi-cfg">${icon('edit')}Configurar</button></h2>
     <div class="kpis ind-g">
       ${indTile(`CAC · custo de angariação${a.partial ? ` · ${sel} até agora` : ` · ${sel}`}`, a.cac != null ? eur(a.cac) : '—', `${eur(a.spend)} ÷ ${newTxt}`, `Investimento em angariar clientes ÷ novos clientes do ano. O investimento é ${spendTxt}. As refeições (restauração) nunca contam. Mudem as linhas incluídas, a percentagem dos vencimentos ou o número de novos clientes em Configurar.`)}
@@ -3234,6 +3287,9 @@ function finCompareTab(){
     <tr class="qrow"><td><strong>Resultado</strong></td>${ys.map(() => '<td></td>').join('')}</tr>
     ${row('Resultado (faturação − despesas)', f => f.exp ? f.revT - f.expT : null, { cls: 'trow', always: true, delta: !part })}
     ${row('Margem', f => f.exp && f.revT ? (f.revT - f.expT) / f.revT * 100 : null, { money: false, fmt: v => pct(v), delta: false })}
+    ${row('<strong>EBITDA</strong>', f => ebitdaOf(f.y)?.E ?? null, { cls: 'trow', delta: !part, always: true })}
+    ${row('Margem EBITDA', f => ebitdaOf(f.y)?.margin ?? null, { money: false, fmt: v => pct(v), delta: false })}
+    ${row('EBITA', f => { const x = ebitdaOf(f.y); return x && x.D ? x.A : null; }, { delta: false })}
     ${row('Transitado do ano anterior', f => f.carried || null, { delta: false })}
     <tr class="qrow"><td><strong>Clientes</strong></td>${ys.map(() => '<td></td>').join('')}</tr>
     <tr><td>Clientes faturados</td>${C.map((c, i) => `<td class="r">${c.src === 'none' ? '<span class="faint">—</span>' : c.map.size}${i > 0 && !part && C[i - 1].src !== 'none' && c.src !== 'none' ? delta(c.map.size, C[i - 1].map.size) : ''}</td>`).join('')}</tr>
@@ -3262,7 +3318,251 @@ function finCompareTab(){
       <div style="overflow-x:auto"><table class="taxtbl fintbl cmptbl"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div></div>
     ${monthly}
     ${top ? `<div class="grid g2" style="margin-top:20px">${top}</div>` : ''}
-    <div class="faint" style="font-size:12px;margin-top:14px">${histYears().join(', ')}: valores dos orçamentos anuais importados (faturação faturada, sem IVA). De 2024 só existe a faturação real por artista e serviço e o orçamento previsto; as despesas reais desse ano não estavam no ficheiro. 2025: demonstração de resultados mês a mês e as ${(state.fin_invoices_hist || []).filter(i => i.year === 2025).length} faturas emitidas; a bilheteira (série BOL) não conta como cliente. ${ys.filter(y => !histYears().includes(y)).join(', ')}: dados da plataforma, em que a faturação é o valor adjudicado no CRM (pela data de adjudicação) e as despesas são as registadas no Financeiro. O IVA fica sempre de fora.</div>`;
+    <div class="faint" style="font-size:12px;margin-top:14px">${histYears().join(', ')}: valores dos orçamentos anuais importados (faturação faturada, sem IVA). De 2024 só existe a faturação real por artista e serviço e o orçamento previsto; as despesas reais desse ano não estavam no ficheiro. 2025: demonstração de resultados mês a mês e as ${(state.fin_invoices_hist || []).filter(i => i.year === 2025).length} faturas emitidas; a bilheteira (série BOL) não conta como cliente. ${ys.filter(y => !histYears().includes(y)).join(', ')}: dados da plataforma. Nos meses com a contabilidade lançada contam as faturas e despesas importadas; nos restantes, o valor adjudicado no CRM (pela data de adjudicação), as contas das tours, os pagamentos a fornecedores e os gastos fixos previstos. O IVA fica sempre de fora.</div>`;
+}
+
+/* ---------- Verificação de duplicados (CRM, clientes, projetos, tarefas, faturas e despesas) ---------- */
+const DUP_AREAS = [['crm','Oportunidades'],['clientes','Clientes'],['projetos','Projetos'],['tarefas','Tarefas'],['vendas','Faturas e vendas'],['despesas','Despesas e pagamentos']];
+const dupTok = s => normCo(s).split(' ').filter(w => w.length > 1 && !['de','da','do','das','dos','e','a','o','em','para','com'].includes(w));
+function dupSim(a, b){
+  const A = normCo(a), B = normCo(b); if(!A || !B) return 0; if(A === B) return 1;
+  if(Math.min(A.length, B.length) >= 6 && (A.includes(B) || B.includes(A))) return 0.9;
+  const ta = new Set(dupTok(a)), tb = new Set(dupTok(b)); if(!ta.size || !tb.size) return 0;
+  const inter = [...ta].filter(w => tb.has(w)).length; return inter / (ta.size + tb.size - inter);
+}
+const dupCliKey = (id, name) => id || 'n:' + normCo(name);
+const near = (a, b, tol = 0.01) => Math.abs(num(a) - num(b)) <= Math.max(0.01, Math.abs(num(b)) * tol);
+const dayGap = (a, b) => a && b ? Math.abs(daysBetween(String(a).slice(0, 10), String(b).slice(0, 10))) : 999;
+let DUP_MEMO = { sig: '', res: [] };
+function dupScan(){
+  const sig = [state.deals.length, state.clients.length, state.projects.length, state.tasks.length, state.fin_entries.length, state.supplier_payments.length, (state.dup_ignores || []).length, DATA_REV].join('|');
+  if(DUP_MEMO.sig === sig) return DUP_MEMO.res;
+  const out = [], ign = new Set((state.dup_ignores || []).map(x => x.key));
+  const push = (area, level, why, items) => { const key = area + ':' + items.map(i => i.id).sort().join(','); if(!ign.has(key) && !out.some(g => g.key === key)) out.push({ key, area, level, why, items }); };
+  const pairs = (list, test, mk) => { for(let i = 0; i < list.length; i++) for(let j = i + 1; j < list.length; j++){ const w = test(list[i], list[j]); if(w) mk(list[i], list[j], w); } };
+  const byKey = (list, kf) => { const m = new Map(); list.forEach(x => { const k = kf(x); if(!k) return; (m.get(k) || m.set(k, []).get(k)).push(x); }); return [...m.values()]; };
+  // Oportunidades: mesmo cliente e nome muito parecido (ou mesma data de evento e valor)
+  const dItem = d => ({ id: d.id, label: d.name, sub: [d.client_name, STAGE_LBL(d.stage), d.value_estimate != null ? eur(d.value_estimate) : '', d.event_date ? fmtShort(d.event_date) : ''].filter(Boolean).join(' · '), act: 'edit-deal' });
+  byKey(state.deals, d => dupCliKey(d.client_id, d.client_name)).forEach(g => pairs(g, (a, b) => {
+    if(a.stage === 'recusado' && b.stage === 'recusado') return null;
+    const s = dupSim(a.name, b.name);
+    if(s >= 0.8) return 'Mesmo cliente e nome ' + (s === 1 ? 'igual' : 'muito parecido');
+    if(a.event_date && a.event_date === b.event_date && a.value_estimate != null && near(a.value_estimate, b.value_estimate, 0.001)) return 'Mesmo cliente, mesma data do evento e mesmo valor';
+    return null;
+  }, (a, b, w) => push('crm', 'dup', w, [dItem(a), dItem(b)])));
+  // Clientes: mesmo nome (sem "Lda", acentos, maiúsculas) ou mesmo email / NIF
+  const cItem = c => ({ id: c.id, label: c.name, sub: [c.email, c.nif ? 'NIF ' + c.nif : '', state.deals.filter(d => d.client_id === c.id).length + ' oportunidades', state.projects.filter(p => p.client_id === c.id).length + ' projetos'].filter(Boolean).join(' · '), href: '#/cliente/' + c.id });
+  byKey(state.clients, c => normCo(c.name)).filter(g => g.length > 1).forEach(g => push('clientes', 'dup', 'Mesmo nome', g.map(cItem)));
+  byKey(state.clients.filter(c => c.nif), c => String(c.nif).replace(/\D/g, '')).filter(g => g.length > 1).forEach(g => push('clientes', 'dup', 'Mesmo NIF', g.map(cItem)));
+  byKey(state.clients.filter(c => c.email), c => norm(c.email)).filter(g => g.length > 1).forEach(g => push('clientes', 'check', 'Mesmo email (confirmem se é a mesma entidade)', g.map(cItem)));
+  // Projetos: duas vezes a mesma oportunidade, ou mesmo cliente com o mesmo nome / mesma data
+  const pItem = p => ({ id: p.id, label: p.name, sub: [p.client_name, p.event_date ? fmtShort(p.event_date) : '', label(PROJECT_STATUS, p.status)].filter(Boolean).join(' · '), href: '#/projeto/' + p.id });
+  byKey(state.projects.filter(p => p.status !== 'cancelado'), p => dupCliKey(p.client_id, p.client_name)).forEach(g => pairs(g, (a, b) => {
+    const s = dupSim(a.name, b.name);
+    if(s >= 0.85 && (!a.event_date || !b.event_date || a.event_date === b.event_date)) return 'Mesmo cliente e nome ' + (s === 1 ? 'igual' : 'muito parecido');
+    if(a.event_date && a.event_date === b.event_date && s >= 0.5) return 'Mesmo cliente, mesma data e nome parecido';
+    return null;
+  }, (a, b, w) => push('projetos', 'dup', w, [pItem(a), pItem(b)])));
+  // Tarefas por fazer: mesmo projeto e título igual ou quase
+  const tItem = t => ({ id: t.id, label: t.title, sub: [project(t.project_id)?.name || 'Sem projeto', t.due_date ? fmtShort(t.due_date) : 'sem data', label(TASK_STATUS, t.status)].filter(Boolean).join(' · '), act: 'edit-task' });
+  byKey(state.tasks.filter(t => t.status !== 'feito'), t => t.project_id || '-').forEach(g => pairs(g, (a, b) => {
+    const s = dupSim(a.title, b.title);
+    if(s >= 0.9 && (a.due_date === b.due_date || !a.due_date || !b.due_date)) return 'Mesmo projeto e mesma tarefa';
+    return null;
+  }, (a, b, w) => push('tarefas', 'dup', w, [tItem(a), tItem(b)])));
+  if(isAdmin()){
+    const eItem = e => ({ id: e.id, label: e.description, sub: [fmtShort(e.entry_date), e.party, eur(e.amount_net), e.source === 'importacao' ? 'importado' : 'manual'].filter(Boolean).join(' · '), act: 'edit-entry' });
+    ['venda', 'despesa'].forEach(kind => {
+      const area = kind === 'venda' ? 'vendas' : 'despesas', E = state.fin_entries.filter(e => e.kind === kind);
+      byKey(E.filter(e => e.invoice_number), e => norm(e.invoice_number) + '|' + String(e.entry_date).slice(0, 4) + '|' + (kind === 'despesa' ? normCo(e.party) : (String(e.notes || '').match(/^Série [A-Z]+/) || [''])[0])).filter(g => g.length > 1)
+        .forEach(g => push(area, 'dup', `O mesmo documento (${g[0].invoice_number}) está registado ${g.length} vezes`, g.map(eItem)));
+      byKey(E, e => `${e.entry_date}|${Math.round(num(e.amount_net) * 100)}|${normCo(e.party)}`).filter(g => g.length > 1 && !(g.every(e => e.invoice_number) && new Set(g.map(e => e.invoice_number)).size === g.length))
+        .forEach(g => push(area, 'dup', 'Mesma data, mesmo valor e mesma entidade', g.map(eItem)));
+      byKey(E, e => `${e.entry_date}|${Math.round(num(e.amount_net) * 100)}|${normCo(e.party)}`).filter(g => g.length > 1 && g.every(e => e.invoice_number) && new Set(g.map(e => e.invoice_number)).size === g.length)
+        .forEach(g => push(area, 'check', 'Mesma data, valor e entidade, mas documentos diferentes (confirmem que são mesmo duas faturas)', g.map(eItem)));
+    });
+    // Notas de crédito com valor positivo aumentam a faturação em vez de a reduzir
+    state.fin_entries.filter(e => e.kind === 'venda' && /^(NC|nota de cr)/i.test(String(e.invoice_number || e.description)) && num(e.amount_net) > 0)
+      .forEach(e => push('vendas', 'check', 'Nota de crédito com valor positivo: soma à faturação em vez de abater. Confirmem o sinal no ficheiro de origem.', [eItem(e)]));
+    // Meses ainda por lançar: o mesmo valor registado em dois sítios conta duas vezes
+    const yNow = new Date().getFullYear(), years = [yNow - 1, yNow];
+    years.forEach(y => {
+      const cl = finClosed(y), mOf = d => String(d || '').startsWith(String(y)) ? +String(d).slice(5, 7) - 1 : -1;
+      const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0, 10);
+      const sp = state.supplier_payments.filter(x => { const m = mOf(spDate(x)); return m >= 0 && !cl.d[m]; });
+      const tours = tourFinItemsEff(y).filter(it => { const m = +it.effDate.slice(5, 7) - 1; return !(it.kind === 'venda' ? cl.v : cl.d)[m]; });
+      const spItem = x => ({ id: x.id, label: x.description || 'Pagamento a fornecedor', sub: [fmtShort(spDate(x)), supplier(x.supplier_id)?.name, eur(x.amount_net), 'Pagamentos'].filter(Boolean).join(' · '), act: 'edit-spay' });
+      const tItem2 = it => ({ id: it.id, label: it.desc, sub: [fmtShort(it.date), it.party, eur(it.net), 'Tour ' + it.tour.name].filter(Boolean).join(' · '), href: '#/tour/' + it.tour.id });
+      const manD = state.fin_entries.filter(e => e.kind === 'despesa' && mOf(e.entry_date) >= 0 && !cl.d[mOf(e.entry_date)]);
+      manD.forEach(e => {
+        sp.filter(x => near(x.amount_net, e.amount_net) && dayGap(spDate(x), e.entry_date) <= 20 && dupSim(supplier(x.supplier_id)?.name, e.party) >= 0.5)
+          .forEach(x => push('despesas', 'dup', 'A mesma despesa está em "Despesas" e em "Pagamentos a fornecedores" num mês ainda por lançar: conta duas vezes', [eItem(e), spItem(x)]));
+        tours.filter(it => it.kind === 'despesa' && near(it.net, e.amount_net, 0.03) && dayGap(it.date, e.entry_date) <= 20)
+          .forEach(it => push('despesas', 'dup', 'A mesma despesa está em "Despesas" e nas contas da tour num mês ainda por lançar: conta duas vezes', [eItem(e), tItem2(it)]));
+      });
+      sp.forEach(x => tours.filter(it => it.kind === 'despesa' && near(it.net, x.amount_net, 0.03) && dayGap(it.date, spDate(x)) <= 20 && dupSim(it.party, supplier(x.supplier_id)?.name) >= 0.5)
+        .forEach(it => push('despesas', 'dup', 'O mesmo pagamento está em "Pagamentos a fornecedores" e nas contas da tour: conta duas vezes', [spItem(x), tItem2(it)])));
+      // adjudicação num mês por lançar e fatura já lançada noutro mês, ao mesmo cliente e com o mesmo valor
+      const fat = state.fin_entries.filter(e => e.kind === 'venda' && e.source === 'importacao' && mOf(e.entry_date) >= 0);
+      state.deals.filter(d => d.stage === 'adjudicado' && mOf(d.won_at) >= 0 && !cl.v[mOf(d.won_at)]).forEach(d => {
+        fat.filter(e => near(e.amount_net, d.value_estimate, 0.02) && dupSim(e.party, d.client_name) >= 0.34)
+          .forEach(e => push('vendas', 'dup', 'Adjudicação num mês ainda por lançar com fatura já lançada para o mesmo cliente e valor: pode estar a contar duas vezes', [dItem(d), eItem(e)]));
+      });
+      const manV = state.fin_entries.filter(e => e.kind === 'venda' && e.source !== 'importacao' && mOf(e.entry_date) >= 0 && !cl.v[mOf(e.entry_date)]);
+      manV.forEach(e => state.deals.filter(d => d.stage === 'adjudicado' && mOf(d.won_at) >= 0 && !cl.v[mOf(d.won_at)] && near(d.value_estimate, e.amount_net, 0.02) && dupSim(d.client_name, e.party) >= 0.34)
+        .forEach(d => push('vendas', 'dup', 'Venda registada à mão e adjudicação no CRM com o mesmo cliente e valor: conta duas vezes', [eItem(e), dItem(d)])));
+    });
+    // Pagamentos a fornecedores repetidos
+    const spItemA = x => ({ id: x.id, label: x.description || 'Pagamento a fornecedor', sub: [x.invoice_number ? 'Fatura ' + x.invoice_number : '', supplier(x.supplier_id)?.name, eur(x.amount_net), project(x.project_id)?.name].filter(Boolean).join(' · '), act: 'edit-spay' });
+    byKey(state.supplier_payments.filter(x => x.invoice_number), x => x.supplier_id + '|' + norm(x.invoice_number)).filter(g => g.length > 1).forEach(g => push('despesas', 'dup', 'Mesmo fornecedor e mesmo nº de fatura', g.map(spItemA)));
+    byKey(state.supplier_payments.filter(x => x.project_id), x => `${x.supplier_id}|${x.project_id}|${Math.round(num(x.amount_net) * 100)}|${normCo(x.description)}`).filter(g => g.length > 1).forEach(g => push('despesas', 'check', 'Mesmo fornecedor, projeto, descrição e valor', g.map(spItemA)));
+  }
+  DUP_MEMO = { sig, res: out };
+  return out;
+}
+const dupCount = area => dupScan().filter(g => !area || (area === 'fin' ? ['vendas', 'despesas'].includes(g.area) : g.area === area)).length;
+const dupBtn = area => { const n = dupCount(area); return `<button class="btn ${n ? 'warnbtn' : 'ghost'}" data-act="dups" data-area="${area}" title="Procurar registos repetidos">${icon('copy')}${n ? `Duplicados · ${n}` : 'Duplicados'}</button>`; };
+function dupDialog(area){
+  const dlg = document.createElement('dialog'); dlg.className = 'modal dupdlg';
+  let cur = area === 'fin' ? 'vendas' : area;
+  const draw = () => {
+    const all = dupScan(), areas = DUP_AREAS.filter(([k]) => isAdmin() || !['vendas', 'despesas'].includes(k));
+    const list = all.filter(g => g.area === cur);
+    dlg.innerHTML = `<form method="dialog" novalidate><header><h2>Verificar duplicados</h2><button type="button" class="icon-btn" data-x aria-label="Fechar">✕</button></header>
+      <div class="body"><div class="seg" style="margin-bottom:14px;flex-wrap:wrap">${areas.map(([k, l]) => { const n = all.filter(g => g.area === k).length; return `<button type="button" data-a="${k}" class="${k === cur ? 'on' : ''}">${l}${n ? ` · ${n}` : ''}</button>`; }).join('')}</div>
+      ${list.length ? list.map(g => `<div class="dupg lv-${g.level}"><div class="dupw">${g.level === 'dup' ? '<b>Possível duplicado.</b> ' : '<b>Confirmar.</b> '}${esc(g.why)}</div>
+        ${g.items.map(i => `<div class="dupi"><div class="t"><strong>${esc(i.label || '—')}</strong><div class="s">${esc(i.sub || '')}</div></div>${i.href ? `<a class="btn sm ghost" href="${i.href}" data-closedlg>Abrir</a>` : `<button type="button" class="btn sm ghost" data-open="${i.act}" data-id="${i.id}">Abrir</button>`}</div>`).join('')}
+        <div style="text-align:right;margin-top:6px"><button type="button" class="btn sm ghost" data-ign="${esc(g.key)}">Não é duplicado</button></div></div>`).join('')
+        : `<div class="empty">${icon('check')} Não encontrei ${DUP_AREAS.find(x => x[0] === cur)[1].toLowerCase()} repetidos.</div>`}
+      <p class="faint" style="font-size:12.5px;margin-top:14px">Para corrigir, abram o registo e eliminem o que está a mais (ou juntem a informação num só). "Não é duplicado" esconde o aviso para toda a equipa. Ao criar oportunidades, clientes, projetos, tarefas, vendas, despesas e pagamentos, a plataforma também avisa antes de gravar algo parecido com o que já existe.</p></div>
+      <footer><span class="sp"></span><button type="button" class="btn" data-x>Fechar</button></footer></form>`;
+  };
+  draw(); document.body.append(dlg); dlg.showModal();
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  dlg.addEventListener('click', async e => {
+    const t = e.target.closest('button'); if(!t) return;
+    if(t.dataset.x !== undefined){ close(); return; }
+    if(t.dataset.a){ cur = t.dataset.a; draw(); return; }
+    if(t.dataset.open){ close(); ACTIONS[t.dataset.open]?.({ id: t.dataset.id }, t); return; }
+    if(t.dataset.ign){
+      t.disabled = true;
+      const { data, error } = await sb.from('dup_ignores').insert({ key: t.dataset.ign, area: cur }).select().single();
+      if(error){ toast(errMsg(error), 'error'); t.disabled = false; return; }
+      state.dup_ignores.push(data); DATA_REV++; draw(); render();
+    }
+  });
+}
+// Aviso antes de criar algo parecido com o que já existe (devolve texto ou null)
+const dupList = arr => arr.slice(0, 3).map(x => `<b>${esc(x)}</b>`).join(', ');
+const DUP_GUARD = {
+  deal: v => { const k = dupCliKey(v.client_id, v.client_name); const m = state.deals.filter(d => d.stage !== 'recusado' && dupCliKey(d.client_id, d.client_name) === k && dupSim(d.name, v.name) >= 0.8); return m.length ? `Já existe ${m.length === 1 ? 'uma oportunidade' : 'oportunidades'} deste cliente com nome parecido: ${dupList(m.map(d => `${d.name} (${STAGE_LBL(d.stage)})`))}.` : null; },
+  project: v => { const k = dupCliKey(v.client_id, v.client_name); const m = state.projects.filter(p => p.status !== 'cancelado' && dupCliKey(p.client_id, p.client_name) === k && (dupSim(p.name, v.name) >= 0.85 || (v.event_date && p.event_date === v.event_date))); return m.length ? `Este cliente já tem ${m.length === 1 ? 'um projeto parecido' : 'projetos parecidos'}: ${dupList(m.map(p => p.name + (p.event_date ? ' · ' + fmtShort(p.event_date) : '')))}.` : null; },
+  task: v => { const m = state.tasks.filter(t => t.status !== 'feito' && (t.project_id || null) === (v.project_id || null) && dupSim(t.title, v.title) >= 0.9); return m.length ? `Já existe uma tarefa por fazer igual${v.project_id ? ' neste projeto' : ''}: ${dupList(m.map(t => t.title))}.` : null; },
+  client: v => { const m = state.clients.filter(c => normCo(c.name) === normCo(v.name) || dupSim(c.name, v.name) >= 0.9 || (v.nif && c.nif && String(c.nif).replace(/\D/g, '') === String(v.nif).replace(/\D/g, ''))); return m.length ? `Já existe um cliente parecido: ${dupList(m.map(c => c.name))}.` : null; },
+  entry: (kind, v) => { const m = state.fin_entries.filter(e => e.kind === kind && ((v.invoice_number && e.invoice_number && norm(e.invoice_number) === norm(v.invoice_number) && (kind === 'venda' || dupSim(e.party, v.party) >= 0.5)) || (e.entry_date === v.entry_date && near(e.amount_net, v.amount_net, 0) && dupSim(e.party, v.party) >= 0.5)));
+    const y = String(v.entry_date || '').slice(0, 4), mo = +String(v.entry_date || '').slice(5, 7) - 1, cl = y ? finClosed(+y)[kind === 'venda' ? 'v' : 'd'] : [];
+    const extra = kind === 'despesa' && !cl[mo] ? state.supplier_payments.filter(x => near(x.amount_net, v.amount_net) && dupSim(supplier(x.supplier_id)?.name, v.party) >= 0.5).map(x => `pagamento a ${supplier(x.supplier_id)?.name} de ${eur(x.amount_net)}`) : [];
+    const crm = kind === 'venda' && !cl[mo] ? state.deals.filter(d => d.stage === 'adjudicado' && near(d.value_estimate, v.amount_net, 0.02) && dupSim(d.client_name, v.party) >= 0.34).map(d => `adjudicação "${d.name}" no CRM`) : [];
+    const all = [...m.map(e => `${e.description} (${fmtShort(e.entry_date)}, ${eur(e.amount_net)})`), ...extra, ...crm];
+    return all.length ? `Parece já estar registado: ${dupList(all)}.${crm.length ? ' As adjudicações do CRM já contam como vendas nos meses por lançar.' : ''}` : null; },
+  spay: v => { const m = state.supplier_payments.filter(x => x.supplier_id && x.supplier_id === v.supplier_id && ((v.invoice_number && norm(x.invoice_number) === norm(v.invoice_number)) || (near(x.amount_net, v.amount_net, 0) && (x.project_id || null) === (v.project_id || null) && dupSim(x.description, v.description) >= 0.6))); return m.length ? `Já existe um pagamento a este fornecedor igual: ${dupList(m.map(x => `${x.description || 'pagamento'} · ${eur(x.amount_net)}`))}.` : null; },
+};
+
+/* ---------- EBITDA e EBITA ---------- */
+// EBITDA = vendas − despesas operacionais (sem impostos sobre o lucro, juros, nem a compra de equipamento quando é tratada como investimento)
+// EBITA = EBITDA − depreciação do equipamento (compra ÷ anos de vida útil, mês a mês a partir da compra)
+const ebitdaCfg = () => { const c = kpiCfg(); return { equipInvest: c.equipInvest !== false, deprYears: num(c.deprYears) || 3 }; };
+function equipBought(y){
+  if(histRows(y).length){ const a = zeros(); histRows(y).filter(h => h.grp === 'despesa' && h.line === 'Equipamentos').forEach(h => { a[(h.month || 1) - 1] += num(h.amount); }); return a; }
+  return finElapsed(y) ? (finReal(y).fixos['Equipamento'] || zeros()).slice() : zeros();
+}
+function ebitdaOf(year){
+  const cfg = ebitdaCfg(), el = finElapsed(year);
+  let vendas, despesas, taxes = zeros();
+  if(histRows(year).length){
+    const yf = yearFin(year); if(!yf?.exp) return null;
+    vendas = yf.revM || zeros(); despesas = yf.expM || zeros();
+    if(!yf.revM){ vendas = zeros(); vendas[11] = yf.revT; despesas = zeros(); despesas[11] = yf.expT; }
+    histRows(year).filter(h => h.grp === 'despesa' && h.line === 'Impostos').forEach(h => { taxes[(h.month || 12) - 1] += num(h.amount); });
+  } else {
+    if(!el) return null;
+    const r = finReal(year); vendas = r.vendas; despesas = r.despesas;
+  }
+  const months = histRows(year).length ? 12 : el;
+  const eq = cfg.equipInvest ? equipBought(year) : zeros();
+  const ebitda = vendas.map((v, m) => m < months ? v - despesas[m] + eq[m] + taxes[m] : 0);
+  const dep = zeros();
+  if(cfg.equipInvest){
+    const N = Math.round(cfg.deprYears * 12);
+    for(let py = year - Math.ceil(cfg.deprYears); py <= year; py++){
+      const b = py === year ? eq : equipBought(py);
+      b.forEach((amt, pm) => { if(!amt) return; for(let m = 0; m < months; m++){ const k = (year - py) * 12 + (m - pm); if(k >= 0 && k < N) dep[m] += amt / N; } });
+    }
+  }
+  const ebita = ebitda.map((v, m) => v - dep[m]);
+  const sum = a => tot(a, months), irc = num(state.company?.irc_rate ?? 21) / 100;
+  const E = sum(ebitda), A = sum(ebita), V = sum(vendas.map((v, m) => m < months ? v : 0));
+  const ircEst = Math.max(0, A) * irc;
+  return { year, months, vendas, ebitda, ebita, dep, eq, E, A, V, D: sum(dep), EQ: sum(eq), margin: V ? E / V * 100 : null, ircRate: irc * 100, ircEst, net: A - ircEst };
+}
+function ebitdaCard(year){
+  const x = ebitdaOf(year); if(!x || (!x.V && !x.E)) return '';
+  const p = hasPlan(year) ? finPlan(year) : null, cfg = ebitdaCfg(), nowY = new Date().getFullYear();
+  const upto = year === nowY && x.months < 12 ? ` · até ${MONTHS[x.months - 1].toLowerCase()}` : '';
+  const pE = p ? tot(p.vendas, x.months) - tot(p.despesas, x.months) : null;
+  const qRows = [0, 1, 2, 3].map(q => { const idx = [q * 3, q * 3 + 1, q * 3 + 2].filter(m => m < x.months); if(!idx.length) return '';
+    const s = a => idx.reduce((t, m) => t + a[m], 0), v = s(x.vendas), e = s(x.ebitda), a = s(x.ebita), pe = p ? idx.reduce((t, m) => t + p.vendas[m] - p.despesas[m], 0) : null;
+    return `<tr><td>${q + 1}.º trimestre${idx.length < 3 ? ' <span class="faint">(parcial)</span>' : ''}</td><td class="r money">${eur(v)}</td><td class="r money"><b class="${e < 0 ? 'badc' : ''}">${eur(e)}</b></td><td class="r">${v ? pct(e / v * 100) : '—'}</td><td class="r money">${eur(a)}</td><td class="r money faint">${pe == null ? '—' : eur(pe)}</td></tr>`; }).join('');
+  return `<div class="card" style="margin-top:20px"><h3>${icon('chart')}EBITDA e EBITA · ${year}${upto}<button class="btn sm ghost" data-act="ebitda-cfg" style="margin-left:auto">${icon('edit')}Configurar</button></h3>
+    <div class="kpis" style="margin-bottom:12px">
+      <div class="kpi hl"><span>EBITDA</span><strong class="${x.E < 0 ? 'badc' : ''}">${eur(x.E)}</strong><small class="fk">${x.margin == null ? '' : `margem EBITDA ${pct(x.margin)}`}${pE != null ? ` · previsto ${eur(pE)}` : ''}</small></div>
+      <div class="kpi"><span>EBITA</span><strong>${eur(x.A)}</strong><small class="fk">${x.D ? `EBITDA − ${eur(x.D)} de depreciação` : 'igual ao EBITDA (sem depreciações)'}</small></div>
+      <div class="kpi"><span>IRC estimado (${x.ircRate.toFixed(0)}%)</span><strong>${eur(x.ircEst)}</strong><small class="fk"><button class="link u" data-act="irc-rate">mudar a taxa</button></small></div>
+      <div class="kpi"><span>Resultado líquido estimado</span><strong class="${x.net < 0 ? 'badc' : ''}">${eur(x.net)}</strong><small class="fk">EBITA − IRC estimado</small></div>
+    </div>
+    <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Período</th><th class="r">Vendas</th><th class="r">EBITDA</th><th class="r">Margem</th><th class="r">EBITA</th><th class="r">EBITDA previsto</th></tr></thead><tbody>${qRows}
+      <tr class="trow"><td>Total${upto}</td><td class="r money">${eur(x.V)}</td><td class="r money">${eur(x.E)}</td><td class="r">${x.margin == null ? '—' : pct(x.margin)}</td><td class="r money">${eur(x.A)}</td><td class="r money faint">${pE == null ? '—' : eur(pE)}</td></tr></tbody></table></div>
+    <details class="how" style="margin-top:10px"><summary>Como se calcula</summary><p><b>EBITDA</b> (resultado antes de juros, impostos, depreciações e amortizações) = vendas − despesas da operação (fornecedores, pessoal, gastos fixos, deslocações, refeições…). Não entram impostos sobre o lucro, juros${cfg.equipInvest ? ` nem a compra de equipamento (${eur(x.EQ)} em ${year}), que é tratada como investimento` : ''}. <b>EBITA</b> = EBITDA − depreciação${cfg.equipInvest ? ` do equipamento: cada compra é repartida por ${String(cfg.deprYears).replace('.', ',')} anos, a partir do mês em que foi comprada` : ''}. Como a Are&amp;Be não tem marcas ou patentes a amortizar, o EBITA é também o resultado operacional (EBIT). O IRC é uma estimativa com a taxa indicada; confirmem com o contabilista.</p></details></div>`;
+}
+function ebitdaCfgDialog(){
+  const c = ebitdaCfg();
+  openForm({
+    title: 'Configurar EBITDA', submitLabel: 'Guardar',
+    intro: 'O equipamento (câmaras, computadores, material técnico) dura vários anos. Tratado como investimento, sai do EBITDA e entra no EBITA aos poucos, como depreciação.',
+    values: { equipInvest: c.equipInvest, deprYears: c.deprYears },
+    fields: [
+      { name: 'equipInvest', label: 'Tratar a compra de equipamento como investimento', type: 'checkbox' },
+      { name: 'deprYears', label: 'Vida útil do equipamento (anos)', type: 'number', step: '0.5', required: true, hint: 'Normalmente 3 a 4 anos para equipamento informático e audiovisual.' },
+    ],
+    onSubmit: async v => {
+      const kc = { ...(state.company?.kpi_config || {}), equipInvest: !!v.equipInvest, deprYears: num(v.deprYears) || 3 };
+      const { error } = await sb.from('company_settings').update({ kpi_config: kc }).eq('id', 1); if(error) throw error;
+      state.company = { ...(state.company || {}), kpi_config: kc }; setTimeout(render, 0);
+    },
+    okMsg: 'Configuração guardada.',
+  });
+}
+// Gastos fixos e pessoal efetivamente lançados (contabilidade importada + registos), mês a mês
+function fixedRealCard(year){
+  const r = finReal(year), el = finElapsed(year); if(!el) return '';
+  const cl = r.closed.d, cats = FIXED_CATS.filter(c => tot(r.fixos[c], el));
+  if(!cats.length) return '';
+  const y = String(year), months = [...Array(el).keys()];
+  const staffE = state.fin_entries.filter(e => e.kind === 'despesa' && e.category === 'Salários e honorários' && String(e.entry_date).startsWith(y));
+  const people = {}; staffE.forEach(e => { const k = /ticket/i.test(e.party || '') ? 'Ticket Infância' : (e.party || 'Outros'); (people[k] ||= zeros())[+e.entry_date.slice(5, 7) - 1] += num(e.amount_net); });
+  state.fixed_costs.filter(fc => fc.category === 'Salários e honorários').forEach(fc => fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !cl[m] && v){ (people[fc.name + ' (previsto)'] ||= zeros())[m] += v; } }));
+  const head = `<th></th>${months.map(m => `<th class="r">${MONTHS_S[m]}${cl[m] ? '<br><span class="lanc">lançado</span>' : ''}</th>`).join('')}<th class="r">Total</th>`;
+  const line = (lbl, a, cls = '') => `<tr class="${cls}"><td>${lbl}</td>${months.map(m => `<td class="r money ${cl[m] ? '' : 'faint'}">${Math.abs(a[m]) < 0.005 ? '—' : eur(a[m])}</td>`).join('')}<td class="r money"><b>${eur(tot(a, el))}</b></td></tr>`;
+  const totA = zeros(); cats.forEach(c => r.fixos[c].forEach((v, m) => { totA[m] += v; }));
+  const pk = Object.keys(people).filter(k => tot(people[k], el));
+  return `<div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Gastos fixos e pessoal · ${year} mês a mês</h3>
+    <div style="overflow-x:auto"><table class="taxtbl fintbl"><thead><tr>${head}</tr></thead><tbody>
+      ${cats.map(c => line(esc(c), r.fixos[c])).join('')}${line('<strong>Total</strong>', totA, 'trow')}
+    </tbody></table></div>
+    ${pk.length ? `<h3 style="margin-top:18px">${icon('users')}Custo de cada colaborador</h3><div style="overflow-x:auto"><table class="taxtbl fintbl"><thead><tr>${head}</tr></thead><tbody>
+      ${pk.map(k => line(esc(k), people[k])).join('')}${line('<strong>Total pessoal</strong>', pk.reduce((a, k) => a.map((v, m) => v + people[k][m]), zeros()), 'trow')}</tbody></table></div>` : ''}
+    <div class="faint" style="font-size:12px;margin-top:8px">Meses "lançados": valores reais das despesas importadas da contabilidade. Restantes meses (a cinzento): previsão a partir dos gastos fixos registados abaixo. O custo de pessoal inclui vencimento bruto, Segurança Social da empresa, subsídio de alimentação e Ticket Infância.</div></div>`;
 }
 
 function viewFinanceiro(){
@@ -3271,7 +3571,7 @@ function viewFinanceiro(){
   const year = +state.ui.finYear || nowY, tab = state.ui.finTab || 'resumo';
   const years = [nowY - 1, nowY, nowY + 1].map(y => [String(y), String(y)]);
   const body = tab === 'comparativo' ? finCompareTab() : tab === 'orcamento' ? finBudgetTab(year) : tab === 'fixos' ? finFixedTab(year) : tab === 'impostos' ? taxCard(year) : tab === 'vendas' ? finEntriesTab('venda', year) : tab === 'despesas' ? finEntriesTab('despesa', year) : finSummaryTab(year);
-  return `<div class="top"><div><div class="eyebrow">Só administradores</div><h1>Financeiro</h1><div class="sub">Vendas, despesas e orçamento · previsto vs real · valores sem IVA</div></div><span class="sp"></span>
+  return `<div class="top"><div><div class="eyebrow">Só administradores</div><h1>Financeiro</h1><div class="sub">Vendas, despesas e orçamento · previsto vs real · valores sem IVA</div></div><span class="sp"></span>${dupBtn(tab === 'vendas' ? 'vendas' : tab === 'despesas' ? 'despesas' : 'fin')}
       ${tab === 'fixos' ? `<button class="btn primary" data-act="new-fixed">${icon('plus')}Gasto fixo</button>` : ''}</div>
     <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['vendas','Vendas'],['despesas','Despesas'],['orcamento','Orçamento (previsto)'],['fixos','Gastos fixos'],['impostos','IVA e retenções'],['comparativo','Comparativo anual']])}<span class="sp"></span>${tab === 'comparativo' ? '' : seg('finYear', years)}</div>
     ${body}`;
@@ -3302,7 +3602,8 @@ function finSummaryTab(year){
       ${kpi('Resultado', resR, resP, resPY, resR < 0 ? 'bad' : '', 'up')}
       <div class="kpi"><span>Margem${upto ? ` · ${upto}` : ''}</span><strong>${marginR == null ? '—' : pct(marginR)}</strong><small class="fk">${planned && marginP != null ? `Prevista ${pct(marginP)}` : 'Resultado ÷ vendas'}</small></div>
     </div>
-    <div class="grid g2 fincharts">
+    ${ebitdaCard(year)}
+    <div class="grid g2 fincharts" style="margin-top:20px">
       ${finChart('Vendas por mês', r.vendas, p.vendas, el, 'var(--accent)', planned)}
       ${finChart('Despesas por mês', r.despesas, p.despesas, el, 'var(--info)', planned)}
     </div>
@@ -3311,7 +3612,7 @@ function finSummaryTab(year){
       ${finCostBreakdown(year, r, p, el)}
       ${finSalesList(year, r)}
     </div>
-    <div class="faint" style="font-size:12px;margin-top:14px">Vendas = oportunidades do CRM em "Adjudicado" (pelo mês da adjudicação) + vendas registadas ou importadas no separador "Vendas". Fornecedores = pagamentos a fornecedores (data da fatura ou, sem fatura, data prevista) + despesas registadas ou importadas no separador "Despesas". Gastos fixos = os registados no separador "Gastos fixos", contados até ao mês atual. As oportunidades adjudicadas importadas do Bigin têm como data a última alteração no Bigin.</div>`;
+    <div class="faint" style="font-size:12px;margin-top:14px">Vendas = oportunidades do CRM em "Adjudicado" (pelo mês da adjudicação) + vendas registadas ou importadas no separador "Vendas". Fornecedores = pagamentos a fornecedores (data da fatura ou, sem fatura, data prevista) + despesas registadas ou importadas no separador "Despesas". Gastos fixos = os registados no separador "Gastos fixos", contados até ao mês atual. As oportunidades adjudicadas importadas do Bigin têm como data a última alteração no Bigin. Nos meses marcados como "lançado" (com a faturação e as despesas importadas da contabilidade), contam só as faturas e despesas lançadas: as adjudicações, os pagamentos a fornecedores, as contas das tours e os gastos fixos previstos desses meses já lá estão e não são somados outra vez.</div>`;
 }
 
 function finChart(title, real, plan, el, color, planned){
@@ -3345,7 +3646,7 @@ function finMonthTable(year, r, p, el){
   };
   let body = '';
   for(let q = 0; q < 4; q++){
-    for(let m = q*3; m < q*3 + 3; m++) body += row(MONTHS[m], [m], year === nowY && m === curM ? 'cur' : '');
+    for(let m = q*3; m < q*3 + 3; m++) body += row(MONTHS[m] + (r.closed && (r.closed.v[m] || r.closed.d[m]) ? ` <span class="lanc" title="Contabilidade lançada: ${r.closed.v[m] ? 'faturas' : ''}${r.closed.v[m] && r.closed.d[m] ? ' e ' : ''}${r.closed.d[m] ? 'despesas' : ''} importadas">lançado</span>` : ''), [m], year === nowY && m === curM ? 'cur' : '');
     body += row(`<strong>${q+1}.º trimestre</strong>`, [q*3, q*3+1, q*3+2], 'qrow');
   }
   body += row('<strong>Total do ano</strong>', [...Array(12).keys()], 'trow');
@@ -3415,6 +3716,7 @@ function finBudgetTab(year){
 }
 
 function finFixedTab(year){
+  const realCard = fixedRealCard(year);
   const list = [...state.fixed_costs].sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name));
   const today = todayISO();
   const active = list.filter(fc => (!fc.end_date || fc.end_date >= today) && fc.start_date <= today);
@@ -3426,6 +3728,8 @@ function finFixedTab(year){
       <div class="kpi"><span>Total em ${year}</span><strong>${eur(yearTot)}</strong><small class="fk">${list.length} gasto${list.length === 1 ? '' : 's'} registado${list.length === 1 ? '' : 's'}</small></div>
       <div class="kpi"><span>Por ano (ritmo atual)</span><strong>${eur(monthly * 12)}</strong><small class="fk">equivalente mensal × 12</small></div>
     </div>
+    ${realCard}
+    ${list.length ? `<h2 class="ind-h">Gastos fixos registados <span class="faint">usados para prever os meses ainda por lançar</span></h2>` : ''}
     ${groups.length ? groups.map(([c, items]) => `<div class="card" style="margin-bottom:14px"><h3>${esc(c)}<span class="faint" style="margin-left:auto;font-family:var(--mono);font-size:12px;font-weight:400">${eur(items.reduce((s, fc) => s + tot(fixedCostMonths(fc, year)), 0))} em ${year}</span></h3>
       <div class="rows">${items.map(fc => {
         const ended = fc.end_date && fc.end_date < today, future = fc.start_date > today;
@@ -3440,7 +3744,7 @@ function finFixedTab(year){
 
 /* ---------- Financeiro · registos de vendas e despesas (manuais e importados) ---------- */
 const VENDA_CATS = LINES;
-const DESP_CATS = [...BUDGET_CATS.filter(c => c !== 'Outro'), ...FIXED_CATS];
+const DESP_CATS = ['Fornecedores e parceiros', ...BUDGET_CATS.filter(c => c !== 'Outro'), ...FIXED_CATS];
 const KIND_LBL = { venda: { one:'venda', many:'Vendas / faturação', party:'Cliente', cats: () => VENDA_CATS }, despesa: { one:'despesa', many:'Despesas', party:'Fornecedor', cats: () => DESP_CATS } };
 const r2 = n => Math.round(num(n) * 100) / 100;
 function entryCalc(v){
@@ -3450,23 +3754,23 @@ function entryCalc(v){
 }
 // Todos os movimentos do ano (registos + CRM/pagamentos), só para mostrar
 function finRows(kind, year){
-  const y = String(year), rows = [];
+  const y = String(year), rows = [], cl = finClosed(year)[kind === 'venda' ? 'v' : 'd'], isOut = d => { const m = String(d || '').startsWith(y) ? +String(d).slice(5, 7) - 1 : -1; return m >= 0 && cl[m]; };
   state.fin_entries.filter(e => e.kind === kind && String(e.entry_date).startsWith(y)).forEach(e => rows.push({
     id: e.id, src: e.source === 'importacao' ? 'imp' : 'man', date: e.entry_date, desc: e.description, party: e.party, cat: e.category,
     net: num(e.amount_net), vat: num(e.vat_amount), total: num(e.total), inv: e.invoice_number, batch: e.import_batch, paid: e.paid, due_date: e.due_date, tbl: 'fin_entries' }));
   if(kind === 'venda'){
     state.deals.filter(d => d.stage === 'adjudicado' && String(d.won_at || '').startsWith(y)).forEach(d => rows.push({
-      src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: '#/crm' }));
+      src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: '#/crm', out: isOut(d.won_at) }));
   } else {
     const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
     state.supplier_payments.filter(x => String(spDate(x)).startsWith(y)).forEach(x => {
       const sup = state.suppliers.find(s => s.id === x.supplier_id), p = project(x.project_id);
       rows.push({ src: 'pag', date: spDate(x), desc: x.description || (p ? p.name : 'Pagamento a fornecedor'), party: sup?.name, cat: sup?.category,
-        net: num(x.amount_net), vat: num(x.vat_amount), total: num(x.total), inv: x.invoice_number, link: p ? `#/projeto/${p.id}` : '#/pagamentos' });
+        net: num(x.amount_net), vat: num(x.vat_amount), total: num(x.total), inv: x.invoice_number, link: p ? `#/projeto/${p.id}` : '#/pagamentos', out: isOut(spDate(x)) });
     });
   }
-  tourFinItems(year).filter(it => it.kind === kind).forEach(it => rows.push({ src: 'tour', date: it.date, desc: it.desc, party: it.party, cat: `${it.cat} · ${it.tour.name}`,
-    net: it.net, vat: it.vat, total: it.total, link: `#/tour/${it.tour.id}`, pid: it.id, paid: it.paid, due_date: it.due_date, tbl: 'tour_entries' }));
+  tourFinItemsEff(year).filter(it => it.kind === kind).forEach(it => rows.push({ src: 'tour', date: it.date, desc: it.desc, party: it.party, cat: `${it.cat} · ${it.tour.name}`,
+    net: it.net, vat: it.vat, total: it.total, link: `#/tour/${it.tour.id}`, pid: it.id, paid: it.paid, due_date: it.due_date, tbl: 'tour_entries', out: isOut(it.effDate), eff: it.effDate !== it.date ? it.effDate : null }));
   return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 const SRC = { imp:['Importado','info'], man:['Manual',''], crm:['CRM','warn'], pag:['Pagamentos','warn'], tour:['Tour','ok'] };
@@ -3478,8 +3782,9 @@ function finEntriesTab(kind, year){
   if(srcF === 'pend') list = list.filter(r => r.paid === false);
   else if(srcF) list = list.filter(r => srcF === 'reg' ? ['imp','man'].includes(r.src) : ['crm','pag','tour'].includes(r.src));
   if(q) list = list.filter(r => norm(`${r.desc} ${r.party || ''} ${r.cat || ''} ${r.inv || ''}`).includes(q));
-  const totNet = list.reduce((s, r) => s + r.net, 0);
-  const byMonth = zeros(); all.forEach(r => { const m = +String(r.date).slice(5,7) - 1; if(m >= 0) byMonth[m] += r.net; });
+  const totNet = list.filter(r => !r.out).reduce((s, r) => s + r.net, 0), outN = all.filter(r => r.out).length;
+  const byMonth = zeros(); all.filter(r => !r.out).forEach(r => { const m = +String(r.date).slice(5,7) - 1; if(m >= 0) byMonth[m] += r.net; });
+  const cl = finClosed(year)[kind === 'venda' ? 'v' : 'd'], clM = cl.map((c, m) => c ? m : -1).filter(m => m >= 0);
   const batches = {};
   state.fin_entries.filter(e => e.kind === kind && e.import_batch).forEach(e => {
     const b = batches[e.import_batch] ||= { id: e.import_batch, file: e.import_file, at: e.created_at, n: 0, net: 0, years: new Set() };
@@ -3497,9 +3802,9 @@ function finEntriesTab(kind, year){
       <label class="search">${icon('search')}<input id="finQ" data-ui="finQ" placeholder="Descrição, ${K.party.toLowerCase()}, categoria, fatura" value="${esc(state.ui.finQ || '')}"></label>
     </div>
     <div class="kpis">
-      <div class="kpi hl"><span>${K.many} ${year} · sem IVA</span><strong>${eur(all.reduce((s, r) => s + r.net, 0))}</strong><small class="fk">${all.length} movimento${all.length === 1 ? '' : 's'}</small></div>
+      <div class="kpi hl"><span>${K.many} ${year} · sem IVA</span><strong>${eur(all.filter(r => !r.out).reduce((s, r) => s + r.net, 0))}</strong><small class="fk">${all.length - outN} movimento${all.length - outN === 1 ? '' : 's'}${outN ? ` · ${outN} fora do total` : ''}</small></div>
       <div class="kpi"><span>Registos (manuais e importados)</span><strong>${eur(all.filter(r => ['imp','man'].includes(r.src)).reduce((s, r) => s + r.net, 0))}</strong><small class="fk">${all.filter(r => ['imp','man'].includes(r.src)).length} registos</small></div>
-      <div class="kpi"><span>${kind === 'venda' ? 'Adjudicado no CRM' : 'Pagamentos a fornecedores'}</span><strong>${eur(all.filter(r => ['crm','pag'].includes(r.src)).reduce((s, r) => s + r.net, 0))}</strong><small class="fk">${all.filter(r => ['crm','pag'].includes(r.src)).length} movimentos</small></div>
+      <div class="kpi"><span>${kind === 'venda' ? 'Adjudicado no CRM' : 'Pagamentos a fornecedores'}${clM.length ? ' · meses por lançar' : ''}</span><strong>${eur(all.filter(r => ['crm','pag'].includes(r.src) && !r.out).reduce((s, r) => s + r.net, 0))}</strong><small class="fk">${all.filter(r => ['crm','pag'].includes(r.src) && !r.out).length} movimentos</small></div>
       ${all.some(r => r.paid === false) ? `<div class="kpi bad"><span>${paidWord(kind, false)} · com IVA</span><strong>${eur(all.filter(r => r.paid === false).reduce((s, r) => s + num(r.total ?? r.net), 0))}</strong><small class="fk">${all.filter(r => r.paid === false).length} registo${all.filter(r => r.paid === false).length === 1 ? '' : 's'}</small></div>` : ''}
       <div class="kpi"><span>Mês com mais ${kind === 'venda' ? 'vendas' : 'despesas'}</span><strong>${Math.max(...byMonth) > 0 ? MONTHS[byMonth.indexOf(Math.max(...byMonth))] : '—'}</strong><small class="fk">${Math.max(...byMonth) > 0 ? eur(Math.max(...byMonth)) : 'sem movimentos'}</small></div>
     </div>
@@ -3507,17 +3812,18 @@ function finEntriesTab(kind, year){
       <button class="btn sm ghost" data-act="ui" data-k="finQ" data-v="">Ver</button><button class="btn sm ghost danger" data-act="fin-undo-import" data-batch="${b.id}" data-n="${b.n}">Anular importação</button></div>`).join('')}</div></div>` : ''}
     <div class="card"><div style="overflow-x:auto"><table class="taxtbl fentries">
       <thead><tr><th>Data</th><th>Descrição</th><th>${K.party}</th><th>Categoria</th><th class="r">Sem IVA</th><th class="r">IVA</th><th class="r">Total</th><th>Origem</th><th></th></tr></thead>
-      <tbody>${list.length ? list.slice(0, lim).map(r => `<tr>
+      <tbody>${list.length ? list.slice(0, lim).map(r => `<tr class="${r.out ? 'outrow' : ''}">
         <td>${esc(fmtShort(r.date))}${r.tbl ? paidChip(r.tbl, kind, { id: r.id || r.pid, paid: r.paid, due_date: r.due_date }) : ''}</td>
         <td class="wrap">${esc(r.desc)}${r.inv ? `<div class="faint" style="font-size:12px">Fatura ${esc(r.inv)}</div>` : ''}</td>
         <td class="wrap">${esc(r.party || '—')}</td><td>${esc(r.cat || '—')}</td>
         <td class="r money">${eur(r.net)}</td><td class="r money faint">${r.vat == null ? '—' : eur(r.vat)}</td><td class="r money">${r.total == null ? '—' : eur(r.total)}</td>
-        <td><span class="chip ${SRC[r.src][1]}">${SRC[r.src][0]}</span></td>
+        <td><span class="chip ${SRC[r.src][1]}">${SRC[r.src][0]}</span>${r.out ? `<span class="chip" title="Este mês já tem a contabilidade lançada: o valor está nas faturas/despesas importadas e não é somado outra vez">Fora do total</span>` : ''}${r.eff ? `<div class="faint" style="font-size:11px">conta em ${MONTHS[+r.eff.slice(5, 7) - 1].toLowerCase()}</div>` : ''}</td>
         <td>${r.id ? `<button class="icon-btn" data-act="edit-entry" data-id="${r.id}" title="Editar">${icon('edit')}</button>` : r.link ? `<a class="icon-btn" href="${r.link}" title="Abrir">${icon('ext')}</a>` : ''}</td></tr>`).join('')
         : `<tr><td colspan="9"><div class="empty">${q || srcF ? 'Nada encontrado com estes filtros.' : `Sem ${kind === 'venda' ? 'vendas' : 'despesas'} em ${year}. Importa um ficheiro CSV ou Excel, ou acrescenta à mão.`}</div></td></tr>`}</tbody>
-      ${list.length ? `<tfoot><tr class="trow"><td colspan="4">Total${q || srcF ? ' (filtrado)' : ''} · ${list.length}</td><td class="r money">${eur(totNet)}</td><td colspan="4"></td></tr></tfoot>` : ''}
+      ${list.length ? `<tfoot><tr class="trow"><td colspan="4">Total${q || srcF ? ' (filtrado)' : ''} · ${list.filter(r => !r.out).length}${list.some(r => r.out) ? ' (sem os que estão fora do total)' : ''}</td><td class="r money">${eur(totNet)}</td><td colspan="4"></td></tr></tfoot>` : ''}
     </table></div>
     ${list.length > lim ? `<button class="btn sm ghost" data-act="ui" data-k="finLim" data-v="${kind + year}" style="margin-top:10px">Mostrar todos (${list.length})</button>` : ''}
+    ${clM.length ? `<div class="note" style="margin-top:12px">${icon('check')} <b>Contabilidade lançada:</b> ${clM.map(m => MONTHS[m].toLowerCase()).join(', ')}. Nestes meses contam as ${kind === 'venda' ? 'faturas' : 'despesas'} importadas; ${kind === 'venda' ? 'as adjudicações do CRM e as vendas das tours' : 'os pagamentos a fornecedores, as despesas das tours e os gastos fixos previstos'} desses meses aparecem como "Fora do total" para não serem contados duas vezes.</div>` : ''}
     <div class="faint" style="font-size:12px;margin-top:10px">${kind === 'venda' ? 'As vendas do Resumo somam as oportunidades adjudicadas no CRM e os registos aqui (manuais ou importados). Se importares faturação de algo que já está adjudicado no CRM, a verificação avisa-te de possíveis duplicados.' : 'As despesas do Resumo somam os pagamentos a fornecedores, os gastos fixos e os registos aqui. Registos com categoria de gasto fixo (ex.: Software, Seguros) contam nessa linha do orçamento; os restantes contam em "Fornecedores".'}</div></div>`;
 }
 
@@ -3540,6 +3846,7 @@ function finEntryForm(kind, e){
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     calc: v => { const c = entryCalc({ amount_net: v.amount_net, vat_rate: v.vat_rate }); return v.amount_net != null ? `IVA ${eur(c.vat_amount)} · Total <b>${eur(c.total)}</b>` : ''; },
+    dupCheck: e ? null : v => DUP_GUARD.entry(kind, v),
     onSubmit: async v => {
       const c = entryCalc({ amount_net: v.amount_net, vat_rate: v.vat_rate });
       await save('fin_entries', { ...v, ...c, ...paidRow(v), kind, withholding_amount: num(v.withholding_amount), source: e?.source || 'manual' }, e?.id);
@@ -7829,6 +8136,8 @@ const ACTIONS = {
   copy: d => copyText(d.text),
   search: () => { setMenu(false); openSearch(); },
   'kpi-cfg': () => kpiCfgDialog(),
+  'ebitda-cfg': () => ebitdaCfgDialog(),
+  dups: d => dupDialog(d.area || 'crm'),
   'irc-rate': () => openForm({
     title: 'IRC estimado', submitLabel: 'Guardar',
     intro: 'Taxa usada para estimar a margem líquida. Para PME: 16% até 50.000 € de lucro e 20% acima, mais derrama municipal (até 1,5%). Confirmem a taxa com o contabilista.',
