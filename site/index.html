@@ -776,6 +776,13 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .minitbl.bud tr.off td:not(.bx){opacity:.42}.minitbl.bud tr.off .money{text-decoration:line-through}.minitbl.bud tr.off td.bx .icon-btn{color:var(--faint)}
 .fun-r.lr{grid-template-columns:minmax(0,1.4fr) 1fr 30px}
 .zsteps{margin:0 0 6px 18px;padding:0;font-size:13.5px;display:flex;flex-direction:column;gap:6px}.zsc{font-family:var(--mono);font-size:11.5px;background:var(--card-2);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}
+.ychart{display:flex;gap:18px;align-items:flex-end;height:190px;padding:8px 4px 0;border-bottom:1px solid var(--line)}
+.ycol{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;min-width:0}
+.ycol .yplot{flex:1;width:100%;max-width:120px;display:flex;gap:6px;align-items:flex-end;justify-content:center}
+.ycol .yplot i{display:block;width:42%;border-radius:4px 4px 0 0;min-height:2px}.ycol .yr{background:var(--accent)}.ycol .ye{background:var(--info)}
+.ycol b{font-family:var(--mono);font-size:12px}.ycol span{font-size:11.5px;color:var(--muted)}
+.cmptbl td:first-child{white-space:nowrap}.cmptbl td.r{min-width:110px}
+.mbar{display:inline-block;width:calc(var(--w) * .6);max-width:60px;height:6px;border-radius:3px;background:var(--c);margin-right:8px;vertical-align:middle;opacity:.8}
 .ind-h{font-family:var(--display);font-size:16px;margin:18px 0 10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.ind-h .faint{font-family:var(--mono);font-size:11.5px;font-weight:400}
 .kpi.ind .how{margin-top:8px}.kpi.ind .how summary{font-family:var(--mono);font-size:11px;color:var(--muted);cursor:pointer;list-style:none}.kpi.ind .how summary::-webkit-details-marker{display:none}.kpi.ind .how summary::before{content:"ⓘ ";}
 .kpi.ind .how p{font-size:12.5px;color:var(--body);margin:6px 0 0;line-height:1.45}.kpi.ind.warn strong{color:var(--danger)}
@@ -914,12 +921,12 @@ const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persi
 
 let me = null, booted = false, lastLoad = 0, signingUp = false;
 const UI_KEY = 'areandbe-interno-ui';
-const UI_SAVED = ['projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab'];
+const UI_SAVED = ['projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
-  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], tours:[], tour_entries:[], tour_bank_balances:[],
+  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], fin_history:[], fin_invoices_hist:[], tours:[], tour_entries:[], tour_bank_balances:[],
   email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
@@ -1157,6 +1164,13 @@ async function loadAll(){
       sb.from('documents').select('*').neq('kind', 'manual').order('position').order('created_at'),
     ]);
     state.documents = [...(dm.data || []), ...(dd.data || [])];
+  }
+  if(isAdmin()){
+    const [fh, fi] = await Promise.all([
+      fetchAll(() => sb.from('fin_history').select('*').order('year').order('id')),
+      sb.from('fin_invoices_hist').select('*').order('invoice_date').limit(5000),
+    ]);
+    state.fin_history = fh.data || []; state.fin_invoices_hist = fi.data || [];
   }
   if(!isAdmin()){
     const [sp, bi, pr] = await Promise.all([
@@ -3051,15 +3065,215 @@ const parseNum = s => {
 };
 const numIn = v => v ? String(Math.round(v * 100) / 100).replace('.', ',') : '';
 
+/* ---------- Histórico importado (orçamentos 2023–2025) · comparativo anual · CAC e LTV ---------- */
+const HIST_EXP = ['Fornecedores','Gastos com pessoal','Gastos fixos','Restauração','Viaturas','Combustível','Portagens','Marketing','Softwares','Equipamentos','Rendas','Impostos'];
+const HIST_REV = ['Série AB','Série ES','Série BOL','Adjudicado'];
+const REV_LBL = { 'Série AB':'Are&Be (série AB)', 'Série ES':'Estrada dos Sons (série ES)', 'Série BOL':'Bilheteira (série BOL)', 'Adjudicado':'Adjudicado no CRM', 'Total faturado':'Faturação total (sem detalhe)' };
+const FIX2HIST = { 'Salários e honorários':'Gastos com pessoal', 'Viaturas e deslocações':'Viaturas', 'Marketing e publicidade':'Marketing', 'Software e subscrições':'Softwares', 'Equipamento':'Equipamentos', 'Espaço / renda':'Rendas' };
+const ACQ_STAFF = ['Alexandre', 'Mariana'];
+const KPI_DEF = { cacLines: ['Marketing','Viaturas','Combustível','Portagens'], salaryShare: 60, newClients: {}, lifetime: null };
+const kpiCfg = () => { const c = state.company?.kpi_config || {}; return { ...KPI_DEF, ...c, newClients: { ...(c.newClients || {}) } }; };
+const histYears = () => [...new Set((state.fin_history || []).map(h => h.year))].sort((a, b) => a - b);
+const histRows = (y, sc = 'real') => (state.fin_history || []).filter(h => h.year === y && h.scenario === sc);
+const hSum = (rows, f) => rows.filter(f).reduce((s, h) => s + num(h.amount), 0);
+const normCo = s => norm(String(s || '')).replace(/[^a-z0-9 ]/g, ' ').replace(/\b(lda|ltd|s a|sa|s l|sl|unipessoal|sucursal em portugal)\b/g, ' ').split(' ').filter(Boolean).join(' ');
+const pctD = (a, b) => b ? (a - b) / Math.abs(b) * 100 : null;
+const yfCache = {};
+function yearFin(y){
+  const hr = histRows(y);
+  if(hr.length){
+    const rev = {}, exp = {}, revM = zeros(), expM = zeros(), staffM = zeros(); let monthly = false;
+    hr.forEach(h => { const a = num(h.amount);
+      if(h.grp === 'receita'){ rev[h.line] = (rev[h.line] || 0) + a; if(h.month){ revM[h.month - 1] += a; monthly = true; } }
+      else if(h.grp === 'despesa'){ exp[h.line] = (exp[h.line] || 0) + a; if(h.month) expM[h.month - 1] += a; }
+      else if(h.grp === 'pessoal' && ACQ_STAFF.includes(h.entity) && h.month) staffM[h.month - 1] += a;
+    });
+    const revT = Object.values(rev).reduce((s, v) => s + v, 0), expT = Object.values(exp).reduce((s, v) => s + v, 0);
+    const pr = histRows(y, 'previsto');
+    const staff = hSum(hr, h => h.grp === 'pessoal' && ACQ_STAFF.includes(h.entity));
+    return { y, src: 'hist', months: 12, rev, revT, exp: expT ? exp : null, expT, revM: monthly ? revM : null, expM: monthly && expT ? expM : null,
+      staff, staffMonths: staffM.filter(v => v > 0).length || 12,
+      plan: pr.length ? { rev: hSum(pr, h => h.grp === 'receita'), exp: hSum(pr, h => h.grp === 'despesa') } : null,
+      carried: hSum(hr, h => h.line === 'Transitado do ano anterior'), vat: hSum(hr, h => h.line === 'IVA faturado') };
+  }
+  const el = finElapsed(y); if(!el) return null;
+  const r = finReal(y);
+  const exp = { 'Fornecedores': tot(r.fornecedores, el) };
+  Object.entries(r.fixos).forEach(([c, a]) => { const k = FIX2HIST[c] || 'Gastos fixos'; exp[k] = (exp[k] || 0) + tot(a, el); });
+  Object.keys(exp).forEach(k => { if(!exp[k]) delete exp[k]; });
+  const expT = Object.values(exp).reduce((s, v) => s + v, 0), p = hasPlan(y) ? finPlan(y) : null;
+  return { y, src: 'plat', months: el, rev: { 'Adjudicado': tot(r.vendas, el) }, revT: tot(r.vendas, el), exp: expT ? exp : null, expT,
+    revM: r.vendas.map((v, i) => i < el ? v : 0), expM: expT ? r.despesas.map((v, i) => i < el ? v : 0) : null,
+    staff: tot(r.fixos['Salários e honorários'] || zeros(), el), staffMonths: el, plan: p ? { rev: tot(p.vendas), exp: tot(p.despesas) } : null, carried: 0 };
+}
+function compYears(){
+  const nowY = new Date().getFullYear(), ys = new Set(histYears());
+  for(let y = nowY - 1; y <= nowY; y++) if(!ys.has(y) && (state.deals.some(d => d.stage === 'adjudicado' && String(d.won_at || '').startsWith(String(y))) || y === nowY)) ys.add(y);
+  return [...ys].sort((a, b) => a - b);
+}
+// Clientes faturados num ano: faturas importadas (B2B, sem consumidor final) ou, nos anos da plataforma, trabalhos adjudicados
+function yearClients(y){
+  const m = new Map(), inv = (state.fin_invoices_hist || []).filter(i => i.year === y);
+  if(inv.length){
+    inv.forEach(i => {
+      if(!i.client || i.nif === '999999990' || /consumidor final/i.test(i.client)) return;
+      const k = i.client_id || 'h:' + normCo(i.client);
+      const o = m.get(k) || { name: (i.client_id && state.clients.find(c => c.id === i.client_id)?.name) || i.client, rev: 0, id: i.client_id };
+      o.rev += num(i.net); m.set(k, o);
+    });
+    return { src: 'hist', map: m };
+  }
+  if(histRows(y).length) return { src: 'none', map: m };
+  clientWorks(true).filter(w => w.date.slice(0, 4) === String(y)).forEach(w => {
+    const o = m.get(w.client) || { name: w.name, rev: 0, id: w.client.startsWith('n:') ? null : w.client }; o.rev += w.val; m.set(w.client, o);
+  });
+  return { src: 'plat', map: m };
+}
+function acqYear(y){
+  const yf = yearFin(y); if(!yf) return null;
+  const cfg = kpiCfg(), share = num(cfg.salaryShare) / 100, ys = compYears();
+  const lineCost = cfg.cacLines.reduce((s, l) => s + num(yf.exp?.[l]), 0);
+  let staff = yf.staff, staffEst = null;
+  if(!staff){ const prev = [...ys].reverse().find(p => p < y && yearFin(p)?.staff); if(prev){ const p = yearFin(prev); staff = p.staff / p.staffMonths * yf.months; staffEst = prev; } }
+  const spend = lineCost + staff * share;
+  const yc = yearClients(y), before = new Set();
+  ys.filter(p => p < y).forEach(p => yearClients(p).map.forEach((_, k) => before.add(k)));
+  clientWorks(true).filter(w => w.date < `${y}-01-01`).forEach(w => before.add(w.client));
+  const firstYear = !ys.some(p => p < y && yearClients(p).src !== 'none' && yearClients(p).map.size);
+  const autoNew = [...yc.map.keys()].filter(k => !before.has(k)).length;
+  const ov = cfg.newClients?.[y], newN = ov != null && ov !== '' ? num(ov) : autoNew;
+  const cac = newN ? spend / newN : null;
+  const clientsN = yc.map.size, revC = [...yc.map.values()].reduce((s, o) => s + o.rev, 0), arpa = clientsN ? revC / clientsN : null;
+  // margem bruta = (faturação − fornecedores) ÷ faturação dos anos importados; nos anos da plataforma (pagamentos a fornecedores ainda incompletos) usa o último ano importado
+  let gm = yf.src === 'hist' && yf.exp?.Fornecedores && yf.revT ? (yf.revT - yf.exp.Fornecedores) / yf.revT : null, gmFrom = gm != null ? y : null;
+  if(gm == null){ const p = [...ys].reverse().find(p => p !== y && yearFin(p)?.src === 'hist' && yearFin(p)?.exp?.Fornecedores); if(p){ const f = yearFin(p); gm = (f.revT - f.exp.Fornecedores) / f.revT; gmFrom = p; } }
+  // duração média da relação = 1 ÷ (1 − retenção anual), com a retenção entre o ano e o seguinte (ou o anterior)
+  const ret = (a, b) => { const A = yearClients(a), B = yearClients(b); if(A.src === 'none' || B.src === 'none' || !A.map.size || !B.map.size) return null; const kept = [...A.map.keys()].filter(k => B.map.has(k)).length; return { rate: kept / A.map.size, kept, of: A.map.size, from: a, to: b }; };
+  const R = ret(y, y + 1) || ret(y - 1, y);
+  const lifeAuto = R ? Math.min(10, Math.max(1, 1 / Math.max(0.1, 1 - R.rate))) : 1;
+  const life = cfg.lifetime ? num(cfg.lifetime) : lifeAuto;
+  const ltv = arpa != null && gm != null ? arpa * gm * life : null;
+  return { y, yf, spend, lineCost, staff, staffEst, share, newN, autoNew, override: ov != null && ov !== '', firstYear, cac, clientsN, revC, arpa, gm, gmFrom, R, life, lifeManual: !!cfg.lifetime, ltv, ratio: ltv != null && cac ? ltv / cac : null, partial: yf.src === 'plat' && yf.months < 12, src: yf.src };
+}
+const ratioCls = r => r == null ? '' : r >= 3 ? 'hl' : r >= 1 ? 'warn' : 'bad';
+const ratioTxt = r => r == null ? '—' : r.toFixed(1).replace('.', ',') + ' : 1';
+const ratioSub = r => r == null ? '' : r >= 3 ? 'saudável (3 : 1 ou mais)' : r >= 1 ? 'aceitável, mas abaixo de 3 : 1' : 'cada cliente custa mais do que rende';
+
+function acqSection(){
+  const ys = compYears().filter(y => { const a = acqYear(y); return a && (a.clientsN || a.spend); });
+  if(!ys.length) return '';
+  const nowY = new Date().getFullYear();
+  let sel = +state.ui.cacY; if(!ys.includes(sel)) sel = ys.includes(nowY) ? nowY : ys[ys.length - 1];
+  const a = acqYear(sel), cfg = kpiCfg(), A = ys.map(acqYear);
+  const lines = cfg.cacLines.length ? cfg.cacLines.join(', ').toLowerCase() : 'nenhuma linha';
+  const spendTxt = `${eur(a.lineCost)} em ${lines} + ${cfg.salaryShare}% dos vencimentos do Alexandre e da Mariana (${eur(a.staff * a.share)}${a.staffEst ? `, estimado pela média mensal de ${a.staffEst}` : ''})`;
+  const newTxt = a.override ? `${a.newN} novos clientes (valor indicado em Configurar)` : a.firstYear && a.src === 'hist' ? `${a.newN} clientes faturados (primeiro ano com faturas por cliente: contam todos como novos)` : `${a.newN} clientes que nunca tinham comprado`;
+  const tbl = `<div class="card" style="margin-bottom:16px"><h3>${icon('calc')}CAC e LTV por ano</h3><div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Ano</th><th class="r">Investimento</th><th class="r">Novos clientes</th><th class="r">CAC</th><th class="r">Média por cliente</th><th class="r">Margem bruta</th><th class="r">Anos</th><th class="r">LTV</th><th class="r">LTV : CAC</th></tr></thead><tbody>
+    ${A.map(x => `<tr${x.y === sel ? ' class="cur"' : ''}><td>${x.y}${x.partial ? ` <span class="faint">até ${MONTHS[x.yf.months - 1].toLowerCase()}</span>` : ''}</td><td class="r money">${eur(x.spend)}</td><td class="r">${x.newN}</td><td class="r money">${x.cac != null ? eur(x.cac) : '—'}</td><td class="r money">${x.arpa != null ? eur(x.arpa) : '—'}</td><td class="r">${x.gm != null ? pct(x.gm * 100) : '—'}</td><td class="r">${x.life.toFixed(1).replace('.', ',')}</td><td class="r money">${x.ltv != null ? eur(x.ltv) : '—'}</td><td class="r"><b class="${x.ratio == null ? '' : x.ratio >= 3 ? 'okc' : 'badc'}">${ratioTxt(x.ratio)}</b></td></tr>`).join('')}
+    </tbody></table></div><div class="faint" style="font-size:12px;margin-top:8px">${A.some(x => x.src === 'plat') ? `Nos anos da plataforma, a faturação por cliente é o valor adjudicado no CRM e os vencimentos, enquanto não estiverem registados em Gastos fixos, são estimados pela média mensal do último ano importado. ` : ''}Os anos ${histYears().join(', ')} vêm dos orçamentos importados (a bilheteira, série BOL, não conta como cliente).</div></div>`;
+  return `<h2 class="ind-h">Angariação e valor do cliente <span class="faint">CAC, LTV e relação LTV : CAC</span><span class="sp" style="flex:1"></span>${ys.length > 1 ? seg('cacY', ys.map(y => [String(y), String(y)])) : ''}<button class="btn sm" data-act="kpi-cfg">${icon('edit')}Configurar</button></h2>
+    <div class="kpis ind-g">
+      ${indTile(`CAC · custo de angariação${a.partial ? ` · ${sel} até agora` : ` · ${sel}`}`, a.cac != null ? eur(a.cac) : '—', `${eur(a.spend)} ÷ ${newTxt}`, `Investimento em angariar clientes ÷ novos clientes do ano. O investimento é ${spendTxt}. As refeições (restauração) nunca contam. Mudem as linhas incluídas, a percentagem dos vencimentos ou o número de novos clientes em Configurar.`)}
+      ${indTile(`LTV · valor do cliente`, a.ltv != null ? eur(a.ltv) : '—', a.ltv != null ? `${eur(a.arpa)} por ano × ${pct(a.gm * 100)} de margem × ${a.life.toFixed(1).replace('.', ',')} ${a.life === 1 ? 'ano' : 'anos'}` : 'faltam dados de faturação por cliente', `Faturação média por cliente no ano (sem IVA; ${a.clientsN} clientes, ${eur(a.revC)}) × margem bruta (faturação − fornecedores ÷ faturação${a.gmFrom && a.gmFrom !== sel ? `, de ${a.gmFrom}` : ''}) × duração média da relação. ${a.lifeManual ? 'A duração foi indicada em Configurar.' : a.R ? `A duração é 1 ÷ (1 − retenção): ${a.R.kept} de ${a.R.of} clientes de ${a.R.from} voltaram a comprar em ${a.R.to} (${pct(a.R.rate * 100)})${a.R.to === nowY ? ', e o ano ainda não acabou' : ''}. Limitada entre 1 e 10 anos.` : 'Sem dois anos seguidos com clientes identificados, conta 1 ano. Podem indicar outra duração em Configurar.'}`, 'hl')}
+      ${indTile('LTV : CAC', ratioTxt(a.ratio), ratioSub(a.ratio), 'Quantas vezes o valor de um cliente (LTV) cobre o custo de o angariar (CAC). Referência: 3 : 1 ou mais é saudável; entre 1 e 3 a angariação é cara para o que o cliente rende; abaixo de 1 perde-se dinheiro em cada cliente novo.', ratioCls(a.ratio))}
+    </div>
+    ${tbl}`;
+}
+
+function kpiCfgDialog(){
+  const cfg = kpiCfg(), ys = compYears();
+  const opts = HIST_EXP.filter(l => !['Fornecedores', 'Gastos com pessoal', 'Restauração'].includes(l));
+  const values = { salaryShare: cfg.salaryShare, lifetime: cfg.lifetime ?? '' };
+  opts.forEach((l, i) => { values['l' + i] = cfg.cacLines.includes(l); });
+  ys.forEach(y => { values['n' + y] = cfg.newClients?.[y] ?? ''; });
+  openForm({
+    title: 'Configurar CAC e LTV', submitLabel: 'Guardar',
+    intro: 'Escolham que despesas contam como investimento em angariação de clientes. As refeições (restauração), os fornecedores dos projetos e os gastos fixos ficam sempre de fora.',
+    values,
+    fields: [
+      ...opts.map((l, i) => ({ name: 'l' + i, label: l, type: 'checkbox' })),
+      { name: 'salaryShare', label: 'Parte dos vencimentos do Alexandre e da Mariana dedicada a angariar clientes (%)', type: 'number', step: '1', required: true },
+      { name: 'lifetime', label: 'Duração média da relação com um cliente (anos)', type: 'number', step: '0.1', hint: 'Deixem vazio para calcular pela retenção de clientes de um ano para o outro.' },
+      ...ys.map(y => ({ name: 'n' + y, label: `Novos clientes em ${y}`, type: 'number', step: '1', half: true, hint: `Vazio = automático (${acqYear(y)?.autoNew ?? 0})` })),
+    ],
+    onSubmit: async v => {
+      const kc = { cacLines: opts.filter((l, i) => v['l' + i]), salaryShare: num(v.salaryShare), lifetime: v.lifetime ? num(v.lifetime) : null, newClients: {} };
+      ys.forEach(y => { if(v['n' + y] != null) kc.newClients[y] = num(v['n' + y]); });
+      const { error } = await sb.from('company_settings').update({ kpi_config: kc }).eq('id', 1); if(error) throw error;
+      state.company = { ...(state.company || {}), kpi_config: kc }; setTimeout(render, 0);
+    },
+    okMsg: 'Configuração guardada.',
+  });
+}
+
+function finCompareTab(){
+  const ys = compYears(), F = ys.map(yearFin), nowY = new Date().getFullYear();
+  if(!F.some(Boolean)) return '<div class="empty">Ainda não há dados de anos anteriores.</div>';
+  const head = ys.map((y, i) => `<th class="r">${y}${F[i]?.src === 'plat' ? `<br><span class="faint" style="font-weight:400">${F[i].months < 12 ? `até ${MONTHS_S[F[i].months - 1].toLowerCase()} · ` : ''}plataforma</span>` : ''}</th>`).join('');
+  const delta = (v, p, good = 'up') => { const d = pctD(v, p); if(d == null || v == null || p == null) return ''; const ok = good === 'up' ? d >= 0 : d <= 0; return `<small class="${ok ? 'okc' : 'badc'}" style="display:block;font-size:11px">${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(0)}%</small>`; };
+  const row = (lbl, get, opts = {}) => {
+    const vals = F.map(f => f ? get(f) : null);
+    if(!vals.some(v => v != null && v !== 0) && !opts.always) return '';
+    return `<tr class="${opts.cls || ''}"><td>${lbl}</td>${vals.map((v, i) => `<td class="r ${opts.money === false ? '' : 'money'}">${v == null ? '<span class="faint">—</span>' : (opts.fmt ? opts.fmt(v) : eur(v))}${opts.delta !== false && i > 0 ? delta(v, vals[i - 1], opts.good) : ''}</td>`).join('')}</tr>`;
+  };
+  const revLines = [...new Set(F.flatMap(f => f ? Object.keys(f.rev) : []))].sort((a, b) => (HIST_REV.indexOf(a) + 99) % 99 - (HIST_REV.indexOf(b) + 99) % 99);
+  const expLines = HIST_EXP.filter(l => F.some(f => f?.exp?.[l]));
+  const C = ys.map(y => yearClients(y)), Aq = ys.map(acqYear), part = F.find(f => f && f.months < 12)?.months || 0;
+  const body = `
+    <tr class="qrow"><td><strong>Faturação (sem IVA)</strong></td>${ys.map(() => '<td></td>').join('')}</tr>
+    ${revLines.map(l => row(REV_LBL[l] || l, f => f.rev[l] ?? null, { delta: false })).join('')}
+    ${row('<strong>Total faturado</strong>', f => f.revT, { cls: 'trow', delta: !part })}
+    ${part ? row(`Faturação de janeiro a ${MONTHS[part - 1].toLowerCase()}`, f => f.revM ? tot(f.revM, part) : null) : ''}
+    ${row('Previsto no orçamento', f => f.plan?.rev ?? null, { delta: false })}
+    ${row('% do previsto atingido', f => f.plan?.rev ? f.revT / f.plan.rev * 100 : null, { money: false, fmt: v => pct(v), delta: false })}
+    <tr class="qrow"><td><strong>Despesas (sem IVA)</strong></td>${ys.map(() => '<td></td>').join('')}</tr>
+    ${expLines.map(l => row(l, f => f.exp ? (f.exp[l] ?? null) : null, { good: 'down', delta: false })).join('')}
+    ${row('<strong>Total de despesas</strong>', f => f.exp ? f.expT : null, { cls: 'trow', good: 'down', always: true, delta: !part })}
+    ${part ? row(`Despesas de janeiro a ${MONTHS[part - 1].toLowerCase()}`, f => f.expM ? tot(f.expM, part) : null, { good: 'down' }) : ''}
+    ${row('Previsto no orçamento', f => f.plan?.exp || null, { delta: false })}
+    <tr class="qrow"><td><strong>Resultado</strong></td>${ys.map(() => '<td></td>').join('')}</tr>
+    ${row('Resultado (faturação − despesas)', f => f.exp ? f.revT - f.expT : null, { cls: 'trow', always: true, delta: !part })}
+    ${row('Margem', f => f.exp && f.revT ? (f.revT - f.expT) / f.revT * 100 : null, { money: false, fmt: v => pct(v), delta: false })}
+    ${row('Transitado do ano anterior', f => f.carried || null, { delta: false })}
+    <tr class="qrow"><td><strong>Clientes</strong></td>${ys.map(() => '<td></td>').join('')}</tr>
+    <tr><td>Clientes faturados</td>${C.map((c, i) => `<td class="r">${c.src === 'none' ? '<span class="faint">—</span>' : c.map.size}${i > 0 && !part && C[i - 1].src !== 'none' && c.src !== 'none' ? delta(c.map.size, C[i - 1].map.size) : ''}</td>`).join('')}</tr>
+    <tr><td>Faturação média por cliente</td>${Aq.map(a => `<td class="r money">${a?.arpa != null ? eur(a.arpa) : '<span class="faint">—</span>'}</td>`).join('')}</tr>
+    <tr><td>CAC</td>${Aq.map(a => `<td class="r money">${a?.cac != null ? eur(a.cac) : '<span class="faint">—</span>'}</td>`).join('')}</tr>
+    <tr><td>LTV : CAC</td>${Aq.map(a => `<td class="r">${a?.ratio != null ? ratioTxt(a.ratio) : '<span class="faint">—</span>'}</td>`).join('')}</tr>`;
+  // gráfico anual
+  const maxV = Math.max(1, ...F.map(f => f ? Math.max(f.revT, f.expT, f.plan?.rev || 0) : 0));
+  const bars = ys.map((y, i) => { const f = F[i]; if(!f) return ''; const h = v => Math.max(0, v / maxV * 100);
+    return `<div class="ycol"><div class="yplot"><i class="yr" style="height:${h(f.revT)}%" title="Faturação ${y}: ${eur(f.revT)}"></i><i class="ye" style="height:${f.exp ? h(f.expT) : 0}%" title="Despesas ${y}: ${f.exp ? eur(f.expT) : 'sem dados'}"></i></div><b>${y}</b><span class="money">${eur(f.revT)}</span></div>`; }).join('');
+  // mensal: anos com meses
+  const mY = ys.filter((y, i) => F[i]?.revM);
+  const mMax = Math.max(1, ...mY.flatMap(y => F[ys.indexOf(y)].revM));
+  const COLORS = ['var(--faint, #999)', 'var(--info)', 'var(--accent)'];
+  const monthly = mY.length ? `<div class="card" style="margin-top:20px"><h3>${icon('calc')}Faturação por mês<span class="flegend">${mY.map((y, k) => `<span><i style="background:${COLORS[(k + 3 - mY.length) % 3]}"></i>${y}</span>`).join('')}</span></h3>
+    <div style="overflow-x:auto"><table class="taxtbl fintbl"><thead><tr><th>Mês</th>${mY.map(y => `<th class="r">${y}</th>`).join('')}${mY.length > 1 ? `<th class="r">${mY[mY.length - 1]} vs ${mY[mY.length - 2]}</th>` : ''}</tr></thead><tbody>
+    ${MONTHS.map((mn, m) => { const v = mY.map(y => { const f = F[ys.indexOf(y)]; return m < f.months ? f.revM[m] : null; }); const a = v[v.length - 1], b = v[v.length - 2];
+      return `<tr><td>${mn}</td>${v.map((x, k) => `<td class="r money">${x == null ? '<span class="faint">—</span>' : `<span class="mbar" style="--w:${x / mMax * 100}%;--c:${COLORS[(k + 3 - mY.length) % 3]}"></span>${x ? eur(x) : '—'}`}</td>`).join('')}${mY.length > 1 ? `<td class="r">${a != null && b != null && b ? `<b class="${a >= b ? 'okc' : 'badc'}">${a >= b ? '+' : '−'}${Math.abs(pctD(a, b)).toFixed(0)}%</b>` : '<span class="faint">—</span>'}</td>` : ''}</tr>`; }).join('')}
+    </tbody></table></div></div>` : '';
+  // principais clientes por ano
+  const top = ys.map((y, i) => ({ y, c: C[i] })).filter(x => x.c.map.size).slice(-2).map(x => { const list = [...x.c.map.values()].sort((a, b) => b.rev - a.rev).slice(0, 10);
+    return `<div class="card"><h3>${icon('users')}Principais clientes · ${x.y}${x.c.src === 'plat' ? ' <span class="faint">adjudicado</span>' : ''}</h3><div class="rows">${list.map(o => `<div class="row"><div class="t">${o.id ? `<a class="u" href="#/cliente/${o.id}">${esc(o.name)}</a>` : esc(o.name)}</div><span class="money">${eur(o.rev)}</span></div>`).join('')}</div></div>`; }).join('');
+  return `<div class="card"><h3>${icon('calc')}Comparativo anual</h3>
+      <div class="ychart" role="img" aria-label="Faturação e despesas por ano">${bars}</div>
+      <div class="flegend" style="margin:6px 0 14px"><span><i style="background:var(--accent)"></i>Faturação</span><span><i style="background:var(--info)"></i>Despesas</span></div>
+      <div style="overflow-x:auto"><table class="taxtbl fintbl cmptbl"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div></div>
+    ${monthly}
+    ${top ? `<div class="grid g2" style="margin-top:20px">${top}</div>` : ''}
+    <div class="faint" style="font-size:12px;margin-top:14px">${histYears().join(', ')}: valores dos orçamentos anuais importados (faturação faturada, sem IVA). De 2024 só existe a faturação real por artista e serviço e o orçamento previsto; as despesas reais desse ano não estavam no ficheiro. 2025: demonstração de resultados mês a mês e as ${(state.fin_invoices_hist || []).filter(i => i.year === 2025).length} faturas emitidas; a bilheteira (série BOL) não conta como cliente. ${ys.filter(y => !histYears().includes(y)).join(', ')}: dados da plataforma, em que a faturação é o valor adjudicado no CRM (pela data de adjudicação) e as despesas são as registadas no Financeiro. O IVA fica sempre de fora.</div>`;
+}
+
 function viewFinanceiro(){
   const nowY = new Date().getFullYear();
   if(!state.ui.finYear) state.ui.finYear = String(nowY);
   const year = +state.ui.finYear || nowY, tab = state.ui.finTab || 'resumo';
   const years = [nowY - 1, nowY, nowY + 1].map(y => [String(y), String(y)]);
-  const body = tab === 'orcamento' ? finBudgetTab(year) : tab === 'fixos' ? finFixedTab(year) : tab === 'impostos' ? taxCard(year) : tab === 'vendas' ? finEntriesTab('venda', year) : tab === 'despesas' ? finEntriesTab('despesa', year) : finSummaryTab(year);
+  const body = tab === 'comparativo' ? finCompareTab() : tab === 'orcamento' ? finBudgetTab(year) : tab === 'fixos' ? finFixedTab(year) : tab === 'impostos' ? taxCard(year) : tab === 'vendas' ? finEntriesTab('venda', year) : tab === 'despesas' ? finEntriesTab('despesa', year) : finSummaryTab(year);
   return `<div class="top"><div><div class="eyebrow">Só administradores</div><h1>Financeiro</h1><div class="sub">Vendas, despesas e orçamento · previsto vs real · valores sem IVA</div></div><span class="sp"></span>
       ${tab === 'fixos' ? `<button class="btn primary" data-act="new-fixed">${icon('plus')}Gasto fixo</button>` : ''}</div>
-    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['vendas','Vendas'],['despesas','Despesas'],['orcamento','Orçamento (previsto)'],['fixos','Gastos fixos'],['impostos','IVA e retenções']])}<span class="sp"></span>${seg('finYear', years)}</div>
+    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['vendas','Vendas'],['despesas','Despesas'],['orcamento','Orçamento (previsto)'],['fixos','Gastos fixos'],['impostos','IVA e retenções'],['comparativo','Comparativo anual']])}<span class="sp"></span>${tab === 'comparativo' ? '' : seg('finYear', years)}</div>
     ${body}`;
 }
 
@@ -6477,6 +6691,7 @@ function comIndicators(){
     </div>
     ${byLine.length > 1 ? `<div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Ticket médio por linha de negócio</h3><div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Linha</th><th class="r">Vendas</th><th class="r">Ticket médio</th></tr></thead><tbody>${byLine.map(x => `<tr><td>${esc(x.l)}</td><td class="r">${x.n}</td><td class="r money">${eur(x.avg)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     ${marginsSection(R)}
+    ${acqSection()}
     <h2 class="ind-h">Retenção e carteira <span class="faint">últimos 12 meses comparados com os 12 anteriores</span></h2>
     <div class="kpis ind-g">
       ${indTile('Churn de clientes', pctTxt(churn), prevC.size ? `${lost.length} de ${prevC.size} clientes não voltaram a comprar` : 'sem histórico suficiente', 'Clientes que compraram nos 12 meses anteriores e não compraram nos últimos 12 ÷ clientes que compraram nos 12 meses anteriores. Num negócio por projeto, "cancelar" = não voltar a comprar. Clientes com avença em vigor contam como ativos.', churn != null && churn > 50 ? 'warn' : '')}
@@ -7613,6 +7828,7 @@ const ACTIONS = {
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
   search: () => { setMenu(false); openSearch(); },
+  'kpi-cfg': () => kpiCfgDialog(),
   'irc-rate': () => openForm({
     title: 'IRC estimado', submitLabel: 'Guardar',
     intro: 'Taxa usada para estimar a margem líquida. Para PME: 16% até 50.000 € de lucro e 20% acima, mais derrama municipal (até 1,5%). Confirmem a taxa com o contabilista.',
