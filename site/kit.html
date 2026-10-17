@@ -483,7 +483,7 @@ function campaignHTML(d){
         <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ul></article>`).join('')}</div>
       ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}</div></section>` : '';
   return `<div class="cp">
-    <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span><button class="cp-btn ghost noprint" type="button" id="pdfBtn">PDF</button>${cta ? cta.replace('cp-btn y', 'cp-btn y noprint sm') : ''}</header>
+    <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span>${cta ? cta.replace('cp-btn y', 'cp-btn y noprint sm') : ''}</header>
     <section class="cp-hero"><div class="cp-in">
       <div class="cp-hcopy">
         ${d.category ? `<span class="cp-live"><i></i>${esc(d.category)}</span>` : ''}
@@ -556,7 +556,7 @@ function talentHTML(d){
       <div class="cp-acts" style="margin-top:18px">${vids.filter(v => v !== vid0).map(v => `<a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(v.title || 'Ver')}</a>`).join('')}</div></div></section>` : '';
   const priceList = isCr && d.show_prices && (d.prices || []).length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">Formatos e valores</h2><div class="prl">${d.prices.map(x => `<div><span>${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join('')}</div></div></section>` : '';
   return `<div class="cp">
-    <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span><button class="cp-btn ghost noprint sm" type="button" id="pdfBtn">PDF</button>${cta ? cta.replace('cp-btn y', 'cp-btn y noprint sm') : ''}</header>
+    <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span>${cta ? cta.replace('cp-btn y', 'cp-btn y noprint sm') : ''}</header>
     <section class="cp-hero"><div class="cp-in">
       <div class="cp-hcopy">
         <span class="cp-live"><i></i>${esc(isCr ? (d.category || 'Criador de conteúdo') : (d.category || 'Artista'))}${d.city ? ' · ' + esc(d.city) : ''}</span>
@@ -669,7 +669,7 @@ function afterRender(){
     const io = new IntersectionObserver(es => { if(es.some(e => e.isIntersecting)){ io.disconnect(); nums.forEach(run); } }, { threshold: .4 });
     io.observe(nums[0]);
   }
-  document.getElementById('pdfBtn').addEventListener('click', () => window.print());
+  document.getElementById('pdfBtn')?.addEventListener('click', () => window.print());
   document.getElementById('backBtn')?.addEventListener('click', () => { if(history.length > 1) history.back(); else location.href = './#/catalogo'; });
   if(autoPdf){
     const imgs = [...document.images];
