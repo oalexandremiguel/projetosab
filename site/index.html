@@ -1278,7 +1278,7 @@ function projFin(pid){
   const bi = state.budget_items.filter(x => x.project_id === pid);
   const pr = project(pid), legacyPrice = sum(bi,'price_total');
   const bCost = sum(bi.filter(x => !x.excluded),'cost_total'), bPrice = pr?.budget_client_price != null ? num(pr.budget_client_price) : legacyPrice;
-  const lv = state.fin_entries.filter(e => e.kind === 'venda' && e.project_id === pid), ld = state.fin_entries.filter(e => e.kind === 'despesa' && e.project_id === pid);
+  const lv = state.fin_entries.filter(e => e.kind === 'venda' && entryProjId(e) === pid), ld = state.fin_entries.filter(e => e.kind === 'despesa' && e.project_id === pid);
   const repl = new Set(ld.map(e => e.supplier_payment_id).filter(Boolean));
   const rev = lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net'), cost = sum(sp.filter(x => !repl.has(x.id)),'amount_net') + sum(ld,'amount_net');
   return { sp, cp, bi, bPrice, bCost, bMargin:bPrice-bCost, bPct: bPrice ? (bPrice-bCost)/bPrice*100 : null, lv, ld, repl,
@@ -3065,8 +3065,8 @@ function finReal(year){
   const vendas = zeros(), faturado = zeros(), fornecedores = zeros(), fixos = {}, closed = finClosed(year);
   const src = { fat: zeros(), crm: zeros(), tour: zeros(), man: zeros(), series: {} };
   const won = state.deals.filter(d => d.stage === 'adjudicado' && mOf(d.won_at) >= 0);
-  const invP = invoicedProjects(), rep = replacedPays();
-  won.forEach(d => { const m = mOf(d.won_at); if(closed.v[m] || (d.project_id && invP.has(d.project_id))) return; vendas[m] += num(d.value_estimate); src.crm[m] += num(d.value_estimate); });
+  const invD = invoicedDeals(), rep = replacedPays(), books = closed.v.some(Boolean);
+  won.forEach(d => { const m = mOf(d.won_at); if(closed.v[m] || invD.has(d.id) || (books && isImported(d))) return; vendas[m] += num(d.value_estimate); src.crm[m] += num(d.value_estimate); });
   state.client_payments.filter(x => ['faturado','recebido'].includes(x.status)).forEach(x => { const m = mOf(x.invoice_date); if(m >= 0) faturado[m] += num(x.amount_net); });
   const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
   state.supplier_payments.forEach(x => { const m = mOf(spDate(x)); if(m >= 0 && !closed.d[m] && !rep.has(x.id)) fornecedores[m] += num(x.amount_net); });
@@ -3391,7 +3391,7 @@ function dupScan(){
     // Meses ainda por lançar: o mesmo valor registado em dois sítios conta duas vezes
     const yNow = new Date().getFullYear(), years = [yNow - 1, yNow];
     years.forEach(y => {
-      const invP = invoicedProjects(), repP = replacedPays();
+      const invD = invoicedDeals(), repP = replacedPays();
       const cl = finClosed(y), mOf = d => String(d || '').startsWith(String(y)) ? +String(d).slice(5, 7) - 1 : -1;
       const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0, 10);
       const sp = state.supplier_payments.filter(x => { const m = mOf(spDate(x)); return m >= 0 && !cl.d[m]; });
@@ -3409,7 +3409,7 @@ function dupScan(){
         .forEach(it => push('despesas', 'dup', 'O mesmo pagamento está em "Pagamentos a fornecedores" e nas contas da tour: conta duas vezes', [spItem(x), tItem2(it)])));
       // adjudicação num mês por lançar e fatura já lançada noutro mês, ao mesmo cliente e com o mesmo valor
       const fat = state.fin_entries.filter(e => e.kind === 'venda' && e.source === 'importacao' && mOf(e.entry_date) >= 0);
-      state.deals.filter(d => d.stage === 'adjudicado' && mOf(d.won_at) >= 0 && !cl.v[mOf(d.won_at)] && !(d.project_id && invP.has(d.project_id))).forEach(d => {
+      state.deals.filter(d => d.stage === 'adjudicado' && mOf(d.won_at) >= 0 && !cl.v[mOf(d.won_at)] && !invD.has(d.id) && !(cl.v.some(Boolean) && isImported(d))).forEach(d => {
         fat.filter(e => near(e.amount_net, d.value_estimate, 0.02) && dupSim(e.party, d.client_name) >= 0.34)
           .forEach(e => push('vendas', 'dup', 'Adjudicação num mês ainda por lançar com fatura já lançada para o mesmo cliente e valor: pode estar a contar duas vezes', [dItem(d), eItem(e)]));
       });
@@ -3570,28 +3570,36 @@ function fixedRealCard(year){
     <div class="faint" style="font-size:12px;margin-top:8px">Meses "lançados": valores reais das despesas importadas da contabilidade. Restantes meses (a cinzento): previsão a partir dos gastos fixos registados abaixo. O custo de pessoal inclui vencimento bruto, Segurança Social da empresa, subsídio de alimentação e Ticket Infância.</div></div>`;
 }
 
-/* ---------- Associação de faturas e despesas a projetos ----------
-   Fatura associada a um projeto: o valor e a data do projeto passam a ser os da(s) fatura(s); a adjudicação do CRM deixa de contar.
+/* ---------- Associação de faturas e despesas a projetos e oportunidades ----------
+   Fatura associada: o valor e a data do projeto/oportunidade passam a ser os da(s) fatura(s); a adjudicação do CRM deixa de contar.
    Despesa associada a um custo do projeto (pagamento a fornecedor): passa a contar a despesa e o pagamento deixa de contar. */
-const linkedV = pid => state.fin_entries.filter(e => e.kind === 'venda' && e.project_id === pid);
-const linkedD = pid => state.fin_entries.filter(e => e.kind === 'despesa' && e.project_id === pid);
-const invoicedProjects = () => new Set(state.fin_entries.filter(e => e.kind === 'venda' && e.project_id).map(e => e.project_id));
+const entryDealId = e => e.deal_id || (e.project_id && state.deals.find(d => d.project_id === e.project_id)?.id) || null;
+const entryProjId = e => e.project_id || (e.deal_id && byId('deals', e.deal_id)?.project_id) || null;
+const linkedV = pid => state.fin_entries.filter(e => e.kind === 'venda' && entryProjId(e) === pid);
+const invoicedProjects = () => new Set(state.fin_entries.filter(e => e.kind === 'venda').map(entryProjId).filter(Boolean));
+const invoicedDeals = () => new Set(state.fin_entries.filter(e => e.kind === 'venda').map(entryDealId).filter(Boolean));
 const replacedPays = () => new Set(state.fin_entries.filter(e => e.supplier_payment_id).map(e => e.supplier_payment_id));
 const projDeal = pid => state.deals.find(d => d.project_id === pid);
 const projValue = p => { const d = projDeal(p.id); return d && d.value_estimate != null ? num(d.value_estimate) : p.budget_client_price != null ? num(p.budget_client_price) : 0; };
 const projDate = p => { const d = projDeal(p.id); return p.event_date || (d && dOf(d.won_at)) || dOf(p.created_at); };
 const spDateOf = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0, 10);
+const entryNif = e => (String(e.notes || '').match(/NIF ([A-Z]*\d+)/) || [])[1] || null;
 const closeness = (a, b) => { a = num(a); b = num(b); if(!a || !b) return 0; const r = Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b)); return r <= 0.005 ? 1 : r <= 0.03 ? 0.8 : r <= 0.1 ? 0.5 : r <= 0.25 ? 0.2 : 0; };
 const dateClose = (a, b) => { const g = dayGap(a, b); return g <= 15 ? 1 : g <= 45 ? 0.7 : g <= 120 ? 0.35 : 0; };
-// Sugestões para uma fatura/despesa, da mais provável para a menos provável
+// Alvos possíveis de uma fatura: projetos e oportunidades adjudicadas sem projeto
+function saleTargets(){
+  const P = state.projects.filter(p => p.status !== 'cancelado').map(p => ({ t: 'p', id: p.id, name: p.name, client: p.client_name || client(p.client_id)?.name || '', client_id: p.client_id, value: projValue(p), date: projDate(p), p, d: projDeal(p.id) }));
+  const D = state.deals.filter(d => d.stage === 'adjudicado' && !d.project_id).map(d => ({ t: 'd', id: d.id, name: d.name, client: d.client_name || client(d.client_id)?.name || '', client_id: d.client_id, value: num(d.value_estimate), date: d.event_date || (isImported(d) ? null : dOf(d.won_at)), d }));
+  return [...P, ...D];
+}
+const targetLinked = (tg, e) => state.fin_entries.filter(x => x.kind === 'venda' && x.id !== e.id && (tg.t === 'p' ? entryProjId(x) === tg.id : entryDealId(x) === tg.id));
 function linkSuggest(e){
   if(e.kind === 'venda'){
-    const inv = invoicedProjects();
-    return state.projects.filter(p => p.status !== 'cancelado').map(p => {
-      const name = p.client_name || client(p.client_id)?.name || '';
-      const s = dupSim(e.party, name), v = closeness(e.amount_net, projValue(p) - linkedV(p.id).filter(x => x.id !== e.id).reduce((t, x) => t + num(x.amount_net), 0)), dt = dateClose(e.entry_date, projDate(p));
-      return { p, score: s * 0.5 + v * 0.35 + dt * 0.15, s, v, dt, already: inv.has(p.id) && e.project_id !== p.id };
-    }).filter(x => x.s >= 0.34 || x.v >= 0.8).sort((a, b) => b.score - a.score).slice(0, 6);
+    return saleTargets().map(tg => {
+      const already = targetLinked(tg, e), rest = tg.value - already.reduce((t, x) => t + num(x.amount_net), 0);
+      const s = dupSim(e.party, tg.client), v = closeness(e.amount_net, rest > 0 ? rest : tg.value), dt = tg.date ? dateClose(e.entry_date, tg.date) : 0.3;
+      return { tg, score: s * 0.5 + v * 0.35 + dt * 0.15, s, v, dt, already: already.length };
+    }).filter(x => x.s >= 0.34).sort((a, b) => b.score - a.score).slice(0, 6);
   }
   const rep = replacedPays();
   return state.supplier_payments.filter(x => x.project_id && (!rep.has(x.id) || e.supplier_payment_id === x.id)).map(x => {
@@ -3599,66 +3607,123 @@ function linkSuggest(e){
     return { x, p: project(x.project_id), score: s * 0.45 + v * 0.4 + dt * 0.15, s, v, dt };
   }).filter(c => c.p && (c.s >= 0.34 || c.v >= 0.8)).sort((a, b) => b.score - a.score).slice(0, 6);
 }
-async function setEntryLink(e, project_id, supplier_payment_id){
-  const { data, error } = await sb.from('fin_entries').update({ project_id: project_id || null, supplier_payment_id: supplier_payment_id || null }).eq('id', e.id).select().single();
-  if(error) throw error;
-  const i = state.fin_entries.findIndex(x => x.id === e.id); if(i >= 0) state.fin_entries[i] = data;
-  DATA_REV++; return data;
+async function patchRow(table, id, vals){
+  const { data, error } = await sb.from(table).update(vals).eq('id', id).select().single(); if(error) throw error;
+  const arr = state[table], i = arr.findIndex(r => r.id === id); if(i >= 0) arr[i] = data; return data;
 }
+// Recebimento por faturar do projeto que corresponde a esta fatura
+const matchRec = (e, pid) => pid ? state.client_payments.filter(x => x.project_id === pid && x.status === 'por_faturar').sort((a, b) => closeness(b.amount_net, e.amount_net) - closeness(a.amount_net, e.amount_net)).find(x => closeness(x.amount_net, e.amount_net) >= 0.8) : null;
+// Liga uma fatura a um projeto ou oportunidade e atualiza o cliente (NIF, ficha) e, se pedido, o recebimento do projeto
+async function linkSale(e, tg, opts = {}){
+  const notes = [];
+  const deal_id = tg.t === 'd' ? tg.id : tg.d?.id || null, project_id = tg.t === 'p' ? tg.id : tg.d?.project_id || null;
+  await patchRow('fin_entries', e.id, { project_id, deal_id, supplier_payment_id: null });
+  // cliente: liga à ficha (cria se não existir) e completa o NIF
+  const nif = entryNif(e), rec = tg.t === 'p' ? tg.p : tg.d;
+  let cl = rec.client_id && client(rec.client_id);
+  if(!cl){
+    cl = state.clients.find(c => nif && c.nif && String(c.nif).replace(/\D/g, '') === nif.replace(/\D/g, '')) || state.clients.find(c => dupSim(c.name, rec.client_name || e.party) >= 0.9) || await save('clients', { name: rec.client_name || e.party, nif: nif || null });
+    if(tg.t === 'p') await patchRow('projects', rec.id, { client_id: cl.id }); else await patchRow('deals', rec.id, { client_id: cl.id });
+    if(tg.d && tg.t === 'p' && !tg.d.client_id) await patchRow('deals', tg.d.id, { client_id: cl.id });
+    notes.push(`cliente ${cl.name} ligado`);
+  }
+  if(nif && !cl.nif){ await patchRow('clients', cl.id, { nif }); notes.push('NIF do cliente preenchido'); }
+  // recebimento do projeto: passa a faturado/recebido com os dados da fatura
+  if(opts.rec && project_id){
+    const r = typeof opts.rec === 'object' ? opts.rec : matchRec(e, project_id);
+    if(r){ await patchRow('client_payments', r.id, { status: e.paid === false ? 'faturado' : 'recebido', invoice_number: e.invoice_number || r.invoice_number || ('s/ nº · ' + e.entry_date), invoice_date: e.entry_date, received_at: e.paid === false ? null : (r.received_at || e.entry_date) }); notes.push('recebimento atualizado'); }
+  }
+  DATA_REV++; return notes;
+}
+// Liga uma despesa a um custo do projeto (existente ou novo) e cria/atualiza o fornecedor
+async function linkExpense(e, project_id, payId, opts = {}){
+  const notes = [], nif = entryNif(e);
+  let pay = payId && byId('supplier_payments', payId);
+  let sup = pay ? supplier(pay.supplier_id) : (state.suppliers.find(s => nif && s.nif && String(s.nif).replace(/\D/g, '') === nif.replace(/\D/g, '')) || state.suppliers.find(s => dupSim(s.name, e.party) >= 0.9));
+  if(!sup){ sup = await save('suppliers', { name: e.party || 'Fornecedor', nif: nif || null }); notes.push(`fornecedor ${sup.name} criado`); }
+  else if(nif && !sup.nif){ sup = await patchRow('suppliers', sup.id, { nif }); notes.push('NIF do fornecedor preenchido'); }
+  const inv = { invoice_number: e.invoice_number || null, invoice_date: e.entry_date, ...(e.paid === false ? { status: 'a_pagamento' } : { status: 'pago', paid_at: e.entry_date }) };
+  if(!pay && num(e.amount_net) < 0){ await patchRow('fin_entries', e.id, { project_id, supplier_payment_id: null, deal_id: null }); DATA_REV++; return ['nota de crédito associada ao projeto']; }
+  if(!pay){
+    pay = await save('supplier_payments', { supplier_id: sup.id, project_id, description: String(e.description || '').slice(0, 300), amount_net: e.amount_net, vat_rate: num(e.vat_rate), withholding_rate: 0, ...inv, invoice_number: inv.invoice_number || 'Ver despesa' });
+    notes.push('custo criado no projeto');
+  } else if(opts.update !== false){
+    const upd = {}; if(!pay.invoice_number && inv.invoice_number) upd.invoice_number = inv.invoice_number; if(!pay.invoice_date) upd.invoice_date = inv.invoice_date;
+    if(pay.status !== 'pago' && e.paid !== false){ upd.status = 'pago'; upd.paid_at = pay.paid_at || e.entry_date; if(!pay.invoice_number && !upd.invoice_number) upd.invoice_number = 'Ver despesa'; }
+    if(Object.keys(upd).length){ await patchRow('supplier_payments', pay.id, upd); notes.push('pagamento atualizado com a fatura'); }
+  }
+  await patchRow('fin_entries', e.id, { project_id: pay.project_id || project_id, supplier_payment_id: pay.id, deal_id: null });
+  DATA_REV++; return notes;
+}
+async function unlinkEntry(e){ await patchRow('fin_entries', e.id, { project_id: null, supplier_payment_id: null, deal_id: null }); DATA_REV++; }
 function linkDialog(id){
   const e = state.fin_entries.find(x => x.id === id); if(!e) return;
   const isV = e.kind === 'venda';
   const dlg = document.createElement('dialog'); dlg.className = 'modal dupdlg';
-  let selP = e.project_id || '', selPay = e.supplier_payment_id || '';
+  let sel = isV ? (e.deal_id && !e.project_id ? 'd:' + e.deal_id : e.project_id ? 'p:' + e.project_id : '') : (e.project_id || '');
+  let selPay = e.supplier_payment_id || 'new', updRec = true, updPay = true;
   const payOpts = pid => state.supplier_payments.filter(x => x.project_id === pid);
+  const tgOf = v => { if(!v) return null; const [t, i] = v.split(':'); return saleTargets().find(x => x.t === t && x.id === i); };
   const draw = () => {
-    const sug = linkSuggest(e), p = selP && project(selP);
-    const cur = e.project_id ? project(e.project_id) : null;
-    dlg.innerHTML = `<form method="dialog" novalidate><header><h2>Associar ${isV ? 'fatura' : 'despesa'} a um projeto</h2><button type="button" class="icon-btn" data-x aria-label="Fechar">✕</button></header>
+    const sug = linkSuggest(e), curP = entryProjId(e) && project(entryProjId(e)), curD = !curP && entryDealId(e) && byId('deals', entryDealId(e));
+    const tg = isV ? tgOf(sel) : null, pSel = !isV && sel && project(sel), rec = isV && tg ? matchRec(e, tg.t === 'p' ? tg.id : tg.d?.project_id) : null;
+    const allT = isV ? saleTargets().sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))) : null;
+    dlg.innerHTML = `<form method="dialog" novalidate><header><h2>Associar ${isV ? 'fatura' : 'despesa'}</h2><button type="button" class="icon-btn" data-x aria-label="Fechar">✕</button></header>
       <div class="body">
-        <div class="calc" style="margin-bottom:12px"><b>${esc(e.description)}</b><br>${esc(e.party || '—')} · ${fmtShort(e.entry_date)} · <b>${eur(e.amount_net)}</b> sem IVA</div>
-        <p class="intro" style="margin-top:0">${isV ? 'Ao associar, o valor e a data do projeto passam a ser os desta fatura (somados às outras faturas já associadas) e a adjudicação do CRM deixa de contar nas vendas. Assim nunca contam os dois.' : 'Escolham o custo do projeto que esta despesa paga. Esse pagamento a fornecedor deixa de contar e passa a contar a despesa. Assim nunca contam os dois.'}</p>
-        ${cur ? `<div class="note" style="margin-bottom:12px">Associada a <a class="u" href="#/projeto/${cur.id}" data-closedlg>${esc(cur.name)}</a>${e.supplier_payment_id ? ` · substitui o pagamento "${esc(byId('supplier_payments', e.supplier_payment_id)?.description || '')}"` : ''}. <button type="button" class="link u" data-unlink>Remover associação</button></div>` : ''}
+        <div class="calc" style="margin-bottom:12px"><b>${esc(e.description)}</b><br>${esc(e.party || '—')}${entryNif(e) ? ` · NIF ${esc(entryNif(e))}` : ''} · ${fmtShort(e.entry_date)} · <b>${eur(e.amount_net)}</b> sem IVA</div>
+        <p class="intro" style="margin-top:0">${isV ? 'O valor e a data do projeto ou da oportunidade passam a ser os desta fatura (somados às outras faturas já associadas) e a adjudicação do CRM deixa de contar nas vendas. A ficha do cliente é ligada e o NIF preenchido.' : 'Escolham o custo do projeto que esta despesa paga, ou criem-no. Esse pagamento a fornecedor deixa de contar e passa a contar a despesa. O fornecedor é criado ou atualizado (NIF) a partir da despesa.'}</p>
+        ${curP || curD ? `<div class="note" style="margin-bottom:12px">Associada a ${curP ? `<a class="u" href="#/projeto/${curP.id}" data-closedlg>${esc(curP.name)}</a>` : `<a class="u" href="#/oportunidade/${curD.id}" data-closedlg>${esc(curD.name)}</a>`}${e.supplier_payment_id ? ` · substitui o pagamento "${esc(byId('supplier_payments', e.supplier_payment_id)?.description || '')}"` : ''}. <button type="button" class="link u" data-unlink>Remover associação</button></div>` : ''}
         ${sug.length ? `<h3 style="font-size:14px;margin:4px 0 6px">Sugestões</h3>${sug.map(c => isV
-          ? `<div class="dupi"><div class="t"><strong>${esc(c.p.name)}</strong><div class="s">${esc(c.p.client_name || '')} · ${projDate(c.p) ? fmtShort(projDate(c.p)) : 'sem data'} · ${eur(projValue(c.p))}${c.already ? ' · já tem faturas associadas' : ''}</div></div><span class="chip ${c.score >= 0.75 ? 'ok' : ''}">${Math.round(c.score * 100)}%</span><button type="button" class="btn sm ${e.project_id === c.p.id ? 'primary' : ''}" data-pick="${c.p.id}">${e.project_id === c.p.id ? 'Associada' : 'Associar'}</button></div>`
-          : `<div class="dupi"><div class="t"><strong>${esc(c.x.description || 'Pagamento a fornecedor')}</strong><div class="s">${esc(supplier(c.x.supplier_id)?.name || '')} · ${esc(c.p.name)} · ${fmtShort(spDateOf(c.x))} · ${eur(c.x.amount_net)}</div></div><span class="chip ${c.score >= 0.75 ? 'ok' : ''}">${Math.round(c.score * 100)}%</span><button type="button" class="btn sm ${e.supplier_payment_id === c.x.id ? 'primary' : ''}" data-pickpay="${c.x.id}">${e.supplier_payment_id === c.x.id ? 'Associada' : 'Associar'}</button></div>`).join('')}` : '<div class="faint" style="font-size:13px">Sem sugestões automáticas para esta entidade e valor.</div>'}
-        <h3 style="font-size:14px;margin:16px 0 6px">Escolher outro projeto</h3>
-        <div class="fields"><div class="f"><label for="lnkp">Projeto</label><select id="lnkp"><option value="">— escolher —</option>${state.projects.filter(x => x.status !== 'cancelado' || x.id === selP).sort((a, b) => String(b.event_date || b.created_at).localeCompare(String(a.event_date || a.created_at))).map(x => [x.id, `${x.name} · ${x.client_name || ''}${x.event_date ? ' · ' + fmtShort(x.event_date) : ''}`]).map(([v, l]) => `<option value="${esc(v)}" ${v === selP ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
-        ${!isV && p ? `<div class="f"><label for="lnkpay">Custo do projeto que esta despesa substitui</label><select id="lnkpay"><option value="">Nenhum (custo novo no projeto)</option>${payOpts(p.id).map(x => `<option value="${x.id}" ${x.id === selPay ? 'selected' : ''}>${esc((x.description || 'Pagamento') + ' · ' + (supplier(x.supplier_id)?.name || '') + ' · ' + eur(x.amount_net))}</option>`).join('')}</select></div>` : ''}</div>
+          ? `<div class="dupi"><div class="t"><strong>${esc(c.tg.name)}</strong><div class="s">${c.tg.t === 'p' ? 'Projeto' : 'Oportunidade adjudicada'} · ${esc(c.tg.client)} · ${c.tg.date ? fmtShort(c.tg.date) : 'sem data'} · ${eur(c.tg.value)}${c.already ? ` · já tem ${c.already} fatura${c.already === 1 ? '' : 's'}` : ''}</div></div><span class="chip ${c.score >= 0.75 ? 'ok' : ''}">${Math.round(c.score * 100)}%</span><button type="button" class="btn sm ${sel === c.tg.t + ':' + c.tg.id ? 'primary' : ''}" data-sel="${c.tg.t}:${c.tg.id}">${sel === c.tg.t + ':' + c.tg.id ? 'Escolhida' : 'Escolher'}</button></div>`
+          : `<div class="dupi"><div class="t"><strong>${esc(c.x.description || 'Pagamento a fornecedor')}</strong><div class="s">${esc(supplier(c.x.supplier_id)?.name || '')} · ${esc(c.p.name)} · ${fmtShort(spDateOf(c.x))} · ${eur(c.x.amount_net)}</div></div><span class="chip ${c.score >= 0.75 ? 'ok' : ''}">${Math.round(c.score * 100)}%</span><button type="button" class="btn sm ${selPay === c.x.id ? 'primary' : ''}" data-selpay="${c.x.id}">${selPay === c.x.id ? 'Escolhido' : 'Escolher'}</button></div>`).join('')}` : '<div class="faint" style="font-size:13px">Sem sugestões automáticas para esta entidade e valor.</div>'}
+        <h3 style="font-size:14px;margin:16px 0 6px">${isV ? 'Projeto ou oportunidade' : 'Projeto'}</h3>
+        <div class="fields">
+          ${isV ? `<div class="f"><select id="lnkt" aria-label="Projeto ou oportunidade"><option value="">— escolher —</option><optgroup label="Projetos">${allT.filter(x => x.t === 'p').map(x => `<option value="p:${x.id}" ${sel === 'p:' + x.id ? 'selected' : ''}>${esc(`${x.name} · ${x.client}${x.date ? ' · ' + fmtShort(x.date) : ''}`)}</option>`).join('')}</optgroup><optgroup label="Oportunidades adjudicadas sem projeto">${allT.filter(x => x.t === 'd').map(x => `<option value="d:${x.id}" ${sel === 'd:' + x.id ? 'selected' : ''}>${esc(`${x.name} · ${x.client} · ${eur(x.value)}`)}</option>`).join('')}</optgroup></select></div>
+            ${rec ? `<label class="f chk"><input type="checkbox" class="check" id="lnkrec" ${updRec ? 'checked' : ''}><span>Atualizar o recebimento "${esc(rec.description || 'Recebimento')}" (${eur(rec.amount_net)}) para ${e.paid === false ? 'faturado' : 'recebido'}, com o nº e a data desta fatura</span></label>` : ''}`
+          : `<div class="f"><select id="lnkp" aria-label="Projeto"><option value="">— escolher —</option>${state.projects.filter(x => x.status !== 'cancelado' || x.id === sel).sort((a, b) => String(b.event_date || b.created_at).localeCompare(String(a.event_date || a.created_at))).map(x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(`${x.name} · ${x.client_name || ''}${x.event_date ? ' · ' + fmtShort(x.event_date) : ''}`)}</option>`).join('')}</select></div>
+            ${pSel ? `<div class="f"><label for="lnkpay">Custo do projeto</label><select id="lnkpay"><option value="new" ${selPay === 'new' ? 'selected' : ''}>Criar custo novo no projeto (fornecedor ${esc(e.party || '')})</option>${payOpts(pSel.id).map(x => `<option value="${x.id}" ${x.id === selPay ? 'selected' : ''}>${esc((x.description || 'Pagamento') + ' · ' + (supplier(x.supplier_id)?.name || '') + ' · ' + eur(x.amount_net))}</option>`).join('')}</select></div>
+              ${selPay !== 'new' ? `<label class="f chk"><input type="checkbox" class="check" id="lnkupd" ${updPay ? 'checked' : ''}><span>Atualizar esse pagamento com o nº e a data da fatura${e.paid !== false ? ' e marcá-lo como pago' : ''}</span></label>` : ''}` : ''}`}
+        </div>
         <div class="ferr" data-err></div>
       </div>
-      <footer><span class="sp"></span><button type="button" class="btn ghost" data-x>Cancelar</button><button type="button" class="btn primary" data-save ${selP ? '' : 'disabled'}>Associar</button></footer></form>`;
-    const ps = dlg.querySelector('#lnkp');
-    ps.addEventListener('change', () => { selP = ps.value; selPay = ''; if(!isV && selP){ const m = payOpts(selP).filter(x => !replacedPays().has(x.id) || x.id === e.supplier_payment_id).find(x => closeness(x.amount_net, e.amount_net) >= 0.8); if(m) selPay = m.id; } draw(); });
-    dlg.querySelector('#lnkpay')?.addEventListener('change', ev => { selPay = ev.target.value; });
+      <footer><span class="sp"></span><button type="button" class="btn ghost" data-x>Cancelar</button><button type="button" class="btn primary" data-save ${sel ? '' : 'disabled'}>Associar</button></footer></form>`;
+    dlg.querySelector('#lnkt')?.addEventListener('change', ev => { sel = ev.target.value; draw(); });
+    dlg.querySelector('#lnkp')?.addEventListener('change', ev => { sel = ev.target.value; selPay = 'new'; const m = sel && payOpts(sel).filter(x => !replacedPays().has(x.id) || x.id === e.supplier_payment_id).find(x => closeness(x.amount_net, e.amount_net) >= 0.8); if(m) selPay = m.id; draw(); });
+    dlg.querySelector('#lnkpay')?.addEventListener('change', ev => { selPay = ev.target.value; draw(); });
+    dlg.querySelector('#lnkrec')?.addEventListener('change', ev => { updRec = ev.target.checked; });
+    dlg.querySelector('#lnkupd')?.addEventListener('change', ev => { updPay = ev.target.checked; });
   };
   draw(); document.body.append(dlg); dlg.showModal();
   const close = () => { dlg.close(); dlg.remove(); };
-  const done = async (pid, pay, msg) => {
-    try{ await setEntryLink(e, pid, pay); close(); toast(msg); render(); }catch(err){ dlg.querySelector('[data-err]').textContent = errMsg(err); }
-  };
   dlg.addEventListener('cancel', ev => { ev.preventDefault(); close(); });
-  dlg.addEventListener('click', ev => {
+  dlg.addEventListener('click', async ev => {
     const t = ev.target.closest('button'); if(!t) return;
     if(t.dataset.x !== undefined) return close();
-    if(t.dataset.unlink !== undefined) return done(null, null, 'Associação removida.');
-    if(t.dataset.pick) return done(t.dataset.pick, null, 'Fatura associada ao projeto.');
-    if(t.dataset.pickpay){ const x = byId('supplier_payments', t.dataset.pickpay); return done(x.project_id, x.id, 'Despesa associada: o pagamento a fornecedor deixa de contar.'); }
-    if(t.dataset.save !== undefined && selP) return done(selP, isV ? null : selPay || null, isV ? 'Fatura associada ao projeto.' : selPay ? 'Despesa associada: o pagamento a fornecedor deixa de contar.' : 'Despesa associada ao projeto.');
+    if(t.dataset.sel){ sel = t.dataset.sel; return draw(); }
+    if(t.dataset.selpay){ const x = byId('supplier_payments', t.dataset.selpay); sel = x.project_id; selPay = x.id; return draw(); }
+    const err = dlg.querySelector('[data-err]');
+    try{
+      if(t.dataset.unlink !== undefined){ t.disabled = true; await unlinkEntry(e); close(); toast('Associação removida.'); render(); return; }
+      if(t.dataset.save !== undefined && sel){
+        t.disabled = true; t.textContent = 'A associar…';
+        const notes = isV ? await linkSale(e, tgOf(sel), { rec: updRec }) : await linkExpense(e, sel, selPay === 'new' ? null : selPay, { update: updPay });
+        close(); toast((isV ? 'Fatura associada' : 'Despesa associada') + (notes.length ? ' · ' + notes.join(', ') : '') + '.'); render();
+      }
+    }catch(x){ err.textContent = errMsg(x); t.disabled = false; t.textContent = 'Associar'; render(); }
   });
 }
 // Associações sugeridas em massa (só as mais seguras)
 function linkBulkDialog(kind, year){
   const y = String(year);
-  const list = state.fin_entries.filter(e => e.kind === kind && !e.project_id && String(e.entry_date).startsWith(y)).map(e => {
-    const s = linkSuggest(e), top = s[0], second = s[1];
-    return top && top.score >= 0.75 && (!second || top.score - second.score >= 0.1) && (kind === 'venda' ? !top.already : true) ? { e, c: top } : null;
+  const list = state.fin_entries.filter(e => e.kind === kind && !e.project_id && !e.deal_id && String(e.entry_date).startsWith(y)).map(e => {
+    const s = linkSuggest(e).filter(c => kind !== 'venda' || !c.already), top = s[0], second = s[1];
+    return top && top.score >= 0.7 && (!second || top.score - second.score >= 0.08) ? { e, c: top } : null;
   }).filter(Boolean);
   const dlg = document.createElement('dialog'); dlg.className = 'modal dupdlg';
   dlg.innerHTML = `<form method="dialog" novalidate><header><h2>Associações sugeridas · ${kind === 'venda' ? 'faturas' : 'despesas'} ${year}</h2><button type="button" class="icon-btn" data-x aria-label="Fechar">✕</button></header>
-    <div class="body">${list.length ? `<p class="intro" style="margin-top:0">Só aparecem ${kind === 'venda' ? 'faturas' : 'despesas'} com uma correspondência clara (mesma entidade e valor ou data próximos). Desmarquem as que não estiverem certas.</p>
+    <div class="body">${list.length ? `<p class="intro" style="margin-top:0">Só aparecem ${kind === 'venda' ? 'faturas' : 'despesas'} com uma correspondência clara. Desmarquem as que não estiverem certas. ${kind === 'venda' ? 'Ao associar, a adjudicação deixa de contar, o cliente fica ligado (com NIF) e o recebimento por faturar correspondente passa a faturado/recebido.' : 'Ao associar, o pagamento a fornecedor deixa de contar e fica atualizado com a fatura; o fornecedor fica com o NIF.'}</p>
       ${list.map((x, i) => `<label class="dupi" style="cursor:pointer"><input type="checkbox" class="check" data-i="${i}" checked><div class="t"><strong>${esc(x.e.description)}</strong><div class="s">${esc(x.e.party || '')} · ${fmtShort(x.e.entry_date)} · ${eur(x.e.amount_net)}</div>
-        <div class="s">→ ${kind === 'venda' ? `<b>${esc(x.c.p.name)}</b> · ${esc(x.c.p.client_name || '')} · ${eur(projValue(x.c.p))}` : `<b>${esc(x.c.x.description || 'Pagamento')}</b> · ${esc(supplier(x.c.x.supplier_id)?.name || '')} · ${esc(x.c.p.name)} · ${eur(x.c.x.amount_net)}`}</div></div><span class="chip ok">${Math.round(x.c.score * 100)}%</span></label>`).join('')}`
+        <div class="s">→ ${kind === 'venda' ? `<b>${esc(x.c.tg.name)}</b> · ${x.c.tg.t === 'p' ? 'projeto' : 'oportunidade'} · ${esc(x.c.tg.client)} · ${eur(x.c.tg.value)}` : `<b>${esc(x.c.x.description || 'Pagamento')}</b> · ${esc(supplier(x.c.x.supplier_id)?.name || '')} · ${esc(x.c.p.name)} · ${eur(x.c.x.amount_net)}`}</div></div><span class="chip ok">${Math.round(x.c.score * 100)}%</span></label>`).join('')}`
       : `<div class="empty">Não encontrei correspondências seguras. Usem o botão de associar em cada ${kind === 'venda' ? 'fatura' : 'despesa'}.</div>`}<div class="ferr" data-err></div></div>
     <footer><span class="sp"></span><button type="button" class="btn ghost" data-x>Fechar</button>${list.length ? '<button type="button" class="btn primary" data-go>Associar as marcadas</button>' : ''}</footer></form>`;
   document.body.append(dlg); dlg.showModal();
@@ -3668,11 +3733,11 @@ function linkBulkDialog(kind, year){
     const t = ev.target.closest('button'); if(!t) return;
     if(t.dataset.x !== undefined) return close();
     if(t.dataset.go !== undefined){
-      t.disabled = true; let n = 0;
+      t.disabled = true; t.textContent = 'A associar…'; let n = 0;
       try{
-        for(const cb of dlg.querySelectorAll('input[data-i]:checked')){ const x = list[+cb.dataset.i]; await setEntryLink(x.e, x.c.p.id, kind === 'venda' ? null : x.c.x.id); n++; }
+        for(const cb of dlg.querySelectorAll('input[data-i]:checked')){ const x = list[+cb.dataset.i]; if(kind === 'venda') await linkSale(x.e, x.c.tg, { rec: true }); else await linkExpense(x.e, x.c.p.id, x.c.x.id); n++; }
         close(); toast(`${n} associaç${n === 1 ? 'ão feita' : 'ões feitas'}.`); render();
-      }catch(err){ dlg.querySelector('[data-err]').textContent = errMsg(err); t.disabled = false; render(); }
+      }catch(err){ dlg.querySelector('[data-err]').textContent = errMsg(err); t.disabled = false; t.textContent = 'Associar as marcadas'; render(); }
     }
   });
 }
@@ -3866,14 +3931,14 @@ function entryCalc(v){
 }
 // Todos os movimentos do ano (registos + CRM/pagamentos), só para mostrar
 function finRows(kind, year){
-  const invP = invoicedProjects(), repP = replacedPays();
+  const invD = invoicedDeals(), repP = replacedPays(), books = finClosed(year).v.some(Boolean);
   const y = String(year), rows = [], cl = finClosed(year)[kind === 'venda' ? 'v' : 'd'], isOut = d => { const m = String(d || '').startsWith(y) ? +String(d).slice(5, 7) - 1 : -1; return m >= 0 && cl[m]; };
   state.fin_entries.filter(e => e.kind === kind && String(e.entry_date).startsWith(y)).forEach(e => rows.push({
     id: e.id, src: e.source === 'importacao' ? 'imp' : 'man', date: e.entry_date, desc: e.description, party: e.party, cat: e.category,
-    net: num(e.amount_net), vat: num(e.vat_amount), total: num(e.total), inv: e.invoice_number, batch: e.import_batch, paid: e.paid, due_date: e.due_date, tbl: 'fin_entries', proj: e.project_id, pay: e.supplier_payment_id }));
+    net: num(e.amount_net), vat: num(e.vat_amount), total: num(e.total), inv: e.invoice_number, batch: e.import_batch, paid: e.paid, due_date: e.due_date, tbl: 'fin_entries', proj: entryProjId(e), deal: !entryProjId(e) && e.deal_id, pay: e.supplier_payment_id }));
   if(kind === 'venda'){
     state.deals.filter(d => d.stage === 'adjudicado' && String(d.won_at || '').startsWith(y)).forEach(d => rows.push({
-      src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: d.project_id ? '#/projeto/' + d.project_id : '#/crm', out: isOut(d.won_at) || !!(d.project_id && invP.has(d.project_id)), why: d.project_id && invP.has(d.project_id) ? 'Substituída pelas faturas associadas ao projeto' : null }));
+      src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: d.project_id ? '#/projeto/' + d.project_id : '#/crm', out: isOut(d.won_at) || invD.has(d.id) || (books && isImported(d)), why: invD.has(d.id) ? 'Substituída pelas faturas associadas' : books && isImported(d) && !isOut(d.won_at) ? 'Importada do Bigin: a data é a da importação e as vendas deste ano vêm das faturas lançadas. Associem a fatura a esta oportunidade quando a lançarem.' : null, imp: isImported(d) }));
   } else {
     const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
     state.supplier_payments.filter(x => String(spDate(x)).startsWith(y)).forEach(x => {
@@ -3931,7 +3996,7 @@ function finEntriesTab(kind, year){
         <td class="wrap">${esc(r.desc)}${r.inv ? `<div class="faint" style="font-size:12px">Fatura ${esc(r.inv)}</div>` : ''}</td>
         <td class="wrap">${esc(r.party || '—')}</td><td>${esc(r.cat || '—')}</td>
         <td class="r money">${eur(r.net)}</td><td class="r money faint">${r.vat == null ? '—' : eur(r.vat)}</td><td class="r money">${r.total == null ? '—' : eur(r.total)}</td>
-        <td><span class="chip ${SRC[r.src][1]}">${SRC[r.src][0]}</span>${r.out ? `<span class="chip" title="${esc(r.why || 'Este mês já tem a contabilidade lançada: o valor está nas faturas/despesas importadas e não é somado outra vez')}">${r.why ? (kind === 'venda' ? 'Substituída' : 'Substituído') : 'Fora do total'}</span>` : ''}${r.proj && project(r.proj) ? `<a class="chip ok" href="#/projeto/${r.proj}" title="${esc(project(r.proj).name)}">${icon('folder')}${esc(project(r.proj).name.slice(0, 22))}${project(r.proj).name.length > 22 ? '…' : ''}</a>` : ''}${r.eff ? `<div class="faint" style="font-size:11px">conta em ${MONTHS[+r.eff.slice(5, 7) - 1].toLowerCase()}</div>` : ''}</td>
+        <td><span class="chip ${SRC[r.src][1]}">${SRC[r.src][0]}</span>${r.out ? `<span class="chip" title="${esc(r.why || 'Este mês já tem a contabilidade lançada: o valor está nas faturas/despesas importadas e não é somado outra vez')}">${r.why ? (r.imp && !/Substitu/.test(r.why) ? 'Bigin · fora do total' : kind === 'venda' ? 'Substituída' : 'Substituído') : 'Fora do total'}</span>` : ''}${r.proj && project(r.proj) ? `<a class="chip ok" href="#/projeto/${r.proj}" title="${esc(project(r.proj).name)}">${icon('folder')}${esc(project(r.proj).name.slice(0, 22))}${project(r.proj).name.length > 22 ? '…' : ''}</a>` : r.deal && byId('deals', r.deal) ? `<a class="chip ok" href="#/oportunidade/${r.deal}" title="${esc(byId('deals', r.deal).name)}">${icon('funnel')}${esc(byId('deals', r.deal).name.slice(0, 22))}${byId('deals', r.deal).name.length > 22 ? '…' : ''}</a>` : ''}${r.eff ? `<div class="faint" style="font-size:11px">conta em ${MONTHS[+r.eff.slice(5, 7) - 1].toLowerCase()}</div>` : ''}</td>
         <td style="white-space:nowrap">${r.id ? `<button class="icon-btn" data-act="link-entry" data-id="${r.id}" title="${r.proj ? 'Associação ao projeto' : 'Associar a um projeto'}">${icon('folder')}</button><button class="icon-btn" data-act="edit-entry" data-id="${r.id}" title="Editar">${icon('edit')}</button>` : r.link ? `<a class="icon-btn" href="${r.link}" title="Abrir">${icon('ext')}</a>` : ''}</td></tr>`).join('')
         : `<tr><td colspan="9"><div class="empty">${q || srcF ? 'Nada encontrado com estes filtros.' : `Sem ${kind === 'venda' ? 'vendas' : 'despesas'} em ${year}. Importa um ficheiro CSV ou Excel, ou acrescenta à mão.`}</div></td></tr>`}</tbody>
       ${list.length ? `<tfoot><tr class="trow"><td colspan="4">Total${q || srcF ? ' (filtrado)' : ''} · ${list.filter(r => !r.out).length}${list.some(r => r.out) ? ' (sem os que estão fora do total)' : ''}</td><td class="r money">${eur(totNet)}</td><td colspan="4"></td></tr></tfoot>` : ''}
@@ -6975,13 +7040,13 @@ function clientWorks(withImp = true){
   state.deals.filter(d => d.stage === 'adjudicado' && (withImp || !isImported(d))).forEach(d => {
     const date = dOf(d.won_at || d.stage_changed_at || d.updated_at); if(!date) return;
     const pj = d.project_id && project(d.project_id);
-    const lv = pj ? state.fin_entries.filter(e => e.kind === 'venda' && e.project_id === pj.id) : [];
+    const lv = state.fin_entries.filter(e => e.kind === 'venda' && (entryDealId(e) === d.id || (pj && entryProjId(e) === pj.id)));
     const val = lv.length ? lv.reduce((t, e) => t + num(e.amount_net), 0) : num(d.value_estimate) || (pj && pj.budget_client_price != null ? num(pj.budget_client_price) : 0);
     const dt = lv.length ? lv.map(e => e.entry_date).sort()[0] : date;
     out.push({ client: d.client_id || ('n:' + String(d.client_name || d.name).toLowerCase()), name: d.client_name || d.name, date: dt, val, line: d.business_line || pj?.business_line || null, deal: d.id, imported: isImported(d) });
   });
   state.projects.filter(p => p.status !== 'cancelado' && !state.deals.some(d => d.project_id === p.id)).forEach(p => {
-    const lv = state.fin_entries.filter(e => e.kind === 'venda' && e.project_id === p.id);
+    const lv = state.fin_entries.filter(e => e.kind === 'venda' && entryProjId(e) === p.id);
     const date = lv.length ? lv.map(e => e.entry_date).sort()[0] : p.event_date || dOf(p.created_at); if(!date) return;
     out.push({ client: p.client_id || ('n:' + String(p.client_name || p.name).toLowerCase()), name: p.client_name || p.name, date, val: lv.length ? lv.reduce((t, e) => t + num(e.amount_net), 0) : p.budget_client_price != null ? num(p.budget_client_price) : 0, line: p.business_line || null, project: p.id });
   });
