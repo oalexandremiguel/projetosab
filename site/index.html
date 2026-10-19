@@ -748,6 +748,7 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .rv-dates{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.rv-dates input{flex:0 0 auto;width:auto}
 .row.rea .btn{flex:none}
 .mt-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.mt-k>button{background:var(--card-2);border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:2px;border:1px solid transparent;cursor:pointer;text-align:left;font:inherit;color:inherit}.mt-k>button:hover{border-color:var(--line-strong)}.mt-k>button.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.mt-k>button.lost b{color:var(--danger)}.mt-list{margin-top:12px}
 .mt-nums>div{background:var(--card-2);border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:2px}
 .mt-nums span{font-family:var(--mono);font-size:11px;color:var(--muted)}.mt-nums b{font-family:var(--display);font-size:18px;color:var(--text)}.mt-nums small{font-size:11.5px;color:var(--muted)}
 .meet-add{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;margin-top:10px}
@@ -6609,6 +6610,26 @@ function comNumbers(){
   const gap = Math.max(0, amt - s.total), weeks = Math.max(0, daysBetween(today, tg.end_date) + 1) / 7;
   return { tg, forecast, open, total: s.total, amt, gap, pace: weeks > 0 ? gap / weeks : 0, weeks };
 }
+// Ponto 2 da reunião: cada indicador abre a lista das oportunidades que o compõem
+function meetSince({ newDeals, moves, meets, props, won, lostM, dn }){
+  const K = [['novas', 'Novas oportunidades', newDeals.length], ['fases', 'Mudanças de fase', moves.length], ['reunioes', 'Reuniões marcadas', meets.length], ['propostas', 'Propostas', props.length], ['adjudicadas', 'Adjudicadas', won.length], ['recusadas', 'Recusadas', lostM.length]];
+  const k = K.some(x => x[0] === state.ui.meetK) ? state.ui.meetK : 'fases';
+  const val = d => num(d?.value_estimate);
+  const dealRow = (d, sub, extra = '') => d ? `<div class="row"><div class="t"><button class="link" data-act="edit-deal" data-id="${d.id}">${esc(d.name)}</button><div class="s"><span>${esc(d.client_name || '—')}${sub ? ' · ' + sub : ''}</span></div>${extra}</div><span class="money">${val(d) ? eur(val(d)) : ''}</span><a class="icon-btn" href="#/oportunidade/${d.id}" title="Abrir a ficha">${icon('ext')}</a></div>` : '';
+  const logRow = l => { const d = dn(l.deal_id); return dealRow(d, `${esc(label(DEAL_STAGES, l.from_stage))} → <b>${esc(label(DEAL_STAGES, l.to_stage))}</b> · ${esc(fmtShort(dOf(l.changed_at)))}${l.changed_by ? ' · ' + esc(firstName(pname(l.changed_by))) : ''}`); };
+  const uniq = ls => { const seen = new Set(); return [...ls].reverse().filter(l => !seen.has(l.deal_id) && seen.add(l.deal_id)); };
+  let rows = [], total = 0, empty = '';
+  if(k === 'novas'){ rows = [...newDeals].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map(d => dealRow(d, `${esc(label(DEAL_STAGES, d.stage))} · criada a ${esc(fmtShort(dOf(d.created_at)))}${d.owner_id ? ' · ' + esc(firstName(pname(d.owner_id))) : ''}`)); total = newDeals.reduce((t, d) => t + val(d), 0); empty = 'Nenhuma oportunidade nova.'; }
+  else if(k === 'fases'){ rows = [...moves].reverse().map(logRow); total = uniq(moves).reduce((t, l) => t + val(dn(l.deal_id)), 0); empty = 'Nenhuma mudança de fase.'; }
+  else if(k === 'reunioes'){ const u = uniq(meets); rows = u.map(l => { const d = dn(l.deal_id); return dealRow(d, `reunião marcada a ${esc(fmtShort(dOf(l.changed_at)))}${d?.next_step_date ? ' · próximo passo ' + esc(fmtShort(d.next_step_date)) : ''}`); }); total = u.reduce((t, l) => t + val(dn(l.deal_id)), 0); empty = 'Nenhuma reunião marcada.'; }
+  else if(k === 'propostas'){ rows = [...props].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map(x => { const d = x.deal_id && dn(x.deal_id), pj = x.project_id && project(x.project_id); return `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || d?.name || pj?.name || '')}</button> ${approvalChip(x)}<div class="s">${esc(d?.client_name || pj?.client_name || x.client_name || '—')} · ${esc(fmtShort(x.issue_date || dOf(x.created_at)))}${x.accepted_at ? ' · aceite' : x.viewed_at ? ' · vista pelo cliente' : ''}</div></div><span class="money">${eur(x.net)}</span>${d ? `<a class="icon-btn" href="#/oportunidade/${d.id}" title="Abrir a oportunidade">${icon('ext')}</a>` : ''}</div>`; }); total = props.reduce((t, x) => t + num(x.net), 0); empty = 'Nenhuma proposta criada.'; }
+  else if(k === 'adjudicadas'){ const u = uniq(won); rows = u.map(l => dealRow(dn(l.deal_id), `adjudicada a ${esc(fmtShort(dOf(l.changed_at)))}${dn(l.deal_id)?.project_id ? ` · <a class="u" href="#/projeto/${dn(l.deal_id).project_id}">projeto</a>` : ''}`)); total = u.reduce((t, l) => t + val(dn(l.deal_id)), 0); empty = 'Nenhuma adjudicação.'; }
+  else { const u = uniq(lostM); rows = u.map(l => { const d = dn(l.deal_id); return dealRow(d, `recusada a ${esc(fmtShort(dOf(l.changed_at)))} · estava em ${esc(label(DEAL_STAGES, l.from_stage))}`, d?.lost_reason ? `<div class="s"><span>Motivo: <b>${esc(d.lost_reason)}</b></span></div>` : '<div class="s faint">Sem motivo registado</div>'); }); total = u.reduce((t, l) => t + val(dn(l.deal_id)), 0); empty = 'Nenhuma oportunidade recusada.'; }
+  const lbl = K.find(x => x[0] === k)[1];
+  return `<div class="mt-nums mt-k">${K.map(([key, l, n]) => `<button type="button" class="${key === k ? 'on' : ''} ${key === 'recusadas' && n ? 'lost' : ''}" data-act="ui" data-k="meetK" data-v="${key}" aria-pressed="${key === k}"><span>${l}</span><b>${n}</b></button>`).join('')}</div>
+    <div class="mt-list"><div class="sec-title" style="display:flex;gap:8px;align-items:baseline">${esc(lbl)}<span class="faint" style="font-family:var(--mono);font-size:11.5px;font-weight:400">${rows.filter(Boolean).length} · ${eur(total)}</span></div>
+    ${rows.filter(Boolean).length ? `<div class="rows">${rows.join('')}</div>` : `<div class="empty">${empty}</div>`}</div>`;
+}
 const meetTask = id => state.tasks.find(t => t.id === id);
 function comMeeting(){
   const today = todayISO(), wk = mondayOf(today);
@@ -6620,7 +6641,7 @@ function comMeeting(){
   const inS = ts => dOf(ts) > since || (dOf(ts) === since && !prev);
   const newDeals = state.deals.filter(d => inS(d.created_at) && !isImported(d));
   const moves = state.deal_stage_log.filter(l => l.from_stage && inS(l.changed_at));
-  const won = moves.filter(l => l.to_stage === 'adjudicado'), meets = moves.filter(l => l.to_stage === 'reuniao_agendada');
+  const won = moves.filter(l => l.to_stage === 'adjudicado'), meets = moves.filter(l => l.to_stage === 'reuniao_agendada'), lostM = moves.filter(l => l.to_stage === 'recusado');
   const props = state.proposals.filter(p => inS(p.created_at));
   const alerts = comAlerts(N.open, today);
   const dn = id => byId('deals', id);
@@ -6630,8 +6651,7 @@ function comMeeting(){
   const agenda = `<div class="card"><h3>${icon('calc')}1 · Números</h3>
       ${N.tg ? `<div class="mt-nums"><div><span>Vendido</span><b>${eur(N.total)}</b><small>de ${eur(N.amt)}</small></div><div><span>Falta</span><b>${eur(N.gap)}</b><small>${eur(N.pace)}/semana</small></div><div><span>Previsão pipeline</span><b>${eur(N.forecast)}</b><small>${N.open.length} em aberto</small></div></div>` : '<div class="empty">Sem objetivo definido.</div>'}</div>
     <div class="card"><h3>${icon('funnel')}2 · Desde ${prev ? 'a última reunião (' + esc(fmtShort(prev.meeting_date)) + ')' : 'a semana passada'}</h3>
-      <div class="mt-nums"><div><span>Novas oportunidades</span><b>${newDeals.length}</b></div><div><span>Mudanças de fase</span><b>${moves.length}</b></div><div><span>Reuniões marcadas</span><b>${meets.length}</b></div><div><span>Propostas</span><b>${props.length}</b></div><div><span>Adjudicadas</span><b>${won.length}</b></div></div>
-      ${moves.length ? `<div class="rows" style="margin-top:10px">${moves.slice(-12).reverse().map(l => { const d = dn(l.deal_id); return d ? `<div class="row"><div class="t"><button class="link" data-act="edit-deal" data-id="${d.id}">${esc(d.name)}</button><div class="s">${esc(label(DEAL_STAGES, l.from_stage))} → <b>${esc(label(DEAL_STAGES, l.to_stage))}</b>${l.changed_by ? ' · ' + esc(firstName(pname(l.changed_by))) : ''}</div></div><span class="money">${num(d.value_estimate) ? eur(d.value_estimate) : ''}</span></div>` : ''; }).join('')}</div>` : ''}</div>
+      ${meetSince({ newDeals, moves, meets, props, won, lostM, dn })}</div>
     <div class="card"><h3>${icon('check')}3 · Compromissos da reunião anterior</h3>
       ${prevC.length ? `<div class="rows">${prevC.map((c, i) => commitRow(c, i, false)).join('')}</div><p class="faint" style="font-size:12.5px;margin:8px 0 0">${prevC.filter(c => { const t = c.task_id && meetTask(c.task_id); return t ? t.status === 'feito' : c.done; }).length} de ${prevC.length} cumpridos.</p>` : '<div class="empty">Sem compromissos registados.</div>'}</div>
     <div class="card"><h3>${icon('bell')}4 · Precisa de atenção <span class="chip ${alerts.length ? 'warn' : ''}">${alerts.length}</span></h3>
