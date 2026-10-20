@@ -934,7 +934,7 @@ const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
-  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], fin_history:[], fin_invoices_hist:[], tours:[], tour_entries:[], tour_bank_balances:[],
+  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], fin_history:[], fin_invoices_hist:[], tours:[], tour_entries:[], tour_bank_balances:[],
   email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
@@ -1180,7 +1180,7 @@ async function loadAll(){
     ]);
     state.fin_history = fh.data || []; state.fin_invoices_hist = fi.data || [];
   }
-  { const di = await sb.from('dup_ignores').select('*'); state.dup_ignores = di.data || []; }
+  { const [di, tl] = await Promise.all([sb.from('dup_ignores').select('*'), sb.from('tracking_links').select('*').order('created_at', { ascending: false })]); state.dup_ignores = di.data || []; state.tracking_links = tl.data || []; }
   DATA_REV++;
   if(!isAdmin()){
     const [sp, bi, pr] = await Promise.all([
@@ -7744,7 +7744,9 @@ function mktTracking(){
         <div class="f half"><label for="utmCamp">Campanha</label><input id="utmCamp" data-ui="utmCamp" value="${esc(ui.utmCamp || '')}" placeholder="Ex.: natal-2026 ou icp1-verao"></div>
         <div class="f"><label for="utmCont">Detalhe (opcional)</label><input id="utmCont" data-ui="utmCont" value="${esc(ui.utmCont || '')}" placeholder="Ex.: botão do topo, story 2, anúncio vídeo"></div>
       </div>
-      ${link ? `<div class="linkbox" style="margin-top:12px"><input readonly value="${esc(link)}" aria-label="Link com origem"><button class="btn sm primary" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button></div>` : '<div class="faint" style="font-size:12.5px;margin-top:10px">Escolham a página (ou colem o link) para gerar.</div>'}
+      ${link ? `<div class="linkbox" style="margin-top:12px"><input readonly value="${esc(link)}" aria-label="Link com origem"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn primary" data-act="utm-save">${icon('plus')}${state.tracking_links.some(x => x.url === link) ? 'Já criado · copiar' : 'Criar link'}</button><button class="btn ghost" data-act="copy" data-text="${esc(link)}">${icon('copy')}Só copiar</button></div>
+        <div class="faint" style="font-size:12px;margin-top:6px">"Criar link" guarda-o na lista "Links criados" (para toda a equipa) e copia-o. O link funciona logo, não precisa de mais nada.</div>` : '<div class="faint" style="font-size:12.5px;margin-top:10px">Escolham a página (ou colem o link) para gerar.</div>'}
       <div class="faint" style="font-size:12px;margin-top:10px">As newsletters enviadas pela plataforma já levam a origem em todos os links, sozinhas.</div></div>
     <div class="card"><h3>${icon('chart')}Meta Pixel e Google tag</h3>
       <div class="rows">
@@ -7758,6 +7760,7 @@ function mktTracking(){
       <p class="muted" style="font-size:13px;margin:0 0 8px">Uma linha antes de &lt;/body&gt; em cada landing page (Vistoria Corporate, artistas, Tiago David, Rita Medinas, site):</p>
       <div class="linkbox" style="margin:0"><input readonly value="${esc(snippet)}" aria-label="Linha a colar nas landing pages"><button class="btn sm" data-act="copy" data-text="${esc(snippet)}">${icon('copy')}Copiar</button></div></div>
   </div>
+  ${utmSavedCard()}
   <div class="grid g2">
     <div class="card"><h3>${icon('funnel')}Pedidos de contacto por origem <span class="faint" style="font-weight:500">90 dias</span></h3>
       ${reqs.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Origem</th><th class="r">Pedidos</th><th class="r">Oportunidades</th><th class="r">Adjudicadas</th></tr></thead><tbody>${Object.entries(by).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${v.n}</td><td class="r">${v.deals}</td><td class="r">${v.won}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Ainda sem pedidos pelo formulário nos últimos 90 dias.</div>'}</div>
@@ -7765,6 +7768,28 @@ function mktTracking(){
       ${Object.keys(dsrc).length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Origem</th><th class="r">Oportunidades</th><th class="r">Adjudicadas</th><th class="r">Valor</th></tr></thead><tbody>${Object.entries(dsrc).sort((a, b) => b[1].n - a[1].n).slice(0, 12).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="r">${v.n}</td><td class="r">${v.won}</td><td class="r money">${v.v ? eur(v.v) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sem oportunidades nos últimos 90 dias.</div>'}
       <div class="faint" style="font-size:12px;margin-top:8px">Preencham sempre a "Origem" ao criar uma oportunidade. Os emails que chegam dos media kits trazem a origem no assunto (ex.: "· via newsletter / natal-2026").</div></div>
   </div>`;
+}
+function utmSavedCard(){
+  const L = state.tracking_links || [];
+  const hits = x => { let camp = '', src = ''; try{ const u = new URL(x.url); camp = u.searchParams.get('utm_campaign') || ''; src = u.searchParams.get('utm_source') || ''; }catch(e){}
+    const reqs = state.contact_requests.filter(r => { const u = r.utm || {}; return src && String(u.utm_source || r.source || '').toLowerCase() === src && (!camp || String(u.utm_campaign || '').toLowerCase() === camp); });
+    return reqs.length; };
+  return `<div class="card" style="margin-bottom:16px"><h3>${icon('list')}Links criados <span class="faint" style="font-weight:500">${L.length}</span></h3>
+    ${L.length ? `<div class="rows">${L.map(x => { const n = hits(x); return `<div class="row"><div class="t"><strong>${esc(x.label)}</strong><div class="s"><span>${esc([label(UTM_CHANNELS, x.channel), x.campaign, x.content].filter(Boolean).join(' · '))}</span><span>${esc(firstName(pname(x.created_by)))} · ${esc(fmtShort(dOf(x.created_at)))}</span><span>${n} pedido${n === 1 ? '' : 's'} de contacto</span></div><div class="faint" style="font-size:11.5px;font-family:var(--mono);overflow-wrap:anywhere;margin-top:2px">${esc(x.url)}</div></div><button class="btn sm" data-act="copy" data-text="${esc(x.url)}">${icon('copy')}Copiar</button><button class="icon-btn" data-act="utm-del" data-id="${x.id}" title="Remover da lista">✕</button></div>`; }).join('')}</div>
+      <div class="faint" style="font-size:12px;margin-top:8px">Os pedidos de contacto contam quem chegou por este canal e campanha e enviou o formulário. As visitas aparecem no Google Analytics e no Meta (por origem e campanha).</div>`
+      : '<div class="empty">Ainda não há links criados. Gerem um acima e carreguem em "Criar link".</div>'}</div>`;
+}
+async function utmSave(){
+  const ui = state.ui, targets = utmTargets(), tgt = targets.find(t => t[0] === (ui.utmT || 'contacto')) || targets[0];
+  const base = tgt[0] === 'custom' ? (ui.utmUrl || '') : tgt[2], ch = ui.utmCh || 'newsletter';
+  const url = utmLink(base, ch, ui.utmCamp || '', ui.utmCont || ''); if(!url) return toast('Escolham a página primeiro.', 'error');
+  const copy = async () => { try{ await navigator.clipboard.writeText(url); return true; }catch(e){ return false; } };
+  if(state.tracking_links.some(x => x.url === url)){ const ok = await copy(); return toast(ok ? 'Este link já tinha sido criado. Copiado.' : 'Este link já tinha sido criado.'); }
+  const lbl = tgt[0] === 'custom' ? (base.replace(/^https?:\/\//, '').slice(0, 60)) : tgt[1];
+  const { data, error } = await sb.from('tracking_links').insert({ label: lbl, url, target: tgt[0], channel: ch, campaign: slugify(ui.utmCamp || '') || null, content: slugify(ui.utmCont || '') || null }).select().single();
+  if(error) return toast(errMsg(error), 'error');
+  state.tracking_links.unshift(data); render();
+  const ok = await copy(); toast(ok ? 'Link criado e copiado. Está na lista "Links criados".' : 'Link criado. Está na lista "Links criados".');
 }
 function trackingForm(){
   const co = state.company || {};
@@ -8340,6 +8365,8 @@ const ACTIONS = {
   'kpi-cfg': () => kpiCfgDialog(),
   'ebitda-cfg': () => ebitdaCfgDialog(),
   dups: d => dupDialog(d.area || 'crm'),
+  'utm-save': () => utmSave(),
+  'utm-del': d => act(async () => { const { error } = await sb.from('tracking_links').delete().eq('id', d.id); if(error) throw error; state.tracking_links = state.tracking_links.filter(x => x.id !== d.id); render(); }, 'Link removido da lista (continua a funcionar onde já foi partilhado).'),
   'link-entry': d => linkDialog(d.id),
   'link-bulk': d => linkBulkDialog(d.kind, +d.year),
   'irc-rate': () => openForm({
