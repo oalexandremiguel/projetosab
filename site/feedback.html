@@ -122,12 +122,13 @@ function starsHTML(name, size){
 }
 
 function render(sb, p){
-  const who = (new URLSearchParams(location.search).get('n') || '').trim().slice(0, 80);
-  const first = who ? who.split(/\s+/)[0] : ((p.contact_name||'').trim().split(/\s+/)[0] || (p.client_name||'').trim());
+  const who = (new URLSearchParams(location.search).get('n') || '').trim().slice(0, 120);
+  const names = who.split(/\s*(?:,|&|\/|\s+e\s+)\s*/i).map(x => x.trim().split(/\s+/)[0]).filter(Boolean), pl = names.length > 1;
+  const first = names.length ? (pl ? names.slice(0, -1).join(', ') + ' e ' + names[names.length - 1] : names[0]) : ((p.contact_name||'').trim().split(/\s+/)[0] || (p.client_name||'').trim());
   app.innerHTML = `
   <div class="eyebrow">A tua opinião conta · Are&amp;Be</div>
   <h1>Como correu ${esc(p.project_name)}?</h1>
-  <p class="lead">Obrigado por trabalhares connosco${first?`, ${esc(first)}`:''}. São 2 minutos e ajudam-nos a fazer ainda melhor no próximo projeto.</p>
+  <p class="lead">Obrigado por ${pl ? 'trabalharem' : 'trabalhares'} connosco${first?`, ${esc(first)}`:''}.${pl ? ' Cada pessoa pode responder aqui, uma vez.' : ''} São 2 minutos e ajudam-nos a fazer ainda melhor no próximo projeto.</p>
   <form id="fb" novalidate>
     <div class="q" data-q="overall"><span class="lbl">Avaliação geral</span><div class="help">De 1 a 5, quão satisfeito/a ficaste com o nosso trabalho?</div>${starsHTML('overall')}</div>
     <div class="q"><div class="mini">
@@ -141,7 +142,7 @@ function render(sb, p){
     <div class="q"><label for="least">O que menos gostaste?</label><textarea id="least" name="least" placeholder="Sê franco/a, ajuda-nos a sério."></textarea></div>
     <div class="q"><label for="improve">O que podemos melhorar da próxima vez?</label><textarea id="improve" name="improve"></textarea></div>
     <div class="q"><span class="lbl">Sobre ti <span class="opt">opcional</span></span>
-      <div class="two" style="margin-top:8px"><input type="text" name="name" placeholder="Nome" autocomplete="name" aria-label="Nome" value="${esc(who)}"><input type="text" name="role" placeholder="Cargo / entidade" aria-label="Cargo ou entidade"></div>
+      <div class="two" style="margin-top:8px"><input type="text" name="name" placeholder="Nome" autocomplete="name" aria-label="Nome" value="${pl ? '' : esc(who)}"><input type="text" name="role" placeholder="Cargo / entidade" aria-label="Cargo ou entidade"></div>
       <label class="chk"><input type="checkbox" name="testimonial"><span style="font-size:14px;color:var(--body)">Autorizo a Are&amp;Be a usar as minhas respostas como testemunho (com o meu nome, se o indiquei).</span></label>
     </div>
     <button class="btn" type="submit">Enviar opinião</button>
