@@ -1334,13 +1334,13 @@ function viewOportunidade(id){
 }
 const feedbackOf = pid => state.feedback.filter(f => f.project_id === pid);
 function avgOf(list, k){ const v = list.map(x=>x[k]).filter(x=>x!=null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
-const feedbackLink = p => `${location.origin}${location.pathname.replace(/[^/]*$/,'')}feedback.html?t=${p.feedback_token}`;
+const feedbackLink = (p, name) => `${location.origin}${location.pathname.replace(/[^/]*$/,'')}feedback.html?t=${p.feedback_token}${name ? '&n=' + encodeURIComponent(String(name).trim()) : ''}`;
 const projectEmail = p => p.client_email || contact(p.contact_id)?.email || '';
-function feedbackMessage(p){
-  const who = p.client_contact ? firstName(p.client_contact) : '';
+function feedbackMessage(p, name){
+  const who = name ? firstName(String(name).trim()) : p.client_contact ? firstName(p.client_contact) : '';
   return {
     subject: `A sua opinião sobre ${p.name}`,
-    body: `Olá${who?' '+who:''},\n\nObrigado por ter trabalhado connosco em "${p.name}". Gostávamos muito de saber como correu do seu lado. Demora menos de 2 minutos:\n\n[Avalie-nos aqui](${feedbackLink(p)})\n\nA sua opinião ajuda-nos a fazer melhor no próximo projeto.\n\nCom os melhores cumprimentos,\n${me.full_name||''}\nAre&Be`
+    body: `Olá${who?' '+who:''},\n\nObrigado por ter trabalhado connosco em "${p.name}". Gostávamos muito de saber como correu do seu lado. Demora menos de 2 minutos:\n\n[Avalie-nos aqui](${feedbackLink(p, name)})\n\nA sua opinião ajuda-nos a fazer melhor no próximo projeto.\n\nCom os melhores cumprimentos,\n${me.full_name||''}\nAre&Be`
   };
 }
 
@@ -1829,6 +1829,7 @@ function viewProjeto(id){
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           ${email?`<button class="btn sm primary" data-act="fb-mail" data-id="${p.id}">${icon('mail')}Enviar por email</button>`:''}
           <button class="btn sm" data-act="fb-copy" data-id="${p.id}">${icon('copy')}Copiar mensagem</button>
+          <button class="btn sm" data-act="fb-other" data-id="${p.id}">${icon('user')}Link para outra pessoa</button>
           <a class="btn sm ghost" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}Pré-visualizar</a>
         </div>
         ${p.feedback_sent_at?`<div style="margin-top:10px"><span class="chip ok">Enviado a ${esc(fmtShort(p.feedback_sent_at))}</span></div>`:''}
@@ -8522,6 +8523,25 @@ const ACTIONS = {
     const p = byId('projects', d.id), m = feedbackMessage(p);
     const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(projectEmail(p))}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(textOfMd(m.body))}`; a.click();
     act(() => markFeedbackSent(p));
+  },
+  'fb-other': d => {
+    const p = byId('projects', d.id); if(!p) return;
+    openForm({
+      title: 'Link de satisfação para outra pessoa', submitLabel: 'Copiar mensagem',
+      intro: `Para quem também trabalhou em "${esc(p.name)}". O formulário abre a cumprimentar esta pessoa e com o nome já preenchido. As respostas ficam todas neste projeto.`,
+      values: {},
+      fields: [
+        { name: 'name', label: 'Nome da pessoa', required: true, half: true, placeholder: 'Ex.: Ana Silva' },
+        { name: 'email', label: 'Email (opcional)', type: 'email', half: true, hint: 'Com email, abre também o email já escrito.' },
+      ],
+      calc: v => v.name ? `<div class="faint" style="font-size:12px;margin-bottom:4px">Link para ${esc(firstName(v.name))}</div><div class="linkbox" style="margin:0"><input readonly value="${esc(feedbackLink(p, v.name))}" aria-label="Link"><button type="button" class="btn sm" data-act="copy" data-text="${esc(feedbackLink(p, v.name))}">${icon('copy')}Copiar link</button></div>` : '<span class="faint">Escrevam o nome para gerar o link.</span>',
+      onSubmit: async v => {
+        const m = feedbackMessage(p, v.name);
+        copyRich(m.body);
+        if(v.email){ const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(v.email)}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(textOfMd(m.body))}`; a.click(); }
+        await markFeedbackSent(p);
+      },
+    });
   },
   'fb-copy': d => { const p = byId('projects', d.id), m = feedbackMessage(p); copyRich(m.body); act(() => markFeedbackSent(p)); },
   'del-feedback': (d, el) => {

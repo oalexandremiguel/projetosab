@@ -122,7 +122,8 @@ function starsHTML(name, size){
 }
 
 function render(sb, p){
-  const first = (p.contact_name||'').trim().split(/\s+/)[0] || (p.client_name||'').trim();
+  const who = (new URLSearchParams(location.search).get('n') || '').trim().slice(0, 80);
+  const first = who ? who.split(/\s+/)[0] : ((p.contact_name||'').trim().split(/\s+/)[0] || (p.client_name||'').trim());
   app.innerHTML = `
   <div class="eyebrow">A tua opinião conta · Are&amp;Be</div>
   <h1>Como correu ${esc(p.project_name)}?</h1>
@@ -140,7 +141,7 @@ function render(sb, p){
     <div class="q"><label for="least">O que menos gostaste?</label><textarea id="least" name="least" placeholder="Sê franco/a, ajuda-nos a sério."></textarea></div>
     <div class="q"><label for="improve">O que podemos melhorar da próxima vez?</label><textarea id="improve" name="improve"></textarea></div>
     <div class="q"><span class="lbl">Sobre ti <span class="opt">opcional</span></span>
-      <div class="two" style="margin-top:8px"><input type="text" name="name" placeholder="Nome" autocomplete="name" aria-label="Nome"><input type="text" name="role" placeholder="Cargo / entidade" aria-label="Cargo ou entidade"></div>
+      <div class="two" style="margin-top:8px"><input type="text" name="name" placeholder="Nome" autocomplete="name" aria-label="Nome" value="${esc(who)}"><input type="text" name="role" placeholder="Cargo / entidade" aria-label="Cargo ou entidade"></div>
       <label class="chk"><input type="checkbox" name="testimonial"><span style="font-size:14px;color:var(--body)">Autorizo a Are&amp;Be a usar as minhas respostas como testemunho (com o meu nome, se o indiquei).</span></label>
     </div>
     <button class="btn" type="submit">Enviar opinião</button>
