@@ -67,6 +67,12 @@ td.n{width:28px;color:#999;font-family:"JetBrains Mono",monospace;font-size:11px
 .state h1{font-size:22px}
 @media print{body{background:#fff}.page{margin:0;padding:14mm 14mm 16mm;box-shadow:none;max-width:none;-webkit-box-decoration-break:clone;box-decoration-break:clone}.accept,.noprint{display:none!important}}
 @media (max-width:640px){body{font-size:14px}.page{margin:0;padding:26px 18px;box-shadow:none}.cols{grid-template-columns:1fr}.top{flex-direction:column}.co{text-align:left}.ttl{flex-direction:column;align-items:flex-start}.meta{text-align:left}.accept{padding:24px 18px;border-radius:0}h1{font-size:22px}}
+
+.bill h3{font-family:Unbounded,Arial,sans-serif;font-size:14px;margin:22px 0 2px;color:#F7F5F0}
+.bill .hint{font-size:12.5px;color:#9a988f;margin:4px 0 0}
+.bill .two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.accept input[type=email]{width:100%;background:#121215;border:1px solid rgba(247,245,240,.22);color:#F7F5F0;padding:12px 14px;font:inherit;border-radius:6px}
+@media (max-width:640px){.bill .two{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -81,6 +87,28 @@ const eur = n => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: '
 const fmt = d => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
 const token = new URLSearchParams(location.search).get('t') || '';
 const state = (title, text) => { app.innerHTML = `<div class="state"><img src="${LOGO}" alt="Are&amp;Be" style="height:64px"><h1>${esc(title)}</h1><p>${esc(text)}</p></div>`; };
+
+// Formulário de dados de faturação (mesmo na proposta e no link próprio)
+function billFields(v, opts = {}){
+  return `<div class="bill">${opts.title === false ? '' : `<h3>${opts.title || 'Dados de faturação'}</h3><p class="hint">Para emitirmos a fatura corretamente.</p>`}
+    <label for="b_ent">Entidade a faturar</label><input type="text" id="b_ent" autocomplete="organization" value="${esc(v.entity_name || '')}" required>
+    <div class="two"><div><label for="b_nif">NIF</label><input type="text" id="b_nif" inputmode="numeric" value="${esc(v.nif || '')}" required></div>
+      <div><label for="b_email">Email para envio da fatura</label><input type="email" id="b_email" autocomplete="email" value="${esc(v.email || '')}" required></div></div>
+    <label for="b_addr">Morada fiscal</label><input type="text" id="b_addr" autocomplete="street-address" value="${esc(v.address || '')}" required>
+    <div class="two"><div><label for="b_pc">Código postal e localidade</label><input type="text" id="b_pc" autocomplete="postal-code" value="${esc(v.postal_city || '')}" placeholder="Ex.: 2955-192 Pinhal Novo"></div>
+      <div><label for="b_po">N.º de compromisso / requisição <span style="opacity:.6">(se tiver)</span></label><input type="text" id="b_po" value="${esc(v.po_number || '')}"></div></div>
+    <p class="hint">As entidades públicas indicam normalmente o número de compromisso, que tem de constar na fatura.</p>
+    <label for="b_notes">Observações para a fatura <span style="opacity:.6">(opcional)</span></label><textarea id="b_notes" placeholder="Ex.: faturar 50% agora e 50% depois do evento">${esc(v.notes || '')}</textarea>
+    ${opts.who ? `<label for="b_by">O seu nome <span style="opacity:.6">(opcional)</span></label><input type="text" id="b_by" autocomplete="name" value="${esc(v.filled_by || '')}">` : ''}</div>`;
+}
+function billRead(){
+  const g = id => (document.getElementById(id)?.value || '').trim();
+  const v = { entity_name: g('b_ent'), nif: g('b_nif'), email: g('b_email'), address: g('b_addr'), postal_city: g('b_pc'), po_number: g('b_po'), notes: g('b_notes') };
+  if(document.getElementById('b_by')) v.filled_by = g('b_by');
+  const miss = !v.entity_name ? ['b_ent', 'Indique a entidade a faturar.'] : v.nif.replace(/\W/g, '').length < 5 ? ['b_nif', 'Indique o NIF.'] : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email) ? ['b_email', 'Indique um email válido para a fatura.'] : v.address.length < 3 ? ['b_addr', 'Indique a morada fiscal.'] : null;
+  return { v, miss };
+}
+
 async function rpc(fn, args){
   if(window.__PROP_MOCK) return window.__PROP_MOCK(fn, args);
   const r = await fetch(CFG.SUPABASE_URL.replace(/[/]$/, '') + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
@@ -89,12 +117,15 @@ async function rpc(fn, args){
   return j;
 }
 function acceptBox(d){
-  if(d.accepted_at) return `<div class="accept"><div class="done"><b>✓</b><div><h2>Proposta aceite</h2><p style="margin:0">Aceite por ${esc(d.accepted_name || '')} a ${esc(fmt(d.accepted_at))}. Obrigado! Vamos entrar em contacto para os próximos passos.</p></div></div><div class="btns noprint"><button class="btn ghost" type="button" onclick="window.print()">Imprimir / guardar PDF</button></div></div>`;
+  if(d.accepted_at) return `<div class="accept"><div class="done"><b>✓</b><div><h2>Proposta aceite</h2><p style="margin:0">Aceite por ${esc(d.accepted_name || '')} a ${esc(fmt(d.accepted_at))}. Obrigado! Vamos entrar em contacto para os próximos passos.</p></div></div>
+    ${d.bill && !d.bill.done ? `<form id="billf" novalidate style="margin-top:8px">${billFields(d.bill, { title: 'Falta-nos só os dados de faturação', who: true })}<div class="err" id="berr" role="alert"></div><div class="btns"><button class="btn" type="submit">Enviar dados de faturação</button></div></form>` : d.bill?.done ? `<p style="margin:14px 0 0">✓ Dados de faturação recebidos.</p>` : ''}
+    <div class="btns noprint"><button class="btn ghost" type="button" onclick="window.print()">Imprimir / guardar PDF</button></div></div>`;
   const expired = d.valid_until && d.valid_until < d.today;
   if(d.superseded || d.closed || expired) return `<div class="accept"><h2>${d.superseded ? 'Existe uma versão mais recente' : expired ? 'Proposta expirada' : 'Proposta sem efeito'}</h2><p style="margin:0">${d.superseded ? 'Esta proposta foi atualizada. Use o link mais recente que lhe enviámos.' : expired ? `Esta proposta era válida até ${esc(fmt(d.valid_until))}. Fale connosco para a atualizarmos.` : 'Esta proposta já não está ativa. Se tiver dúvidas, fale connosco.'}${d.company?.email ? ` <a href="mailto:${esc(d.company.email)}" style="color:#FCCB00">${esc(d.company.email)}</a>` : ''}</p><div class="btns noprint"><button class="btn ghost" type="button" onclick="window.print()">Imprimir / guardar PDF</button></div></div>`;
   return `<form class="accept" id="acc" novalidate><h2>Aceitar a proposta</h2><p>Se estiver tudo de acordo, confirme abaixo. Recebemos o aviso de imediato e entramos em contacto para avançar.</p>
     <label for="nm">Nome de quem aceita</label><input type="text" id="nm" autocomplete="name" value="${esc(d.client_block?.contact || '')}" required>
-    <label for="nt">Observações (opcional)</label><textarea id="nt" placeholder="Ex.: confirmamos a data; enviar fatura para…"></textarea>
+    <label for="nt">Observações (opcional)</label><textarea id="nt" placeholder="Ex.: confirmamos a data e o horário"></textarea>
+    ${billFields(d.bill || {})}
     <label class="chk"><input type="checkbox" id="ok"><span>Li e aceito a proposta ${esc(d.number)} no valor de ${esc(eur(d.total))} (IVA incluído) e as condições indicadas.</span></label>
     <div class="err" id="err" role="alert"></div>
     <div class="btns"><button class="btn" type="submit">Aceitar proposta</button><button class="btn ghost" type="button" onclick="window.print()">Imprimir / guardar PDF</button></div></form>`;
@@ -125,19 +156,32 @@ function render(d){
     const err = document.getElementById('err'), btn = f.querySelector('button[type=submit]'); err.textContent = '';
     const name = document.getElementById('nm').value.trim();
     if(name.length < 3){ err.textContent = 'Indique o seu nome.'; document.getElementById('nm').focus(); return; }
+    const { v, miss } = billRead(); if(miss){ err.textContent = miss[1]; document.getElementById(miss[0]).focus(); return; }
     if(!document.getElementById('ok').checked){ err.textContent = 'Confirme que aceita a proposta.'; return; }
     btn.disabled = true; btn.textContent = 'A enviar…';
     try{
-      const r = await rpc('accept_proposal', { p_token: token, p_name: name, p_note: document.getElementById('nt').value });
-      render({ ...d, accepted_at: r.accepted_at || new Date().toISOString(), accepted_name: r.accepted_name || name });
+      const r = await rpc('accept_proposal_billing', { p_token: token, p_name: name, p_note: document.getElementById('nt').value, p_billing: v });
+      render({ ...d, accepted_at: r.accepted_at || new Date().toISOString(), accepted_name: r.accepted_name || name, bill: { ...(d.bill || {}), done: true } });
       document.querySelector('.accept')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }catch(e){ err.textContent = e.message || 'Não foi possível registar. Tente de novo.'; btn.disabled = false; btn.textContent = 'Aceitar proposta'; }
+  });
+  const bf = document.getElementById('billf');
+  if(bf) bf.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const err = document.getElementById('berr'), btn = bf.querySelector('button[type=submit]'); err.textContent = '';
+    const { v, miss } = billRead(); if(miss){ err.textContent = miss[1]; document.getElementById(miss[0]).focus(); return; }
+    btn.disabled = true; btn.textContent = 'A enviar…';
+    try{ await rpc('submit_billing_by_proposal', { p_token: token, p_data: v }); render({ ...d, bill: { ...(d.bill || {}), done: true } }); }
+    catch(e){ err.textContent = e.message || 'Não foi possível enviar. Tente de novo.'; btn.disabled = false; btn.textContent = 'Enviar dados de faturação'; }
   });
 }
 (async () => {
   if(!CFG.SUPABASE_URL && !window.__PROP_MOCK) return state('Página por configurar', 'Falta o ficheiro config.js.');
   if(!/^[0-9a-f-]{36}$/i.test(token)) return state('Link inválido', 'Confirme o link que recebeu da Are&Be.');
-  try{ const d = await rpc('get_proposal_public', { p_token: token }); if(!d) return state('Proposta não encontrada', 'Este link já não é válido. Fale connosco, por favor.'); render(d); }
+  try{ const d = await rpc('get_proposal_public', { p_token: token }); if(!d) return state('Proposta não encontrada', 'Este link já não é válido. Fale connosco, por favor.');
+    let bill = null; try{ bill = await rpc('proposal_billing_status', { p_token: token }); }catch(e){}
+    const cl = d.client_block || {};
+    render({ ...d, bill: bill ? { ...bill, entity_name: bill.entity_name || cl.name, nif: bill.nif || cl.nif, address: bill.address || cl.address } : { entity_name: cl.name, nif: cl.nif, address: cl.address } }); }
   catch(e){ state('Não foi possível carregar', 'Tente de novo daqui a pouco.'); }
 })();
 </script>

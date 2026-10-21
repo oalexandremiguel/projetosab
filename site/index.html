@@ -958,7 +958,7 @@ const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
-  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], fin_history:[], fin_invoices_hist:[], tours:[], tour_entries:[], tour_bank_balances:[],
+  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], tours:[], tour_entries:[], tour_bank_balances:[],
   email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
@@ -1204,7 +1204,7 @@ async function loadAll(){
     ]);
     state.fin_history = fh.data || []; state.fin_invoices_hist = fi.data || [];
   }
-  { const [di, tl] = await Promise.all([sb.from('dup_ignores').select('*'), sb.from('tracking_links').select('*').order('created_at', { ascending: false })]); state.dup_ignores = di.data || []; state.tracking_links = tl.data || []; }
+  { const [di, tl, br] = await Promise.all([sb.from('dup_ignores').select('*'), sb.from('tracking_links').select('*').order('created_at', { ascending: false }), sb.from('billing_requests').select('*').order('created_at', { ascending: false })]); state.dup_ignores = di.data || []; state.tracking_links = tl.data || []; state.billing_requests = br.data || []; }
   DATA_REV++;
   if(!isAdmin()){
     const [sp, bi, pr] = await Promise.all([
@@ -1353,6 +1353,7 @@ function viewOportunidade(id){
           <dt>Origem</dt><dd>${esc(d.source || '—')}</dd>
           ${d.notes ? `<dt>Notas</dt><dd style="white-space:pre-wrap">${esc(d.notes)}</dd>` : ''}
         </dl></div>
+      ${d.project_id || ['adjudicado', 'proposta', 'negociacao'].includes(d.stage) || billsFor(null, d).length ? billingCard(d.project_id ? project(d.project_id) : null, d) : ''}
     </div>
   </div>`;
 }
@@ -1834,6 +1835,7 @@ function viewProjeto(id){
           ${p.notes?`<dt>Notas</dt><dd style="white-space:pre-wrap">${esc(p.notes)}</dd>`:''}
         </dl>
       </div>
+      ${billingCard(p)}
       ${admin?`
       <div class="card"><h3>Resumo financeiro</h3>
         <div class="fin3">
@@ -2134,7 +2136,7 @@ function viewRecebimentos(){
           <div class="kc-top"><button class="link" data-act="edit-cpay" data-id="${x.id}"><strong>${esc(p?.client_name||'Cliente')}</strong></button><span class="money">${eur(x.total)}</span></div>
           <div class="kc-sub">${p?`<a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a>`:''}${x.description?` · ${esc(x.description)}`:''}</div>
           <div class="kc-calc">${eur(x.amount_net)} + IVA ${num(x.vat_rate)}%</div>
-          <div class="kc-meta">${x.invoice_number?`<span class="chip">${icon('doc')}${esc(x.invoice_number)}</span>`:''}${s==='faturado'?dueChip(x.due_date):''}</div>
+          <div class="kc-meta">${x.invoice_number?`<span class="chip">${icon('doc')}${esc(x.invoice_number)}</span>`:''}${s==='faturado'?dueChip(x.due_date):''}${p && s==='por_faturar' ? (billDone(p) ? `<button class="chip ok" data-act="bill-info" data-id="${billDone(p).id}" title="Ver e copiar os dados de faturação">${icon('doc')}Dados de faturação</button>` : `<button class="chip warn" data-act="bill-request" data-project="${p.id}" title="Pedir ao cliente os dados de faturação">${icon('send')}Pedir dados de faturação</button>`) : ''}</div>
           <div class="kc-actions">${cpAction(x)}</div>
         </div>`;}).join('') || '<div class="empty">—</div>'}</div></div>`;
   }).join('');
@@ -3772,6 +3774,75 @@ function linkBulkDialog(kind, year){
   });
 }
 
+/* ---------- Dados de faturação do cliente (pedido por link ou na aceitação da proposta) ---------- */
+const billLink = r => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}dados-faturacao.html?t=${r.token}`;
+// pedidos ligados a um projeto e/ou oportunidade (o mais recente primeiro)
+function billsFor(p, d){
+  const pid = p?.id || d?.project_id || null, did = d?.id || (p && state.deals.find(x => x.project_id === p.id)?.id) || null;
+  return (state.billing_requests || []).filter(r => (pid && r.project_id === pid) || (did && r.deal_id === did)).sort((a, b) => String(b.received_at || b.created_at).localeCompare(String(a.received_at || a.created_at)));
+}
+const billDone = (p, d) => billsFor(p, d).find(r => r.received_at);
+const billText = r => [r.entity_name, r.nif ? 'NIF ' + r.nif : '', r.address, r.postal_city, r.email ? 'Enviar para: ' + r.email : '', r.po_number ? 'N.º de compromisso: ' + r.po_number : '', r.notes ? 'Observações: ' + r.notes : ''].filter(Boolean).join('\n');
+function billingCard(p, d){
+  const list = billsFor(p, d), done = list.find(r => r.received_at), pend = !done && list.find(r => !r.received_at);
+  const deal = d || (p && state.deals.find(x => x.project_id === p.id));
+  const accepted = state.proposals.some(x => x.accepted_at && ((p && x.project_id === p.id) || (deal && x.deal_id === deal.id)));
+  const need = !done && (accepted || deal?.stage === 'adjudicado');
+  const args = `${p ? `data-project="${p.id}"` : ''} ${deal ? `data-deal="${deal.id}"` : ''}`;
+  const kv = (l, v, copy) => v ? `<dt>${l}</dt><dd>${esc(v)}${copy ? ` <button class="icon-btn" data-act="copy" data-text="${esc(v)}" title="Copiar" style="padding:3px;vertical-align:middle">${icon('copy')}</button>` : ''}</dd>` : '';
+  return `<div class="card"><h3>${icon('doc')}Dados de faturação${done ? ' <span class="chip ok">recebidos</span>' : need ? ' <span class="chip warn">em falta</span>' : ''}</h3>
+    ${done ? `<dl class="kv">${kv('Entidade', done.entity_name, true)}${kv('NIF', done.nif, true)}${kv('Morada', [done.address, done.postal_city].filter(Boolean).join(', '), true)}${kv('Email da fatura', done.email, true)}${kv('N.º de compromisso', done.po_number, true)}${kv('Observações', done.notes)}</dl>
+      <div class="faint" style="font-size:12px;margin-top:6px">Preenchido${done.filled_by ? ' por ' + esc(done.filled_by) : ''} a ${esc(fmtShort(dOf(done.received_at)))}.</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm primary" data-act="copy" data-text="${esc(billText(done))}">${icon('copy')}Copiar tudo</button><button class="btn sm ghost" data-act="bill-request" ${args}>Pedir de novo</button></div>`
+    : pend ? `<p class="muted" style="font-size:13.5px;margin:0 0 10px">Pedido criado a ${esc(fmtShort(dOf(pend.requested_at || pend.created_at)))}, ainda sem resposta do cliente.</p>
+      <div class="linkbox"><input readonly value="${esc(billLink(pend))}" aria-label="Link dos dados de faturação"><button class="btn sm" data-act="copy" data-text="${esc(billLink(pend))}">${icon('copy')}Copiar</button></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm primary" data-act="bill-send" data-id="${pend.id}" ${args}>${icon('mail')}Enviar ao cliente</button></div>`
+    : `<p class="muted" style="font-size:13.5px;margin:0 0 10px">${need ? 'Ainda não temos os dados para faturar. ' : ''}Enviem ao cliente um link para ele preencher a entidade, o NIF, a morada, o email da fatura e o n.º de compromisso. Quando responder, os dados aparecem aqui e na ficha do cliente.</p>
+      <button class="btn sm primary" data-act="bill-request" ${args}>${icon('send')}Pedir dados de faturação</button>`}
+  </div>`;
+}
+async function billRequest(pid, did){
+  const p = pid && project(pid), d = (did && byId('deals', did)) || (p && state.deals.find(x => x.project_id === p.id));
+  const prop = state.proposals.filter(x => (p && x.project_id === p.id) || (d && x.deal_id === d.id)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  const { data, error } = await sb.from('billing_requests').insert({ project_id: p?.id || d?.project_id || null, deal_id: d?.id || null, client_id: p?.client_id || d?.client_id || null, proposal_id: prop?.id || null }).select().single();
+  if(error) throw error;
+  state.billing_requests.unshift(data); DATA_REV++; render();
+  billSendDialog(data.id);
+}
+function billSendDialog(id){
+  const r = state.billing_requests.find(x => x.id === id); if(!r) return;
+  const p = r.project_id && project(r.project_id), d = r.deal_id && byId('deals', r.deal_id);
+  const cl = client(r.client_id || p?.client_id || d?.client_id);
+  const to = p ? projectEmail(p) : (d?.client_email || cl?.email || '');
+  const who = greetJoin(greetList(p?.client_contact || d?.client_contact || '')), title = p?.name || d?.name || '';
+  const body = `Olá${who ? ' ' + who : ''},\n\nObrigado pela confiança${title ? ` em "${title}"` : ''}! Para emitirmos a fatura, pedimos que confirme os dados de faturação neste link (demora menos de um minuto):\n\n[Indicar dados de faturação](${billLink(r)})\n\nSe tiverem n.º de compromisso ou de requisição, indiquem-no também, por favor.\n\nCom os melhores cumprimentos,\n${me.full_name || ''}\nAre&Be`;
+  openForm({
+    title: 'Pedir dados de faturação', submitLabel: 'Copiar mensagem',
+    intro: `O link fica ativo até o cliente responder. Quando preencher, recebem uma notificação e os dados aparecem no ${p ? 'projeto' : 'cartão da oportunidade'} e na ficha do cliente.`,
+    values: { email: to },
+    fields: [{ name: 'email', label: 'Email do cliente (opcional)', type: 'email', hint: 'Com email, abre também o email já escrito.' }],
+    calc: () => `<div class="linkbox" style="margin:0"><input readonly value="${esc(billLink(r))}" aria-label="Link"><button type="button" class="btn sm" data-act="copy" data-text="${esc(billLink(r))}">${icon('copy')}Copiar link</button></div>`,
+    onSubmit: async v => {
+      copyRich(body);
+      if(v.email){ const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(v.email)}?subject=${encodeURIComponent('Dados de faturação' + (title ? ' · ' + title : ''))}&body=${encodeURIComponent(textOfMd(body))}`; a.click(); }
+    },
+  });
+}
+function billInfoDialog(id){
+  const r = state.billing_requests.find(x => x.id === id); if(!r) return;
+  const p = r.project_id && project(r.project_id);
+  const dlg = document.createElement('dialog'); dlg.className = 'modal';
+  const kv = (l, v) => v ? `<dt>${l}</dt><dd>${esc(v)} <button type="button" class="icon-btn" data-act="copy" data-text="${esc(v)}" title="Copiar" style="padding:3px;vertical-align:middle">${icon('copy')}</button></dd>` : '';
+  dlg.innerHTML = `<form method="dialog" novalidate><header><h2>Dados de faturação</h2><button type="button" class="icon-btn" data-x aria-label="Fechar">✕</button></header>
+    <div class="body">${p ? `<div class="faint" style="margin-bottom:8px">${esc(p.name)}</div>` : ''}<dl class="kv">${kv('Entidade', r.entity_name)}${kv('NIF', r.nif)}${kv('Morada', [r.address, r.postal_city].filter(Boolean).join(', '))}${kv('Email da fatura', r.email)}${kv('N.º de compromisso', r.po_number)}${r.notes ? `<dt>Observações</dt><dd>${esc(r.notes)}</dd>` : ''}</dl>
+    <div class="faint" style="font-size:12px;margin-top:8px">Preenchido${r.filled_by ? ' por ' + esc(r.filled_by) : ''} a ${esc(fmtShort(dOf(r.received_at)))}.</div></div>
+    <footer><span class="sp"></span><button type="button" class="btn primary" data-act="copy" data-text="${esc(billText(r))}">${icon('copy')}Copiar tudo</button></footer></form>`;
+  document.body.append(dlg); dlg.showModal();
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  dlg.querySelector('[data-x]').addEventListener('click', close);
+}
+
 function viewFinanceiro(){
   const nowY = new Date().getFullYear();
   if(!state.ui.finYear) state.ui.finYear = String(nowY);
@@ -4604,6 +4675,7 @@ const NOTIF_KINDS = [
   ['weekly', 'Resumo à segunda às 9h: follow-ups da semana, propostas sem resposta, pagamentos e vendas da tour'],
   ['upload', 'Documento enviado por um cliente pelo link externo'],
   ['approval', 'Orçamentos: pedido de validação e resposta às minhas propostas'],
+  ['billing', 'Dados de faturação preenchidos por um cliente'],
   ['member', 'Pedido de acesso de um novo membro', true],
 ];
 let swReg = null;
@@ -4660,7 +4732,7 @@ function relTime(ts){
   return fmtShort(String(ts).slice(0,10));
 }
 /* ---------- Atividade: sininho sempre visível e linha do tempo do que aconteceu ---------- */
-const ACT_ICON = { crm: 'funnel', won: 'check', lost: 'out', prop: 'doc', accept: 'star', task: 'check', project: 'folder', upload: 'download', feedback: 'star', approval: 'doc', contact: 'mail', member: 'users', digest: 'cal', weekly: 'cal', deal: 'funnel' };
+const ACT_ICON = { billing: 'doc', crm: 'funnel', won: 'check', lost: 'out', prop: 'doc', accept: 'star', task: 'check', project: 'folder', upload: 'download', feedback: 'star', approval: 'doc', contact: 'mail', member: 'users', digest: 'cal', weekly: 'cal', deal: 'funnel' };
 // Acontecimentos da plataforma (últimos 30 dias), calculados a partir dos dados
 function activityFeed(){
   const since = addDays(todayISO(), -30), out = [], who = id => id ? firstName(pname(id)) : '';
@@ -4680,6 +4752,7 @@ function activityFeed(){
   });
   state.projects.forEach(p => add(p.created_at, 'project', 'Novo projeto', `${p.name} · ${p.client_name || '—'}`, { href: '#/projeto/' + p.id }));
   state.feedback.forEach(f => { const p = project(f.project_id); add(f.created_at, 'feedback', `Avaliação recebida · ${'★'.repeat(f.rating_overall || 0)}`, `${p?.name || 'Projeto'}${f.respondent_name ? ' · ' + f.respondent_name : ''}${f.liked_most ? ' · “' + String(f.liked_most).slice(0, 80) + '”' : ''}`, p ? { href: '#/projeto/' + p.id } : null); });
+  (state.billing_requests || []).filter(r => r.received_at).forEach(r => { const p = r.project_id && project(r.project_id), d = r.deal_id && byId('deals', r.deal_id); add(r.received_at, 'billing', 'Dados de faturação recebidos', `${r.entity_name} · NIF ${r.nif}${p ? ' · ' + p.name : d ? ' · ' + d.name : ''}`, { act: 'bill-info', id: r.id }); });
   (state.contact_requests || []).forEach(r => add(r.created_at, 'contact', 'Pedido de contacto', `${r.name || r.company || r.email || '—'}${r.company && r.name ? ' · ' + r.company : ''} · origem: ${originOf(r)}`, r.deal_id ? { href: '#/oportunidade/' + r.deal_id } : null));
   state.project_files.filter(f => !f.uploaded_by).forEach(f => { const p = project(f.project_id); add(f.created_at, 'upload', 'Documento recebido pelo link externo', `${f.name || 'Ficheiro'}${p ? ' · ' + p.name : ''}${f.uploader_name ? ' · enviado por ' + f.uploader_name : ''}`, p ? { href: '#/projeto/' + p.id } : null); });
   return out.sort((a, b) => String(b.ts).localeCompare(String(a.ts))).slice(0, 150);
@@ -8480,6 +8553,9 @@ const ACTIONS = {
   refresh: () => act(async () => { await loadAll(); render(); loadUnread(); }, 'Atualizado.'),
   notif: () => notifDialog(),
   activity: () => activityPanel(),
+  'bill-request': d => act(() => billRequest(d.project || null, d.deal || null)),
+  'bill-send': d => billSendDialog(d.id),
+  'bill-info': d => billInfoDialog(d.id),
   'prop-accepted': d => propAcceptedDialog(d.id),
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
