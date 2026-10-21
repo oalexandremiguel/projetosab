@@ -8664,7 +8664,7 @@ const ACTIONS = {
     const c = (cur.commitments || [])[+d.i]; if(!c) return;
     act(async () => { await meetPatch(cur.id, { commitments: cur.commitments.filter((_, i) => i !== +d.i) }); if(c.task_id && meetTask(c.task_id)?.status !== 'feito') await remove('tasks', c.task_id); }, 'Compromisso removido.');
   },
-  'meet-save': d => { const v = document.getElementById('meetNotes')?.value.trim() || null, m = byId('sales_meetings', d.id); if(m && (m.notes || null) === v) return; act(() => meetPatch(d.id, { notes: v }), 'Notas guardadas.'); },
+  'meet-save': d => { const v = document.getElementById('meetNotes')?.value.trim() || null, m = byId('sales_meetings', d.id); act(() => meetPatch(d.id, { notes: v }), 'Notas guardadas.'); },
   'meet-close': d => { const N = comNumbers(), nt = document.getElementById('meetNotes'); act(() => meetPatch(d.id, { ...(nt ? { notes: nt.value.trim() || null } : {}), closed_at: new Date().toISOString(), snapshot: { total: N.total ?? null, amt: N.amt ?? null, gap: N.gap ?? null, forecast: N.forecast, open: N.open.length } }), 'Reunião fechada. Os números ficaram guardados.'); },
   'ps-tpl': d => { const p = project(d.id); if(!p) return; templateDialog({ project: p, kind: d.k, onSent: d.k === 'satisfacao' ? () => act(() => markFeedbackSent(p)) : d.k === 'referencia' ? () => act(() => save('projects', { postsale: { ...(p.postsale || {}), referral_at: todayISO() } }, p.id)) : null }); },
   'ps-mark': d => { const p = project(d.id); if(p) act(() => save('projects', { postsale: { ...(p.postsale || {}), [d.k]: d.v ? todayISO() : null } }, p.id)); },
@@ -8927,7 +8927,7 @@ document.addEventListener('change', e => {
   } else if(el.dataset.roadbook){
     act(() => save('projects', { roadbook_notes: el.value.trim() || null }, el.dataset.roadbook), 'Notas do roadbook guardadas.');
   } else if(el.dataset.meetNotes){
-    act(() => meetPatch(el.dataset.meetNotes, { notes: el.value.trim() || null }), 'Notas guardadas.');
+    act(() => meetPatch(el.dataset.meetNotes, { notes: el.value.trim() || null }));
   } else if(el.dataset.mkt){
     act(() => saveMktSettings({ [el.dataset.mkt]: el.value.trim() || null }), 'Guardado.');
   } else if(el.dataset.mktT){
