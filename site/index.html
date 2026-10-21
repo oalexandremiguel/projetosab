@@ -345,6 +345,7 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 .loading{min-height:100vh;display:grid;place-items:center;color:var(--muted)}
 
 /* ---------- toasts ---------- */
+dialog .toasts-dlg{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom,0px));right:18px;display:flex;flex-direction:column;gap:8px;z-index:100}
 #toasts{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom,0px));right:18px;display:flex;flex-direction:column;gap:8px;z-index:100}
 .toast{background:var(--card-2);border:1px solid var(--line);border-left:3px solid var(--accent);padding:11px 14px;max-width:360px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:tin .2s ease}
 .toast.error{border-left-color:var(--danger)}
@@ -893,7 +894,11 @@ const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS
 
 function toast(msg, type=''){
   const el = document.createElement('div'); el.className = 'toast '+type; el.textContent = msg;
-  document.getElementById('toasts').append(el); setTimeout(()=>el.remove(), type==='error'?6500:3200);
+  // com uma janela aberta, o aviso aparece dentro dela (senão ficava escondido por trás)
+  const dlgs = [...document.querySelectorAll('dialog[open]')], host = dlgs[dlgs.length - 1];
+  let box = document.getElementById('toasts');
+  if(host){ box = host.querySelector('.toasts-dlg') || host.appendChild(Object.assign(document.createElement('div'), { className: 'toasts-dlg' })); }
+  box.append(el); setTimeout(()=>el.remove(), type==='error'?6500:3200);
 }
 function errMsg(e){
   const m = e?.message || String(e||'Erro desconhecido');
@@ -1224,7 +1229,7 @@ async function act(fn, okMsg){
 }
 function copyText(text, okMsg='Copiado.'){
   const done = () => toast(okMsg);
-  const fallback = () => { const ta = document.createElement('textarea'); ta.value = text; ta.style.position='fixed'; ta.style.opacity='0'; document.body.append(ta); ta.select(); try{ document.execCommand('copy'); done(); }catch(e){ toast('Não foi possível copiar.', 'error'); } ta.remove(); };
+  const fallback = () => { const ta = document.createElement('textarea'); ta.value = text; ta.style.position='fixed'; ta.style.opacity='0'; const dl = [...document.querySelectorAll('dialog[open]')].pop(); (dl || document.body).append(ta); ta.select(); try{ document.execCommand('copy'); done(); }catch(e){ toast('Não foi possível copiar.', 'error'); } ta.remove(); };
   if(navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
 }
 function downloadCSV(filename, header, rows){
@@ -2232,7 +2237,7 @@ function openForm(o){
     const v = collect();
     for(const f of o.fields) if(f.showIf){ const w = wrapOf(f.name); if(w) w.hidden = !f.showIf(v); }
     if(o.onChange) o.onChange(form, collect(), e);
-    if(o.calc) dlg.querySelector('[data-calc]').innerHTML = o.calc(collect());
+    if(o.calc){ const ce = dlg.querySelector('[data-calc]'), h = o.calc(collect()); if(ce.dataset.h !== h){ ce.innerHTML = h; ce.dataset.h = h; } }
   };
   // pesquisa com sugestões (cliente, contacto, fornecedor)
   for(const f of o.fields.filter(x => x.type === 'combo')){
