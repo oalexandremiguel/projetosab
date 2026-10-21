@@ -517,7 +517,26 @@ dialog .toasts-dlg{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom,
 @media (max-width:860px){.bc-res{grid-template-columns:1fr 1fr}}
 @media (max-width:560px){.bc-res{grid-template-columns:1fr 1fr}.bc-row>b{min-width:0;margin-left:auto}}
 .icon-btn.bell{position:relative}
-.icon-btn.bell .dot{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:99px;background:var(--accent);box-shadow:0 0 0 2px var(--card)}
+.icon-btn.bell .dot{position:absolute;top:2px;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font:700 10px/16px var(--mono);font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--card)}
+.icon-btn.bell.topbell{position:fixed;top:16px;right:20px;z-index:40;width:42px;height:42px;border:1px solid var(--line);border-radius:12px;background:var(--card);display:grid;place-items:center}
+.icon-btn.bell.topbell:hover{border-color:var(--accent);color:var(--accent)}
+@media (max-width:860px){.icon-btn.bell.topbell{display:none}}
+@media (min-width:861px){#view > .top,#view > .crumb + .top{padding-right:58px}}
+@media (min-width:861px){.mebell{display:none}}
+dialog.modal.actd{margin:0 0 0 auto;height:100vh;max-height:100vh;width:min(440px,100vw);border-radius:0;display:flex;flex-direction:column;padding:0}
+dialog.modal.actd[open]{display:flex}
+dialog.modal.actd header{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 8px}dialog.modal.actd header h2{display:flex;gap:8px;align-items:center;margin:0}
+.act-tabs{margin:0 18px 8px;align-self:flex-start}
+.act-list{flex:1;overflow-y:auto;padding:0 10px 10px}
+.act-day{font-family:var(--mono);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:12px 8px 4px}
+.act-row{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-radius:10px;padding:9px 8px;color:inherit;font:inherit;cursor:default}
+button.act-row{cursor:pointer}button.act-row:hover{background:var(--card-2)}
+.act-row.unread{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.act-row .t{flex:1;min-width:0}.act-row strong{font-size:14px}.act-row .s{font-size:12.5px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.act-time{font-family:var(--mono);font-size:11px;color:var(--muted);flex:none;margin-top:2px}
+.act-ic{flex:none;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--card-2);color:var(--muted)}
+.act-ic.k-won,.act-ic.k-accept{color:var(--ok, #3fb37f)}.act-ic.k-lost{color:var(--danger)}.act-ic.k-contact,.act-ic.k-deal{color:var(--accent)}
+dialog.modal.actd footer{display:flex;align-items:center;gap:8px;padding:10px 18px;border-top:1px solid var(--line)}
 .btn.wrapbtn{white-space:normal;text-align:left;max-width:100%}
 .nf-on{display:flex;gap:10px;align-items:flex-start;color:var(--ok)}
 .nf-on .i{flex:none;margin-top:3px}
@@ -1429,7 +1448,7 @@ function render(){
   const ae = document.activeElement; const focusId = ae?.id; const caret = ae?.selectionStart;
   const { page, id } = route();
   if(!document.getElementById('view')) root.innerHTML = shell();
-  updateNav(page);
+  updateNav(page); updateBell();
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id),
                   marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:viewDocumentacao };
@@ -1485,6 +1504,7 @@ function shell(){
       <div class="me" id="mebox"></div>
     </aside>
     <main class="main" id="view"></main>
+    <button type="button" class="topbell icon-btn bell" data-act="activity" title="Atividade e notificações" aria-label="Atividade e notificações">${icon('bell')}<i class="dot" hidden></i></button>
   </div>`;
 }
 function updateNav(page){
@@ -1503,7 +1523,7 @@ function updateNav(page){
   document.querySelectorAll('#nav [data-c]').forEach(el => { const v = c[el.dataset.c]; el.textContent = v || ''; el.style.display = v ? '' : 'none'; });
   const dot = document.querySelector('#menuBtn .menu-dot'); if(dot) dot.hidden = !Object.values(c).some(Boolean);
   document.getElementById('mebox').innerHTML = `<button class="me-btn" data-act="edit-profile" data-id="${me.id}" title="O meu perfil">${avatar(me.id)}<div class="who"><div>${esc(me.full_name||me.email)}</div><span>${me.role==='admin'?'Administrador':'Membro'}</span></div></button>
-    <button class="icon-btn bell" data-act="notif" title="Notificações" aria-label="Notificações">${icon('bell')}<i class="dot" ${state.unread ? '' : 'hidden'}></i></button><button class="icon-btn" data-act="refresh" title="Atualizar">${icon('refresh')}</button><button class="icon-btn" data-act="logout" title="Sair">${icon('logout')}</button>`;
+    <button class="icon-btn bell mebell" data-act="activity" title="Atividade e notificações" aria-label="Atividade e notificações">${icon('bell')}<i class="dot" ${state.unread ? '' : 'hidden'}>${state.unread ? (state.unread > 9 ? '9+' : state.unread) : ''}</i></button><button class="icon-btn" data-act="refresh" title="Atualizar">${icon('refresh')}</button><button class="icon-btn" data-act="logout" title="Sair">${icon('logout')}</button>`;
 }
 
 /* ---------- componentes ---------- */
@@ -1763,7 +1783,7 @@ function budgetCard(p, f, mode){
     : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
     ${calcBox}
     ${clientLinesBox(p, T, lines)}
-    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button> ${approvalChip(x)}<div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <span class="chip ok">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}</span>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : x.viewed_at ? ` · <span class="chip">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</span>` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span>${x.accept_token && propOk(x) ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}${x.draft && (!canApprove() || mineProp(x)) ? `<button class="btn sm primary" data-act="prop-submit" data-id="${x.id}">${icon('send')}Enviar para validação</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
+    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button> ${approvalChip(x)}<div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <button type="button" class="chip ok" data-act="prop-accepted" data-id="${x.id}" title="Ver o que o cliente preencheu">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}</button>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : x.viewed_at ? ` · <span class="chip">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</span>` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span>${x.accept_token && propOk(x) ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}${x.draft && (!canApprove() || mineProp(x)) ? `<button class="btn sm primary" data-act="prop-submit" data-id="${x.id}">${icon('send')}Enviar para validação</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
     ${isDeal ? '' : `    <div class="subhead">Fornecedores a pagar <span class="faint">${f.sp.length?eur(f.payable)+' por pagar':''}</span><button class="btn sm" data-act="new-spay" data-project="${p.id}">${icon('plus')}Pagamento</button></div>
     ${f.sp.length?`<div style="overflow-x:auto"><table class="minitbl">${spRows}</table></div>`:'<div class="empty">Sem pagamentos. Cria-os a partir das linhas do orçamento ou com "+ Pagamento".</div>'}
     <div class="subhead">Faturação ao cliente <span class="faint">${f.bPrice?`${eur(f.rev)} de ${eur(f.bPrice)} orçamentado`:''}</span><button class="btn sm" data-act="bill-client" data-project="${p.id}" data-amount="${toBill}">${icon('plus')}Faturar ao cliente</button></div>
@@ -4632,12 +4652,103 @@ async function loadUnread(){
     state.unread = (data || []).length; updateBell();
   }catch(e){}
 }
-function updateBell(){ const b = document.querySelector('[data-act="notif"] .dot'); if(b) b.hidden = !state.unread; }
+function updateBell(){ document.querySelectorAll('.bell .dot').forEach(b => { b.hidden = !state.unread; b.textContent = state.unread ? (state.unread > 9 ? '9+' : String(state.unread)) : ''; }); }
+setInterval(() => { if(me && document.visibilityState === 'visible') loadUnread(); }, 60000);
 function relTime(ts){
   const m = Math.round((Date.now() - new Date(ts).getTime()) / 6e4);
   if(m < 1) return 'agora'; if(m < 60) return `há ${m} min`; const h = Math.round(m / 60); if(h < 24) return `há ${h} h`;
   return fmtShort(String(ts).slice(0,10));
 }
+/* ---------- Atividade: sininho sempre visível e linha do tempo do que aconteceu ---------- */
+const ACT_ICON = { crm: 'funnel', won: 'check', lost: 'out', prop: 'doc', accept: 'star', task: 'check', project: 'folder', upload: 'download', feedback: 'star', approval: 'doc', contact: 'mail', member: 'users', digest: 'cal', weekly: 'cal', deal: 'funnel' };
+// Acontecimentos da plataforma (últimos 30 dias), calculados a partir dos dados
+function activityFeed(){
+  const since = addDays(todayISO(), -30), out = [], who = id => id ? firstName(pname(id)) : '';
+  const add = (ts, kind, title, body, open) => { if(ts && String(ts).slice(0, 10) >= since) out.push({ ts, kind, title, body, open }); };
+  state.deals.filter(d => !isImported(d)).forEach(d => add(d.created_at, 'deal', 'Nova oportunidade', `${d.name} · ${d.client_name || '—'}${d.owner_id ? ' · ' + who(d.owner_id) : ''}`, { href: '#/oportunidade/' + d.id }));
+  state.deal_stage_log.filter(l => l.from_stage).forEach(l => { const d = byId('deals', l.deal_id); if(!d) return;
+    const won = l.to_stage === 'adjudicado', lost = l.to_stage === 'recusado';
+    add(l.changed_at, won ? 'won' : lost ? 'lost' : 'crm', won ? 'Adjudicada ✓' : lost ? 'Recusada' : `${STAGE_LBL(l.from_stage)} → ${STAGE_LBL(l.to_stage)}`,
+      `${d.name} · ${d.client_name || '—'}${num(d.value_estimate) ? ' · ' + eur(d.value_estimate) : ''}${lost && d.lost_reason ? ' · motivo: ' + d.lost_reason : ''}${l.changed_by ? ' · ' + who(l.changed_by) : ''}`, { href: '#/oportunidade/' + d.id }); });
+  state.proposals.forEach(x => {
+    const ref = `${x.number}${x.title ? ' · ' + x.title : ''} · ${eur(x.net)}`;
+    if(x.accepted_at) add(x.accepted_at, 'accept', 'Proposta aceite pelo cliente ✓', `${x.accepted_name || 'Cliente'} aceitou ${ref}${x.accepted_note ? ' · com comentário' : ''}`, { act: 'prop-accepted', id: x.id });
+    if(x.viewed_at) add(x.viewed_at, 'prop', 'Proposta vista pelo cliente', ref, { act: 'prop-accepted', id: x.id });
+    if(x.approved_at && x.approval_status === 'aprovado') add(x.approved_at, 'approval', 'Proposta validada', `${ref}${x.approved_by ? ' · por ' + who(x.approved_by) : ''}`, { act: 'open-proposal', id: x.id });
+    if(x.submitted_at && !x.draft) add(x.submitted_at, 'approval', 'Proposta enviada para validação', `${ref}${x.submitted_by ? ' · ' + who(x.submitted_by) : ''}`, { act: 'open-proposal', id: x.id });
+    else if(!x.submitted_at) add(x.created_at, 'prop', 'Proposta criada', ref, { act: 'open-proposal', id: x.id });
+  });
+  state.projects.forEach(p => add(p.created_at, 'project', 'Novo projeto', `${p.name} · ${p.client_name || '—'}`, { href: '#/projeto/' + p.id }));
+  state.feedback.forEach(f => { const p = project(f.project_id); add(f.created_at, 'feedback', `Avaliação recebida · ${'★'.repeat(f.rating_overall || 0)}`, `${p?.name || 'Projeto'}${f.respondent_name ? ' · ' + f.respondent_name : ''}${f.liked_most ? ' · “' + String(f.liked_most).slice(0, 80) + '”' : ''}`, p ? { href: '#/projeto/' + p.id } : null); });
+  (state.contact_requests || []).forEach(r => add(r.created_at, 'contact', 'Pedido de contacto', `${r.name || r.company || r.email || '—'}${r.company && r.name ? ' · ' + r.company : ''} · origem: ${originOf(r)}`, r.deal_id ? { href: '#/oportunidade/' + r.deal_id } : null));
+  state.project_files.filter(f => !f.uploaded_by).forEach(f => { const p = project(f.project_id); add(f.created_at, 'upload', 'Documento recebido pelo link externo', `${f.name || 'Ficheiro'}${p ? ' · ' + p.name : ''}${f.uploader_name ? ' · enviado por ' + f.uploader_name : ''}`, p ? { href: '#/projeto/' + p.id } : null); });
+  return out.sort((a, b) => String(b.ts).localeCompare(String(a.ts))).slice(0, 150);
+}
+const dayLbl = ts => { const d = String(ts).slice(0, 10), t = todayISO(); return d === t ? 'Hoje' : d === addDays(t, -1) ? 'Ontem' : fmtDate(d); };
+const timeOf = ts => new Date(ts).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+async function activityPanel(tab){
+  document.querySelectorAll('dialog.actd').forEach(g => { g.close(); g.remove(); });
+  const dlg = document.createElement('dialog'); dlg.className = 'modal actd';
+  document.body.append(dlg); dlg.showModal();
+  let cur = tab || (state.unread ? 'mim' : 'tudo'), notes = [];
+  dlg.innerHTML = '<div class="body"><div class="empty">A carregar…</div></div>';
+  try{
+    const { data } = await sb.from('notifications').select('*').eq('user_id', me.id).order('created_at', { ascending: false }).limit(60);
+    notes = data || [];
+    if(notes.some(n => !n.read_at)){ await sb.from('notifications').update({ read_at: new Date().toISOString() }).eq('user_id', me.id).is('read_at', null); state.unread = 0; updateBell(); }
+  }catch(e){}
+  const propOfNote = n => { const m = String(n.body || '').match(/PROP-\d{4}-\d+/); return m && state.proposals.find(x => x.number === m[0]); };
+  const draw = () => {
+    const items = cur === 'mim' ? notes.map(n => { const px = /aceit/i.test(n.title) && propOfNote(n); return { ts: n.created_at, kind: n.kind, title: n.title, body: n.body, unread: !n.read_at, open: px ? { act: 'prop-accepted', id: px.id } : n.url ? { href: n.url } : null }; }) : activityFeed();
+    let lastDay = '';
+    const rows = items.map(it => { const dl = dayLbl(it.ts), head = dl !== lastDay ? `<div class="act-day">${esc(dl)}</div>` : ''; lastDay = dl;
+      const inner = `<span class="act-ic k-${esc(it.kind)}">${icon(ACT_ICON[it.kind] || 'bell')}</span><div class="t"><strong>${esc(it.title)}</strong><div class="s">${esc(it.body || '')}</div></div><span class="act-time">${esc(timeOf(it.ts))}</span>`;
+      return head + (it.open ? `<button type="button" class="act-row ${it.unread ? 'unread' : ''}" ${it.open.href ? `data-href="${esc(it.open.href)}"` : `data-a="${esc(it.open.act)}" data-id="${esc(it.open.id)}"`}>${inner}</button>` : `<div class="act-row ${it.unread ? 'unread' : ''}">${inner}</div>`); }).join('');
+    dlg.innerHTML = `<header><h2>${icon('bell')}Atividade</h2><button type="button" class="icon-btn" data-x aria-label="Fechar">✕</button></header>
+      <div class="act-tabs seg"><button type="button" data-tab="tudo" class="${cur === 'tudo' ? 'on' : ''}">Tudo na plataforma</button><button type="button" data-tab="mim" class="${cur === 'mim' ? 'on' : ''}">Para mim</button></div>
+      <div class="body act-list">${rows || `<div class="empty">${cur === 'mim' ? 'Sem notificações.' : 'Sem acontecimentos nos últimos 30 dias.'}</div>`}</div>
+      <footer><button type="button" class="btn sm ghost" data-set>${icon('edit')}Definições de notificações</button><span class="sp"></span><span class="faint" style="font-size:12px">${cur === 'tudo' ? 'Últimos 30 dias' : 'As tuas últimas notificações'}</span></footer>`;
+  };
+  draw();
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  dlg.addEventListener('click', e => {
+    if(e.target === dlg){ close(); return; }
+    const t = e.target.closest('button'); if(!t) return;
+    if(t.dataset.x !== undefined) return close();
+    if(t.dataset.tab){ cur = t.dataset.tab; return draw(); }
+    if(t.dataset.set !== undefined){ close(); return notifDialog(); }
+    if(t.dataset.href){ close(); location.hash = t.dataset.href; return; }
+    if(t.dataset.a){ close(); ACTIONS[t.dataset.a]?.({ id: t.dataset.id }, t); }
+  });
+}
+// O que o cliente preencheu ao aceitar (ou ver) a proposta
+function propAcceptedDialog(id){
+  const x = state.proposals.find(y => y.id === id); if(!x) return;
+  const d = x.deal_id && byId('deals', x.deal_id), pj = (x.project_id && project(x.project_id)) || (d?.project_id && project(d.project_id));
+  const dt = ts => ts ? `${fmtDate(String(ts).slice(0, 10))} às ${timeOf(ts)}` : '—';
+  const dlg = document.createElement('dialog'); dlg.className = 'modal';
+  dlg.innerHTML = `<form method="dialog" novalidate><header><h2>${x.accepted_at ? 'Proposta aceite ✓' : 'Proposta ' + esc(x.number)}</h2><button type="button" class="icon-btn" data-x aria-label="Fechar">✕</button></header>
+    <div class="body">
+      <div class="calc" style="margin-bottom:12px"><b>${esc(x.number)}${x.title ? ' · ' + esc(x.title) : ''}</b><br>${esc(d?.client_name || pj?.client_name || x.client_name || '—')} · <b>${eur(x.net)}</b> sem IVA · ${eur(x.total)} com IVA</div>
+      <dl class="kv">
+        <dt>Aceite por</dt><dd>${x.accepted_at ? `<b>${esc(x.accepted_name || '—')}</b>` : '<span class="faint">Ainda não foi aceite</span>'}</dd>
+        <dt>Quando</dt><dd>${dt(x.accepted_at)}</dd>
+        <dt>Comentário do cliente</dt><dd style="white-space:pre-wrap">${x.accepted_note ? esc(x.accepted_note) : '<span class="faint">Não escreveu nenhum comentário</span>'}</dd>
+        <dt>Vista pela primeira vez</dt><dd>${dt(x.viewed_at)}</dd>
+        <dt>Validada</dt><dd>${x.approved_at ? dt(x.approved_at) + (x.approved_by ? ' · ' + esc(firstName(pname(x.approved_by))) : '') : '—'}</dd>
+        ${d ? `<dt>Oportunidade</dt><dd>${esc(d.name)} · <b>${esc(STAGE_LBL(d.stage))}</b></dd>` : ''}
+      </dl>
+      <p class="faint" style="font-size:12.5px;margin:12px 0 0">Ao aceitar, o cliente escreve o nome e, se quiser, um comentário. Mais nada é pedido.</p>
+    </div>
+    <footer style="flex-wrap:wrap;gap:8px"><button type="button" class="btn ghost" data-open>${icon('doc')}Ver a proposta</button><span class="sp"></span>${pj ? `<a class="btn primary" href="#/projeto/${pj.id}" data-closedlg>${icon('folder')}Abrir o projeto</a>` : d ? `<a class="btn primary" href="#/oportunidade/${d.id}" data-closedlg>${icon('funnel')}Abrir a oportunidade</a>` : ''}</footer></form>`;
+  document.body.append(dlg); dlg.showModal();
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  dlg.querySelector('[data-x]').addEventListener('click', close);
+  dlg.querySelector('[data-open]').addEventListener('click', () => { close(); ACTIONS['open-proposal']({ id: x.id }); });
+}
+
 async function notifDialog(){
   const dlg = document.createElement('dialog'); dlg.className = 'modal';
   document.body.append(dlg);
@@ -8368,6 +8479,8 @@ const ACTIONS = {
   logout: () => sb.auth.signOut(),
   refresh: () => act(async () => { await loadAll(); render(); loadUnread(); }, 'Atualizado.'),
   notif: () => notifDialog(),
+  activity: () => activityPanel(),
+  'prop-accepted': d => propAcceptedDialog(d.id),
   ui: d => { state.ui[d.k] = d.v; persistUI(); render(); },
   copy: d => copyText(d.text),
   search: () => { setMenu(false); openSearch(); },
