@@ -6827,11 +6827,13 @@ const meetTask = id => state.tasks.find(t => t.id === id);
 function comMeeting(){
   const today = todayISO(), wk = mondayOf(today);
   const ms = [...state.sales_meetings].sort((a, b) => String(b.meeting_date).localeCompare(String(a.meeting_date)) || String(b.created_at).localeCompare(String(a.created_at)));
-  const cur = ms.find(m => m.meeting_date >= wk && !m.closed_at) || ms.find(m => m.meeting_date >= wk);
-  const prev = ms.find(m => m !== cur && m.meeting_date < (cur?.meeting_date || addDays(today, 1)));
+  // reunião em curso = a mais recente por fechar depois da última fechada; a de referência = a última realizada antes dela
+  const lastClosed = ms.find(m => m.closed_at);
+  const cur = ms.find(m => !m.closed_at && (!lastClosed || m.meeting_date > lastClosed.meeting_date || (m.meeting_date === lastClosed.meeting_date && String(m.created_at) > String(lastClosed.created_at))));
+  const prev = cur ? ms.find(m => m !== cur && (m.meeting_date < cur.meeting_date || (m.meeting_date === cur.meeting_date && String(m.created_at) < String(cur.created_at)))) : (lastClosed || ms.find(m => m.meeting_date <= today));
   const since = prev ? prev.meeting_date : addDays(today, -7);
   const N = comNumbers();
-  const inS = ts => dOf(ts) > since || (dOf(ts) === since && !prev);
+  const inS = ts => prev?.closed_at ? !!ts && new Date(ts) > new Date(prev.closed_at) : dOf(ts) > since || (dOf(ts) === since && !prev);
   const newDeals = state.deals.filter(d => inS(d.created_at) && !isImported(d));
   const moves = state.deal_stage_log.filter(l => l.from_stage && inS(l.changed_at));
   const won = moves.filter(l => l.to_stage === 'adjudicado'), meets = moves.filter(l => l.to_stage === 'reuniao_agendada'), lostM = moves.filter(l => l.to_stage === 'recusado');
@@ -6851,12 +6853,12 @@ function comMeeting(){
       ${alerts.length ? `<div class="rows">${alerts.slice(0, 6).map(([lv, d, msg]) => `<div class="row"><span class="sdot" style="background:${lv > 1 ? 'var(--danger)' : 'var(--accent)'}"></span><div class="t"><button class="link" data-act="edit-deal" data-id="${d.id}">${esc(d.name)}</button><div class="s">${esc(msg)}</div></div><span class="money">${num(d.value_estimate) ? eur(d.value_estimate) : ''}</span></div>`).join('')}</div>` : '<div class="empty">Tudo em dia.</div>'}
       ${state.deals.filter(needsReview).length ? `<button class="btn sm" data-act="crm-review" style="margin-top:10px">${icon('check')}Rever ${state.deals.filter(needsReview).length} oportunidades incompletas</button>` : ''}</div>`;
   const side = cur ? `<div class="card meet-cur"><h3>${icon('cal')}Reunião de ${esc(fmtDate(cur.meeting_date))}${cur.closed_at ? ' <span class="chip ok">fechada</span>' : ''}</h3>
-      <div class="f"><label>Notas e decisões</label><textarea data-meet-notes="${cur.id}" rows="7" placeholder="O que decidimos, o que aprendemos, o que mudar">${esc(cur.notes || '')}</textarea><span class="hint">Grava ao sair do campo.</span></div>
+      <div class="f"><label>Notas e decisões</label><textarea data-meet-notes="${cur.id}" id="meetNotes" rows="7" placeholder="O que decidimos, o que aprendemos, o que mudar">${esc(cur.notes || '')}</textarea><span class="hint">Grava sozinho ao sair do campo${cur.notes ? '' : ''}.</span><button class="btn sm" data-act="meet-save" data-id="${cur.id}" style="margin-top:8px">${icon('check')}Guardar notas</button></div>
       <div class="sec-title">5 · Compromissos para a próxima semana</div>
       ${(cur.commitments || []).length ? `<div class="rows">${cur.commitments.map((c, i) => commitRow(c, i, true)).join('')}</div>` : '<div class="faint" style="font-size:13px">Ainda sem compromissos. Cada compromisso vira uma tarefa no separador Tarefas.</div>'}
       <div class="meet-add"><input id="mcText" placeholder="Ex.: ligar aos 5 clientes de reativação"><select id="mcOwner" aria-label="Responsável">${activePeople().map(p => `<option value="${p.id}" ${p.id === me.id ? 'selected' : ''}>${esc(firstName(p.full_name || p.email))}</option>`).join('')}</select><input id="mcDue" type="date" value="${addDays(wk, 4 + 7)}" aria-label="Até"><button class="btn sm primary" data-act="meet-cadd" data-id="${cur.id}">${icon('plus')}Adicionar</button></div>
-      ${cur.closed_at ? '' : `<button class="btn" data-act="meet-close" data-id="${cur.id}" style="margin-top:14px">${icon('check')}Fechar reunião (guarda os números)</button>`}
-    </div>` : `<div class="card"><h3>${icon('cal')}Reunião desta semana</h3><p class="muted" style="font-size:14px">A agenda ao lado prepara-se sozinha. Durante a reunião, registem aqui as notas e os compromissos: cada compromisso vira uma tarefa com responsável e data.</p><button class="btn primary" data-act="meet-start">${icon('plus')}Começar a reunião de hoje</button></div>`;
+      ${cur.closed_at ? '' : `<button class="btn primary" data-act="meet-close" data-id="${cur.id}" style="margin-top:14px">${icon('check')}Guardar e fechar a reunião</button><div class="faint" style="font-size:12px;margin-top:6px">Guarda as notas, os compromissos e os números de hoje. A partir daqui, o ponto 2 conta o que acontecer desde esta reunião.</div>`}
+    </div>` : `<div class="card"><h3>${icon('cal')}${prev?.closed_at ? 'Próxima reunião' : 'Reunião desta semana'}</h3>${prev?.closed_at ? `<div class="note" style="margin:0 0 10px">${icon('check')} A reunião de ${esc(fmtDate(prev.meeting_date))} está fechada e guardada. O ponto 2 já conta desde essa data.</div>` : ''}<p class="muted" style="font-size:14px">A agenda ao lado prepara-se sozinha. Durante a reunião, registem aqui as notas e os compromissos: cada compromisso vira uma tarefa com responsável e data.</p><button class="btn primary" data-act="meet-start">${icon('plus')}Começar a reunião de hoje</button></div>`;
   const hist = ms.filter(m => m !== cur);
   return `<div class="grid g2 meet">
       <div class="stack">${agenda}</div>
@@ -8662,7 +8664,8 @@ const ACTIONS = {
     const c = (cur.commitments || [])[+d.i]; if(!c) return;
     act(async () => { await meetPatch(cur.id, { commitments: cur.commitments.filter((_, i) => i !== +d.i) }); if(c.task_id && meetTask(c.task_id)?.status !== 'feito') await remove('tasks', c.task_id); }, 'Compromisso removido.');
   },
-  'meet-close': d => { const N = comNumbers(); act(() => meetPatch(d.id, { closed_at: new Date().toISOString(), snapshot: { total: N.total ?? null, amt: N.amt ?? null, gap: N.gap ?? null, forecast: N.forecast, open: N.open.length } }), 'Reunião fechada. Os números ficaram guardados.'); },
+  'meet-save': d => { const v = document.getElementById('meetNotes')?.value.trim() || null, m = byId('sales_meetings', d.id); if(m && (m.notes || null) === v) return; act(() => meetPatch(d.id, { notes: v }), 'Notas guardadas.'); },
+  'meet-close': d => { const N = comNumbers(), nt = document.getElementById('meetNotes'); act(() => meetPatch(d.id, { ...(nt ? { notes: nt.value.trim() || null } : {}), closed_at: new Date().toISOString(), snapshot: { total: N.total ?? null, amt: N.amt ?? null, gap: N.gap ?? null, forecast: N.forecast, open: N.open.length } }), 'Reunião fechada. Os números ficaram guardados.'); },
   'ps-tpl': d => { const p = project(d.id); if(!p) return; templateDialog({ project: p, kind: d.k, onSent: d.k === 'satisfacao' ? () => act(() => markFeedbackSent(p)) : d.k === 'referencia' ? () => act(() => save('projects', { postsale: { ...(p.postsale || {}), referral_at: todayISO() } }, p.id)) : null }); },
   'ps-mark': d => { const p = project(d.id); if(p) act(() => save('projects', { postsale: { ...(p.postsale || {}), [d.k]: d.v ? todayISO() : null } }, p.id)); },
   'new-post': d => postForm(null, { ...(d.status ? { status:d.status } : {}), ...(d.date ? { date:d.date } : {}) }),
