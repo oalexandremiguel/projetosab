@@ -2,3 +2,8 @@
 [build]
   publish = "site"
   command = ""
+
+# Miniaturas dos links do Catálogo: as fotos de capa vêm do armazenamento do Supabase
+# e são recortadas em 1200×630 pelo Netlify Image CDN (ver netlify/edge-functions/kit-og.ts).
+[images]
+  remote_images = ["https://frnpnrfmcifsicvggkoz\\.supabase\\.co/storage/v1/object/public/catalog/.*"]
