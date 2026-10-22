@@ -2549,24 +2549,59 @@ function spayInvoiceForm(x){
   openForm({
     title: 'Registar fatura', submitLabel:'Passar a pagamento',
     intro: `${esc(supplier(x.supplier_id)?.name||'')} · ${esc(project(x.project_id)?.name||'Sem projeto')} · <strong>${eur(x.total)}</strong>`,
-    values: { invoice_number:x.invoice_number, invoice_date:x.invoice_date, due_date:x.due_date, invoice_url:x.invoice_url },
+    values: { invoice_number:x.invoice_number, invoice_date:x.invoice_date, due_date:x.due_date, invoice_url:x.invoice_url, scope:'total' },
     fields: [
       { name:'invoice_number', label:'Nº da fatura', required:true, half:true, placeholder:'Ex.: FR 2026/14' },
       { name:'invoice_date', label:'Data da fatura', type:'date', half:true },
       { name:'due_date', label:'Pagar até', type:'date', half:true },
       { name:'invoice_url', label:'Link da fatura (opcional)', type:'url', half:true },
+      { name:'scope', label:'Esta fatura é de', type:'select', options:[['total', 'Todo o valor'], ['parte', 'Só uma parte (o resto vem noutra fatura)']] },
+      { name:'inv_net', label:'Valor desta fatura, sem IVA (€)', type:'number', half:true, showIf: v => v.scope === 'parte' },
     ],
-    onSubmit: v => save('supplier_payments', { ...v, status:'a_pagamento' }, x.id),
+    calc: v => invSplitCalc(x, v, 'por faturar'),
+    validate: v => v.scope === 'parte' && !(num(v.inv_net) > 0 && num(v.inv_net) < num(x.amount_net)) ? `O valor desta fatura tem de ser menor que ${eur(x.amount_net)} (sem IVA).` : null,
+    onSubmit: async v => {
+      const { scope, inv_net, ...vals } = v;
+      if(scope === 'parte'){
+        const rest = Math.round((num(x.amount_net) - num(inv_net)) * 100) / 100;
+        await save('supplier_payments', { supplier_id: x.supplier_id, project_id: x.project_id, description: `${x.description || 'Pagamento'} · restante`, amount_net: rest, vat_rate: x.vat_rate, withholding_rate: x.withholding_rate, status: 'aguardar_fatura', invoice_requested_at: x.invoice_requested_at || todayISO(), notes: `Restante de "${x.description || 'pagamento'}": falta a fatura de ${eur(rest)} sem IVA.` });
+        vals.amount_net = num(inv_net);
+      }
+      return save('supplier_payments', { ...vals, status:'a_pagamento' }, x.id);
+    },
     okMsg: 'Fatura registada. Está agora "A pagamento".',
   });
 }
+const invSplitCalc = (x, v, left) => { if(v.scope !== 'parte') return ''; const a = num(v.inv_net), t = num(x.amount_net); if(!(a > 0) || a >= t) return `<span class="faint">Valor total sem IVA: ${eur(t)}.</span>`;
+  return `Esta fatura: <b>${eur(a)}</b> sem IVA · fica uma linha nova com o restante, <b>${eur(t - a)}</b> sem IVA, à espera da próxima fatura.`; };
+// Pagamento/recebimento parcial: a linha fica com a parte paga e é criada uma nova linha com o restante
+const PART_FIELDS = (verb, totalTxt, restSame, restOther) => [
+  { name:'how', label:`O que foi ${verb}?`, type:'select', options:[['total', `O valor total (${totalTxt})`], ['parcial', 'Só uma parte']] },
+  { name:'part', label:`Valor ${verb} agora (o que foi transferido, com IVA)`, type:'number', half:true, showIf: v => v.how === 'parcial' },
+  { name:'rest', label:'E o restante?', type:'select', half:true, options:[['mesma', restSame], ['outra', restOther]], showIf: v => v.how === 'parcial' },
+];
+const partCalc = (x, v, verb, left) => { if(v.how !== 'parcial') return ''; const part = num(v.part), tot = num(x.total);
+  if(!(part > 0) || part >= tot) return `<span class="faint">Indiquem um valor entre 0 e ${eur(tot)}.</span>`;
+  return `Fica <b>${verb}: ${eur(part)}</b> · fica <b>${left}: ${eur(tot - part)}</b> (${Math.round(part / tot * 100)}% / ${Math.round((tot - part) / tot * 100)}%).<br><span class="faint">O restante passa para uma linha própria${v.rest === 'mesma' ? ', com a mesma fatura' : ', à espera da próxima fatura'}.</span>`; };
+const partCheck = (x, v) => v.how === 'parcial' && !(num(v.part) > 0 && num(v.part) < num(x.total)) ? `O valor tem de ser maior que 0 e menor que ${eur(x.total)}.` : null;
 function spayPaidForm(x){
   openForm({
     title: 'Marcar como pago', submitLabel:'Confirmar pagamento',
     intro: `${esc(supplier(x.supplier_id)?.name||'')} · Fatura ${esc(x.invoice_number||'')} · <strong>${eur(x.total)}</strong>`,
-    values: { paid_at: todayISO() },
-    fields: [{ name:'paid_at', label:'Data do pagamento', type:'date', required:true }],
-    onSubmit: v => save('supplier_payments', { ...v, status:'pago' }, x.id),
+    values: { paid_at: todayISO(), how: 'total', rest: 'mesma' },
+    fields: [{ name:'paid_at', label:'Data do pagamento', type:'date', required:true },
+      ...PART_FIELDS('pago', eur(x.total), 'Vem nesta mesma fatura (pagamento faseado)', 'Vem noutra fatura (ex.: 2.ª fatura)')],
+    calc: v => partCalc(x, v, 'pago', 'por pagar'),
+    validate: v => partCheck(x, v),
+    onSubmit: async v => {
+      if(v.how !== 'parcial') return save('supplier_payments', { paid_at: v.paid_at, status:'pago' }, x.id);
+      const ratio = num(v.part) / num(x.total), netPaid = Math.round(num(x.amount_net) * ratio * 100) / 100, netRest = Math.round((num(x.amount_net) - netPaid) * 100) / 100;
+      const note = `Pagamento parcial: ${eur(v.part)} de ${eur(x.total)} a ${fmtShort(v.paid_at)}.`;
+      await save('supplier_payments', { supplier_id: x.supplier_id, project_id: x.project_id, description: `${x.description || 'Pagamento'} · restante por pagar`, amount_net: netRest, vat_rate: x.vat_rate, withholding_rate: x.withholding_rate,
+        ...(v.rest === 'mesma' ? { status: 'a_pagamento', invoice_number: x.invoice_number, invoice_date: x.invoice_date, due_date: x.due_date, invoice_url: x.invoice_url } : { status: 'aguardar_fatura', invoice_requested_at: todayISO() }),
+        notes: `Restante de "${x.description || 'pagamento'}" (${eur(num(x.total) - num(v.part))}). ${note}` });
+      await save('supplier_payments', { amount_net: netPaid, paid_at: v.paid_at, status: 'pago', notes: [x.notes, note].filter(Boolean).join('\n') }, x.id);
+    },
     okMsg: 'Pagamento registado.',
   });
 }
@@ -2643,13 +2678,25 @@ function cpayInvoiceForm(x){
   openForm({
     title: 'Emitir fatura ao cliente', submitLabel:'Marcar como faturado',
     intro: `${esc(project(x.project_id)?.client_name||'')} · ${esc(project(x.project_id)?.name||'')} · <strong>${eur(x.total)}</strong>`,
-    values: { invoice_number:x.invoice_number, invoice_date:x.invoice_date||todayISO(), due_date:x.due_date||addDays(todayISO(),30) },
+    values: { invoice_number:x.invoice_number, invoice_date:x.invoice_date||todayISO(), due_date:x.due_date||addDays(todayISO(),30), scope:'total' },
     fields: [
       { name:'invoice_number', label:'Nº da fatura', required:true, half:true },
       { name:'invoice_date', label:'Data da fatura', type:'date', half:true },
       { name:'due_date', label:'Vencimento', type:'date', half:true },
+      { name:'scope', label:'Esta fatura é de', type:'select', options:[['total', 'Todo o valor'], ['parte', 'Só uma parte (o resto é faturado depois)']] },
+      { name:'inv_net', label:'Valor desta fatura, sem IVA (€)', type:'number', half:true, showIf: v => v.scope === 'parte' },
     ],
-    onSubmit: v => save('client_payments', { ...v, status:'faturado' }, x.id),
+    calc: v => invSplitCalc(x, v, 'por faturar'),
+    validate: v => v.scope === 'parte' && !(num(v.inv_net) > 0 && num(v.inv_net) < num(x.amount_net)) ? `O valor desta fatura tem de ser menor que ${eur(x.amount_net)} (sem IVA).` : null,
+    onSubmit: async v => {
+      const { scope, inv_net, ...vals } = v;
+      if(scope === 'parte'){
+        const rest = Math.round((num(x.amount_net) - num(inv_net)) * 100) / 100;
+        await save('client_payments', { project_id: x.project_id, description: `${x.description || 'Recebimento'} · restante`, amount_net: rest, vat_rate: x.vat_rate, status: 'por_faturar', notes: `Restante de "${x.description || 'recebimento'}": falta faturar ${eur(rest)} sem IVA.` });
+        vals.amount_net = num(inv_net);
+      }
+      return save('client_payments', { ...vals, status:'faturado' }, x.id);
+    },
     okMsg: 'Fatura registada.',
   });
 }
@@ -2657,9 +2704,20 @@ function cpayReceivedForm(x){
   openForm({
     title: 'Marcar como recebido', submitLabel:'Confirmar',
     intro: `${esc(project(x.project_id)?.client_name||'')} · Fatura ${esc(x.invoice_number||'')} · <strong>${eur(x.total)}</strong>`,
-    values: { received_at: todayISO() },
-    fields: [{ name:'received_at', label:'Data do recebimento', type:'date', required:true }],
-    onSubmit: v => save('client_payments', { ...v, status:'recebido' }, x.id),
+    values: { received_at: todayISO(), how: 'total', rest: 'mesma' },
+    fields: [{ name:'received_at', label:'Data do recebimento', type:'date', required:true },
+      ...PART_FIELDS('recebido', eur(x.total), 'Fica por receber nesta mesma fatura', 'Vai ser faturado à parte (outra fatura)')],
+    calc: v => partCalc(x, v, 'recebido', 'por receber'),
+    validate: v => partCheck(x, v),
+    onSubmit: async v => {
+      if(v.how !== 'parcial') return save('client_payments', { received_at: v.received_at, status:'recebido' }, x.id);
+      const ratio = num(v.part) / num(x.total), netGot = Math.round(num(x.amount_net) * ratio * 100) / 100, netRest = Math.round((num(x.amount_net) - netGot) * 100) / 100;
+      const note = `Recebimento parcial: ${eur(v.part)} de ${eur(x.total)} a ${fmtShort(v.received_at)}.`;
+      await save('client_payments', { project_id: x.project_id, description: `${x.description || 'Recebimento'} · restante por receber`, amount_net: netRest, vat_rate: x.vat_rate,
+        ...(v.rest === 'mesma' ? { status: 'faturado', invoice_number: x.invoice_number, invoice_date: x.invoice_date, due_date: x.due_date } : { status: 'por_faturar' }),
+        notes: `Restante de "${x.description || 'recebimento'}" (${eur(num(x.total) - num(v.part))}). ${note}` });
+      await save('client_payments', { amount_net: netGot, received_at: v.received_at, status: 'recebido', notes: [x.notes, note].filter(Boolean).join('\n') }, x.id);
+    },
     okMsg: 'Recebimento registado.',
   });
 }
