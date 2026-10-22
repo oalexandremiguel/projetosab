@@ -810,6 +810,8 @@ dialog.modal.dupdlg{width:min(760px,calc(100vw - 24px));max-width:none}.dupdlg .
 .warnbtn{border-color:color-mix(in srgb,var(--warn, #e0a800) 60%,transparent)!important;color:var(--warn, #e0a800)!important}
 .dupwarn{display:flex;gap:8px;align-items:flex-start;text-align:left;color:var(--text)}.dupwarn .i{flex:none;color:var(--warn, #e0a800);margin-top:2px}
 .lanc{font-family:var(--mono);font-size:10px;color:var(--ok, #3fb37f);border:1px solid currentColor;border-radius:99px;padding:0 6px;margin-left:6px;vertical-align:1px}
+.plinks{display:inline-flex;gap:6px;flex-wrap:wrap}
+.plogi a.u{display:inline-flex;gap:4px;align-items:center;font-size:13px;margin-top:4px}
 .outrow td{opacity:.55}.outrow td:nth-last-child(2){opacity:1}
 .ind-h{font-family:var(--display);font-size:16px;margin:18px 0 10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.ind-h .faint{font-family:var(--mono);font-size:11.5px;font-weight:400}
 .kpi.ind .how{margin-top:8px}.kpi.ind .how summary{font-family:var(--mono);font-size:11px;color:var(--muted);cursor:pointer;list-style:none}.kpi.ind .how summary::-webkit-details-marker{display:none}.kpi.ind .how summary::before{content:"ⓘ ";}
@@ -6927,6 +6929,9 @@ function projectDateLabel(p){
   if(ds.length > 1) return `${fmtDate(ds[0].day_date)} → ${fmtDate(ds[ds.length - 1].day_date)} <span class="faint">(${ds.length} dias)</span>`;
   return fmtDate(ds[0]?.day_date || p.event_date);
 }
+// link de um local: aceita um link (Google Maps, Booking, site) ou uma morada (vira link do Google Maps)
+const placeLink = v => { v = String(v || '').trim(); if(!v) return ''; return /^https?:[/][/]/i.test(v) ? v : /^www[.]/i.test(v) ? 'https://' + v : mapsUrl(v); };
+const dayLinks = d => [['Local do evento', placeLink(d.venue_link) || (d.address ? mapsUrl(d.address) : ''), 'cal'], ['Refeições', placeLink(d.meals_link), 'star'], ['Alojamento', placeLink(d.lodging_link), 'home']].filter(x => x[1]);
 function planCard(p){
   const ds = daysOf(p.id);
   let sel = ds.find(x => x.id === state.ui.planDay) || ds.find(x => x.day_date >= todayISO()) || ds[0];
@@ -6935,19 +6940,20 @@ function planCard(p){
   if(!ds.length) return `<div class="card plan">${head}<div class="empty">Ainda sem planificação. Cria um dia para cada dia de trabalho (montagem, evento, desmontagem…) com o horário, a equipa e a logística. No fim, exporta a folha de serviço (roadbook) para enviar à equipa.
       ${p.event_date ? `<div style="margin-top:10px"><button class="btn sm primary" data-act="day-new" data-project="${p.id}" data-date="${p.event_date}">${icon('plus')}Criar o dia ${esc(fmtShort(p.event_date))}</button></div>` : ''}</div></div>`;
   const its = itemsOf(sel.id), crew = crewOf(sel.id);
-  const logi = [['Refeições', sel.meals], ['Alojamento', sel.lodging], ['Acessos e estacionamento', sel.parking], ['Notas', sel.notes]].filter(x => x[1]);
+  const logi = [['Refeições', sel.meals, sel.meals_link], ['Alojamento', sel.lodging, sel.lodging_link], ['Acessos e estacionamento', sel.parking], ['Notas', sel.notes]].filter(x => x[1] || x[2]);
+  const links = dayLinks(sel);
   return `<div class="card plan">${head}
     <div class="pdays">${ds.map((d, i) => `<button class="pday ${d.id === sel.id ? 'on' : ''}" data-act="day-sel" data-id="${d.id}"><b>${esc(dayShort(d.day_date))}</b><span>${esc(d.label || 'Dia ' + (i + 1))}</span></button>`).join('')}</div>
     <div class="pday-h"><div><b>${esc(dayLong(sel.day_date))}</b>${sel.label ? ` · ${esc(sel.label)}` : ''}
         <div class="faint" style="font-size:13px">${sel.venue ? esc(sel.venue) : 'Local por definir'}${sel.address ? ` · <a class="u" href="${esc(mapsUrl(sel.address))}" target="_blank" rel="noopener">${esc(sel.address)}</a>` : ''}</div></div>
-      <span class="sp"></span><button class="btn sm ghost" data-act="day-edit" data-id="${sel.id}">${icon('edit')}Editar dia</button><button class="btn sm ghost" data-act="day-dup" data-id="${sel.id}">${icon('copy')}Duplicar</button><button class="btn sm ghost" data-act="roadbook" data-id="${p.id}" data-day="${sel.id}">${icon('download')}Só este dia</button></div>
+      <span class="sp"></span>${links.length ? `<span class="plinks">${links.map(([l, u, ic]) => `<a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener" title="Abrir ${esc(l.toLowerCase())}">${icon(ic)}${esc(l)}</a>`).join('')}</span>` : ''}<button class="btn sm ghost" data-act="day-edit" data-id="${sel.id}">${icon('edit')}Editar dia</button><button class="btn sm ghost" data-act="day-dup" data-id="${sel.id}">${icon('copy')}Duplicar</button><button class="btn sm ghost" data-act="roadbook" data-id="${p.id}" data-day="${sel.id}">${icon('download')}Só este dia</button></div>
     <div class="subhead">Horário <button class="btn sm" data-act="ditem-new" data-day="${sel.id}">${icon('plus')}Momento</button></div>
     ${its.length ? `<div style="overflow-x:auto"><table class="minitbl ptab"><tbody>${its.map(x => `<tr><td class="ph">${esc(hmRange(x.start_time, x.end_time)) || '—'}</td><td><button class="link" data-act="ditem-edit" data-id="${x.id}">${esc(x.title)}</button>${x.notes ? `<div class="tsm">${esc(x.notes)}</div>` : ''}</td><td class="tsm">${esc(x.place || '')}</td><td class="tsm">${esc(x.who || '')}</td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty" style="padding:12px">Sem horário. Ex.: 08:00 chegada e descarga · 09:00 montagem de som · 14:00 testes · 18:00 abertura de portas · 21:00 espetáculo.</div>'}
     <div class="subhead">Equipa <span class="faint">${crew.length || ''}</span>${budgetCrew(p.id, sel.id).length ? `<button class="btn sm" data-act="dcrew-budget" data-day="${sel.id}" title="${esc(budgetCrew(p.id, sel.id).map(x => x.name).join(', '))}">${icon('users')}Equipa do orçamento · ${budgetCrew(p.id, sel.id).length}</button>` : ''}<button class="btn sm" data-act="dcrew-new" data-day="${sel.id}">${icon('plus')}Pessoa</button></div>
     ${crew.length ? `<div style="overflow-x:auto"><table class="minitbl ptab"><tbody>${crew.map(x => `<tr><td class="ph">${esc(hmRange(x.call_time, x.end_time)) || '—'}</td><td><button class="link" data-act="dcrew-edit" data-id="${x.id}">${esc(x.name)}</button>${x.role ? `<div class="tsm">${esc(x.role)}</div>` : ''}</td><td class="tsm">${x.phone ? `<a class="u" href="tel:${esc(String(x.phone).replace(/[^+0-9]/g, ''))}">${esc(x.phone)}</a>` : ''}</td><td class="tsm">${esc(x.notes || '')}</td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty" style="padding:12px">Sem equipa neste dia. Indica quem vem, a função, a hora de chamada e o telefone.</div>'}
-    ${logi.length ? `<div class="subhead">Logística</div><div class="plogi">${logi.map(([l, v]) => `<div><span>${l}</span><p>${esc(v)}</p></div>`).join('')}</div>` : ''}
+    ${logi.length ? `<div class="subhead">Logística</div><div class="plogi">${logi.map(([l, v, lk]) => `<div><span>${l}</span>${v ? `<p>${esc(v)}</p>` : ''}${lk ? `<p><a class="u" href="${esc(placeLink(lk))}" target="_blank" rel="noopener">${icon('ext')} Abrir ${l === 'Alojamento' ? 'o alojamento' : 'o local das refeições'}</a></p>` : ''}</div>`).join('')}</div>` : ''}
     <div class="subhead">Notas gerais do roadbook</div>
     <textarea class="rb-notes" data-roadbook="${p.id}" rows="3" placeholder="Para todos os dias: contactos de emergência, dress code, regras do espaço, material a levar…">${esc(p.roadbook_notes || '')}</textarea>
   </div>`;
@@ -6956,14 +6962,17 @@ function dayForm(day, pid, date){
   const ds = daysOf(day?.project_id || pid), last = ds[ds.length - 1], p = project(day?.project_id || pid);
   openForm({
     title: day ? 'Editar dia' : 'Novo dia', submitLabel: day ? 'Guardar' : 'Criar dia',
-    values: day ? { ...day } : { day_date: date || (last ? addDays(last.day_date, 1) : (p?.event_date || todayISO())), venue: last?.venue || p?.location || '', address: last?.address || '', parking: last?.parking || '' },
+    values: day ? { ...day } : { day_date: date || (last ? addDays(last.day_date, 1) : (p?.event_date || todayISO())), venue: last?.venue || p?.location || '', address: last?.address || '', parking: last?.parking || '', venue_link: last?.venue_link || '', meals_link: last?.meals_link || '', lodging_link: last?.lodging_link || '' },
     fields: [
       { name:'day_date', label:'Data', type:'date', required:true, half:true },
       { name:'label', label:'Nome do dia', half:true, placeholder:'Ex.: Montagem · Dia do evento · Desmontagem' },
       { name:'venue', label:'Local', half:true, placeholder:'Ex.: Auditório Municipal' },
       { name:'address', label:'Morada', half:true, placeholder:'Para o link do mapa no roadbook' },
+      { name:'venue_link', label:'Link do local do evento', placeholder:'Link do Google Maps (se vazio, usa a morada)', hint:'Colem o link de partilha do Google Maps, ou escrevam a morada.' },
       { name:'meals', label:'Refeições', type:'textarea', placeholder:'Ex.: almoço 13:00 no catering do espaço; jantar 19:30' },
+      { name:'meals_link', label:'Link do local das refeições', placeholder:'Link do Google Maps, site do restaurante ou morada' },
       { name:'lodging', label:'Alojamento', type:'textarea', placeholder:'Ex.: Hotel X, check-in a partir das 15:00, reserva em nome da Are&Be' },
+      { name:'lodging_link', label:'Link do alojamento', placeholder:'Link do Google Maps, da reserva (Booking, Airbnb) ou morada' },
       { name:'parking', label:'Acessos e estacionamento', type:'textarea', placeholder:'Ex.: cargas e descargas pela porta lateral; estacionamento no parque P2' },
       { name:'notes', label:'Notas do dia', type:'textarea' },
     ],
@@ -7097,13 +7106,13 @@ a{color:#141414}
     <div class="box"><div class="lbl">Cliente</div><b>${e(cl?.name || p.client_name || '—')}</b>${p.client_contact ? `<br>${e(p.client_contact)}` : ''}${cphone ? `<br><a href="tel:${e(String(cphone).replace(/[^+0-9]/g, ''))}">${e(cphone)}</a>` : ''}${cemail ? `<br>${e(cemail)}` : ''}</div>
   </div>
   ${p.roadbook_notes ? `<div class="box notes" style="margin-bottom:6px"><div class="lbl">Informação geral</div>${e(p.roadbook_notes)}</div>` : ''}
-  ${ds.map((d, i) => { const its = itemsOf(d.id), cr = crewOf(d.id); const logi = [['Refeições', d.meals], ['Alojamento', d.lodging], ['Acessos e estacionamento', d.parking], ['Notas', d.notes]].filter(x => x[1]);
+  ${ds.map((d, i) => { const its = itemsOf(d.id), cr = crewOf(d.id); const logi = [['Refeições', d.meals, d.meals_link], ['Alojamento', d.lodging, d.lodging_link], ['Acessos e estacionamento', d.parking], ['Notas', d.notes]].filter(x => x[1] || x[2]);
     return `<div class="day ${i === 0 ? 'first' : ''}">
       <div class="dh"><h2>${e(dayLong(d.day_date))}</h2><span>${e(d.label || (ds.length > 1 ? 'Dia ' + (i + 1) : ''))}</span></div>
-      ${d.venue || d.address ? `<div class="box" style="margin-bottom:10px"><div class="lbl">Local</div><b>${e(d.venue || '')}</b>${d.address ? `<br><a href="${e(mapsUrl(d.address))}">${e(d.address)}</a>` : ''}</div>` : ''}
+      ${d.venue || d.address || d.venue_link ? `<div class="box" style="margin-bottom:10px"><div class="lbl">Local</div><b>${e(d.venue || '')}</b>${d.address ? `<br><a href="${e(placeLink(d.venue_link) || mapsUrl(d.address))}">${e(d.address)}</a>` : d.venue_link ? `<br><a href="${e(placeLink(d.venue_link))}">Ver no mapa</a>` : ''}</div>` : ''}
       ${its.length ? `<h3>Horário</h3><table><thead><tr><th>Hora</th><th>O quê</th><th>Onde</th><th>Quem</th></tr></thead><tbody>${its.map(x => `<tr><td class="t">${e(hmRange(x.start_time, x.end_time))}</td><td><b>${e(x.title)}</b>${x.notes ? `<div class="s" style="color:#555;font-size:11.5px">${e(x.notes)}</div>` : ''}</td><td class="s">${e(x.place || '')}</td><td class="s">${e(x.who || '')}</td></tr>`).join('')}</tbody></table>` : ''}
       ${cr.length ? `<h3>Equipa</h3><table><thead><tr><th>Chamada</th><th>Nome</th><th>Função</th><th>Telefone</th></tr></thead><tbody>${cr.map(x => `<tr><td class="t">${e(hmRange(x.call_time, x.end_time))}</td><td><b>${e(x.name)}</b>${x.notes ? `<div style="color:#555;font-size:11.5px">${e(x.notes)}</div>` : ''}</td><td class="s">${e(x.role || '')}</td><td class="s">${x.phone ? `<a href="tel:${e(String(x.phone).replace(/[^+0-9]/g, ''))}">${e(x.phone)}</a>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
-      ${logi.length ? `<h3>Logística</h3><div class="grid">${logi.map(([l, v]) => `<div class="box notes"><div class="lbl">${l}</div>${e(v)}</div>`).join('')}</div>` : ''}
+      ${logi.length ? `<h3>Logística</h3><div class="grid">${logi.map(([l, v, lk]) => `<div class="box notes"><div class="lbl">${l}</div>${e(v || '')}${lk ? `${v ? '<br>' : ''}<a href="${e(placeLink(lk))}">${l === 'Alojamento' ? 'Ver o alojamento' : 'Ver o local'}</a>` : ''}</div>`).join('')}</div>` : ''}
     </div>`; }).join('')}
   <div class="foot"><span>${e(co.name || 'Are&Be, LDA')}${co.phone ? ' · ' + e(co.phone) : ''}${co.email ? ' · ' + e(co.email) : ''}</span><span>Atualizado a ${e(fmtDate(todayISO()))}</span></div>
 </div></body></html>`;
