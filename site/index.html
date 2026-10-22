@@ -812,6 +812,9 @@ dialog.modal.dupdlg{width:min(760px,calc(100vw - 24px));max-width:none}.dupdlg .
 .lanc{font-family:var(--mono);font-size:10px;color:var(--ok, #3fb37f);border:1px solid currentColor;border-radius:99px;padding:0 6px;margin-left:6px;vertical-align:1px}
 .plinks{display:inline-flex;gap:6px;flex-wrap:wrap}
 .plogi a.u{display:inline-flex;gap:4px;align-items:center;font-size:13px;margin-top:4px}
+.rb-st{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:4px 0 12px;font-size:13.5px}.rb-st>.i{flex:none;margin-top:2px}
+.rb-st.warn{border-color:var(--accent-line);background:color-mix(in srgb,var(--accent) 7%,transparent)}.rb-st.ok{border-color:color-mix(in srgb,var(--ok, #3fb37f) 45%,transparent)}.rb-st.ok>.i{color:var(--ok, #3fb37f)}.rb-st.bad{border-color:var(--danger)}
+.rb-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .outrow td{opacity:.55}.outrow td:nth-last-child(2){opacity:1}
 .ind-h{font-family:var(--display);font-size:16px;margin:18px 0 10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.ind-h .faint{font-family:var(--mono);font-size:11.5px;font-weight:400}
 .kpi.ind .how{margin-top:8px}.kpi.ind .how summary{font-family:var(--mono);font-size:11px;color:var(--muted);cursor:pointer;list-style:none}.kpi.ind .how summary::-webkit-details-marker{display:none}.kpi.ind .how summary::before{content:"ⓘ ";}
@@ -1515,7 +1518,7 @@ function updateNav(page){
   const p = map[page] || page;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
   const c = {
-    projetos: state.projects.filter(x => ['preparacao','execucao'].includes(x.status) && myProject(x)).length,
+    projetos: state.projects.filter(x => ['preparacao','execucao'].includes(x.status) && myProject(x)).length + rbToValidate().length,
     tarefas: state.tasks.filter(x => isMine(x) && x.status !== 'feito').length,
     pagamentos: state.supplier_payments.filter(x => x.status !== 'pago').length,
     recebimentos: state.client_payments.filter(x => x.status !== 'recebido').length,
@@ -1634,6 +1637,7 @@ function viewHoje(){
     <button class="btn" data-act="new-task">${icon('plus')}Tarefa</button>
     <button class="btn primary" data-act="new-project">${icon('plus')}Projeto</button></div>
   ${approvalsBox()}
+  ${rbBox()}
   ${projectStats()}
   ${money}
   <div class="grid g2">
@@ -6932,10 +6936,75 @@ function projectDateLabel(p){
 // link de um local: aceita um link (Google Maps, Booking, site) ou uma morada (vira link do Google Maps)
 const placeLink = v => { v = String(v || '').trim(); if(!v) return ''; return /^https?:[/][/]/i.test(v) ? v : /^www[.]/i.test(v) ? 'https://' + v : mapsUrl(v); };
 const dayLinks = d => [['Local do evento', placeLink(d.venue_link) || (d.address ? mapsUrl(d.address) : ''), 'cal'], ['Refeições', placeLink(d.meals_link), 'star'], ['Alojamento', placeLink(d.lodging_link), 'home']].filter(x => x[1]);
+/* ---------- Validação do roadbook (mesmo método dos orçamentos: outro administrador confirma) ---------- */
+// assinatura do conteúdo da planificação: se mudar depois de validado, tem de voltar a validação
+function rbSig(p){
+  const pick = (o, ks) => ks.map(k => o[k] ?? '').join('|');
+  const parts = [p.roadbook_notes || '', ...daysOf(p.id).map(d => [pick(d, ['day_date','label','venue','address','venue_link','meals','meals_link','lodging','lodging_link','parking','notes']),
+    ...itemsOf(d.id).map(x => pick(x, ['start_time','end_time','title','place','who','notes'])),
+    ...crewOf(d.id).map(x => pick(x, ['name','role','phone','call_time','end_time','notes']))].join('§'))].join('¶');
+  let h = 5381; for(let i = 0; i < parts.length; i++) h = ((h << 5) + h + parts.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36) + ':' + parts.length;
+}
+// estado: none | rascunho | pendente | aprovado | alterado (mudou depois de validado) | recusado
+function rbState(p){
+  if(!daysOf(p.id).length) return 'none';
+  if(p.roadbook_status === 'aprovado') return p.roadbook_sig === rbSig(p) ? 'aprovado' : 'alterado';
+  return p.roadbook_status || 'rascunho';
+}
+const rbMine = p => p.roadbook_submitted_by === me?.id;
+const rbCanValidate = p => canApprove() && !rbMine(p);
+const rbToValidate = () => state.projects.filter(p => p.roadbook_status === 'pendente' && rbCanValidate(p) && daysOf(p.id).length);
+function rbChip(p){
+  const st = rbState(p);
+  return st === 'aprovado' ? `<span class="chip ok" title="Validado${p.roadbook_approved_by ? ' por ' + esc(profName(p.roadbook_approved_by)) : ''}">roadbook validado</span>`
+    : st === 'pendente' ? '<span class="chip warn">roadbook por validar</span>'
+    : st === 'recusado' ? '<span class="chip danger">alterações pedidas</span>'
+    : st === 'alterado' ? '<span class="chip warn">alterado depois de validado</span>'
+    : st === 'rascunho' ? '<span class="chip">roadbook por enviar</span>' : '';
+}
+function rbBanner(p){
+  const st = rbState(p); if(st === 'none') return '';
+  const who = profName(p.roadbook_submitted_by), others = otherAdmins().join(' ou ') || 'outro administrador';
+  if(st === 'aprovado') return `<div class="rb-st ok">${icon('check')}<div><b>Roadbook validado</b>${p.roadbook_approved_by ? ` por ${esc(profName(p.roadbook_approved_by))}` : ''}${p.roadbook_approved_at ? ` a ${esc(fmtShort(dOf(p.roadbook_approved_at)))}` : ''}. Pode seguir para a equipa.</div></div>`;
+  if(st === 'pendente') return rbCanValidate(p)
+    ? `<div class="rb-st warn">${icon('bell')}<div><b>Roadbook à espera da tua validação</b>${who ? ` · enviado por ${esc(who)}` : ''}${p.roadbook_submitted_at ? ` a ${esc(fmtShort(dOf(p.roadbook_submitted_at)))}` : ''}.<div class="rb-acts"><button class="btn sm" data-act="rb-review" data-id="${p.id}">${icon('eye')}Ver roadbook</button><button class="btn sm primary" data-act="rb-approve" data-id="${p.id}">${icon('check')}Validar</button><button class="btn sm ghost danger" data-act="rb-reject" data-id="${p.id}">Pedir alterações</button></div></div></div>`
+    : `<div class="rb-st warn">${icon('bell')}<div><b>Roadbook enviado para validação</b>. À espera de ${esc(others)}. Se mudarem a planificação, carreguem de novo em "Enviar para validação".${rbSig(p) !== p.roadbook_sig ? `<div class="rb-acts"><button class="btn sm" data-act="rb-submit" data-id="${p.id}">${icon('send')}Enviar a versão atualizada</button></div>` : ''}</div></div>`;
+  const msg = st === 'recusado' ? `<b>Alterações pedidas${p.roadbook_approved_by ? ' por ' + esc(profName(p.roadbook_approved_by)) : ''}:</b> ${esc(p.roadbook_note || 'revejam a planificação.')}`
+    : st === 'alterado' ? '<b>A planificação mudou depois de validada.</b> Enviem de novo para o outro administrador confirmar.'
+    : `<b>Roadbook por validar.</b> Quando a planificação estiver pronta, enviem para ${esc(others)} confirmar antes de seguir para a equipa.`;
+  return `<div class="rb-st ${st === 'recusado' ? 'bad' : ''}">${icon('edit')}<div>${msg}<div class="rb-acts"><button class="btn sm primary" data-act="rb-submit" data-id="${p.id}">${icon('send')}Enviar para validação</button></div></div></div>`;
+}
+async function rbSubmit(id){
+  const p = project(id); if(!p) return;
+  await save('projects', { roadbook_status: 'pendente', roadbook_submitted_by: me.id, roadbook_submitted_at: new Date().toISOString(), roadbook_sig: rbSig(p), roadbook_note: null, roadbook_approved_by: null, roadbook_approved_at: null }, id);
+}
+function rbDecide(id, ok){
+  closeViewer();
+  const p = project(id); if(!p) return;
+  if(!rbCanValidate(p)) return toast('A validação tem de ser feita por outro administrador.', 'error');
+  if(ok) return act(() => save('projects', { roadbook_status: 'aprovado', roadbook_approved_by: me.id, roadbook_approved_at: new Date().toISOString(), roadbook_sig: rbSig(p), roadbook_note: null }, id), 'Roadbook validado. Já pode seguir para a equipa.');
+  openForm({ title: `Pedir alterações ao roadbook · ${p.name}`, submitLabel: 'Enviar', values: {},
+    fields: [{ name: 'roadbook_note', label: 'O que é preciso mudar', type: 'textarea', required: true, placeholder: 'Ex.: falta a hora de chamada do técnico de luz; confirmar o alojamento' }],
+    onSubmit: v => save('projects', { roadbook_status: 'recusado', roadbook_note: v.roadbook_note, roadbook_approved_by: me.id, roadbook_approved_at: null }, id),
+    okMsg: 'Pedido de alterações enviado.' });
+}
+function rbReview(id){
+  const p = project(id); if(!p) return;
+  const btns = rbCanValidate(p) && p.roadbook_status === 'pendente' ? `<button type="button" class="btn sm ghost danger" data-act="rb-reject" data-id="${p.id}">Pedir alterações</button><button type="button" class="btn sm primary" data-act="rb-approve" data-id="${p.id}">${icon('check')}Validar</button>` : '';
+  docViewer({ title: `Roadbook · ${p.name}${p.roadbook_submitted_by ? ' · preparado por ' + profName(p.roadbook_submitted_by) : ''}`, html: roadbookHTML(p), actions: btns });
+}
+function rbBox(){
+  const val = rbToValidate(), mine = state.projects.filter(p => rbMine(p) && ['pendente', 'recusado'].includes(p.roadbook_status) && daysOf(p.id).length);
+  if(!val.length && !mine.length) return '';
+  return `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('cal')}Roadbooks ${val.length ? `<span class="chip warn" style="margin-left:6px">${val.length} por validar</span>` : ''}</h3>
+    <div class="rows">${[...val.map(p => ({ p, m: 'validar' })), ...mine.map(p => ({ p, m: p.roadbook_status === 'recusado' ? 'corrigir' : 'espera' }))].map(({ p, m }) => `<div class="row"><div class="t"><a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a><div class="s">${m === 'validar' ? `enviado por ${esc(profName(p.roadbook_submitted_by) || '—')}${p.roadbook_submitted_at ? ' · ' + esc(fmtShort(dOf(p.roadbook_submitted_at))) : ''}` : m === 'espera' ? 'à espera de validação' : 'alterações pedidas' + (p.roadbook_note ? ': ' + esc(p.roadbook_note) : '')}</div></div>
+      ${m === 'validar' ? `<button class="btn sm primary" data-act="rb-review" data-id="${p.id}">${icon('eye')}Rever e validar</button>` : m === 'corrigir' ? `<a class="btn sm" href="#/projeto/${p.id}">${icon('edit')}Corrigir</a>` : '<span class="chip">enviado</span>'}</div>`).join('')}</div></div>`;
+}
 function planCard(p){
   const ds = daysOf(p.id);
   let sel = ds.find(x => x.id === state.ui.planDay) || ds.find(x => x.day_date >= todayISO()) || ds[0];
-  const head = `<h3>${icon('cal')}Planificação${ds.length ? ` <span class="faint" style="font-weight:500">${ds.length} dia${ds.length > 1 ? 's' : ''}</span>` : ''}<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+  const head = `<h3>${icon('cal')}Planificação${ds.length ? ` <span class="faint" style="font-weight:500">${ds.length} dia${ds.length > 1 ? 's' : ''}</span> ${rbChip(p)}` : ''}<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
       ${ds.length ? `<button class="btn sm" data-act="roadbook" data-id="${p.id}">${icon('download')}Roadbook</button>` : ''}<button class="btn sm" data-act="day-new" data-project="${p.id}">${icon('plus')}Dia</button></span></h3>`;
   if(!ds.length) return `<div class="card plan">${head}<div class="empty">Ainda sem planificação. Cria um dia para cada dia de trabalho (montagem, evento, desmontagem…) com o horário, a equipa e a logística. No fim, exporta a folha de serviço (roadbook) para enviar à equipa.
       ${p.event_date ? `<div style="margin-top:10px"><button class="btn sm primary" data-act="day-new" data-project="${p.id}" data-date="${p.event_date}">${icon('plus')}Criar o dia ${esc(fmtShort(p.event_date))}</button></div>` : ''}</div></div>`;
@@ -6943,6 +7012,7 @@ function planCard(p){
   const logi = [['Refeições', sel.meals, sel.meals_link], ['Alojamento', sel.lodging, sel.lodging_link], ['Acessos e estacionamento', sel.parking], ['Notas', sel.notes]].filter(x => x[1] || x[2]);
   const links = dayLinks(sel);
   return `<div class="card plan">${head}
+    ${rbBanner(p)}
     <div class="pdays">${ds.map((d, i) => `<button class="pday ${d.id === sel.id ? 'on' : ''}" data-act="day-sel" data-id="${d.id}"><b>${esc(dayShort(d.day_date))}</b><span>${esc(d.label || 'Dia ' + (i + 1))}</span></button>`).join('')}</div>
     <div class="pday-h"><div><b>${esc(dayLong(sel.day_date))}</b>${sel.label ? ` · ${esc(sel.label)}` : ''}
         <div class="faint" style="font-size:13px">${sel.venue ? esc(sel.venue) : 'Local por definir'}${sel.address ? ` · <a class="u" href="${esc(mapsUrl(sel.address))}" target="_blank" rel="noopener">${esc(sel.address)}</a>` : ''}</div></div>
@@ -7095,7 +7165,8 @@ a{color:#141414}
 .bar{position:sticky;top:0;background:#08080a;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center;justify-content:center;z-index:5}
 .bar button{background:#FCCB00;color:#08080a;border:0;border-radius:99px;padding:9px 18px;font-weight:600;cursor:pointer;font-family:inherit}
 @media (max-width:640px){.page{padding:22px 16px}.grid{grid-template-columns:1fr}td.t{width:auto}}
-</style></head><body>
+.draft{background:#fff3c4;border:1px solid #e6c200;color:#5a4a00;padding:8px 12px;border-radius:6px;font-size:12px;margin:0 0 14px;font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em}
+</style></head><body>${rbState(p) !== 'aprovado' ? `<div class="draft">Rascunho · ${rbState(p) === 'pendente' ? 'à espera de validação' : rbState(p) === 'alterado' ? 'alterado depois de validado, por validar de novo' : 'ainda não validado'}</div>` : ''}
 <div class="bar noprint"><span>Roadbook · ${e(p.name)}</span><button onclick="window.print()">Imprimir / guardar PDF</button></div>
 <div class="page">
   <div class="top"><img src="${LOGO}" alt="Are&amp;Be"><div class="k">Folha de serviço<br>Roadbook</div></div>
@@ -8581,6 +8652,10 @@ const ACTIONS = {
   refresh: () => act(async () => { await loadAll(); render(); loadUnread(); }, 'Atualizado.'),
   notif: () => notifDialog(),
   activity: () => activityPanel(),
+  'rb-submit': d => act(() => rbSubmit(d.id), 'Roadbook enviado para validação. O outro administrador foi avisado.'),
+  'rb-approve': d => rbDecide(d.id, true),
+  'rb-reject': d => rbDecide(d.id, false),
+  'rb-review': d => rbReview(d.id),
   'bill-request': d => act(() => billRequest(d.project || null, d.deal || null)),
   'bill-send': d => billSendDialog(d.id),
   'bill-info': d => billInfoDialog(d.id),
