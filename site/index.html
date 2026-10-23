@@ -775,6 +775,7 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .meet-add input,.meet-add select{min-width:0}
 .mt-bar{height:8px;border-radius:99px;background:var(--card-2);overflow:hidden;margin-top:12px}.mt-bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
 .mt-kind{display:inline-flex}.mt-prevn{background:var(--card-2);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:13.5px}.mt-prevn summary{cursor:pointer;font-weight:600;font-size:13px}.mt-prevn p{white-space:pre-wrap;margin:8px 0 2px}
+.taxtbl tr.fsub td{font-size:12.5px;padding-top:3px;padding-bottom:3px}.taxtbl tr.fsub td:first-child{padding-left:22px;color:var(--muted)}
 .mh{border-top:1px solid var(--line);padding:8px 0}.mh summary{cursor:pointer;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:14px}.mh summary .faint{font-size:12.5px}
 .ps-st{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .ps-ic{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--accent-ink)}
@@ -856,7 +857,13 @@ const PROJECT_STATUS = [['preparacao','Em preparação'],['execucao','Em execuç
 const PS_CHIP = {preparacao:'info',execucao:'warn',concluido:'ok',fechado:'',cancelado:'danger'};
 const LINES = ['Audiovisual','Comunicação Digital','Agenciamento de Artistas','Outro'];
 const CLIENT_TYPES = ['Setor público','Privado','Agência de eventos','Agência de marketing de influência','Outro'];
-const BUDGET_CATS = ['Som','Luz','Vídeo','Fotografia','Streaming','Artista / Talento','Produção','Logística','Comunicação','Outro'];
+const BUDGET_CATS = ['Som','Luz','Streaming','Vídeo','Fotografia','Comunicação','Artista / Talento','Produção','Combustível e portagens','Viaturas e deslocações','Refeições','Alojamento','Outro'];
+// Plano de contas: cada categoria de custo de projeto aponta para uma linha do Financeiro (sub-linha de Fornecedores ou linha própria)
+const FORN_SUB = ['Audiovisual','Comunicação','Artistas e talentos','Produção','Tours','Sem categoria'];
+const COST2FIN = { 'Som':'Audiovisual', 'Luz':'Audiovisual', 'Streaming':'Audiovisual', 'Vídeo':'Comunicação', 'Fotografia':'Comunicação', 'Comunicação':'Comunicação', 'Artista / Talento':'Artistas e talentos', 'Produção':'Produção',
+  'Combustível e portagens':'fixo:Combustível, portagens e carregamentos', 'Viaturas e deslocações':'fixo:Viaturas e deslocações', 'Refeições':'fixo:Restauração', 'Alojamento':'fixo:Alojamento' };
+const costFin = cat => COST2FIN[cat] || (FIXED_CATS.includes(cat) ? 'fixo:' + cat : 'Sem categoria');
+const costFinLbl = cat => { const k = costFin(cat); return k.startsWith('fixo:') ? k.slice(5) : 'Fornecedores · ' + k; };
 const TASK_STATUS = [['por_fazer','Por fazer'],['em_curso','Em curso'],['feito','Feito']];
 const PRIORITY = [['alta','Alta'],['normal','Normal'],['baixa','Baixa']];
 const SPAY = [['pedir_fatura','Pedir fatura','var(--danger)'],['aguardar_fatura','A aguardar fatura','var(--info)'],['a_pagamento','A pagamento','var(--accent)'],['pago','Pago','var(--ok)']];
@@ -2749,7 +2756,7 @@ function budgetForm(line, projectId, dealId){
     values: line ? { ...line, supplier_name: s0?.name || '', who: line.staff_id ? 'proprio' : 'fornecedor', cost_mode: line.gross_unit != null && line.commission_pct != null ? 'comissao' : 'fixo' } : { quantity:1, cost_mode:'fixo', commission_pct: 30, who: 'fornecedor' },
     fields: [
       { name:'description', label:'Descrição', required:true, placeholder:'Ex.: Sistema de som para 300 pessoas' },
-      { name:'category', label:'Categoria', type:'select', empty:'—', options:BUDGET_CATS.map(c=>[c,c]), half:true },
+      { name:'category', label:'Categoria', type:'select', empty:'—', options:BUDGET_CATS.map(c=>[c,c]), half:true, hint:'Define a linha do Financeiro: Som, Luz e Streaming → Fornecedores · Audiovisual; Vídeo, Fotografia e Comunicação → Fornecedores · Comunicação; Combustível, Viaturas, Refeições e Alojamento → linhas próprias.' },
       { name:'who', label:'Quem executa', type:'select', options:[['fornecedor','Fornecedor ou freelancer'],['proprio','Técnico próprio (da equipa Are&Be)']] },
       { name:'staff_id', label:'Técnico', type:'select', options: state.profiles.filter(x => x.status === 'ativo').map(x => [x.id, x.full_name || x.email]), half:true, showIf: v => v.who === 'proprio', hint:'Entra na equipa da planificação. Não gera pagamento.' },
       { name:'supplier_name', idField:'supplier_id', type:'combo', label:'Fornecedor (opcional)', half:true, source: supplierSource, createLabel:'Criar fornecedor', placeholder:'Vazio = custo interno', showIf: v => v.who !== 'proprio' },
@@ -3126,7 +3133,7 @@ function taxCard(forceYear){
 /* =====================================================================
    FINANCEIRO · vendas, despesas e orçamento (previsto vs real)
    ===================================================================== */
-const FIXED_CATS = ['Espaço / renda','Salários e honorários','Contabilidade e jurídico','Software e subscrições','Telecomunicações e internet','Seguros','Viaturas e deslocações','Combustível, portagens e carregamentos','Restauração','Marketing e publicidade','Equipamento','Bancos e comissões','Outros'];
+const FIXED_CATS = ['Espaço / renda','Salários e honorários','Contabilidade e jurídico','Software e subscrições','Telecomunicações e internet','Seguros','Viaturas e deslocações','Combustível, portagens e carregamentos','Restauração','Alojamento','Marketing e publicidade','Equipamento','Bancos e comissões','Outros'];
 const FREQ = [['mensal','Mensal'],['trimestral','Trimestral'],['semestral','Semestral'],['anual','Anual'],['pontual','Pontual (uma vez)']];
 const FREQ_N = { mensal:1, trimestral:3, semestral:6, anual:12 };
 const MONTHS_S = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
@@ -3188,9 +3195,13 @@ function finReal(year){
   won.forEach(d => { const m = mOf(d.won_at); if(closed.v[m] || invD.has(d.id) || (books && isImported(d))) return; vendas[m] += num(d.value_estimate); src.crm[m] += num(d.value_estimate); });
   state.client_payments.filter(x => ['faturado','recebido'].includes(x.status)).forEach(x => { const m = mOf(x.invoice_date); if(m >= 0) faturado[m] += num(x.amount_net); });
   const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
-  state.supplier_payments.forEach(x => { const m = mOf(spDate(x)); if(m >= 0 && !closed.d[m] && !rep.has(x.id)) fornecedores[m] += num(x.amount_net); });
   const el = finElapsed(year);
   FIXED_CATS.forEach(c => { fixos[c] = zeros(); });
+  const fornSub = {}; FORN_SUB.forEach(k => { fornSub[k] = zeros(); });
+  // custo → linha do Financeiro pela categoria (plano de contas): sub-linha de Fornecedores ou linha própria (combustível, viaturas, restauração, alojamento)
+  const addCost = (cat, m, v) => { const k = costFin(cat); if(k.startsWith('fixo:')) fixos[k.slice(5)][m] += v; else { fornecedores[m] += v; fornSub[k][m] += v; } };
+  const bCat = id => id && state.budget_items.find(b => b.id === id)?.category;
+  state.supplier_payments.forEach(x => { const m = mOf(spDate(x)); if(m >= 0 && !closed.d[m] && !rep.has(x.id)) addCost(bCat(x.budget_item_id), m, num(x.amount_net)); });
   state.fin_entries.forEach(e => {
     const m = mOf(e.entry_date); if(m < 0) return;
     if(e.kind === 'venda'){
@@ -3198,19 +3209,18 @@ function finReal(year){
       if(e.source === 'importacao'){ src.fat[m] += num(e.amount_net); const s = (String(e.notes || '').match(/^Série [A-Z]+/) || ['Outras faturas'])[0]; (src.series[s] ||= zeros())[m] += num(e.amount_net); }
       else src.man[m] += num(e.amount_net);
     }
-    else if(FIXED_CATS.includes(e.category)) fixos[e.category][m] += num(e.amount_net);
-    else fornecedores[m] += num(e.amount_net);
+    else addCost(e.category, m, num(e.amount_net));
   });
   tourFinItemsEff(year).forEach(it => { const m = +it.effDate.slice(5,7) - 1;
     if(it.kind === 'venda'){ if(closed.v[m]) return; vendas[m] += it.net; src.tour[m] += it.net; }
-    else { if(closed.d[m]) return; fornecedores[m] += it.net; } });
+    else { if(closed.d[m]) return; fornecedores[m] += it.net; fornSub['Tours'][m] += it.net; } });
   state.fixed_costs.forEach(fc => {
     const cat = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros';
     fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !closed.d[m]) fixos[cat][m] += v; });
   });
   const fixosTot = zeros(); Object.values(fixos).forEach(a => a.forEach((v, m) => { fixosTot[m] += v; }));
   const despesas = fornecedores.map((v, m) => v + fixosTot[m]);
-  return { vendas, faturado, fornecedores, fixos, fixosTot, despesas, won, closed, src };
+  return { vendas, faturado, fornecedores, fornSub, fixos, fixosTot, despesas, won, closed, src };
 }
 
 function finPlan(year){
@@ -4026,9 +4036,10 @@ function finMonthTable(year, r, p, el){
 function finCostBreakdown(year, r, p, el){
   const rows = [['Fornecedores', tot(r.fornecedores), tot(p.fornecedores)], ...FIXED_CATS.map(c => [c, tot(r.fixos[c]), tot(p.lines['fixo:'+c])])].filter(x => x[1] || x[2]);
   const real = rows.reduce((s, x) => s + x[1], 0), plan = rows.reduce((s, x) => s + x[2], 0);
+  const subs = FORN_SUB.map(k => [k, tot(r.fornSub?.[k] || [])]).filter(x => x[1]);
   return `<div class="card"><h3>${icon('out')}Despesas por categoria · ${year}</h3>
     ${rows.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Categoria</th><th class="r">Previsto (ano)</th><th class="r">Real${el < 12 && el > 0 ? ' (até agora)' : ''}</th><th class="r">Execução</th></tr></thead><tbody>
-      ${rows.map(([n, rv, pv]) => { const e = pv ? Math.round(rv / pv * 100) : null; return `<tr><td>${esc(n)}</td><td class="r money faint">${pv ? eur(pv) : '—'}</td><td class="r money">${rv ? eur(rv) : '—'}</td><td class="r">${e == null ? '<span class="faint">—</span>' : `<span class="fexec ${e > 100 ? 'over' : ''}"><i style="width:${Math.min(100, e)}%"></i></span>${e}%`}</td></tr>`; }).join('')}
+      ${rows.map(([n, rv, pv]) => { const e = pv ? Math.round(rv / pv * 100) : null; return `<tr><td>${esc(n)}</td><td class="r money faint">${pv ? eur(pv) : '—'}</td><td class="r money">${rv ? eur(rv) : '—'}</td><td class="r">${e == null ? '<span class="faint">—</span>' : `<span class="fexec ${e > 100 ? 'over' : ''}"><i style="width:${Math.min(100, e)}%"></i></span>${e}%`}</td></tr>${n === 'Fornecedores' && subs.length ? subs.map(([k, v]) => `<tr class="fsub"><td>· ${esc(k)}</td><td class="r faint">—</td><td class="r money faint">${eur(v)}</td><td></td></tr>`).join('') : ''}`; }).join('')}
       <tr class="trow"><td>Total</td><td class="r money">${eur(plan)}</td><td class="r money">${eur(real)}</td><td class="r">${plan ? Math.round(real / plan * 100) + '%' : '—'}</td></tr></tbody></table></div>`
     : `<div class="empty">Sem despesas registadas nem previstas para ${year}. Regista os gastos fixos no separador "Gastos fixos" e os custos de fornecedores em Pagamentos.</div>`}</div>`;
 }
@@ -4109,7 +4120,7 @@ function finFixedTab(year){
 
 /* ---------- Financeiro · registos de vendas e despesas (manuais e importados) ---------- */
 const VENDA_CATS = LINES;
-const DESP_CATS = ['Fornecedores e parceiros', ...BUDGET_CATS.filter(c => c !== 'Outro'), ...FIXED_CATS];
+const DESP_CATS = ['Fornecedores e parceiros', ...BUDGET_CATS.filter(c => !['Outro'].includes(c) && !costFin(c).startsWith('fixo:')), ...FIXED_CATS];
 const KIND_LBL = { venda: { one:'venda', many:'Vendas / faturação', party:'Cliente', cats: () => VENDA_CATS }, despesa: { one:'despesa', many:'Despesas', party:'Fornecedor', cats: () => DESP_CATS } };
 const r2 = n => Math.round(num(n) * 100) / 100;
 function entryCalc(v){
