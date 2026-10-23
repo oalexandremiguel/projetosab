@@ -975,7 +975,7 @@ const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
-  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], tours:[], tour_entries:[], tour_bank_balances:[],
+  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
   email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
@@ -1215,11 +1215,12 @@ async function loadAll(){
     state.documents = [...(dm.data || []), ...(dd.data || [])];
   }
   if(isAdmin()){
-    const [fh, fi] = await Promise.all([
+    const [fh, fi, fa] = await Promise.all([
       fetchAll(() => sb.from('fin_history').select('*').order('year').order('id')),
       sb.from('fin_invoices_hist').select('*').order('invoice_date').limit(5000),
+      sb.from('fin_month_actuals').select('*'),
     ]);
-    state.fin_history = fh.data || []; state.fin_invoices_hist = fi.data || [];
+    state.fin_history = fh.data || []; state.fin_invoices_hist = fi.data || []; state.fin_month_actuals = fa.data || [];
   }
   { const [di, tl, br] = await Promise.all([sb.from('dup_ignores').select('*'), sb.from('tracking_links').select('*').order('created_at', { ascending: false }), sb.from('billing_requests').select('*').order('created_at', { ascending: false })]); state.dup_ignores = di.data || []; state.tracking_links = tl.data || []; state.billing_requests = br.data || []; }
   DATA_REV++;
@@ -3186,13 +3187,38 @@ function tourEffDate(it){
 function tourFinItemsEff(year){
   return [...tourFinItems(year), ...tourFinItems(year + 1)].map(it => ({ ...it, effDate: tourEffDate(it) })).filter(it => it.effDate.startsWith(String(year)));
 }
+const finActuals = year => { const a = Array(12).fill(null); (state.fin_month_actuals || []).filter(x => x.year === year && x.sales_ex_bol != null).forEach(x => { a[x.month - 1] = num(x.sales_ex_bol); }); return a; };
+function finActualsCard(year, r){
+  const A = finActuals(year), el = finElapsed(year) || 12, n = A.filter(v => v != null).length;
+  const bol = r.vendas.map((v, m) => A[m] != null ? v - A[m] : null);
+  const rows = MONTHS.slice(0, Math.max(el, A.reduce((k, v, i) => v != null ? i + 1 : k, 0))).map((mn, m) => `<tr><td>${mn}</td><td class="r money">${A[m] != null ? eur(A[m]) : '<span class="faint">—</span>'}</td><td class="r money faint">${bol[m] != null ? eur(bol[m]) : ''}</td><td class="r money"><b>${eur(r.vendas[m])}</b></td><td class="faint" style="font-size:12px">${A[m] != null ? 'valor real' : 'estimado (adjudicado, registos e tour)'}</td></tr>`).join('');
+  const tA = A.reduce((t, v) => t + (v || 0), 0);
+  return `<div class="card" style="margin-top:20px"><h3>${icon('doc')}Faturação real por mês · ${year}<button class="btn sm ghost" data-act="fin-actuals" data-y="${year}" style="margin-left:auto">${icon('edit')}Editar</button></h3>
+    <p class="muted" style="font-size:13px;margin:0 0 10px">Total das faturas emitidas a clientes em cada mês, sem IVA e sem a BOL. Nos meses preenchidos, este é o valor que conta nas vendas: substitui as faturas importadas, o adjudicado e as vendas registadas desse mês, para nada contar duas vezes. A BOL soma à parte.</p>
+    <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Mês</th><th class="r">Faturas (sem BOL)</th><th class="r">BOL</th><th class="r">Vendas</th><th></th></tr></thead><tbody>${rows}
+      <tr class="trow"><td>Total</td><td class="r money">${n ? eur(tA) : '—'}</td><td></td><td class="r money">${eur(tot(r.vendas, el))}</td><td></td></tr></tbody></table></div></div>`;
+}
+function finActualsDialog(year){
+  const A = finActuals(year), vals = {}; A.forEach((v, m) => { vals['m' + m] = v; });
+  openForm({ title: `Faturação real · ${year}`, submitLabel: 'Guardar',
+    intro: 'Total faturado a clientes em cada mês, sem IVA e sem a BOL. Deixa em branco os meses que ainda não sabes: nesses, as vendas continuam a ser estimadas.',
+    values: vals, fields: MONTHS.map((mn, m) => ({ name: 'm' + m, label: mn, type: 'number', step: '0.01', half: true })),
+    calc: v => `Total: <b>${eur(MONTHS.reduce((t, _, m) => t + num(v['m' + m]), 0))}</b>`,
+    onSubmit: async v => {
+      const rows = MONTHS.map((_, m) => ({ year, month: m + 1, sales_ex_bol: v['m' + m] == null || v['m' + m] === '' ? null : num(v['m' + m]), updated_by: me.id, updated_at: new Date().toISOString() }));
+      const { data, error } = await sb.from('fin_month_actuals').upsert(rows, { onConflict: 'year,month' }).select(); if(error) throw error;
+      state.fin_month_actuals = [...state.fin_month_actuals.filter(x => x.year !== year), ...(data || [])]; DATA_REV++; setTimeout(render, 0);
+    }, okMsg: 'Faturação real guardada.' });
+}
 function finReal(year){
   const y = String(year), mOf = d => d && String(d).slice(0,4) === y ? +String(d).slice(5,7) - 1 : -1;
   const vendas = zeros(), faturado = zeros(), fornecedores = zeros(), fixos = {}, closed = finClosed(year);
   const src = { fat: zeros(), crm: zeros(), tour: zeros(), man: zeros(), series: {} };
   const won = state.deals.filter(d => d.stage === 'adjudicado' && mOf(d.won_at) >= 0);
   const invD = invoicedDeals(), rep = replacedPays(), books = closed.v.some(Boolean);
-  won.forEach(d => { const m = mOf(d.won_at); if(closed.v[m] || invD.has(d.id) || (books && isImported(d))) return; vendas[m] += num(d.value_estimate); src.crm[m] += num(d.value_estimate); });
+  // Faturação real do mês (sem BOL), indicada pela Are&Be: quando existe, substitui faturas importadas, adjudicações e vendas registadas desse mês; a BOL conta à parte
+  const A = finActuals(year), isBOL = e => /^Série BOL/.test(String(e.notes || ''));
+  won.forEach(d => { const m = mOf(d.won_at); if(A[m] != null || closed.v[m] || invD.has(d.id) || (books && isImported(d))) return; vendas[m] += num(d.value_estimate); src.crm[m] += num(d.value_estimate); });
   state.client_payments.filter(x => ['faturado','recebido'].includes(x.status)).forEach(x => { const m = mOf(x.invoice_date); if(m >= 0) faturado[m] += num(x.amount_net); });
   const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
   const el = finElapsed(year);
@@ -3205,6 +3231,7 @@ function finReal(year){
   state.fin_entries.forEach(e => {
     const m = mOf(e.entry_date); if(m < 0) return;
     if(e.kind === 'venda'){
+      if(A[m] != null && !isBOL(e)) return;
       vendas[m] += num(e.amount_net);
       if(e.source === 'importacao'){ src.fat[m] += num(e.amount_net); const s = (String(e.notes || '').match(/^Série [A-Z]+/) || ['Outras faturas'])[0]; (src.series[s] ||= zeros())[m] += num(e.amount_net); }
       else src.man[m] += num(e.amount_net);
@@ -3212,12 +3239,13 @@ function finReal(year){
     else addCost(e.category, m, num(e.amount_net));
   });
   tourFinItemsEff(year).forEach(it => { const m = +it.effDate.slice(5,7) - 1;
-    if(it.kind === 'venda'){ if(closed.v[m]) return; vendas[m] += it.net; src.tour[m] += it.net; }
+    if(it.kind === 'venda'){ if(closed.v[m] || (A[m] != null && !it.ticket)) return; vendas[m] += it.net; src.tour[m] += it.net; }
     else { if(closed.d[m]) return; fornecedores[m] += it.net; fornSub['Tours'][m] += it.net; } });
   state.fixed_costs.forEach(fc => {
     const cat = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros';
     fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !closed.d[m]) fixos[cat][m] += v; });
   });
+  A.forEach((v, m) => { if(v == null) return; vendas[m] += v; src.fat[m] += v; (src.series['Faturas (valor real, sem BOL)'] ||= zeros())[m] += v; });
   const fixosTot = zeros(); Object.values(fixos).forEach(a => a.forEach((v, m) => { fixosTot[m] += v; }));
   const despesas = fornecedores.map((v, m) => v + fixosTot[m]);
   return { vendas, faturado, fornecedores, fornSub, fixos, fixosTot, despesas, won, closed, src };
@@ -3983,6 +4011,7 @@ function finSummaryTab(year){
       ${finChart('Despesas por mês', r.despesas, p.despesas, el, 'var(--info)', planned)}
     </div>
     ${finMonthTable(year, r, p, el)}
+    ${finActualsCard(year, r)}
     <div class="grid g2" style="margin-top:20px">
       ${finCostBreakdown(year, r, p, el)}
       ${finSalesList(year, r)}
@@ -4565,7 +4594,7 @@ function tourFinItems(year){
     if(t.fin_since && e.entry_date < t.fin_since) return;
     const net = tourNet(e);
     out.push({ kind: e.kind === 'credito' ? 'venda' : 'despesa', date: e.entry_date, net, vat: num(e.amount) - net, total: num(e.amount),
-      desc: e.description || e.category, party: e.entity, cat: e.category, tour: t, id: e.id, paid: e.paid, due_date: e.due_date });
+      desc: e.description || e.category, party: e.entity, cat: e.category, tour: t, id: e.id, paid: e.paid, due_date: e.due_date, ticket: !!e.ticket_sale });
   }));
   return out;
 }
@@ -8904,6 +8933,7 @@ const ACTIONS = {
   'rea-unskip': d => act(() => save('clients', { no_reactivation: false }, d.id), 'Cliente de volta à lista.'),
   'go-rea': () => { state.ui.crmView = 'reativacao'; persistUI(); location.hash = '#/crm'; },
   'go-ideas': () => { state.ui.mktTab = 'ideias'; persistUI(); location.hash = '#/marketing'; },
+  'fin-actuals': d => finActualsDialog(+d.y),
   'meet-kind': d => act(() => meetPatch(d.id, { kind: d.k })),
   'meet-start': d => act(async () => { const { data, error } = await sb.from('sales_meetings').insert({ meeting_date: todayISO(), kind: d?.k || meetKindDefault() }).select().single(); if(error) throw error; state.sales_meetings.push(data); render(); }, 'Reunião iniciada.'),
   'meet-cadd': d => {
