@@ -833,7 +833,7 @@ dialog.modal.wide{width:min(780px,calc(100vw - 24px))}
 <body>
 <div id="root"><div class="loading">A carregar…</div></div>
 <div id="toasts"></div>
-<datalist id="dl-dealsrc"><option value="Formulário de contacto"><option value="Referência"><option value="Prospeção ativa (email)"><option value="Cold call"><option value="Newsletter"><option value="Redes sociais"><option value="Google Ads"><option value="Meta Ads"><option value="Bigin"><option value="Cliente antigo"></datalist>
+<datalist id="dl-dealsrc"><option value="Formulário de contacto"><option value="Referência"><option value="Rede de parceiros"><option value="Fidelização"><option value="Reativação"><option value="Prospeção ativa (email)"><option value="Cold call"><option value="Newsletter"><option value="Redes sociais"><option value="Google Ads"><option value="Meta Ads"><option value="WhatsApp"><option value="Bigin"><option value="Outro"></datalist>
 <datalist id="dl-vat"><option value="23"><option value="13"><option value="6"><option value="0"></datalist>
 <datalist id="dl-wh"><option value="0"><option value="11.5"><option value="20"><option value="23"><option value="25"></datalist>
 
@@ -2815,7 +2815,8 @@ const DEAL_STAGES = [
   ['recusado','Recusado','var(--danger)'],
 ];
 const DEAL_OPEN = ['por_contactar','contactado','follow_up','em_conversa','reuniao_agendada','proposta','negociacao'];
-const DEAL_SOURCES = ['Formulário de contacto','Referência','Prospeção ativa (email)','Cold call','Newsletter','Redes sociais','Google Ads','Meta Ads','Bigin','Cliente antigo','Outro'];
+// Origem: Fidelização = cliente recorrente que volta; Reativação = cliente parado que fomos buscar; Rede de parceiros = ex-fornecedor, parceiro, agência ou artista
+const DEAL_SOURCES = ['Formulário de contacto','Referência','Rede de parceiros','Fidelização','Reativação','Prospeção ativa (email)','Cold call','Newsletter','Redes sociais','Google Ads','Meta Ads','WhatsApp','Bigin','Outro'];
 const stageColor = s => DEAL_STAGES.find(x => x[0] === s)?.[2] || 'var(--muted)';
 const myDeal = d => !!d.owner_all || d.owner_id === me.id;
 
@@ -6615,7 +6616,7 @@ async function reaStart(cid){
   const x = reaCandidates().find(y => y.c.id === cid); if(!x) return;
   const ct = x.ct;
   const deal = await save('deals', { name: `Reativação · ${x.c.name}`, client_id: x.c.id, client_name: x.c.name, contact_id: ct?.id || null, client_contact: ct?.name || null,
-    client_email: ct?.email || x.c.email || null, client_phone: ct?.phone || x.c.phone || null, stage: 'por_contactar', source: 'Cliente antigo', business_line: x.line,
+    client_email: ct?.email || x.c.email || null, client_phone: ct?.phone || x.c.phone || null, stage: 'por_contactar', source: 'Reativação', business_line: x.line,
     owner_id: me.id, owner_all: false, ...startCadence('reativacao') });
   templateDialog({ deal, kind: 'reativacao', step: true });
 }
@@ -8864,7 +8865,7 @@ const ACTIONS = {
   'zoho-resync': (d, el) => { el.disabled = true; el.textContent = 'A sincronizar…'; act(async () => { const r = await zohoCall({ action: 'resync' }); toast(`Sincronizadas ${r.synced} oportunidades${r.failed ? `, ${r.failed} com erro: ${r.error}` : ''}.`, r.failed ? 'error' : undefined); await loadAll(); render(); zohoBoxInit(true); }); },
   'zoho-off': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Confirmar desligar'; return; } act(async () => { await zohoCall({ action: 'disconnect' }); zohoCals = null; await zohoBoxInit(true); }, 'Zoho Calendar desligado. Os eventos já criados ficam no calendário.'); },
   'lost-send': d => { const x = byId('deals', d.id); if(!x) return; templateDialog({ deal: x, kind: 'recusa', onSent: () => { if(!x.lost_feedback_sent_at) act(() => save('deals', { lost_feedback_sent_at: new Date().toISOString() }, x.id)); } }); },
-  'lost-recontact': d => { const x = byId('deals', d.id); if(!x) return; dealForm(null, { client_id: x.client_id, stage: 'por_contactar' }); { const f = [...document.querySelectorAll('dialog[open] form')].pop(); if(!f) return; f.elements.namedItem('name').value = `Nova oportunidade · ${x.client_name || x.name}`; if(f.elements.next_step) f.elements.next_step.value = 'Voltar a contactar' + (d.when ? ` (${d.when})` : ''); if(f.elements.source) f.elements.source.value = 'Cliente antigo'; } },
+  'lost-recontact': d => { const x = byId('deals', d.id); if(!x) return; dealForm(null, { client_id: x.client_id, stage: 'por_contactar' }); { const f = [...document.querySelectorAll('dialog[open] form')].pop(); if(!f) return; f.elements.namedItem('name').value = `Nova oportunidade · ${x.client_name || x.name}`; if(f.elements.next_step) f.elements.next_step.value = 'Voltar a contactar' + (d.when ? ` (${d.when})` : ''); if(f.elements.source) f.elements.source.value = 'Reativação'; } },
   'cl-add': d => clForm(d.tbl === 'deals' ? 'deals' : 'projects', d.id, null),
   'cl-edit': d => clForm(d.tbl === 'deals' ? 'deals' : 'projects', d.id, +d.i),
   'cl-pick': d => clPickDialog(d.tbl === 'deals' ? 'deals' : 'projects', d.id),
