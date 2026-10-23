@@ -859,7 +859,7 @@ const LINES = ['Audiovisual','Comunicação Digital','Agenciamento de Artistas',
 const CLIENT_TYPES = ['Setor público','Privado','Agência de eventos','Agência de marketing de influência','Outro'];
 const BUDGET_CATS = ['Som','Luz','Streaming','Vídeo','Fotografia','Comunicação','Artista / Talento','Produção','Combustível e portagens','Viaturas e deslocações','Refeições','Alojamento','Outro'];
 // Plano de contas: cada categoria de custo de projeto aponta para uma linha do Financeiro (sub-linha de Fornecedores ou linha própria)
-const FORN_SUB = ['Audiovisual','Comunicação','Artistas e talentos','Produção','Tours','Sem categoria'];
+const FORN_SUB = ['Audiovisual','Comunicação','Artistas e talentos','Produção','Tours','Sem categoria','Valor real (sem detalhe)'];
 const COST2FIN = { 'Som':'Audiovisual', 'Luz':'Audiovisual', 'Streaming':'Audiovisual', 'Vídeo':'Comunicação', 'Fotografia':'Comunicação', 'Comunicação':'Comunicação', 'Artista / Talento':'Artistas e talentos', 'Produção':'Produção',
   'Combustível e portagens':'fixo:Combustível, portagens e carregamentos', 'Viaturas e deslocações':'fixo:Viaturas e deslocações', 'Refeições':'fixo:Restauração', 'Alojamento':'fixo:Alojamento' };
 const costFin = cat => COST2FIN[cat] || (FIXED_CATS.includes(cat) ? 'fixo:' + cat : 'Sem categoria');
@@ -3187,25 +3187,30 @@ function tourEffDate(it){
 function tourFinItemsEff(year){
   return [...tourFinItems(year), ...tourFinItems(year + 1)].map(it => ({ ...it, effDate: tourEffDate(it) })).filter(it => it.effDate.startsWith(String(year)));
 }
+// Despesas que o valor real mensal "sem gastos fixos" substitui (tudo menos pessoal, renda, seguros, contabilidade, software e telecomunicações)
+const VAR_CATS = ['Viaturas e deslocações','Combustível, portagens e carregamentos','Restauração','Alojamento','Marketing e publicidade','Equipamento','Bancos e comissões'];
+const finActualsExp = year => { const a = Array(12).fill(null); (state.fin_month_actuals || []).filter(x => x.year === year && x.expenses_ex_fixed != null).forEach(x => { a[x.month - 1] = num(x.expenses_ex_fixed); }); return a; };
 const finActuals = year => { const a = Array(12).fill(null); (state.fin_month_actuals || []).filter(x => x.year === year && x.sales_ex_bol != null).forEach(x => { a[x.month - 1] = num(x.sales_ex_bol); }); return a; };
 function finActualsCard(year, r){
-  const A = finActuals(year), el = finElapsed(year) || 12, n = A.filter(v => v != null).length;
+  const A = finActuals(year), E = finActualsExp(year), el = finElapsed(year) || 12, n = A.filter(v => v != null).length, nE = E.filter(v => v != null).length;
   const bol = r.vendas.map((v, m) => A[m] != null ? v - A[m] : null);
-  const rows = MONTHS.slice(0, Math.max(el, A.reduce((k, v, i) => v != null ? i + 1 : k, 0))).map((mn, m) => `<tr><td>${mn}</td><td class="r money">${A[m] != null ? eur(A[m]) : '<span class="faint">—</span>'}</td><td class="r money faint">${bol[m] != null ? eur(bol[m]) : ''}</td><td class="r money"><b>${eur(r.vendas[m])}</b></td><td class="faint" style="font-size:12px">${A[m] != null ? 'valor real' : 'estimado (adjudicado, registos e tour)'}</td></tr>`).join('');
-  const tA = A.reduce((t, v) => t + (v || 0), 0);
-  return `<div class="card" style="margin-top:20px"><h3>${icon('doc')}Faturação real por mês · ${year}<button class="btn sm ghost" data-act="fin-actuals" data-y="${year}" style="margin-left:auto">${icon('edit')}Editar</button></h3>
-    <p class="muted" style="font-size:13px;margin:0 0 10px">Total das faturas emitidas a clientes em cada mês, sem IVA e sem a BOL. Nos meses preenchidos, este é o valor que conta nas vendas: substitui as faturas importadas, o adjudicado e as vendas registadas desse mês, para nada contar duas vezes. A BOL soma à parte.</p>
-    <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Mês</th><th class="r">Faturas (sem BOL)</th><th class="r">BOL</th><th class="r">Vendas</th><th></th></tr></thead><tbody>${rows}
-      <tr class="trow"><td>Total</td><td class="r money">${n ? eur(tA) : '—'}</td><td></td><td class="r money">${eur(tot(r.vendas, el))}</td><td></td></tr></tbody></table></div></div>`;
+  const last = Math.max(el, [...A, ...E].reduce((k, v, i) => v != null ? (i % 12) + 1 : k, 0));
+  const rows = MONTHS.slice(0, last).map((mn, m) => `<tr><td>${mn}</td><td class="r money">${A[m] != null ? eur(A[m]) : '<span class="faint">—</span>'}</td><td class="r money faint">${bol[m] != null ? eur(bol[m]) : ''}</td><td class="r money"><b>${eur(r.vendas[m])}</b></td><td class="r money">${E[m] != null ? eur(E[m]) : '<span class="faint">—</span>'}</td><td class="r money faint">${eur(r.fixosTot[m] + (r.fornecedores[m] - (E[m] || 0)))}</td><td class="r money"><b>${eur(r.despesas[m])}</b></td></tr>`).join('');
+  const tA = A.reduce((t, v) => t + (v || 0), 0), tE = E.reduce((t, v) => t + (v || 0), 0);
+  return `<div class="card" style="margin-top:20px"><h3>${icon('doc')}Valores reais por mês · ${year}<button class="btn sm ghost" data-act="fin-actuals" data-y="${year}" style="margin-left:auto">${icon('edit')}Editar</button></h3>
+    <p class="muted" style="font-size:13px;margin:0 0 10px">Valores reais de cada mês, sem IVA, indicados por vocês. <b>Faturas</b>: total faturado a clientes, sem a BOL; substitui as faturas importadas, o adjudicado e as vendas registadas desse mês (a BOL soma à parte). <b>Despesas</b>: tudo menos os gastos fixos (pessoal, renda, seguros, contabilidade, software e telecomunicações); substitui os pagamentos a fornecedores e as despesas variáveis importadas (combustível, restauração, viaturas, alojamento, equipamento, marketing e bancos). As despesas da Tour somam à parte. Meses em branco continuam estimados.</p>
+    <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Mês</th><th class="r">Faturas (sem BOL)</th><th class="r">BOL</th><th class="r">Vendas</th><th class="r">Despesas (sem fixos)</th><th class="r">Fixos e Tour</th><th class="r">Despesas</th></tr></thead><tbody>${rows}
+      <tr class="trow"><td>Total</td><td class="r money">${n ? eur(tA) : '—'}</td><td></td><td class="r money">${eur(tot(r.vendas, last))}</td><td class="r money">${nE ? eur(tE) : '—'}</td><td></td><td class="r money">${eur(tot(r.despesas, last))}</td></tr></tbody></table></div></div>`;
 }
 function finActualsDialog(year){
-  const A = finActuals(year), vals = {}; A.forEach((v, m) => { vals['m' + m] = v; });
-  openForm({ title: `Faturação real · ${year}`, submitLabel: 'Guardar',
-    intro: 'Total faturado a clientes em cada mês, sem IVA e sem a BOL. Deixa em branco os meses que ainda não sabes: nesses, as vendas continuam a ser estimadas.',
-    values: vals, fields: MONTHS.map((mn, m) => ({ name: 'm' + m, label: mn, type: 'number', step: '0.01', half: true })),
-    calc: v => `Total: <b>${eur(MONTHS.reduce((t, _, m) => t + num(v['m' + m]), 0))}</b>`,
+  const A = finActuals(year), E = finActualsExp(year), vals = {}; A.forEach((v, m) => { vals['m' + m] = v; }); E.forEach((v, m) => { vals['e' + m] = v; });
+  const val = x => x == null || x === '' ? null : num(x);
+  openForm({ title: `Valores reais · ${year}`, submitLabel: 'Guardar',
+    intro: 'Por mês, sem IVA: à esquerda o total faturado a clientes (sem a BOL), à direita as despesas sem os gastos fixos. Deixa em branco o que ainda não sabes: esses meses continuam estimados.',
+    values: vals, fields: MONTHS.flatMap((mn, m) => [{ name: 'm' + m, label: `${mn} · faturas`, type: 'number', step: '0.01', half: true }, { name: 'e' + m, label: `${mn} · despesas`, type: 'number', step: '0.01', half: true }]),
+    calc: v => `Faturas: <b>${eur(MONTHS.reduce((t, _, m) => t + num(v['m' + m]), 0))}</b> · Despesas sem fixos: <b>${eur(MONTHS.reduce((t, _, m) => t + num(v['e' + m]), 0))}</b>`,
     onSubmit: async v => {
-      const rows = MONTHS.map((_, m) => ({ year, month: m + 1, sales_ex_bol: v['m' + m] == null || v['m' + m] === '' ? null : num(v['m' + m]), updated_by: me.id, updated_at: new Date().toISOString() }));
+      const rows = MONTHS.map((_, m) => ({ year, month: m + 1, sales_ex_bol: val(v['m' + m]), expenses_ex_fixed: val(v['e' + m]), updated_by: me.id, updated_at: new Date().toISOString() }));
       const { data, error } = await sb.from('fin_month_actuals').upsert(rows, { onConflict: 'year,month' }).select(); if(error) throw error;
       state.fin_month_actuals = [...state.fin_month_actuals.filter(x => x.year !== year), ...(data || [])]; DATA_REV++; setTimeout(render, 0);
     }, okMsg: 'Faturação real guardada.' });
@@ -3217,7 +3222,7 @@ function finReal(year){
   const won = state.deals.filter(d => d.stage === 'adjudicado' && mOf(d.won_at) >= 0);
   const invD = invoicedDeals(), rep = replacedPays(), books = closed.v.some(Boolean);
   // Faturação real do mês (sem BOL), indicada pela Are&Be: quando existe, substitui faturas importadas, adjudicações e vendas registadas desse mês; a BOL conta à parte
-  const A = finActuals(year), isBOL = e => /^Série BOL/.test(String(e.notes || ''));
+  const A = finActuals(year), E = finActualsExp(year), isBOL = e => /^Série BOL/.test(String(e.notes || ''));
   won.forEach(d => { const m = mOf(d.won_at); if(A[m] != null || closed.v[m] || invD.has(d.id) || (books && isImported(d))) return; vendas[m] += num(d.value_estimate); src.crm[m] += num(d.value_estimate); });
   state.client_payments.filter(x => ['faturado','recebido'].includes(x.status)).forEach(x => { const m = mOf(x.invoice_date); if(m >= 0) faturado[m] += num(x.amount_net); });
   const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
@@ -3227,7 +3232,8 @@ function finReal(year){
   // custo → linha do Financeiro pela categoria (plano de contas): sub-linha de Fornecedores ou linha própria (combustível, viaturas, restauração, alojamento)
   const addCost = (cat, m, v) => { const k = costFin(cat); if(k.startsWith('fixo:')) fixos[k.slice(5)][m] += v; else { fornecedores[m] += v; fornSub[k][m] += v; } };
   const bCat = id => id && state.budget_items.find(b => b.id === id)?.category;
-  state.supplier_payments.forEach(x => { const m = mOf(spDate(x)); if(m >= 0 && !closed.d[m] && !rep.has(x.id)) addCost(bCat(x.budget_item_id), m, num(x.amount_net)); });
+  const isVar = cat => !FIXED_CATS.includes(cat) || VAR_CATS.includes(cat);
+  state.supplier_payments.forEach(x => { const m = mOf(spDate(x)); if(m >= 0 && !closed.d[m] && E[m] == null && !rep.has(x.id)) addCost(bCat(x.budget_item_id), m, num(x.amount_net)); });
   state.fin_entries.forEach(e => {
     const m = mOf(e.entry_date); if(m < 0) return;
     if(e.kind === 'venda'){
@@ -3236,15 +3242,16 @@ function finReal(year){
       if(e.source === 'importacao'){ src.fat[m] += num(e.amount_net); const s = (String(e.notes || '').match(/^Série [A-Z]+/) || ['Outras faturas'])[0]; (src.series[s] ||= zeros())[m] += num(e.amount_net); }
       else src.man[m] += num(e.amount_net);
     }
-    else addCost(e.category, m, num(e.amount_net));
+    else { if(E[m] != null && isVar(e.category)) return; addCost(e.category, m, num(e.amount_net)); }
   });
   tourFinItemsEff(year).forEach(it => { const m = +it.effDate.slice(5,7) - 1;
     if(it.kind === 'venda'){ if(closed.v[m] || (A[m] != null && !it.ticket)) return; vendas[m] += it.net; src.tour[m] += it.net; }
     else { if(closed.d[m]) return; fornecedores[m] += it.net; fornSub['Tours'][m] += it.net; } });
   state.fixed_costs.forEach(fc => {
     const cat = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros';
-    fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !closed.d[m]) fixos[cat][m] += v; });
+    fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !closed.d[m] && !(E[m] != null && VAR_CATS.includes(cat))) fixos[cat][m] += v; });
   });
+  E.forEach((v, m) => { if(v == null) return; fornecedores[m] += v; fornSub['Valor real (sem detalhe)'][m] += v; });
   A.forEach((v, m) => { if(v == null) return; vendas[m] += v; src.fat[m] += v; (src.series['Faturas (valor real, sem BOL)'] ||= zeros())[m] += v; });
   const fixosTot = zeros(); Object.values(fixos).forEach(a => a.forEach((v, m) => { fixosTot[m] += v; }));
   const despesas = fornecedores.map((v, m) => v + fixosTot[m]);
