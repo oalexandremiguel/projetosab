@@ -20,6 +20,8 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 
 type Cfg = Record<string, any>;
+// o Zoho não aceita o "@" do uid codificado (%40): devolve 404 e o evento não é atualizado nem apagado
+const zuid = (u: string) => encodeURIComponent(u).replace(/%40/g, "@");
 async function cfg(): Promise<Cfg> { const { data } = await admin.from("zoho_config").select("*").eq("id", 1).single(); return data || {}; }
 async function setCfg(patch: Cfg) { await admin.from("zoho_config").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", 1); }
 
@@ -64,11 +66,11 @@ function desired(d: any, c: Cfg) {
 async function upsertEvent(c: Cfg, uid: string | null, etag: string | null, data: any) {
   const cal = encodeURIComponent(c.calendar_uid);
   if (uid) {
-    let r = await zoho(c, "PUT", `/calendars/${cal}/events/${encodeURIComponent(uid)}`, { ...data, etag: etag ? Number(etag) || etag : undefined });
+    let r = await zoho(c, "PUT", `/calendars/${cal}/events/${zuid(uid)}`, { ...data, etag: etag ? Number(etag) || etag : undefined });
     if (!r.ok) {
-      const g = await zoho(c, "GET", `/calendars/${cal}/events/${encodeURIComponent(uid)}`);
+      const g = await zoho(c, "GET", `/calendars/${cal}/events/${zuid(uid)}`);
       const cur = ev0(g.body);
-      if (g.ok && cur?.etag) r = await zoho(c, "PUT", `/calendars/${cal}/events/${encodeURIComponent(uid)}`, { ...data, etag: cur.etag });
+      if (g.ok && cur?.etag) r = await zoho(c, "PUT", `/calendars/${cal}/events/${zuid(uid)}`, { ...data, etag: cur.etag });
     }
     const e = ev0(r.body);
     if (r.ok && e) return { uid: e.uid || uid, etag: String(e.etag ?? "") };
@@ -81,11 +83,11 @@ async function upsertEvent(c: Cfg, uid: string | null, etag: string | null, data
 async function removeEvent(c: Cfg, uid: string | null, etag: string | null) {
   if (!uid) return;
   const cal = encodeURIComponent(c.calendar_uid);
-  let r = await zoho(c, "DELETE", `/calendars/${cal}/events/${encodeURIComponent(uid)}`, undefined, etag ? { etag: String(etag) } : {});
+  let r = await zoho(c, "DELETE", `/calendars/${cal}/events/${zuid(uid)}`, undefined, etag ? { etag: String(etag) } : {});
   if (!r.ok && r.status !== 404) {
-    const g = await zoho(c, "GET", `/calendars/${cal}/events/${encodeURIComponent(uid)}`);
+    const g = await zoho(c, "GET", `/calendars/${cal}/events/${zuid(uid)}`);
     const cur = ev0(g.body);
-    if (g.ok && cur?.etag) r = await zoho(c, "DELETE", `/calendars/${cal}/events/${encodeURIComponent(uid)}`, undefined, { etag: String(cur.etag) });
+    if (g.ok && cur?.etag) r = await zoho(c, "DELETE", `/calendars/${cal}/events/${zuid(uid)}`, undefined, { etag: String(cur.etag) });
   }
 }
 async function syncDeal(c: Cfg, id: string) {

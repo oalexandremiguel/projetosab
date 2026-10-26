@@ -5,3 +5,6 @@
 https://contacto.areandbe.pt/            /contacto.html  200!
 https://contacto.areandbe.pt/index.html  /contacto.html  200!
 http://contacto.areandbe.pt/*            https://contacto.areandbe.pt/:splat  301!
+
+# Página de marcação de reuniões
+/reuniao  /reuniao.html  200

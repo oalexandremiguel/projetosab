@@ -1,0 +1,485 @@
+// Are&Be · Página de marcação de reuniões (reuniao.html)
+// Públicas (sem sessão): config · slots · request · view · client_accept · client_cancel
+// Equipa (sessão de membro ativo): staff_slots · accept · decline · propose · cancel · test_email
+// Interna (x-zoho-secret): probe
+// A disponibilidade = horário semanal + horários extra − bloqueios − eventos do Zoho Calendar − outros pedidos em aberto.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const ACCOUNTS = "https://accounts.zoho.eu";
+const ZAPI = "https://calendar.zoho.eu/api/v1";
+const BREVO = "https://api.brevo.com/v3";
+const APP = "https://projetosab.areandbe.pt";
+const PAGE = `${APP}/reuniao.html`;
+const TZ = "Europe/Lisbon";
+const NL = String.fromCharCode(10);
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-zoho-secret",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+class HttpError extends Error { constructor(public status: number, msg: string) { super(msg); } }
+const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+
+/* ---------------- fuso horário (Lisboa) ---------------- */
+const offFmt = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "longOffset" });
+function offsetMin(ms: number) {
+  const n = offFmt.formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName")?.value || "GMT";
+  const m = n.match(/GMT([+-])(\d{2}):?(\d{2})?/);
+  return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] || 0)) : 0;
+}
+// "2026-10-27" + "10:30" (hora de Lisboa) → ms UTC
+function localMs(date: string, hm: string) {
+  const [y, mo, d] = date.split("-").map(Number), [h, mi] = hm.split(":").map(Number);
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  const t = guess - offsetMin(guess) * 60000;
+  return guess - offsetMin(t) * 60000;
+}
+const partsFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+function localParts(ms: number) {
+  const p = partsFmt.formatToParts(new Date(ms)).reduce((o: any, x) => (o[x.type] = x.value, o), {});
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+}
+const addDays = (d: string, n: number) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const weekday = (d: string) => { const w = new Date(d + "T12:00:00Z").getUTCDay(); return w === 0 ? 7 : w; };
+const DOW = ["", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo"];
+const MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+function longDate(ms: number) { const p = localParts(ms); const [y, m, d] = p.date.split("-").map(Number); return `${DOW[weekday(p.date)]}, ${d} de ${MES[m - 1]} de ${y}, às ${p.time.replace(":", "h")}`; }
+const ymdUtc = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z"; // 20261027T093000Z
+
+/* ---------------- Zoho Calendar ---------------- */
+type Cfg = Record<string, any>;
+// o Zoho não aceita o "@" do uid codificado (%40): devolve 404 e o evento não é atualizado nem apagado
+const zuid = (u: string) => encodeURIComponent(u).replace(/%40/g, "@");
+async function zcfg(): Promise<Cfg> { const { data } = await admin.from("zoho_config").select("*").eq("id", 1).single(); return data || {}; }
+async function zToken(c: Cfg) {
+  if (c.access_token && c.access_expires && new Date(c.access_expires).getTime() > Date.now() + 60000) return c.access_token as string;
+  if (!c.refresh_token) throw new Error("Zoho Calendar não está ligado.");
+  const r = await fetch(`${ACCOUNTS}/oauth/v2/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "refresh_token", client_id: c.client_id, client_secret: c.client_secret, refresh_token: c.refresh_token }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Error(j.error ? `Zoho: ${j.error}` : `Zoho respondeu ${r.status}`);
+  const exp = new Date(Date.now() + (Number(j.expires_in) || 3600) * 1000).toISOString();
+  await admin.from("zoho_config").update({ access_token: j.access_token, access_expires: exp }).eq("id", 1);
+  c.access_token = j.access_token; c.access_expires = exp;
+  return j.access_token as string;
+}
+async function zoho(c: Cfg, method: string, path: string, eventdata?: unknown, extra: Record<string, string> = {}) {
+  const tok = await zToken(c);
+  const url = `${ZAPI}${path}${eventdata ? `${path.includes("?") ? "&" : "?"}eventdata=${encodeURIComponent(JSON.stringify(eventdata))}` : ""}`;
+  const r = await fetch(url, { method, headers: { Authorization: `Zoho-oauthtoken ${tok}`, ...extra } });
+  const text = await r.text(); let j: any = {}; try { j = text ? JSON.parse(text) : {}; } catch { j = { raw: text }; }
+  return { ok: r.ok, status: r.status, body: j };
+}
+// "20261027" · "20261027T100000Z" · "20261027T100000+0100"
+function zTime(s: string, allday: boolean, isEnd: boolean): number | null {
+  if (!s) return null;
+  const m = String(s).match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z|[+-]\d{2}:?\d{2})?)?$/);
+  if (!m) return null;
+  const date = `${m[1]}-${m[2]}-${m[3]}`;
+  if (allday || !m[4]) return localMs(isEnd ? addDays(date, 1) : date, "00:00");
+  if (m[7] && m[7] !== "Z") { const sg = m[7][0] === "-" ? -1 : 1, hh = Number(m[7].slice(1, 3)), mm = Number(m[7].slice(-2)); return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - sg * (hh * 60 + mm) * 60000; }
+  if (m[7] === "Z") return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  return localMs(date, `${m[4]}:${m[5]}`);
+}
+let busyCache: { at: number; key: string; data: { s: number; e: number; allday: boolean }[] } | null = null;
+let calCache: { at: number; list: any[] } | null = null;
+async function zCalendars(c: Cfg) {
+  if (calCache && Date.now() - calCache.at < 600000) return calCache.list;
+  const r = await zoho(c, "GET", "/calendars");
+  const list = (r.body?.calendars || []).filter((x: any) => x.uid).map((x: any) => ({ uid: x.uid, name: x.name, isdefault: !!x.isdefault, freebusy: x.include_infreebusy !== false }));
+  if (r.ok) calCache = { at: Date.now(), list };
+  return list;
+}
+// calendário onde ficam as reuniões aceites: o escolhido, senão o principal da conta
+async function meetingCal(c: Cfg, cfg: any) {
+  if (cfg.meeting_calendar_uid) return cfg.meeting_calendar_uid as string;
+  const l = await zCalendars(c);
+  return (l.find((x: any) => x.isdefault) || l.find((x: any) => x.freebusy) || { uid: c.calendar_uid }).uid as string;
+}
+async function zohoBusy(fromDate: string, toDate: string, cfg: any) {
+  const key = `${fromDate}|${toDate}|${(cfg.busy_calendars || []).join(",")}`;
+  if (busyCache && busyCache.key === key && Date.now() - busyCache.at < 90000) return busyCache.data;
+  const c = await zcfg();
+  if (!c.refresh_token) return [];
+  const all = await zCalendars(c);
+  const list = cfg.busy_calendars?.length ? all.filter((x: any) => cfg.busy_calendars.includes(x.uid)) : all.filter((x: any) => x.freebusy);
+  const out: { s: number; e: number; allday: boolean }[] = [];
+  for (const cal of list) {
+    for (let a = fromDate; a <= toDate; a = addDays(a, 30)) {
+      const b = addDays(a, 29) < toDate ? addDays(a, 29) : toDate;
+      const range = JSON.stringify({ start: a.replaceAll("-", ""), end: b.replaceAll("-", "") });
+      const r = await zoho(c, "GET", `/calendars/${encodeURIComponent(cal.uid)}/events?range=${encodeURIComponent(range)}`);
+      if (!r.ok) continue;
+      for (const ev of r.body?.events || []) {
+        if (ev.transparency === 1 || ev.transparency === "1" || ev.isfree === true) continue;
+        const allday = !!ev.isallday;
+        const s = zTime(ev.dateandtime?.start, allday, false), e = zTime(ev.dateandtime?.end, allday, true);
+        if (s != null && e != null) out.push({ s, e: Math.max(e, s + 60000), allday });
+      }
+    }
+  }
+  busyCache = { at: Date.now(), key, data: out };
+  return out;
+}
+
+/* ---------------- disponibilidade ---------------- */
+async function bcfg() { const { data } = await admin.from("booking_config").select("*").eq("id", 1).single(); return data as any; }
+async function computeSlots(cfg: any, duration: number, opts: { ignoreId?: string; staff?: boolean; from?: string } = {}) {
+  const now = Date.now();
+  const today = localParts(now).date;
+  const earliest = opts.staff ? now : now + (Number(cfg.min_notice_hours) || 0) * 3600000;
+  const from = opts.from && opts.from > today ? opts.from : today;
+  const to = addDays(today, Math.max(1, Number(cfg.horizon_days) || 30));
+  const buf = (Number(cfg.buffer_min) || 0) * 60000, step = Math.max(5, Number(cfg.step_min) || 30) * 60000, dur = duration * 60000;
+  const fromMs = localMs(from, "00:00"), toMs = localMs(addDays(to, 1), "00:00");
+  const [{ data: blocks }, { data: reqs }] = await Promise.all([
+    admin.from("booking_blocks").select("*").lt("starts_at", new Date(toMs).toISOString()).gt("ends_at", new Date(fromMs).toISOString()),
+    admin.from("booking_requests").select("id,status,starts_at,ends_at,proposed_starts_at,proposed_ends_at").in("status", ["pendente", "aceite", "proposto"]).gte("ends_at", new Date(fromMs - 86400000).toISOString()),
+  ]);
+  let zErr = "";
+  let zb: { s: number; e: number; allday: boolean }[] = [];
+  try { zb = await zohoBusy(from, to, cfg); } catch (e) { zErr = String((e as Error).message || e); }
+  const busy: [number, number][] = [];
+  for (const z of zb) { if (z.allday && !cfg.block_allday) continue; busy.push(z.allday ? [z.s, z.e] : [z.s - buf, z.e + buf]); }
+  for (const b of blocks || []) if (b.kind === "bloqueio") busy.push([Date.parse(b.starts_at), Date.parse(b.ends_at)]);
+  for (const r of reqs || []) {
+    if (r.id === opts.ignoreId) continue;
+    const s = r.status === "proposto" && r.proposed_starts_at ? r.proposed_starts_at : r.starts_at, e = r.status === "proposto" && r.proposed_ends_at ? r.proposed_ends_at : r.ends_at;
+    busy.push([Date.parse(s) - buf, Date.parse(e) + buf]);
+  }
+  const extras = (blocks || []).filter((b: any) => b.kind === "extra").map((b: any) => [Date.parse(b.starts_at), Date.parse(b.ends_at)] as [number, number]);
+  const days: { date: string; slots: string[] }[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const wins: [number, number][] = [];
+    for (const [a, b] of (cfg.weekly?.[String(weekday(d))] || []) as [string, string][]) { if (a && b) wins.push([localMs(d, a), localMs(d, b)]); }
+    const d0 = localMs(d, "00:00"), d1 = localMs(addDays(d, 1), "00:00");
+    for (const [a, b] of extras) if (a < d1 && b > d0) wins.push([Math.max(a, d0), Math.min(b, d1)]);
+    const set = new Set<number>();
+    for (const [a, b] of wins) {
+      for (let t = a; t + dur <= b; t += step) {
+        if (t < earliest) continue;
+        if (busy.some(([s, e]) => t < e && t + dur > s)) continue;
+        set.add(t);
+      }
+    }
+    const slots = [...set].sort((x, y) => x - y).map((t) => localParts(t).time);
+    if (slots.length) days.push({ date: d, slots });
+  }
+  return { days, zoho_error: zErr || null };
+}
+async function slotFree(cfg: any, startMs: number, duration: number, opts: { ignoreId?: string; staff?: boolean } = {}) {
+  const p = localParts(startMs);
+  const r = await computeSlots(cfg, duration, { ...opts, from: p.date });
+  return !!r.days.find((d) => d.date === p.date)?.slots.includes(p.time);
+}
+
+/* ---------------- emails (Brevo) ---------------- */
+function mailHtml(title: string, paras: string[], btn?: { href: string; label: string }, btn2?: { href: string; label: string }) {
+  return `<!doctype html><html lang="pt-PT"><body style="margin:0;background:#f4f2ec;font-family:Arial,Helvetica,sans-serif;color:#1b1b1d">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f2ec;padding:28px 12px"><tr><td align="center">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-top:6px solid #FCCB00">
+  <tr><td style="padding:28px 28px 8px"><div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#7a786f">Are&amp;Be</div>
+  <h1 style="font-size:22px;line-height:1.25;margin:10px 0 6px">${title}</h1></td></tr>
+  <tr><td style="padding:0 28px 8px;font-size:15.5px;line-height:1.6">${paras.map((p) => `<p style="margin:0 0 14px">${p}</p>`).join("")}</td></tr>
+  ${btn ? `<tr><td style="padding:4px 28px 8px"><a href="${btn.href}" style="display:inline-block;background:#FCCB00;color:#08080a;text-decoration:none;font-weight:bold;padding:13px 22px">${btn.label}</a>${btn2 ? `&nbsp;&nbsp;<a href="${btn2.href}" style="display:inline-block;color:#1b1b1d;text-decoration:underline;padding:13px 4px">${btn2.label}</a>` : ""}</td></tr>` : ""}
+  <tr><td style="padding:18px 28px 26px;font-size:13px;color:#7a786f">Are&amp;Be · areandbe.pt</td></tr></table></td></tr></table></body></html>`;
+}
+function b64(s: string) { const b = new TextEncoder().encode(s); let x = ""; for (const c of b) x += String.fromCharCode(c); return btoa(x); }
+function ics(r: any, cfg: any, method: "REQUEST" | "CANCEL" = "REQUEST") {
+  const loc = r.format === "Presencial" ? (cfg.address || "") : r.format === "Videochamada" ? (cfg.video_link || "Videochamada") : r.format || "";
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Are&Be//Reunioes//PT", `METHOD:${method === "CANCEL" ? "CANCEL" : "PUBLISH"}`, "BEGIN:VEVENT",
+    `UID:${r.id}@areandbe.pt`, `DTSTAMP:${ymdUtc(Date.now())}`, `DTSTART:${ymdUtc(Date.parse(r.starts_at))}`, `DTEND:${ymdUtc(Date.parse(r.ends_at))}`,
+    `SUMMARY:Reunião com a Are&Be`, `LOCATION:${String(loc).replace(/[,;]/g, " ")}`, `DESCRIPTION:${String(r.topic || "Reunião").replace(/[,;\n]/g, " ")}`,
+    method === "CANCEL" ? "STATUS:CANCELLED" : "STATUS:CONFIRMED", "END:VEVENT", "END:VCALENDAR"];
+  return L.join("\r\n");
+}
+async function sendMail(cfg: any, to: { email: string; name?: string }[], subject: string, html: string, attach?: { name: string; content: string }) {
+  const key = Deno.env.get("BREVO_API_KEY");
+  if (!key) throw new Error("Falta a chave do Brevo.");
+  const sender = { email: cfg.sender_email || "mariana.morado@areandbe.pt", name: cfg.sender_name || "Are&Be" };
+  const r = await fetch(`${BREVO}/smtp/email`, {
+    method: "POST", headers: { "api-key": key, accept: "application/json", "content-type": "application/json" },
+    body: JSON.stringify({ sender, replyTo: sender, to, subject, htmlContent: html, ...(attach ? { attachment: [attach] } : {}) }),
+  });
+  if (!r.ok) throw new Error(`Brevo ${r.status}: ${(await r.text()).slice(0, 200)}`);
+}
+const fmtLabel = (r: any, cfg: any) => r.format === "Videochamada" ? `Videochamada${cfg.video_link ? ` — <a href="${esc(cfg.video_link)}">${esc(cfg.video_link)}</a>` : " (enviamos o link antes da reunião)"}`
+  : r.format === "Presencial" ? `Presencial${cfg.address ? ` — ${esc(cfg.address)}` : ""}` : esc(r.format || "");
+const first = (n: string) => esc(String(n || "").trim().split(/\s+/)[0]);
+const manage = (r: any) => `${PAGE}?t=${r.token}`;
+
+async function mailClient(kind: "recebido" | "aceite" | "recusado" | "proposto" | "cancelado", r: any, cfg: any) {
+  const when = longDate(Date.parse(kind === "proposto" ? r.proposed_starts_at : r.starts_at));
+  const dur = Math.round((Date.parse(r.ends_at) - Date.parse(r.starts_at)) / 60000);
+  const note = r.response_note ? `<i>“${esc(r.response_note)}”</i>` : "";
+  let subject = "", html = "", att: any;
+  if (kind === "recebido") {
+    subject = "Recebemos o seu pedido de reunião";
+    html = mailHtml("Pedido de reunião recebido", [`Olá ${first(r.name)},`, `Recebemos o seu pedido para <b>${when}</b> (${dur} min). Vamos confirmar a disponibilidade e respondemos-lhe por email muito em breve.`, "O horário fica reservado para si enquanto confirmamos."], { href: manage(r), label: "Ver ou alterar o pedido" });
+  } else if (kind === "aceite") {
+    subject = "Reunião confirmada · Are&Be";
+    html = mailHtml("A reunião está confirmada", [`Olá ${first(r.name)},`, `Está combinado: <b>${when}</b> (${dur} min).`, `Formato: ${fmtLabel(r, cfg)}`, note, "Juntámos o convite em anexo para o adicionar ao seu calendário. Até breve!"].filter(Boolean), { href: manage(r), label: "Ver detalhes ou cancelar" });
+    att = { name: "reuniao-areandbe.ics", content: b64(ics(r, cfg)) };
+  } else if (kind === "recusado") {
+    subject = "O seu pedido de reunião · Are&Be";
+    html = mailHtml("Não conseguimos neste horário", [`Olá ${first(r.name)},`, `Infelizmente não nos é possível reunir em <b>${when}</b>.`, note, "Pode escolher outro horário que lhe dê jeito:"].filter(Boolean), { href: `${PAGE}?t=${r.token}&outro=1`, label: "Escolher outro horário" });
+  } else if (kind === "proposto") {
+    subject = "Propomos outro horário para a reunião · Are&Be";
+    html = mailHtml("Pode ser noutro horário?", [`Olá ${first(r.name)},`, `O horário que escolheu já não está disponível. Propomos <b>${when}</b> (${dur} min).`, note, "Confirme com um clique, ou escolha outro horário que lhe dê mais jeito."].filter(Boolean), { href: `${PAGE}?t=${r.token}&confirmar=1`, label: "Confirmar este horário" }, { href: `${PAGE}?t=${r.token}&outro=1`, label: "Escolher outro" });
+  } else {
+    subject = "Reunião cancelada · Are&Be";
+    html = mailHtml("A reunião foi cancelada", [`Olá ${first(r.name)},`, `A reunião de <b>${when}</b> foi cancelada.`, note, "Se quiser, pode marcar outro horário:"].filter(Boolean), { href: PAGE + `?nome=${encodeURIComponent(r.name)}&email=${encodeURIComponent(r.email)}`, label: "Marcar outro horário" });
+    att = { name: "reuniao-areandbe.ics", content: b64(ics(r, cfg, "CANCEL")) };
+  }
+  await sendMail(cfg, [{ email: r.email, name: r.name }], subject, html, att);
+}
+async function safeMail(fn: () => Promise<void>, id: string) {
+  try { await fn(); await admin.from("booking_requests").update({ email_error: null }).eq("id", id); return null; }
+  catch (e) { const m = String((e as Error).message || e).slice(0, 400); await admin.from("booking_requests").update({ email_error: m }).eq("id", id); return m; }
+}
+
+/* ---------------- notificações à equipa ---------------- */
+async function notifyTeam(title: string, body: string, cfg: any) {
+  const { data: ps } = await admin.from("profiles").select("id,role,status").eq("status", "ativo").eq("role", "admin");
+  const rows = (ps || []).map((p: any) => ({ user_id: p.id, kind: "reuniao", title, body, url: "#/hoje" }));
+  if (rows.length) await admin.from("notifications").insert(rows);
+  if (cfg.notify_email) { try { await sendMail(cfg, [{ email: cfg.notify_email }], title, mailHtml(esc(title), [esc(body)], { href: `${APP}/#/hoje`, label: "Abrir na plataforma" })); } catch { /* opcional */ } }
+}
+async function logPush(id: string, entry: Record<string, unknown>) {
+  const { data } = await admin.from("booking_requests").select("log").eq("id", id).single();
+  const log = [...((data?.log as any[]) || []), { at: new Date().toISOString(), ...entry }].slice(-40);
+  await admin.from("booking_requests").update({ log, updated_at: new Date().toISOString() }).eq("id", id);
+}
+
+/* ---------------- aceitar: Zoho + CRM + email ---------------- */
+async function doAccept(r: any, cfg: any, by: string | null) {
+  const c = await zcfg();
+  let zoho_uid: string | null = r.zoho_uid, zoho_etag: string | null = r.zoho_etag, zoho_error: string | null = null, zoho_cal: string | null = null;
+  let dealId: string | null = null;
+  try { const { data } = await admin.rpc("booking_attach_deal", { p_id: r.id }); dealId = data as any; } catch { /* segue */ }
+  if (c.refresh_token) {
+    const info = [r.company && `Entidade: ${r.company}`, `Contacto: ${r.name}`, r.email && `Email: ${r.email}`, r.phone && `Telefone: ${r.phone}`, r.format && `Formato: ${r.format}`, r.topic && `Assunto: ${r.topic}`, r.message && `Mensagem: ${r.message}`, "", dealId ? `Oportunidade: ${APP}/#/oportunidade/${dealId}` : `${APP}/#/hoje`].filter((x) => x !== null && x !== undefined && x !== false).join(NL);
+    const data: any = { title: `Reunião: ${r.name}${r.company ? ` · ${r.company}` : ""}`, dateandtime: { start: ymdUtc(Date.parse(r.starts_at)), end: ymdUtc(Date.parse(r.ends_at)), timezone: TZ }, description: info };
+    const loc = r.format === "Presencial" ? cfg.address : r.format === "Videochamada" ? cfg.video_link : null;
+    if (loc) data.location = loc;
+    try {
+      if (zoho_uid) { await removeZoho(r); zoho_uid = null; zoho_etag = null; }
+      zoho_cal = await meetingCal(c, cfg);
+      const cal = encodeURIComponent(zoho_cal);
+      const z = await zoho(c, "POST", `/calendars/${cal}/events`, data);
+      const ev = Array.isArray(z.body?.events) ? z.body.events[0] : null;
+      if (!z.ok || !ev?.uid) throw new Error(`Zoho (${z.status}): ${JSON.stringify(z.body).slice(0, 200)}`);
+      zoho_uid = ev.uid; zoho_etag = String(ev.etag ?? "");
+      busyCache = null;
+    } catch (e) { zoho_error = String((e as Error).message || e).slice(0, 400); }
+  } else zoho_error = "Zoho Calendar não está ligado.";
+  await admin.from("booking_requests").update({ status: "aceite", handled_by: by, handled_at: new Date().toISOString(), zoho_uid, zoho_etag, zoho_error, zoho_calendar_uid: zoho_cal, proposed_starts_at: null, proposed_ends_at: null }).eq("id", r.id);
+  const { data: fresh } = await admin.from("booking_requests").select("*").eq("id", r.id).single();
+  const mailErr = await safeMail(() => mailClient("aceite", fresh, cfg), r.id);
+  return { zoho_error, email_error: mailErr, deal_id: dealId };
+}
+async function removeZoho(r: any) {
+  if (!r.zoho_uid) return;
+  try {
+    const c = await zcfg(); if (!c.refresh_token) return;
+    const cal = encodeURIComponent(r.zoho_calendar_uid || c.calendar_uid);
+    let z = await zoho(c, "DELETE", `/calendars/${cal}/events/${zuid(r.zoho_uid)}`, undefined, r.zoho_etag ? { etag: String(r.zoho_etag) } : {});
+    if (!z.ok && z.status !== 404) {
+      const g = await zoho(c, "GET", `/calendars/${cal}/events/${zuid(r.zoho_uid)}`);
+      const cur = Array.isArray(g.body?.events) ? g.body.events[0] : null;
+      if (cur?.etag) z = await zoho(c, "DELETE", `/calendars/${cal}/events/${zuid(r.zoho_uid)}`, undefined, { etag: String(cur.etag) });
+    }
+    busyCache = null;
+  } catch { /* ignora */ }
+  await admin.from("booking_requests").update({ zoho_uid: null, zoho_etag: null }).eq("id", r.id);
+}
+
+/* ---------------- pedidos ---------------- */
+const clean = (v: unknown, n: number) => { const s = String(v ?? "").trim().slice(0, n); return s || null; };
+const publicView = (r: any) => ({ status: r.status, name: r.name, email: r.email, company: r.company, topic: r.topic, format: r.format, starts_at: r.starts_at, ends_at: r.ends_at, proposed_starts_at: r.proposed_starts_at, proposed_ends_at: r.proposed_ends_at, response_note: r.response_note, duration: Math.round((Date.parse(r.ends_at) - Date.parse(r.starts_at)) / 60000) });
+async function byToken(t: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(String(t || ""))) throw new HttpError(404, "Pedido não encontrado.");
+  const { data } = await admin.from("booking_requests").select("*").eq("token", t).maybeSingle();
+  if (!data) throw new HttpError(404, "Pedido não encontrado.");
+  return data;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  let body: any = {}; try { body = await req.json(); } catch { /* vazio */ }
+  const action = String(body.action || "");
+  try {
+    const cfg = await bcfg();
+    const durations: number[] = (cfg.durations || [30]).map(Number).filter((n: number) => n >= 10 && n <= 240);
+    const durOk = (n: unknown) => durations.includes(Number(n)) ? Number(n) : durations[0] || 30;
+
+    /* ----- públicas ----- */
+    if (action === "config") {
+      return json({ enabled: cfg.enabled, title: cfg.title, intro: cfg.intro, durations, formats: cfg.formats || [], address: cfg.address || null, horizon_days: cfg.horizon_days });
+    }
+    if (action === "slots") {
+      if (!cfg.enabled) return json({ days: [] });
+      const { days } = await computeSlots(cfg, durOk(body.duration), { ignoreId: body.token ? (await byToken(body.token)).id : undefined });
+      return json({ days, tz: TZ });
+    }
+    if (action === "request") {
+      if (!cfg.enabled) throw new HttpError(400, "As marcações estão fechadas de momento. Escreva-nos para hello@areandbe.pt.");
+      if (body.website) return json({ ok: true }); // armadilha anti-spam
+      const name = clean(body.name, 150), email = (clean(body.email, 200) || "").toLowerCase();
+      if (!name || name.length < 2) throw new HttpError(400, "Indique o seu nome.");
+      if (!/^[^@\s]+@[^@\s]+[.][^@\s]+$/.test(email)) throw new HttpError(400, "O email não parece válido.");
+      if (!body.consent) throw new HttpError(400, "Falta autorizar o contacto.");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.date)) || !/^\d{2}:\d{2}$/.test(String(body.time))) throw new HttpError(400, "Escolha o dia e a hora.");
+      const dur = durOk(body.duration), s = localMs(body.date, body.time);
+      const since = new Date(Date.now() - 86400000).toISOString();
+      const [{ count: nAll }, { count: nMe }] = await Promise.all([
+        admin.from("booking_requests").select("id", { count: "exact", head: true }).gte("created_at", since),
+        admin.from("booking_requests").select("id", { count: "exact", head: true }).gte("created_at", since).eq("email", email),
+      ]);
+      if ((nAll || 0) >= 60) throw new HttpError(429, "Muitos pedidos hoje. Escreva-nos para hello@areandbe.pt.");
+      if ((nMe || 0) >= 4) throw new HttpError(429, "Já recebemos os seus pedidos. Respondemos-lhe em breve.");
+      let old: any = null;
+      if (body.replaces) { old = await byToken(body.replaces); }
+      if (!(await slotFree(cfg, s, dur, { ignoreId: old?.id }))) throw new HttpError(409, "Esse horário acabou de ficar ocupado. Escolha outro, por favor.");
+      const format = (cfg.formats || []).includes(body.format) ? body.format : null;
+      const row = {
+        name, email, phone: clean(body.phone, 40), company: clean(body.company, 200), topic: clean(body.topic, 200), format, message: clean(body.message, 3000),
+        starts_at: new Date(s).toISOString(), ends_at: new Date(s + dur * 60000).toISOString(),
+        source: clean(body.source, 60), campaign: clean(body.campaign, 150), utm: body.utm && typeof body.utm === "object" ? body.utm : null,
+        deal_id: old?.deal_id || null, log: [{ at: new Date().toISOString(), what: "pedido", by: "cliente" }],
+      };
+      const { data: r, error } = await admin.from("booking_requests").insert(row).select().single();
+      if (error) throw error;
+      if (old && ["pendente", "proposto", "aceite", "recusado"].includes(old.status)) {
+        await removeZoho(old);
+        await admin.from("booking_requests").update({ status: "cancelado", response_note: "Substituído por um novo pedido do cliente." }).eq("id", old.id);
+      }
+      if (!r.deal_id) {
+        const { data: d } = await admin.from("deals").select("id").ilike("client_email", email).not("stage", "in", "(adjudicado,recusado)").order("updated_at", { ascending: false }).limit(1).maybeSingle();
+        if (d) await admin.from("booking_requests").update({ deal_id: d.id }).eq("id", r.id);
+      }
+      await notifyTeam(old ? "Pedido de reunião alterado" : "Novo pedido de reunião", `${name}${row.company ? ` (${row.company})` : ""} · ${longDate(s)} · ${dur} min — aceitar, recusar ou sugerir outro horário`, cfg);
+      await safeMail(() => mailClient("recebido", r, cfg), r.id);
+      return json({ ok: true, token: r.token });
+    }
+    if (action === "view") { const r = await byToken(body.token); return json(publicView(r)); }
+    if (action === "client_accept") {
+      const r = await byToken(body.token);
+      if (r.status === "aceite") return json({ ok: true, ...publicView(r) });
+      if (r.status !== "proposto" || !r.proposed_starts_at) throw new HttpError(400, "Este pedido já não tem um horário por confirmar.");
+      if (Date.parse(r.proposed_starts_at) < Date.now()) throw new HttpError(400, "Este horário já passou. Escolha outro, por favor.");
+      await admin.from("booking_requests").update({ starts_at: r.proposed_starts_at, ends_at: r.proposed_ends_at }).eq("id", r.id);
+      const fresh = { ...r, starts_at: r.proposed_starts_at, ends_at: r.proposed_ends_at };
+      await doAccept(fresh, cfg, null);
+      await logPush(r.id, { what: "cliente confirmou o horário proposto", by: "cliente" });
+      await notifyTeam("Reunião confirmada pelo cliente", `${r.name}${r.company ? ` (${r.company})` : ""} aceitou ${longDate(Date.parse(fresh.starts_at))}. Já está no Zoho Calendar.`, cfg);
+      const { data: f2 } = await admin.from("booking_requests").select("*").eq("id", r.id).single();
+      return json({ ok: true, ...publicView(f2) });
+    }
+    if (action === "client_cancel") {
+      const r = await byToken(body.token);
+      if (["cancelado", "recusado"].includes(r.status)) return json({ ok: true, ...publicView(r) });
+      await removeZoho(r);
+      await admin.from("booking_requests").update({ status: "cancelado", response_note: null }).eq("id", r.id);
+      await logPush(r.id, { what: "cancelado pelo cliente", by: "cliente" });
+      await notifyTeam("Reunião cancelada pelo cliente", `${r.name}${r.company ? ` (${r.company})` : ""} cancelou ${longDate(Date.parse(r.starts_at))}.`, cfg);
+      const { data: f2 } = await admin.from("booking_requests").select("*").eq("id", r.id).single();
+      return json({ ok: true, ...publicView(f2) });
+    }
+
+    /* ----- interna ----- */
+    if (action === "probe") {
+      const c = await zcfg();
+      if (req.headers.get("x-zoho-secret") !== c.hook_secret) throw new HttpError(401, "Sem acesso.");
+      const today = localParts(Date.now()).date;
+      const cals = await zCalendars(c);
+      const busy = await zohoBusy(today, addDays(today, Number(body.days) || 14), cfg);
+      const s = await computeSlots(cfg, durOk(body.duration));
+      return json({ calendars: cals, meeting: await meetingCal(c, cfg), busy: busy.slice(0, 30).map((b) => ({ s: new Date(b.s).toISOString(), e: new Date(b.e).toISOString(), allday: b.allday })), slots: s.days.slice(0, 5), zoho_error: s.zoho_error });
+    }
+
+    if (action === "selftest") {
+      const c = await zcfg();
+      if (req.headers.get("x-zoho-secret") !== c.hook_secret) throw new HttpError(401, "Sem acesso.");
+      const out: Record<string, unknown> = {};
+      const cal = await meetingCal(c, cfg); out.calendar = cal;
+      const s = localMs(addDays(localParts(Date.now()).date, 200), "07:00");
+      const z = await zoho(c, "POST", `/calendars/${encodeURIComponent(cal)}/events`, { title: "Teste da página de marcação (apagar)", dateandtime: { start: ymdUtc(s), end: ymdUtc(s + 1800000), timezone: TZ } });
+      const ev = Array.isArray(z.body?.events) ? z.body.events[0] : null;
+      out.create = { status: z.status, uid: ev?.uid, start: ev?.dateandtime?.start, body: ev ? undefined : JSON.stringify(z.body).slice(0, 300) };
+      if (ev?.uid) { const d = await zoho(c, "DELETE", `/calendars/${encodeURIComponent(cal)}/events/${zuid(ev.uid)}`, undefined, { etag: String(ev.etag) }); out.delete = d.status; }
+      if (body.email) { try { await sendMail(cfg, [{ email: String(body.email) }], "Teste · página de marcação Are&Be", mailHtml("Os emails da página de marcação estão a funcionar", ["É assim que os clientes recebem a confirmação dos pedidos de reunião."])); out.mail = "ok"; } catch (e) { out.mail = String((e as Error).message); } }
+      return json(out);
+    }
+
+    /* ----- equipa ----- */
+    const auth = req.headers.get("authorization") || "";
+    const { data: u } = await admin.auth.getUser(auth.replace("Bearer ", ""));
+    if (!u?.user) throw new HttpError(401, "Sessão inválida.");
+    const { data: prof } = await admin.from("profiles").select("role,status,full_name").eq("id", u.user.id).maybeSingle();
+    if (prof?.status !== "ativo") throw new HttpError(403, "Sem acesso.");
+    const who = prof?.full_name || "equipa";
+
+    if (action === "staff_slots") {
+      const r = body.id ? (await admin.from("booking_requests").select("*").eq("id", body.id).single()).data : null;
+      const dur = Number(body.duration) || (r ? Math.round((Date.parse(r.ends_at) - Date.parse(r.starts_at)) / 60000) : durations[0]);
+      const out = await computeSlots(cfg, dur, { ignoreId: r?.id, staff: true });
+      return json(out);
+    }
+    if (action === "calendars") {
+      const c = await zcfg();
+      if (!c.refresh_token) return json({ connected: false, calendars: [] });
+      const list = await zCalendars(c);
+      return json({ connected: true, calendars: list, meeting: await meetingCal(c, cfg) });
+    }
+    if (action === "test_email") {
+      if (prof?.role !== "admin") throw new HttpError(403, "Só administradores.");
+      await sendMail(cfg, [{ email: u.user.email! }], "Teste · página de marcação", mailHtml("Os emails da página de marcação estão a funcionar", ["É assim que os clientes recebem a confirmação dos pedidos de reunião."]));
+      return json({ ok: true });
+    }
+    const { data: r } = await admin.from("booking_requests").select("*").eq("id", body.id).maybeSingle();
+    if (!r) throw new HttpError(404, "Pedido não encontrado.");
+    const note = clean(body.note, 1000);
+
+    if (action === "accept") {
+      if (r.status === "aceite") return json({ ok: true });
+      if (note) await admin.from("booking_requests").update({ response_note: note }).eq("id", r.id);
+      const res = await doAccept({ ...r, response_note: note }, cfg, u.user.id);
+      await logPush(r.id, { what: "aceite", by: who });
+      return json({ ok: true, ...res });
+    }
+    if (action === "decline") {
+      await removeZoho(r);
+      await admin.from("booking_requests").update({ status: "recusado", response_note: note, handled_by: u.user.id, handled_at: new Date().toISOString() }).eq("id", r.id);
+      await logPush(r.id, { what: "recusado", by: who });
+      const mailErr = body.notify === false ? null : await safeMail(() => mailClient("recusado", { ...r, response_note: note }, cfg), r.id);
+      return json({ ok: true, email_error: mailErr });
+    }
+    if (action === "propose") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.date)) || !/^\d{2}:\d{2}$/.test(String(body.time))) throw new HttpError(400, "Escolhe o dia e a hora.");
+      const dur = Number(body.duration) || Math.round((Date.parse(r.ends_at) - Date.parse(r.starts_at)) / 60000);
+      const s = localMs(body.date, body.time);
+      if (s < Date.now()) throw new HttpError(400, "Esse horário já passou.");
+      await removeZoho(r);
+      const patch = { status: "proposto", proposed_starts_at: new Date(s).toISOString(), proposed_ends_at: new Date(s + dur * 60000).toISOString(), response_note: note, handled_by: u.user.id, handled_at: new Date().toISOString() };
+      await admin.from("booking_requests").update(patch).eq("id", r.id);
+      await logPush(r.id, { what: `proposto ${body.date} ${body.time}`, by: who });
+      const mailErr = await safeMail(() => mailClient("proposto", { ...r, ...patch }, cfg), r.id);
+      return json({ ok: true, email_error: mailErr });
+    }
+    if (action === "cancel") {
+      await removeZoho(r);
+      await admin.from("booking_requests").update({ status: "cancelado", response_note: note, handled_by: u.user.id, handled_at: new Date().toISOString() }).eq("id", r.id);
+      await logPush(r.id, { what: "cancelado", by: who });
+      const mailErr = body.notify === false ? null : await safeMail(() => mailClient("cancelado", { ...r, response_note: note }, cfg), r.id);
+      return json({ ok: true, email_error: mailErr });
+    }
+    throw new HttpError(400, "Ação desconhecida.");
+  } catch (e) {
+    const st = e instanceof HttpError ? e.status : 500;
+    const m = e instanceof HttpError ? e.message : "Erro inesperado. Tente novamente ou escreva para hello@areandbe.pt.";
+    if (!(e instanceof HttpError)) console.log("erro", String((e as Error)?.message || e));
+    return json({ error: m }, st);
+  }
+});

@@ -59,7 +59,7 @@
   };
   document.addEventListener('click', function(e){
     var a = e.target.closest && e.target.closest('a[href]'); if(!a) return; var h = a.getAttribute('href') || '';
-    if(/^(mailto:|tel:)/i.test(h) || /bigin\.online\/.*bookings|wa\.me\/|contacto\.areandbe\.pt|contacto\.html/i.test(h)) window.arebeLead(a.textContent.trim().slice(0, 60));
+    if(/^(mailto:|tel:)/i.test(h) || /reuniao(\.html)?|wa\.me\/|contacto\.areandbe\.pt|contacto\.html/i.test(h)) window.arebeLead(a.textContent.trim().slice(0, 60));
   }, true);
   function banner(t){
     if(document.getElementById('arebe-cookies')) return;

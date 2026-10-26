@@ -84,7 +84,7 @@ Para atualizar a plataforma no futuro, arrasta de novo a pasta `site` para a ár
 
 ## Como funciona no dia a dia
 
-**Bigin = até o negócio fechar.** Quando um negócio passa a "Ganho", cria-se o projeto aqui e cola-se o link do negócio do Bigin.
+**CRM → Projeto.** Quando uma oportunidade é adjudicada no separador CRM, passa a projeto.
 
 | Página | Para quê |
 |---|---|
@@ -125,7 +125,7 @@ Nota: no plano gratuito, um projeto Supabase sem qualquer utilização durante 7
 
 - **Lidos** inclui quem marcou reunião (quem marca reunião leu). **Taxa de abertura** = lidos ÷ envios.
 - Ao mudar o estado, as datas preenchem-se sozinhas com o dia de hoje se estiverem vazias. Podes sempre corrigi-las na tabela.
-- **Importar CSV**: aceita ficheiros do Bigin (First Name, Last Name, Email, Account Name, Mobile) ou do Excel (Nome; Email; Empresa; Telemóvel; Categoria). Emails repetidos ou sem email válido são ignorados, e categorias novas no ficheiro são criadas automaticamente.
+- **Importar CSV**: aceita ficheiros exportados de um CRM (First Name, Last Name, Email, Account Name, Mobile) ou do Excel (Nome; Email; Empresa; Telemóvel; Categoria). Emails repetidos ou sem email válido são ignorados, e categorias novas no ficheiro são criadas automaticamente.
 - **Envio pelo Brevo:** em cada newsletter, "Preparar envio" (assunto, remetente e conteúdo: o link da página da newsletter ou o HTML colado) → "Enviar teste" → "Enviar agora" ou "Agendar". Os contactos "por enviar" passam a "enviado".
 - **Sincronizar com o Brevo** (também automático ao abrir a newsletter): quem abriu passa a "Lido"; quem não abriu 2 dias depois do envio passa a "Não lido"; emails devolvidos e cancelamentos ficam anotados. "Reunião marcada" nunca é alterado.
 - O plano gratuito do Brevo envia até **300 emails por dia** e acrescenta o logótipo do Brevo ao email. As aberturas são uma estimativa (alguns programas de email, como o Mail da Apple, abrem as imagens automaticamente).
