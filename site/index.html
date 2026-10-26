@@ -777,6 +777,7 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .mt-bar{height:8px;border-radius:99px;background:var(--card-2);overflow:hidden;margin-top:12px}.mt-bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
 .mt-kind{display:inline-flex}.mt-prevn{background:var(--card-2);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:13.5px}.mt-prevn summary{cursor:pointer;font-weight:600;font-size:13px}.mt-prevn p{white-space:pre-wrap;margin:8px 0 2px}
 .taxtbl tr.fsub td{font-size:12.5px;padding-top:3px;padding-bottom:3px}.taxtbl tr.fsub td:first-child{padding-left:22px;color:var(--muted)}
+.hoje-mais{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}.hoje-mais>summary{cursor:pointer;font-weight:600;font-size:13.5px;display:flex;gap:4px;align-items:baseline;flex-wrap:wrap}.hoje-mais>summary .faint{font-weight:400;font-size:12.5px}
 .mh{border-top:1px solid var(--line);padding:8px 0}.mh summary{cursor:pointer;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:14px}.mh summary .faint{font-size:12.5px}
 .ps-st{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .ps-ic{flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--accent-ink)}
@@ -971,7 +972,7 @@ const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persi
 
 let me = null, booted = false, lastLoad = 0, signingUp = false;
 const UI_KEY = 'areandbe-interno-ui';
-const UI_SAVED = ['projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
+const UI_SAVED = ['hojeMais','hojeCrmMais','projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
@@ -982,6 +983,8 @@ const state = {
   ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
 try{ const s = JSON.parse(localStorage.getItem(UI_KEY)||'{}'); UI_SAVED.forEach(k => { if(typeof s[k]==='string') state.ui[k] = s[k]; }); }catch(e){}
+// secções que abrem e fecham (ex.: "Restantes tarefas" n'O meu dia): o estado fica guardado
+document.addEventListener('toggle', e => { const d = e.target; if(d?.dataset?.uiOpen){ state.ui[d.dataset.uiOpen] = d.open ? '1' : ''; persistUI(); } }, true);
 function persistUI(){ try{ localStorage.setItem(UI_KEY, JSON.stringify(Object.fromEntries(UI_SAVED.map(k=>[k,state.ui[k]])))); }catch(e){} }
 const isAdmin = () => me?.role === 'admin' && me?.status === 'ativo';
 
@@ -1641,10 +1644,13 @@ function viewHoje(){
   const mineRow = x => taskRow(x, { assignee: !!x.assign_all });
   const nextDeals = state.deals.filter(d => DEAL_OPEN.includes(d.stage) && myDeal(d) && d.next_step_date && d.next_step_date <= wk)
     .sort((a,b) => a.next_step_date.localeCompare(b.next_step_date));
-  const crmCard = nextDeals.length ? `<div class="card"><h3>${icon('funnel')}CRM · próximos passos<a class="btn sm ghost" href="#/crm">Ver CRM</a></h3>
-    ${rowsOrEmpty(nextDeals, d => `<div class="row"><div class="t"><button class="link" data-act="edit-deal" data-id="${d.id}">${esc(d.name)}</button>
+  const dealRow = d => `<div class="row"><div class="t"><button class="link" data-act="edit-deal" data-id="${d.id}">${esc(d.name)}</button>
       <div class="s">${esc(d.client_name||'')}${d.next_step?` · ${esc(d.next_step)}`:''}</div></div>
-      <span class="chip" style="color:${stageColor(d.stage)}">${esc(label(DEAL_STAGES,d.stage))}</span>${dueChip(d.next_step_date)}</div>`, '')}</div>` : '';
+      <span class="chip" style="color:${stageColor(d.stage)}">${esc(label(DEAL_STAGES,d.stage))}</span>${dueChip(d.next_step_date)}</div>`;
+  const dNow = nextDeals.filter(d => d.next_step_date <= t), dSoon = nextDeals.filter(d => d.next_step_date > t);
+  const crmCard = nextDeals.length ? `<div class="card"><h3>${icon('funnel')}CRM · próximos passos<a class="btn sm ghost" href="#/crm">Ver CRM</a></h3>
+    ${dNow.length ? `<div class="sec-title">Atrasados e hoje · ${dNow.length}</div>${rowsOrEmpty(dNow, dealRow, '')}` : '<div class="empty">Nada para hoje.</div>'}
+    ${dSoon.length ? `<details class="hoje-mais" data-ui-open="hojeCrmMais" ${state.ui.hojeCrmMais === '1' ? 'open' : ''}><summary>Próximos 7 dias · ${dSoon.length}</summary>${rowsOrEmpty(dSoon, dealRow, '')}</details>` : ''}</div>` : '';
   return `
   <div class="top"><div><div class="eyebrow">${esc(dateTxt.charAt(0).toUpperCase()+dateTxt.slice(1))}</div><h1>${greet}, ${esc(firstName(me.full_name)||'')}</h1></div>
     <span class="sp"></span>
@@ -1658,8 +1664,10 @@ function viewHoje(){
     <div class="card"><h3>${icon('check')}As minhas tarefas<a class="btn sm ghost" href="#/tarefas">Ver todas</a></h3>
       ${late.length?`<div class="sec-title bad">Atrasadas · ${late.length}</div>${rowsOrEmpty(late, mineRow,'')}`:''}
       <div class="sec-title">Hoje</div>${rowsOrEmpty(today, mineRow,'Nada marcado para hoje.')}
-      ${soon.length?`<div class="sec-title">Próximos 7 dias</div>${rowsOrEmpty(soon, mineRow,'')}`:''}
-      ${later.length?`<div class="sec-title">Mais tarde / sem data</div>${rowsOrEmpty(later.slice(0,8), mineRow,'')}`:''}
+      ${soon.length || later.length ? `<details class="hoje-mais" data-ui-open="hojeMais" ${state.ui.hojeMais === '1' ? 'open' : ''}><summary>Restantes tarefas · ${soon.length + later.length}<span class="faint">${soon.length ? ` · ${soon.length} nos próximos 7 dias` : ''}</span></summary>
+        ${soon.length?`<div class="sec-title">Próximos 7 dias</div>${rowsOrEmpty(soon, mineRow,'')}`:''}
+        ${later.length?`<div class="sec-title">Mais tarde / sem data</div>${rowsOrEmpty(later.slice(0,8), mineRow,'')}${later.length > 8 ? `<a class="link u" href="#/tarefas" style="font-size:13px">Ver as outras ${later.length - 8} em Tarefas</a>` : ''}`:''}
+      </details>` : ''}
     </div>
     <div class="card"><h3>${icon('cal')}Próximos eventos <span class="faint" style="font-weight:500">· 3 semanas</span></h3>
       ${rowsOrEmpty(events, p => {
