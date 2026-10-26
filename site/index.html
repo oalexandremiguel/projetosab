@@ -205,6 +205,19 @@ dialog.gsdlg{width:min(640px,calc(100vw - 24px));padding:0;margin-top:10vh;align
 .chip.danger{background:var(--danger-soft);color:var(--danger)}
 .chip.warn{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-line)}
 .chip.ok{background:var(--ok-soft);color:var(--ok)}
+.msbar{height:3px;background:var(--line);border-radius:2px;margin-top:3px;overflow:hidden}.msbar i{display:block;height:100%;background:var(--accent)}
+.fbside{min-width:2300px}.fbside th.sm{font-size:10.5px;padding:4px 6px}.fbside .rv{background:rgba(252,203,0,.05)}.fbside th.mh{border-left:1px solid var(--line)}
+.fbside td.bin .fin-in{min-width:58px}.fbside td.rv{font-size:12.5px;white-space:nowrap}
+.ci-kpis{display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 12px;font-size:13px}.ci-kpis span{background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:4px 10px;color:var(--muted)}.ci-kpis b{color:var(--text)}.ci-kpis .warn b{color:var(--accent)}.ci-kpis .bad b{color:var(--danger)}
+.ci-filter{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.ci-filter .chip{cursor:pointer;border:1px solid var(--line)}.ci-filter .chip.on{background:var(--accent);color:var(--accent-ink)}
+.ci-tbl td{vertical-align:top}.ci-tbl tr.ci-m td{font-family:var(--mono);font-size:11.5px;color:var(--accent);padding-top:14px;border-top:0}
+.ci-tbl td.ci-d{white-space:nowrap;width:96px}.ci-tbl td.ci-d b{display:block;font-size:13px;text-transform:capitalize}.ci-tbl td.ci-d span{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.ci-tbl td.ci-d.today b{color:var(--accent)}.ci-tbl td.ci-d.late b{color:var(--danger)}
+.ci-tbl tr.ci-marco td{background:rgba(252,203,0,.04)}.ci-tbl tr.ci-marco .link .i{width:14px;height:14px;margin-right:4px;vertical-align:-2px;color:var(--accent)}
+.ci-tbl tr.ci-off{opacity:.45}.ci-tbl tr.ci-off .link{text-decoration:line-through}
+.ci-brief{white-space:pre-wrap;max-width:420px}
+@media (max-width:640px){.ci-tbl tr:not(.ci-m){display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--line)}.ci-tbl tr:not(.ci-m) td{border:0;padding:0}.ci-tbl td.ci-d{grid-column:1/-1;width:auto}.ci-tbl td.ci-d b,.ci-tbl td.ci-d span{display:inline;margin-right:6px}.ci-tbl tr:not(.ci-m) td:last-child{grid-column:2;grid-row:2/4;align-self:start}}
+.ci-st{background:var(--bg);border:1px solid var(--line-strong);border-radius:99px;padding:4px 8px;font-size:12px;color:var(--text)}.ci-st.ok{border-color:var(--ok);color:var(--ok)}.ci-st.warn{border-color:var(--accent);color:var(--accent)}.ci-st.info{border-color:var(--info);color:var(--info)}.ci-st.danger{border-color:var(--danger);color:var(--danger)}
 .bk-week{display:grid;gap:6px}
 .bk-week label{display:grid;grid-template-columns:90px 1fr;align-items:center;gap:10px;font-size:13.5px}
 .bk-dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:12px 0 0;font-size:14px}
@@ -914,6 +927,7 @@ const ICONS = {
   cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   ext:'<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>',
+  flag:'<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
   copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
@@ -980,7 +994,7 @@ const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persi
 
 let me = null, booted = false, lastLoad = 0, signingUp = false;
 const UI_KEY = 'areandbe-interno-ui';
-const UI_SAVED = ['hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
+const UI_SAVED = ['budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
@@ -988,7 +1002,7 @@ const state = {
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
   email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
-  ui:{ crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
+  ui:{ budView:'lado', crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
 try{ const s = JSON.parse(localStorage.getItem(UI_KEY)||'{}'); UI_SAVED.forEach(k => { if(typeof s[k]==='string') state.ui[k] = s[k]; }); }catch(e){}
 // secções que abrem e fecham (ex.: "Restantes tarefas" n'O meu dia): o estado fica guardado
@@ -1234,7 +1248,7 @@ async function loadAll(){
     ]);
     state.fin_history = fh.data || []; state.fin_invoices_hist = fi.data || []; state.fin_month_actuals = fa.data || [];
   }
-  { const [di, tl, br] = await Promise.all([sb.from('dup_ignores').select('*'), sb.from('tracking_links').select('*').order('created_at', { ascending: false }), sb.from('billing_requests').select('*').order('created_at', { ascending: false })]); state.dup_ignores = di.data || []; state.tracking_links = tl.data || []; state.billing_requests = br.data || []; }
+  { const [di, tl, br, ci] = await Promise.all([sb.from('dup_ignores').select('*'), sb.from('tracking_links').select('*').order('created_at', { ascending: false }), sb.from('billing_requests').select('*').order('created_at', { ascending: false }), sb.from('campaign_items').select('*').order('item_date', { ascending: true, nullsFirst: false })]); state.dup_ignores = di.data || []; state.tracking_links = tl.data || []; state.billing_requests = br.data || []; state.campaign_items = ci.data || []; }
   try{ await bkReload(); }catch(e){ state.booking_requests = state.booking_requests || []; }
   DATA_REV++;
   if(!isAdmin()){
@@ -1727,7 +1741,7 @@ function viewProjetos(){
       else if(admin && (f.bPrice || f.bCost)) marginCell = `<span class="money ${f.bMargin<0?'neg':''}">${eur(f.bMargin)}</span> <span class="faint mono" style="font-size:11px">orç.</span>`;
       return `<a class="prow" href="#/projeto/${p.id}">
         <div><div class="n">${esc(p.name)}</div><div class="c">${esc(p.client_name)}${p.client_contact?` · ${esc(p.client_contact)}`:''}${(p.client_phone||contact(p.contact_id)?.phone)?` · ${esc(p.client_phone||contact(p.contact_id)?.phone)}`:''}</div></div>
-        <div class="hide-sm"><span class="chip ${PS_CHIP[p.status]}">${esc(label(PROJECT_STATUS,p.status))}</span></div>
+        <div class="hide-sm"><span class="chip ${PS_CHIP[p.status]}">${esc(label(PROJECT_STATUS,p.status))}</span>${isCampaign(p) ? ' <span class="chip info">Campanha</span>' : ''}</div>
         <div class="hide-sm c">${p.event_date?fmtDate(p.event_date):'—'}</div>
         <div class="hide-sm c">${ts.length?`${done}/${ts.length}<div class="bar-mini"><i style="width:${done/ts.length*100}%"></i></div>`:'—'}</div>
         <div class="hide-md hide-sm">${ownerAv(p)}</div>
@@ -1847,7 +1861,7 @@ function viewProjeto(id){
 
   return `
   <a class="crumb" href="#/projetos">${icon('back')}Projetos</a>
-  <div class="top"><div><h1>${esc(p.name)}</h1><div class="sub">${clientLabel}${p.business_line?` · ${esc(p.business_line)}`:''}</div></div><span class="sp"></span>
+  <div class="top"><div><h1>${esc(p.name)}</h1><div class="sub">${clientLabel}${p.business_line?` · ${esc(p.business_line)}`:''} · <span class="chip ${isCampaign(p) ? 'info' : ''}">${isCampaign(p) ? 'Campanha de criadores' : 'Evento'}</span></div></div><span class="sp"></span>
     <select class="pstatus" data-act="proj-status" data-id="${p.id}" aria-label="Estado do projeto">${PROJECT_STATUS.map(([v,l])=>`<option value="${v}" ${p.status===v?'selected':''}>${l}</option>`).join('')}</select>
     <button class="btn" data-act="edit-project" data-id="${p.id}">${icon('edit')}Editar</button></div>
   <div class="pd">
@@ -1856,7 +1870,7 @@ function viewProjeto(id){
         <button class="btn sm" data-act="new-task" data-project="${p.id}">${icon('plus')}Tarefa</button></h3>
         ${rowsOrEmpty(tasks, t => taskRow(t,{project:false}), 'Sem tarefas. As tarefas criadas aqui aparecem também no separador Tarefas.')}
       </div>
-      ${planCard(p)}
+      ${isCampaign(p) ? campaignCard(p) : planCard(p)}
       ${filesCard(p)}
       ${admin ? budgetCard(p, f) : ''}
     </div>
@@ -2387,7 +2401,7 @@ function projectForm(p, defaults={}){
   const cts0 = c0 && !p ? contactsOf(c0.id) : [];
   const values = p
     ? { ...p, client_name: c0?.name || p.client_name, owner: p.owner_all ? ALL : (p.owner_id || me.id) }
-    : { status:'preparacao', owner: me.id, client_name: c0?.name || '', client_id: c0?.id || '',
+    : { status:'preparacao', project_type:'evento', owner: me.id, client_name: c0?.name || '', client_id: c0?.id || '',
         ...(cts0.length === 1 ? { client_contact: cts0[0].name, contact_id: cts0[0].id, client_email: cts0[0].email || '', client_phone: cts0[0].phone || '' } : {}) };
   openForm({
     title: p ? 'Editar projeto' : 'Novo projeto',
@@ -2408,6 +2422,7 @@ function projectForm(p, defaults={}){
         onPick: (it, form) => { const c = contact(it.id); form.elements.client_email.value = c?.email || ''; form.elements.client_phone.value = c?.phone || ''; } },
       { name:'client_email', label:'Email do contacto', type:'email', half:true, hint:'Usado para enviar o formulário de satisfação.' },
       { name:'client_phone', label:'Telemóvel', type:'tel', half:true, placeholder:'Ex.: 912 345 678' },
+      { name:'project_type', label:'Tipo de projeto', type:'select', options:[['evento','Evento · planificação por dia e roadbook'],['campanha','Campanha de criadores · alinhamento de conteúdos']], half:true },
       { name:'business_line', label:'Linha de negócio', type:'select', empty:'—', options:LINES.map(l=>[l,l]), half:true },
       { name:'event_date', label:'Data do evento / entrega', type:'date', half:true },
       { name:'location', label:'Local', half:true },
@@ -2423,7 +2438,7 @@ function projectForm(p, defaults={}){
         name:v.name, client_id: cl?.id || null, client_name: cl?.name || v.client_name,
         contact_id: ct?.id || null, client_contact: ct?.name || v.client_contact, client_email: v.client_email || ct?.email || null, client_phone: v.client_phone || ct?.phone || null,
         business_line:v.business_line, event_date:v.event_date, location:v.location, status:v.status,
-        notes:v.notes,
+        notes:v.notes, project_type: v.project_type || 'evento',
         owner_all: v.owner === ALL, owner_id: v.owner === ALL ? null : (v.owner || null),
       };
       const r = await save('projects', vals, p?.id);
@@ -3998,7 +4013,7 @@ function viewFinanceiro(){
   const body = tab === 'comparativo' ? finCompareTab() : tab === 'orcamento' ? finBudgetTab(year) : tab === 'fixos' ? finFixedTab(year) : tab === 'impostos' ? taxCard(year) : tab === 'vendas' ? finEntriesTab('venda', year) : tab === 'despesas' ? finEntriesTab('despesa', year) : finSummaryTab(year);
   return `<div class="top"><div><div class="eyebrow">Só administradores</div><h1>Financeiro</h1><div class="sub">Vendas, despesas e orçamento · previsto vs real · valores sem IVA</div></div><span class="sp"></span>${dupBtn(tab === 'vendas' ? 'vendas' : tab === 'despesas' ? 'despesas' : 'fin')}
       ${tab === 'fixos' ? `<button class="btn primary" data-act="new-fixed">${icon('plus')}Gasto fixo</button>` : ''}</div>
-    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['vendas','Vendas'],['despesas','Despesas'],['orcamento','Orçamento (previsto)'],['fixos','Gastos fixos'],['impostos','IVA e retenções'],['comparativo','Comparativo anual']])}<span class="sp"></span>${tab === 'comparativo' ? '' : seg('finYear', years)}</div>
+    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['vendas','Vendas'],['despesas','Despesas'],['orcamento','Orçamento · previsto e real'],['fixos','Gastos fixos'],['impostos','IVA e retenções'],['comparativo','Comparativo anual']])}<span class="sp"></span>${tab === 'comparativo' ? '' : seg('finYear', years)}</div>
     ${body}`;
 }
 
@@ -4019,7 +4034,7 @@ function finSummaryTab(year){
     </div>`;
   };
   const marginR = vR ? resR / vR * 100 : null, marginP = vP ? resP / vP * 100 : null;
-  const noPlanNote = !planned ? `<div class="note" style="margin-bottom:16px">Ainda não há orçamento previsto para ${year}. Preenche-o em <button class="link u" data-act="ui" data-k="finTab" data-v="orcamento">Orçamento (previsto)</button> para veres a comparação com o real.</div>` : '';
+  const noPlanNote = !planned ? `<div class="note" style="margin-bottom:16px">Ainda não há orçamento previsto para ${year}. Preenche-o em <button class="link u" data-act="ui" data-k="finTab" data-v="orcamento">Orçamento</button> para veres a comparação com o real.</div>` : '';
   return `${noPlanNote}
     <div class="kpis">
       ${kpi('Vendas', vR, vP, vPY, 'hl', 'up')}
@@ -4106,6 +4121,7 @@ function finSalesList(year, r){
 }
 
 function finBudgetTab(year){
+  if((state.ui.budView || 'lado') === 'lado') return finBudgetSideBySide(year);
   const p = finPlan(year);
   const fixedProj = zeros(); state.fixed_costs.forEach(fc => fixedCostMonths(fc, year).forEach((v, m) => { fixedProj[m] += v; }));
   const prevHas = hasPlan(year - 1);
@@ -4122,6 +4138,7 @@ function finBudgetTab(year){
   return `<div class="card">
     <h3>${icon('calc')}Orçamento previsto · ${year}
       <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+        ${seg('budView', [['lado', 'Previsto e real'], ['prev', 'Só previsto']])}
         ${state.fixed_costs.length ? `<button class="btn sm" data-act="fin-fill-fixed" data-year="${year}" title="Preenche as linhas de gastos fixos com os gastos fixos registados">${icon('refresh')}Usar gastos fixos registados</button>` : ''}
         ${prevHas ? `<button class="btn sm" data-act="fin-copy-prev" data-year="${year}">${icon('copy')}Copiar de ${year - 1}</button>` : ''}
       </span></h3>
@@ -4139,6 +4156,92 @@ function finBudgetTab(year){
         ${sumRow('<strong>Resultado previsto</strong>', res, 'trow')}
       </tbody></table></div>
     <div class="faint" style="font-size:12px;margin-top:10px">Margem prevista para ${year}: <b>${tot(p.vendas) ? pct(tot(res) / tot(p.vendas) * 100) : '—'}</b>. O "real" de cada linha é calculado automaticamente no Resumo.</div>
+  </div>`;
+}
+
+// Resumo mensal dos separadores Vendas e Despesas: o que entra em cada mês, por origem, e o total que conta no Resumo
+function finMonthSummary(kind, year, all){
+  const r = finReal(year), p = finPlan(year), planned = hasPlan(year), el = finElapsed(year);
+  const A = kind === 'venda' ? finActuals(year) : finActualsExp(year);
+  const cols = kind === 'venda' ? [['reg', 'Faturas e registos'], ['crm', 'Adjudicado no CRM'], ['tour', 'Tour']] : [['reg', 'Despesas registadas'], ['pag', 'Pagamentos a fornecedores'], ['tour', 'Tour']];
+  const M = Array.from({ length: 12 }, () => ({ n: 0, reg: 0, crm: 0, pag: 0, tour: 0, vat: 0 }));
+  all.filter(x => !x.out).forEach(x => {
+    const d = x.eff || x.date, m = String(d).startsWith(String(year)) ? +String(d).slice(5, 7) - 1 : -1; if(m < 0) return;
+    const k = ['imp', 'man'].includes(x.src) ? 'reg' : x.src;
+    M[m].n++; M[m][k] = (M[m][k] || 0) + x.net; M[m].vat += num(x.vat);
+  });
+  const total = kind === 'venda' ? r.vendas : r.despesas, plan = kind === 'venda' ? p.vendas : p.despesas;
+  const good = kind === 'venda' ? 'up' : 'down';
+  const last = Math.max(el, ...M.map((x, i) => x.n ? i + 1 : 0), ...total.map((v, i) => Math.abs(v) > 0.005 ? i + 1 : 0));
+  if(!last) return '';
+  const money = v => Math.abs(v) < 0.005 ? '<span class="faint">—</span>' : eur(v);
+  const dev = (real, pl, live) => { if(!planned || !live) return '<td class="r faint">—</td>'; const d = real - pl; if(Math.abs(d) < 0.005) return '<td class="r faint">0</td>'; const ok = good === 'up' ? d > 0 : d < 0; return `<td class="r money ${ok ? 'pos' : 'negc'}">${d > 0 ? '+' : '−'}${eur(Math.abs(d))}</td>`; };
+  const maxT = Math.max(1, ...total.slice(0, last));
+  const row = (lbl, idx, cls = '') => {
+    const s = k => idx.reduce((t, i) => t + (M[i][k] || 0), 0), T = idx.reduce((t, i) => t + total[i], 0), P = idx.reduce((t, i) => t + plan[i], 0);
+    const live = idx.some(i => i < el || M[i].n), one = idx.length === 1, m = idx[0];
+    return `<tr class="${cls}"><td>${lbl}${one && A[m] != null ? ' <span class="lanc" title="Valor real indicado em Resumo → Valores reais por mês">valor real</span>' : ''}</td><td class="r faint">${s('n') || '—'}</td>
+      ${cols.map(([k]) => `<td class="r money">${money(s(k))}</td>`).join('')}
+      ${kind === 'despesa' ? `<td class="r money">${money(idx.reduce((t, i) => t + r.fixosTot[i], 0))}</td>` : ''}
+      <td class="r money faint">${money(s('vat'))}</td>
+      <td class="r money"><b>${money(T)}</b>${one ? `<div class="msbar"><i style="width:${Math.max(0, Math.min(100, T / maxT * 100))}%"></i></div>` : ''}</td>
+      ${planned ? `<td class="r money faint">${money(P)}</td>${dev(T, P, live)}` : ''}</tr>`;
+  };
+  let body = '';
+  for(let q = 0; q < 4; q++){
+    const ms = [q * 3, q * 3 + 1, q * 3 + 2].filter(m => m < last); if(!ms.length) break;
+    ms.forEach(m => { body += row(MONTHS[m], [m], year === new Date().getFullYear() && m === new Date().getMonth() ? 'cur' : ''); });
+    if(ms.length === 3) body += row(`<strong>${q + 1}.º trimestre</strong>`, ms, 'qrow');
+  }
+  body += row(`<strong>Total${last < 12 ? ' até ' + MONTHS[last - 1].toLowerCase() : ' do ano'}</strong>`, [...Array(last).keys()], 'trow');
+  const word = kind === 'venda' ? 'vendas' : 'despesas';
+  return `<div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Resumo mensal · ${word} ${year}</h3>
+    <div style="overflow-x:auto"><table class="taxtbl fintbl mstbl"><thead><tr><th>Mês</th><th class="r">Mov.</th>${cols.map(([, l]) => `<th class="r">${l}</th>`).join('')}${kind === 'despesa' ? '<th class="r">Gastos fixos</th>' : ''}<th class="r">IVA</th><th class="r">Total sem IVA</th>${planned ? '<th class="r">Previsto</th><th class="r">Desvio</th>' : ''}</tr></thead>
+    <tbody>${body}</tbody></table></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">O <b>Total sem IVA</b> é o mesmo valor que conta no Resumo${kind === 'despesa' ? ' (inclui os gastos fixos)' : ''}. Nos meses com "valor real" indicado por vocês, o total usa esse valor em vez da soma das colunas. ${planned ? 'Desvio a verde = melhor do que o previsto.' : `Sem orçamento previsto para ${year}.`}</div></div>`;
+}
+// Orçamento: previsto (editável) e real lado a lado, mês a mês
+function finBudgetSideBySide(year){
+  const p = finPlan(year), r = finReal(year), el = finElapsed(year);
+  const fixedProj = zeros(); state.fixed_costs.forEach(fc => fixedCostMonths(fc, year).forEach((v, m) => { fixedProj[m] += v; }));
+  const prevHas = hasPlan(year - 1);
+  const realOf = k => k === 'vendas' ? r.vendas : k === 'fornecedores' ? r.fornecedores : (r.fixos[k.slice(5)] || zeros());
+  const L = FIN_LINES();
+  const rc = (real, plan, m, dir) => { if(m >= el) return '<td class="r rv faint">—</td>'; if(Math.abs(real) < 0.005 && Math.abs(plan) < 0.005) return '<td class="r rv faint">—</td>'; const ok = dir === 'in' ? real >= plan : real <= plan; return `<td class="r rv money ${plan ? (ok ? 'pos' : 'negc') : ''}" title="Real ${eur(real)} · previsto ${eur(plan)}">${eur(real)}</td>`; };
+  const totals = (a, real, dir) => { const P = tot(a), R = tot(real, el), Pe = tot(a, el), d = R - Pe, ok = dir === 'in' ? d >= 0 : d <= 0, ex = P ? Math.round(R / P * 100) : null;
+    return `<td class="r money tot">${eur(P)}</td><td class="r money tot rv">${el ? eur(R) : '—'}</td><td class="r money ${el && Pe ? (ok ? 'pos' : 'negc') : 'faint'}">${el && (Pe || R) ? `${d >= 0 ? '+' : '−'}${eur(Math.abs(d))}` : '—'}</td><td class="r">${ex == null ? '<span class="faint">—</span>' : `<span class="fexec ${ex > 100 && dir === 'out' ? 'over' : ''}"><i style="width:${Math.min(100, ex)}%"></i></span>${ex}%`}</td>`; };
+  const inputRow = ([k, lbl, dir], cls = '') => {
+    const a = p.lines[k], real = realOf(k), same = a.every(v => v === a[0]);
+    return `<tr class="${cls}"><td class="bl">${esc(lbl)}</td>
+      <td class="bin"><input class="fin-in fill" inputmode="decimal" data-finfill="${esc(k)}" value="${same && a[0] ? numIn(a[0]) : ''}" placeholder="${same ? '0' : 'vários'}" aria-label="${esc(lbl)}: valor mensal para todos os meses"></td>
+      ${a.map((v, m) => `<td class="bin"><input class="fin-in" inputmode="decimal" data-finb="${esc(k)}|${m + 1}" value="${numIn(v)}" placeholder="0" aria-label="${esc(lbl)} · ${MONTHS[m]} · previsto"></td>${rc(real[m], v, m, dir)}`).join('')}
+      ${totals(a, real, dir)}</tr>`;
+  };
+  const sumRow = (lbl, a, real, dir, cls) => `<tr class="${cls}"><td class="bl">${lbl}</td><td></td>${a.map((v, m) => `<td class="r money">${Math.abs(v) < 0.005 ? '—' : eur(v)}</td>${rc(real[m], v, m, dir)}`).join('')}${totals(a, real, dir)}</tr>`;
+  const res = p.vendas.map((v, m) => v - p.despesas[m]), resR = r.vendas.map((v, m) => v - r.despesas[m]);
+  const n = 2 + 24 + 4;
+  return `<div class="card">
+    <h3>${icon('calc')}Orçamento · previsto e real · ${year}
+      <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+        ${seg('budView', [['lado', 'Previsto e real'], ['prev', 'Só previsto']])}
+        ${state.fixed_costs.length ? `<button class="btn sm" data-act="fin-fill-fixed" data-year="${year}" title="Preenche as linhas de gastos fixos com os gastos fixos registados">${icon('refresh')}Usar gastos fixos registados</button>` : ''}
+        ${prevHas ? `<button class="btn sm" data-act="fin-copy-prev" data-year="${year}">${icon('copy')}Copiar de ${year - 1}</button>` : ''}
+      </span></h3>
+    <p class="muted" style="margin:0 0 12px;font-size:14px">Em cada mês, à esquerda o <b>previsto</b> (editável, grava ao sair do campo) e à direita o <b>real</b>, calculado como no Resumo. Real a verde = melhor do que o previsto; a vermelho = pior. Os meses que ainda não chegaram ficam com "—".</p>
+    <div class="fbudget-wrap"><table class="taxtbl fbudget fbside">
+      <thead><tr><th class="bl" rowspan="2">Linha</th><th class="r" rowspan="2">Mensal</th>${MONTHS_S.map((m, i) => `<th class="r mh ${i < el ? '' : 'faint'}" colspan="2">${m}</th>`).join('')}<th class="r grp" colspan="4">Ano</th></tr>
+        <tr>${MONTHS_S.map(() => '<th class="r sm">Prev.</th><th class="r sm rv">Real</th>').join('')}<th class="r sm">Previsto</th><th class="r sm rv">Real${el < 12 && el > 0 ? ' (até agora)' : ''}</th><th class="r sm">Desvio</th><th class="r sm">Execução</th></tr></thead>
+      <tbody>
+        <tr class="sec"><td colspan="${n}">Receitas</td></tr>
+        ${inputRow(L[0])}
+        <tr class="sec"><td colspan="${n}">Despesas</td></tr>
+        ${inputRow(L[1])}
+        <tr class="sub"><td colspan="${n}">Gastos fixos${fixedProj.some(Boolean) ? ` <span class="faint">· registados: ${eur(tot(fixedProj))}/ano</span>` : ''}</td></tr>
+        ${L.slice(2).map(l => inputRow(l)).join('')}
+        ${sumRow('Total de despesas', p.despesas, r.despesas, 'out', 'qrow')}
+        ${sumRow('<strong>Resultado</strong>', res, resR, 'in', 'trow')}
+      </tbody></table></div>
+    <div class="faint" style="font-size:12px;margin-top:10px">Margem prevista para ${year}: <b>${tot(p.vendas) ? pct(tot(res) / tot(p.vendas) * 100) : '—'}</b>${el && tot(r.vendas, el) ? ` · margem real até agora: <b>${pct(tot(resR, el) / tot(r.vendas, el) * 100)}</b>` : ''}. O desvio do ano compara o real com o previsto dos mesmos meses.</div>
   </div>`;
 }
 
@@ -4237,6 +4340,7 @@ function finEntriesTab(kind, year){
       ${all.some(r => r.paid === false) ? `<div class="kpi bad"><span>${paidWord(kind, false)} · com IVA</span><strong>${eur(all.filter(r => r.paid === false).reduce((s, r) => s + num(r.total ?? r.net), 0))}</strong><small class="fk">${all.filter(r => r.paid === false).length} registo${all.filter(r => r.paid === false).length === 1 ? '' : 's'}</small></div>` : ''}
       <div class="kpi"><span>Mês com mais ${kind === 'venda' ? 'vendas' : 'despesas'}</span><strong>${Math.max(...byMonth) > 0 ? MONTHS[byMonth.indexOf(Math.max(...byMonth))] : '—'}</strong><small class="fk">${Math.max(...byMonth) > 0 ? eur(Math.max(...byMonth)) : 'sem movimentos'}</small></div>
     </div>
+    ${finMonthSummary(kind, year, all)}
     ${blist.length ? `<div class="card" style="margin-bottom:16px"><h3>${icon('download')}Importações em ${year}</h3><div class="rows">${blist.map(b => `<div class="row"><div class="t"><strong>${esc(b.file || 'Ficheiro')}</strong><div class="s">${b.n} registo${b.n === 1 ? '' : 's'} · ${eur(b.net)} · importado a ${fmtShort(String(b.at).slice(0,10))}</div></div>
       <button class="btn sm ghost" data-act="ui" data-k="finQ" data-v="">Ver</button><button class="btn sm ghost danger" data-act="fin-undo-import" data-batch="${b.id}" data-n="${b.n}">Anular importação</button></div>`).join('')}</div></div>` : ''}
     <div class="card"><div style="overflow-x:auto"><table class="taxtbl fentries">
@@ -4259,14 +4363,19 @@ function finEntriesTab(kind, year){
 function finEntryForm(kind, e){
   const K = KIND_LBL[kind || e.kind]; kind = kind || e.kind;
   const parties = kind === 'venda' ? state.clients.map(c => c.name) : state.suppliers.map(s => s.name);
+  const desp = kind === 'despesa';
+  const sup0 = desp && e ? (supplier(e.supplier_id) || state.suppliers.find(x => norm(x.name) === norm(e.party || ''))) : null;
   openForm({
     title: e ? `Editar ${K.one}` : `Nova ${K.one}`, submitLabel: e ? 'Guardar' : 'Criar',
-    values: e ? { ...e, vat_rate: String(num(e.vat_rate)), paid: e.paid === false ? '0' : '1' } : { entry_date: todayISO(), vat_rate: '23', paid: '1' },
+    intro: desp && !e ? 'Escreve o fornecedor: se já existir, aparece na lista; se não, é acrescentado aos Fornecedores ao guardar.' : '',
+    values: e ? { ...e, supplier_id: sup0?.id || '', vat_rate: String(num(e.vat_rate)), paid: e.paid === false ? '0' : '1' } : { entry_date: todayISO(), vat_rate: '23', paid: '1' },
     fields: [
       { name:'entry_date', label:'Data', type:'date', required:true, half:true },
       { name:'invoice_number', label:'N.º da fatura (opcional)', half:true },
       { name:'description', label:'Descrição', required:true },
-      { name:'party', label:K.party, list:'dl-finparty', half:true },
+      desp ? { name:'party', idField:'supplier_id', type:'combo', label:'Fornecedor', half:true, source: supplierSource, createLabel:'Criar fornecedor',
+        onPick: (it, form) => { const sp = supplier(it.id); if(!sp) return; if(sp.category && K.cats().includes(sp.category) && !form.elements.category.value) form.elements.category.value = sp.category; if(!e && sp.default_vat_rate != null && ['23','13','6','0'].includes(String(num(sp.default_vat_rate)))) form.elements.vat_rate.value = String(num(sp.default_vat_rate)); } }
+        : { name:'party', label:K.party, list:'dl-finparty', half:true },
       { name:'category', label:'Categoria', type:'select', empty:'—', options:K.cats().map(c => [c, c]), half:true },
       { name:'amount_net', label:'Valor sem IVA (€)', type:'number', required:true, half:true },
       { name:'vat_rate', label:'IVA', type:'select', options:[['23','23%'],['13','13%'],['6','6%'],['0','Isento / sem IVA']], half:true },
@@ -4278,7 +4387,10 @@ function finEntryForm(kind, e){
     dupCheck: e ? null : v => DUP_GUARD.entry(kind, v),
     onSubmit: async v => {
       const c = entryCalc({ amount_net: v.amount_net, vat_rate: v.vat_rate });
-      await save('fin_entries', { ...v, ...c, ...paidRow(v), kind, withholding_amount: num(v.withholding_amount), source: e?.source || 'manual' }, e?.id);
+      const row = { ...v, ...c, ...paidRow(v), kind, withholding_amount: num(v.withholding_amount), source: e?.source || 'manual' };
+      if(desp){ const sp = v.party ? await ensureSupplier(v.supplier_id, v.party) : null; row.supplier_id = sp?.id || null; row.party = sp?.name || null; if(sp && !sp.category && v.category) { try{ await sb.from('suppliers').update({ category: v.category }).eq('id', sp.id); sp.category = v.category; }catch(x){} } }
+      else delete row.supplier_id;
+      await save('fin_entries', row, e?.id);
     },
     onDelete: e ? async () => { await remove('fin_entries', e.id); } : null,
     okMsg: e ? 'Registo atualizado.' : 'Registo criado.',
@@ -7225,6 +7337,148 @@ function rbBox(){
     <div class="rows">${[...val.map(p => ({ p, m: 'validar' })), ...mine.map(p => ({ p, m: p.roadbook_status === 'recusado' ? 'corrigir' : 'espera' }))].map(({ p, m }) => `<div class="row"><div class="t"><a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a><div class="s">${m === 'validar' ? `enviado por ${esc(profName(p.roadbook_submitted_by) || '—')}${p.roadbook_submitted_at ? ' · ' + esc(fmtShort(dOf(p.roadbook_submitted_at))) : ''}` : m === 'espera' ? 'à espera de validação' : 'alterações pedidas' + (p.roadbook_note ? ': ' + esc(p.roadbook_note) : '')}</div></div>
       ${m === 'validar' ? `<button class="btn sm primary" data-act="rb-review" data-id="${p.id}">${icon('eye')}Rever e validar</button>` : m === 'corrigir' ? `<a class="btn sm" href="#/projeto/${p.id}">${icon('edit')}Corrigir</a>` : '<span class="chip">enviado</span>'}</div>`).join('')}</div></div>`;
 }
+/* =====================================================================
+   CAMPANHAS DE CRIADORES · alinhamento de conteúdos e datas de publicação
+   ===================================================================== */
+const PROJECT_TYPES = [['evento', 'Evento'], ['campanha', 'Campanha de criadores']];
+const isCampaign = p => p?.project_type === 'campanha';
+const CI_STATUS = [['por_produzir', 'Por produzir', ''], ['em_producao', 'Em produção', 'info'], ['aprovacao', 'Para aprovação', 'warn'], ['aprovado', 'Aprovado', 'ok'], ['publicado', 'Publicado', 'ok'], ['cancelado', 'Cancelado', 'danger']];
+const CI_MARCO_STATUS = [['por_produzir', 'Por fazer', ''], ['aprovado', 'Feito', 'ok'], ['cancelado', 'Cancelado', 'danger']];
+const CI_PLATFORMS = ['Instagram', 'TikTok', 'YouTube', 'Facebook', 'LinkedIn', 'X / Twitter', 'Twitch', 'Spotify / Podcast', 'Blog / site', 'Outro'];
+const CI_FORMATS = ['Reel', 'Story', 'Post', 'Carrossel', 'Vídeo', 'Short', 'Live', 'Menção', 'Podcast', 'Outro'];
+const CI_MARCOS = ['Briefing aos criadores', 'Entrega dos guiões / ideias', 'Aprovação dos guiões pelo cliente', 'Entrega dos conteúdos para aprovação', 'Aprovação final do cliente', 'Relatório final da campanha'];
+const campItems = pid => (state.campaign_items || []).filter(x => x.project_id === pid).sort((a, b) => (a.item_date || '9999').localeCompare(b.item_date || '9999') || String(a.item_time || '').localeCompare(String(b.item_time || '')) || (a.kind === 'marco' ? -1 : 1) || String(a.created_at).localeCompare(String(b.created_at)));
+const ciStatus = x => (x.kind === 'marco' ? CI_MARCO_STATUS : CI_STATUS).find(s => s[0] === x.status) || CI_STATUS[0];
+const ciCreator = x => (x.creator_id && state.catalog_items.find(c => c.id === x.creator_id)?.name) || x.creator_name || '';
+const creatorSource = () => state.catalog_items.filter(c => ['criador', 'artista'].includes(c.kind)).map(c => ({ id: c.id, label: c.name, sub: c.kind === 'criador' ? 'Criador de conteúdo' : 'Artista' }));
+const ciDay = d => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(/[.]/g, '') : 'Por datar';
+function campaignCard(p){
+  const all = campItems(p.id), t = todayISO();
+  const creators = [...new Set(all.filter(x => x.kind === 'conteudo').map(ciCreator).filter(Boolean))];
+  const f = state.ui.campWho && creators.includes(state.ui.campWho) ? state.ui.campWho : '';
+  const list = f ? all.filter(x => x.kind === 'marco' || ciCreator(x) === f) : all;
+  const cont = all.filter(x => x.kind === 'conteudo' && x.status !== 'cancelado');
+  const pub = cont.filter(x => x.status === 'publicado').length, late = cont.filter(x => x.status !== 'publicado' && x.item_date && x.item_date < t).length;
+  const appr = cont.filter(x => x.status === 'aprovacao').length;
+  const next = all.find(x => x.item_date && x.item_date >= t && !['publicado', 'cancelado'].includes(x.status) && !(x.kind === 'marco' && x.status === 'aprovado'));
+  // agrupado por mês; o que não tem data fica no fim
+  const groups = []; list.forEach(x => { const k = x.item_date ? x.item_date.slice(0, 7) : 'zz'; let g = groups.find(y => y.k === k); if(!g){ g = { k, items: [] }; groups.push(g); } g.items.push(x); });
+  const mLabel = k => k === 'zz' ? 'Por datar' : `${MONTHS[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
+  const row = x => {
+    const [sv, sl, sc] = ciStatus(x), cr = ciCreator(x), overdue = x.item_date && x.item_date < t && !['publicado', 'cancelado', 'aprovado'].includes(x.status);
+    const opts = x.kind === 'marco' ? CI_MARCO_STATUS : CI_STATUS;
+    return `<tr class="${x.status === 'cancelado' ? 'ci-off' : ''} ${x.kind === 'marco' ? 'ci-marco' : ''}">
+      <td class="ci-d ${x.item_date === t ? 'today' : ''} ${overdue ? 'late' : ''}"><b>${esc(ciDay(x.item_date))}</b>${x.item_time ? `<span>${esc(String(x.item_time).slice(0, 5))}</span>` : ''}</td>
+      <td><button class="link" data-act="ci-edit" data-id="${x.id}">${x.kind === 'marco' ? `${icon('flag')}` : ''}${esc(x.title)}</button>${x.brief ? `<div class="tsm ci-brief">${esc(x.brief)}</div>` : ''}${x.publish_url ? `<div class="tsm"><a class="u" href="${esc(x.publish_url)}" target="_blank" rel="noopener">${icon('ext')} Ver publicação</a></div>` : ''}</td>
+      <td class="tsm">${x.kind === 'marco' ? '<span class="faint">Marco</span>' : `${cr ? `<b>${esc(cr)}</b>` : '<span class="faint">sem criador</span>'}${x.platform || x.format ? `<div class="faint">${esc([x.platform, x.format].filter(Boolean).join(' · '))}</div>` : ''}`}</td>
+      <td><select class="ci-st ${sc}" data-ci-status="${x.id}" aria-label="Estado de ${esc(x.title)}">${opts.map(([v, l]) => `<option value="${v}" ${v === sv ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`;
+  };
+  const head = `<h3>${icon('cal')}Alinhamento da campanha${all.length ? ` <span class="faint" style="font-weight:500">${cont.length} conteúdo${cont.length === 1 ? '' : 's'}</span>` : ''}<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+      ${all.length ? `<button class="btn sm" data-act="ci-export" data-id="${p.id}">${icon('download')}Exportar</button>` : ''}<button class="btn sm" data-act="ci-new" data-project="${p.id}" data-kind="marco">${icon('plus')}Marco</button><button class="btn sm" data-act="ci-new" data-project="${p.id}" data-kind="conteudo">${icon('plus')}Conteúdo</button></span></h3>`;
+  if(!all.length) return `<div class="card plan">${head}<div class="empty">Ainda sem alinhamento. Acrescenta cada conteúdo com o criador, a plataforma, o formato e a data de publicação, e os marcos da campanha (briefing, entregas, aprovações do cliente). No fim, exporta o alinhamento para enviar ao cliente ou aos criadores.
+      <div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm primary" data-act="ci-new" data-project="${p.id}" data-kind="conteudo">${icon('plus')}Primeiro conteúdo</button><button class="btn sm" data-act="ci-marcos" data-id="${p.id}">${icon('flag')}Criar os marcos habituais</button></div></div></div>`;
+  return `<div class="card plan">${head}
+    <div class="ci-kpis"><span><b>${pub}</b>/${cont.length} publicados</span>${appr ? `<span class="warn"><b>${appr}</b> para aprovação</span>` : ''}${late ? `<span class="bad"><b>${late}</b> em atraso</span>` : ''}${next ? `<span>Próximo: <b>${esc(ciDay(next.item_date))}</b> · ${esc(next.title)}</span>` : ''}</div>
+    ${creators.length > 1 ? `<div class="ci-filter"><button class="chip ${f ? '' : 'on'}" data-act="ui" data-k="campWho" data-v="">Todos</button>${creators.map(c => `<button class="chip ${f === c ? 'on' : ''}" data-act="ui" data-k="campWho" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+    <div style="overflow-x:auto"><table class="minitbl ci-tbl"><tbody>${groups.map(g => `<tr class="ci-m"><td colspan="4">${esc(mLabel(g.k))}</td></tr>${g.items.map(row).join('')}`).join('')}</tbody></table></div>
+    <div class="subhead">Notas da campanha</div>
+    <textarea class="rb-notes" data-roadbook="${p.id}" rows="3" placeholder="Mensagens-chave, hashtags e menções obrigatórias, regras do cliente, contactos…">${esc(p.roadbook_notes || '')}</textarea>
+  </div>`;
+}
+function ciForm(x, d = {}){
+  const kind = x?.kind || d.kind || 'conteudo', pid = x?.project_id || d.project;
+  const prev = campItems(pid).filter(y => y.kind === 'conteudo').slice(-1)[0];
+  const cr0 = x ? ciCreator(x) : (prev ? ciCreator(prev) : '');
+  const opts = kind === 'marco' ? CI_MARCO_STATUS : CI_STATUS;
+  openForm({
+    title: x ? (kind === 'marco' ? 'Editar marco' : 'Editar conteúdo') : (kind === 'marco' ? 'Novo marco' : 'Novo conteúdo'), submitLabel: x ? 'Guardar' : 'Acrescentar',
+    values: x ? { ...x, creator_name: cr0, item_time: x.item_time ? String(x.item_time).slice(0, 5) : '' } : { status: 'por_produzir', creator_name: kind === 'conteudo' ? cr0 : '', creator_id: kind === 'conteudo' && prev?.creator_id || '', platform: prev?.platform || '', format: '', item_date: '' },
+    fields: kind === 'marco' ? [
+      { name: 'title', label: 'Marco', required: true, list: 'dl-cimarcos', placeholder: 'Ex.: Aprovação final do cliente' },
+      { name: 'item_date', label: 'Data', type: 'date', half: true }, { name: 'status', label: 'Estado', type: 'select', options: opts.map(s => [s[0], s[1]]), half: true },
+      { name: 'notes', label: 'Notas', type: 'textarea' },
+    ] : [
+      { name: 'title', label: 'Conteúdo', required: true, placeholder: 'Ex.: Reel de apresentação do produto' },
+      { name: 'creator_name', idField: 'creator_id', type: 'combo', label: 'Criador', half: true, source: creatorSource, placeholder: 'Escreve para procurar no catálogo', emptyHint: 'Sem criadores no catálogo: escreve o nome.' },
+      { name: 'status', label: 'Estado', type: 'select', options: opts.map(s => [s[0], s[1]]), half: true },
+      { name: 'platform', label: 'Plataforma', type: 'select', empty: '—', options: CI_PLATFORMS.map(v => [v, v]), half: true },
+      { name: 'format', label: 'Formato', type: 'select', empty: '—', options: CI_FORMATS.map(v => [v, v]), half: true },
+      { name: 'item_date', label: 'Data de publicação', type: 'date', half: true }, { name: 'item_time', label: 'Hora (opcional)', type: 'time', half: true },
+      { name: 'brief', label: 'Briefing / descrição', type: 'textarea', placeholder: 'Mensagem, menções, hashtags, link a incluir…' },
+      { name: 'publish_url', label: 'Link da publicação (depois de publicado)', type: 'url' },
+      { name: 'notes', label: 'Notas internas', type: 'textarea', rows: 2 },
+    ],
+    onSubmit: async v => {
+      const row = { project_id: pid, kind, title: v.title, item_date: v.item_date || null, status: v.status || 'por_produzir', notes: v.notes || null, updated_at: new Date().toISOString() };
+      if(kind === 'conteudo') Object.assign(row, { creator_id: v.creator_id || null, creator_name: v.creator_id ? null : (v.creator_name || null), platform: v.platform || null, format: v.format || null, item_time: v.item_time || null, brief: v.brief || null, publish_url: v.publish_url || null });
+      if(row.publish_url && !x?.publish_url && row.status !== 'publicado' && row.status !== 'cancelado') row.status = 'publicado';
+      await save('campaign_items', row, x?.id);
+    },
+    onDelete: x ? async () => { await remove('campaign_items', x.id); } : null,
+    okMsg: x ? 'Guardado.' : (kind === 'marco' ? 'Marco acrescentado.' : 'Conteúdo acrescentado.'),
+  });
+  const dl = document.getElementById('dl-cimarcos') || Object.assign(document.createElement('datalist'), { id: 'dl-cimarcos' });
+  dl.innerHTML = CI_MARCOS.map(n => `<option value="${esc(n)}">`).join(''); document.body.append(dl);
+}
+async function ciMarcos(pid){
+  const { data, error } = await sb.from('campaign_items').insert(CI_MARCOS.map(title => ({ project_id: pid, kind: 'marco', title, status: 'por_produzir' }))).select();
+  if(error) throw error;
+  state.campaign_items = [...(state.campaign_items || []), ...(Array.isArray(data) ? data : [])]; DATA_REV++; render();
+}
+function campaignHTML(p){
+  const e = esc, co = state.company || {}, all = campItems(p.id).filter(x => x.status !== 'cancelado');
+  const cl = client(p.client_id), ds = all.map(x => x.item_date).filter(Boolean).sort();
+  const range = ds.length ? (ds[0] === ds[ds.length - 1] ? fmtDate(ds[0]) : `${fmtDate(ds[0])} a ${fmtDate(ds[ds.length - 1])}`) : '';
+  const st = x => ciStatus(x)[1];
+  return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><title>Alinhamento · ${e(p.name)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=Work+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+@page{size:A4 landscape;margin:0}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#e9e8e4;font-family:"Work Sans",Arial,sans-serif;color:#141414;font-size:12px;line-height:1.45}
+.page{background:#fff;max-width:1100px;margin:24px auto;padding:36px 40px;box-shadow:0 8px 30px rgba(0,0,0,.12)}
+@media print{body{background:#fff}.page{margin:0;padding:10mm 12mm;box-shadow:none;max-width:none}.noprint{display:none!important}tr{break-inside:avoid}}
+.top{display:flex;justify-content:space-between;gap:24px;align-items:center;padding-bottom:16px;border-bottom:3px solid #FCCB00}
+.top img{height:54px;width:auto}.top .k{text-align:right;font-family:"JetBrains Mono",monospace;font-size:10.5px;color:#777;text-transform:uppercase;letter-spacing:.08em}
+h1{font-family:Unbounded,Arial,sans-serif;font-size:22px;letter-spacing:-.02em;margin:20px 0 4px;font-weight:700}
+.sub{color:#555;margin-bottom:16px}
+.box{background:#f6f5f1;padding:12px 14px;border-radius:8px;white-space:pre-wrap;margin-bottom:14px}
+.lbl{font-family:"JetBrains Mono",monospace;font-size:9.5px;color:#8a7400;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
+table{width:100%;border-collapse:collapse}
+th{font-family:"JetBrains Mono",monospace;font-size:9.5px;text-transform:uppercase;letter-spacing:.06em;color:#777;text-align:left;padding:6px 8px;border-bottom:1.5px solid #141414}
+td{padding:7px 8px;border-bottom:1px solid #e6e4dd;vertical-align:top}
+td.d{white-space:nowrap;font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:600}
+tr.m td{background:#141414;color:#fff;font-family:Unbounded,Arial,sans-serif;font-size:11px;padding:6px 8px}
+tr.mk td{background:#fff8d6}
+.s{color:#555;font-size:11px;white-space:pre-wrap}
+.st{font-family:"JetBrains Mono",monospace;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+a{color:#141414}
+.foot{margin-top:24px;padding-top:10px;border-top:1px solid #e6e4dd;font-size:10px;color:#888;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.bar{position:sticky;top:0;background:#08080a;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center;justify-content:center;z-index:5}
+.bar button{background:#FCCB00;color:#08080a;border:0;border-radius:99px;padding:9px 18px;font-weight:600;cursor:pointer;font-family:inherit}
+@media (max-width:700px){.page{padding:20px 14px}table{font-size:11px}}
+</style></head><body>
+<div class="bar noprint"><span>Alinhamento · ${e(p.name)}</span><button onclick="window.print()">Imprimir / guardar PDF</button></div>
+<div class="page">
+  <div class="top"><img src="${LOGO}" alt="Are&amp;Be"><div class="k">Campanha<br>Alinhamento de conteúdos</div></div>
+  <h1>${e(p.name)}</h1>
+  <div class="sub">${e([cl?.name || p.client_name, range].filter(Boolean).join(' · '))}</div>
+  ${p.roadbook_notes ? `<div class="box"><div class="lbl">Notas da campanha</div>${e(p.roadbook_notes)}</div>` : ''}
+  <table><thead><tr><th>Data</th><th>Conteúdo</th><th>Criador</th><th>Plataforma · formato</th><th>Estado</th></tr></thead><tbody>
+  ${(() => { let last = ''; return all.map(x => { const k = x.item_date ? x.item_date.slice(0, 7) : 'zz'; const h = k !== last ? `<tr class="m"><td colspan="5">${k === 'zz' ? 'Por datar' : MONTHS[+k.slice(5) - 1] + ' ' + k.slice(0, 4)}</td></tr>` : ''; last = k;
+    return h + `<tr class="${x.kind === 'marco' ? 'mk' : ''}"><td class="d">${e(ciDay(x.item_date))}${x.item_time ? '<br>' + e(String(x.item_time).slice(0, 5)) : ''}</td><td><b>${x.kind === 'marco' ? '◆ ' : ''}${e(x.title)}</b>${x.brief ? `<div class="s">${e(x.brief)}</div>` : ''}${x.publish_url ? `<div class="s"><a href="${e(x.publish_url)}">${e(x.publish_url)}</a></div>` : ''}</td><td>${x.kind === 'marco' ? '' : e(ciCreator(x))}</td><td>${e([x.platform, x.format].filter(Boolean).join(' · '))}</td><td class="st">${e(st(x))}</td></tr>`; }).join(''); })()}
+  </tbody></table>
+  <div class="foot"><span>${e(co.name || 'Are&Be, LDA')}${co.email ? ' · ' + e(co.email) : ''}</span><span>Atualizado a ${e(fmtDate(todayISO()))}</span></div>
+</div></body></html>`;
+}
+function openCampaign(pid){
+  const p = project(pid); if(!p) return;
+  if(inApp()) return docViewer({ title: `Alinhamento · ${p.name}`, html: campaignHTML(p) });
+  const w = window.open('', '_blank');
+  if(!w){ toast('O browser bloqueou a nova janela. Permite pop-ups para este site.', 'error'); return; }
+  w.document.open(); w.document.write(campaignHTML(p)); w.document.close();
+}
+
 function planCard(p){
   const ds = daysOf(p.id);
   let sel = ds.find(x => x.id === state.ui.planDay) || ds.find(x => x.day_date >= todayISO()) || ds[0];
@@ -9204,6 +9458,10 @@ const ACTIONS = {
   'texp-no': d => { const x = byId('tour_expense_submissions', d.id); if(x) texpRejectForm(x); },
   'texp-file': d => { const x = byId('tour_expense_submissions', d.id); if(x?.file_path) openStorageFile(x.file_path, x.file_name); else toast('Sem ficheiro anexado.'); },
   'tentry-file': d => { const e = state.tour_entries.find(y => y.id === d.id); if(e?.file_path) openStorageFile(e.file_path, e.file_name); },
+  'ci-new': d => ciForm(null, { project: d.project, kind: d.kind }),
+  'ci-edit': d => { const x = byId('campaign_items', d.id); if(x) ciForm(x); },
+  'ci-export': d => openCampaign(d.id),
+  'ci-marcos': d => act(() => ciMarcos(d.id), 'Marcos criados. Dá uma data a cada um.'),
   'bk-accept': d => { const r = byId('booking_requests', d.id); if(r) bkAccept(r); },
   'bk-accept-again': d => { const r = byId('booking_requests', d.id); if(r) act(async () => { await sb.from('booking_requests').update({ status: 'pendente' }).eq('id', r.id); bkAccept({ ...r, status: 'pendente' }); }); },
   'bk-decline': d => { const r = byId('booking_requests', d.id); if(r) bkReply(r, 'decline'); },
@@ -9487,6 +9745,11 @@ document.addEventListener('change', e => {
   if(el.dataset.catrider){ const f = el.files[0]; act(() => catRiderUpload(el.dataset.catrider, f)); el.value = ''; return; }
   if(el.dataset.catphotos){ const files = el.files; act(() => catPhotosUpload(el.dataset.catphotos, files), 'Fotografias carregadas.'); el.value = ''; return; }
   if(el.dataset.docupload !== undefined){ const f = el.files[0]; el.value = ''; if(f) act(() => docUpload(f), 'Documento carregado.'); return; }
+  if(el.dataset.ciStatus){
+    const x = byId('campaign_items', el.dataset.ciStatus); if(!x) return;
+    act(() => save('campaign_items', { status: el.value, updated_at: new Date().toISOString() }, x.id), 'Estado atualizado.');
+    return;
+  }
   if(el.dataset.act === 'deal-stage'){
     const d = byId('deals', el.dataset.id), to = el.value; if(!d || d.stage === to) return;
     el.value = d.stage; // só muda depois de gravado (ou cancelado)
@@ -9528,7 +9791,7 @@ document.addEventListener('change', e => {
   } else if(el.dataset.zohoOpt){
     act(async () => { await zohoCall({ action: 'settings', [el.dataset.zohoOpt]: el.checked }); zohoBoxInit(true); }, 'Preferência guardada.');
   } else if(el.dataset.roadbook){
-    act(() => save('projects', { roadbook_notes: el.value.trim() || null }, el.dataset.roadbook), 'Notas do roadbook guardadas.');
+    act(() => save('projects', { roadbook_notes: el.value.trim() || null }, el.dataset.roadbook), isCampaign(project(el.dataset.roadbook)) ? 'Notas da campanha guardadas.' : 'Notas do roadbook guardadas.');
   } else if(el.dataset.meetNotes){
     act(() => meetPatch(el.dataset.meetNotes, { notes: el.value.trim() || null }));
   } else if(el.dataset.mkt){
