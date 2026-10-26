@@ -6972,6 +6972,37 @@ const meetKindDefault = (d = todayISO()) => [0, 4, 5, 6].includes(new Date(d + '
 const meetKind = m => m?.kind || meetKindDefault(m?.meeting_date);
 const commitOk = c => { const t = c.task_id && meetTask(c.task_id); return t ? t.status === 'feito' : !!c.done; };
 // Balanço da semana: vendido desde segunda vs o ritmo semanal necessário para o objetivo (calculado no início da semana)
+// Números reais desde a última reunião: faturado (faturas registadas nos projetos e vendas registadas), recebido, adjudicado e pago a fornecedores
+function meetReal(prev){
+  const today = todayISO(), since = prev ? prev.meeting_date : addDays(today, -7), cut = prev?.closed_at ? new Date(prev.closed_at) : null;
+  // datas sem hora: conta o que é depois do dia da reunião; no próprio dia, só o que foi registado depois de a fechar
+  const inR = (d, created) => { d = d && String(d).slice(0, 10); if(!d || d > today) return false; if(d > since) return true; return d === since && !!cut && !!created && new Date(created) > cut; };
+  const fat = state.client_payments.filter(x => ['faturado', 'recebido'].includes(x.status) && inR(x.invoice_date, x.created_at));
+  const man = state.fin_entries.filter(e => e.kind === 'venda' && e.source !== 'importacao' && inR(e.entry_date, e.created_at));
+  const rec = state.client_payments.filter(x => x.status === 'recebido' && inR(x.received_at, x.updated_at));
+  const pago = state.supplier_payments.filter(x => x.status === 'pago' && inR(x.paid_at, x.updated_at));
+  const wonL = state.deal_stage_log.filter(l => l.from_stage && l.to_stage === 'adjudicado' && (cut ? new Date(l.changed_at) > cut : dOf(l.changed_at) > since));
+  const wonD = [...new Set(wonL.map(l => l.deal_id))].map(id => byId('deals', id)).filter(Boolean);
+  const S = (a, f) => a.reduce((t, x) => t + num(f(x)), 0);
+  return { since, fat, man, rec, pago, wonD, fatV: S(fat, x => x.amount_net) + S(man, e => e.amount_net), recV: S(rec, x => x.amount_net), pagoV: S(pago, x => x.amount_net), wonV: S(wonD, d => d.value_estimate) };
+}
+function meetRealCard(prev){
+  const R = meetReal(prev), pj = x => x.project_id && project(x.project_id);
+  const row = (t, sub, v, href) => `<div class="row"><div class="t">${href ? `<a class="link" href="${href}">${esc(t)}</a>` : esc(t)}<div class="s">${sub}</div></div><span class="money">${eur(v)}</span></div>`;
+  const list = (title, items) => items.length ? `<details class="mt-prevn"><summary>${title} · ${items.length}</summary><div class="rows">${items.join('')}</div></details>` : '';
+  const hist = [...state.sales_meetings].filter(m => m.snapshot?.real).sort((a, b) => String(a.meeting_date).localeCompare(String(b.meeting_date))).slice(-8);
+  const avg = hist.length ? hist.reduce((t, m) => t + num(m.snapshot.real.fat), 0) / hist.length : null;
+  return `<div class="card"><h3>${icon('calc')}Números reais desde ${prev ? 'a última reunião (' + esc(fmtShort(prev.meeting_date)) + ')' : 'a semana passada'}</h3>
+    <div class="mt-nums"><div><span>Faturado</span><b>${eur(R.fatV)}</b><small>${R.fat.length + R.man.length} fatura${R.fat.length + R.man.length === 1 ? '' : 's'}${avg != null ? ` · média ${eur(avg)}/reunião` : ''}</small></div>
+      <div><span>Recebido</span><b>${eur(R.recV)}</b><small>${R.rec.length} recebimento${R.rec.length === 1 ? '' : 's'}</small></div>
+      <div><span>Adjudicado</span><b>${eur(R.wonV)}</b><small>${R.wonD.length} oportunidade${R.wonD.length === 1 ? '' : 's'}</small></div>
+      <div><span>Pago a fornecedores</span><b>${eur(R.pagoV)}</b><small>${R.pago.length} pagamento${R.pago.length === 1 ? '' : 's'}</small></div></div>
+    ${list('Faturas', [...R.fat.map(x => row(`${x.invoice_number ? x.invoice_number + ' · ' : ''}${pj(x)?.name || x.description || 'Fatura'}`, `${esc(pj(x)?.client_name || '')} · ${esc(fmtShort(x.invoice_date))}`, x.amount_net, pj(x) ? '#/projeto/' + pj(x).id : '')), ...R.man.map(e => row(e.description || e.party || 'Venda registada', `${esc(e.party || '')} · ${esc(fmtShort(e.entry_date))} · registada no Financeiro`, e.amount_net, ''))])}
+    ${list('Recebimentos', R.rec.map(x => row(pj(x)?.name || x.description || 'Recebimento', `${esc(pj(x)?.client_name || '')} · recebido a ${esc(fmtShort(x.received_at))}`, x.amount_net, pj(x) ? '#/projeto/' + pj(x).id : '')))}
+    ${list('Adjudicadas', R.wonD.map(d => row(d.name, esc(d.client_name || '—'), d.value_estimate, '#/oportunidade/' + d.id)))}
+    ${list('Pagamentos a fornecedores', R.pago.map(x => row(x.description || pj(x)?.name || 'Pagamento', `${esc(byId('suppliers', x.supplier_id)?.name || '')} · pago a ${esc(fmtShort(x.paid_at))}`, x.amount_net, pj(x) ? '#/projeto/' + pj(x).id : '')))}
+    <p class="faint" style="font-size:12px;margin:8px 0 0">Sem IVA. Faturado = faturas marcadas como "Faturado" ou "Recebido" nos projetos (pela data da fatura) e vendas registadas no Financeiro. A BOL não entra, porque chega por mês. Ao fechar a reunião, estes números ficam guardados no histórico, para verem a faturação de cada semana.</p></div>`;
+}
 function weekBalance(N, prevC){
   const today = todayISO(), wk = mondayOf(today);
   const sold = comSales(wk, today, state.ui.comImp === '1').total;
@@ -7015,6 +7046,7 @@ function comMeeting(){
   const prevLbl = prev ? `${MEET_KIND[meetKind(prev)].toLowerCase()} de ${fmtShort(prev.meeting_date)}` : '';
   const agenda = `${balance}<div class="card"><h3>${icon('calc')}1 · Números</h3>
       ${N.tg ? `<div class="mt-nums"><div><span>Vendido</span><b>${eur(N.total)}</b><small>de ${eur(N.amt)}</small></div><div><span>Falta</span><b>${eur(N.gap)}</b><small>${eur(N.pace)}/semana</small></div><div><span>Previsão pipeline</span><b>${eur(N.forecast)}</b><small>${N.open.length} em aberto</small></div></div>` : '<div class="empty">Sem objetivo definido.</div>'}</div>
+    ${meetRealCard(prev)}
     <div class="card"><h3>${icon('funnel')}2 · Desde ${prev ? 'a última reunião (' + esc(fmtShort(prev.meeting_date)) + ')' : 'a semana passada'}</h3>
       ${meetSince({ newDeals, moves, meets, props, won, lostM, dn })}</div>
     <div class="card"><h3>${icon('check')}3 · Compromissos da reunião anterior${prev ? ` <span class="faint" style="font-family:var(--mono);font-size:11.5px;font-weight:400">${esc(prevLbl)}</span>` : ''}</h3>
@@ -7037,7 +7069,7 @@ function comMeeting(){
       <div class="stack">${agenda}</div>
       <div class="stack">${side}
         ${hist.length ? `<div class="card"><h3>${icon('list')}Reuniões anteriores</h3>${hist.slice(0, 12).map(m => { const c = m.commitments || [], ok = c.filter(x => { const t = x.task_id && meetTask(x.task_id); return t ? t.status === 'feito' : x.done; }).length;
-          return `<details class="mh"><summary><b>${esc(fmtDate(m.meeting_date))}</b><span class="chip ${meetKind(m) === 'fecho' ? 'ok' : ''}">${MEET_KIND[meetKind(m)]}</span><span class="faint">${m.snapshot?.week ? `semana ${eur(m.snapshot.week.sold)}${m.snapshot.week.need != null ? ' de ' + eur(m.snapshot.week.need) : ''} · ` : ''}${c.length ? `${ok}/${c.length} compromissos` : 'sem compromissos'}${m.snapshot?.total != null ? ` · vendido ${eur(m.snapshot.total)}` : ''}</span></summary>
+          return `<details class="mh"><summary><b>${esc(fmtDate(m.meeting_date))}</b><span class="chip ${meetKind(m) === 'fecho' ? 'ok' : ''}">${MEET_KIND[meetKind(m)]}</span><span class="faint">${m.snapshot?.real ? `faturado ${eur(m.snapshot.real.fat)} · recebido ${eur(m.snapshot.real.rec)} · ` : ''}${m.snapshot?.week ? `semana ${eur(m.snapshot.week.sold)}${m.snapshot.week.need != null ? ' de ' + eur(m.snapshot.week.need) : ''} · ` : ''}${c.length ? `${ok}/${c.length} compromissos` : 'sem compromissos'}${m.snapshot?.total != null ? ` · vendido ${eur(m.snapshot.total)}` : ''}</span></summary>
             ${m.notes ? `<p style="white-space:pre-wrap;font-size:13.5px">${esc(m.notes)}</p>` : ''}${c.length ? `<div class="rows">${c.map((x, i) => commitRow(x, i, false)).join('')}</div>` : ''}</details>`; }).join('')}</div>` : ''}
       </div></div>`;
 }
@@ -8957,7 +8989,7 @@ const ACTIONS = {
     act(async () => { await meetPatch(cur.id, { commitments: cur.commitments.filter((_, i) => i !== +d.i) }); if(c.task_id && meetTask(c.task_id)?.status !== 'feito') await remove('tasks', c.task_id); }, 'Compromisso removido.');
   },
   'meet-save': d => { const v = document.getElementById('meetNotes')?.value.trim() || null, m = byId('sales_meetings', d.id); act(() => meetPatch(d.id, { notes: v }), 'Notas guardadas.'); },
-  'meet-close': d => { const N = comNumbers(), nt = document.getElementById('meetNotes'); act(() => meetPatch(d.id, { ...(nt ? { notes: nt.value.trim() || null } : {}), closed_at: new Date().toISOString(), kind: meetKind(byId('sales_meetings', d.id)), snapshot: { total: N.total ?? null, amt: N.amt ?? null, gap: N.gap ?? null, forecast: N.forecast, open: N.open.length, ...(meetKind(byId('sales_meetings', d.id)) === 'fecho' ? { week: (({ sold, need, props, won, cOk, cN }) => ({ sold, need, props, won, cOk, cN }))(weekBalance(N, (() => { const ms = [...state.sales_meetings].filter(m => m.id !== d.id && m.closed_at).sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at))); return ms[0]?.commitments || []; })())) } : {}) } }), 'Reunião fechada. Os números ficaram guardados.'); },
+  'meet-close': d => { const N = comNumbers(), nt = document.getElementById('meetNotes'); act(() => meetPatch(d.id, { ...(nt ? { notes: nt.value.trim() || null } : {}), closed_at: new Date().toISOString(), kind: meetKind(byId('sales_meetings', d.id)), snapshot: { real: (() => { const ms = [...state.sales_meetings].filter(m => m.id !== d.id && m.closed_at).sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at))); const R = meetReal(ms[0]); return { since: R.since, fat: R.fatV, rec: R.recV, won: R.wonV, pago: R.pagoV }; })(), total: N.total ?? null, amt: N.amt ?? null, gap: N.gap ?? null, forecast: N.forecast, open: N.open.length, ...(meetKind(byId('sales_meetings', d.id)) === 'fecho' ? { week: (({ sold, need, props, won, cOk, cN }) => ({ sold, need, props, won, cOk, cN }))(weekBalance(N, (() => { const ms = [...state.sales_meetings].filter(m => m.id !== d.id && m.closed_at).sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at))); return ms[0]?.commitments || []; })())) } : {}) } }), 'Reunião fechada. Os números ficaram guardados.'); },
   'ps-tpl': d => { const p = project(d.id); if(!p) return; templateDialog({ project: p, kind: d.k, onSent: d.k === 'satisfacao' ? () => act(() => markFeedbackSent(p)) : d.k === 'referencia' ? () => act(() => save('projects', { postsale: { ...(p.postsale || {}), referral_at: todayISO() } }, p.id)) : null }); },
   'ps-mark': d => { const p = project(d.id); if(p) act(() => save('projects', { postsale: { ...(p.postsale || {}), [d.k]: d.v ? todayISO() : null } }, p.id)); },
   'new-post': d => postForm(null, { ...(d.status ? { status:d.status } : {}), ...(d.date ? { date:d.date } : {}) }),
