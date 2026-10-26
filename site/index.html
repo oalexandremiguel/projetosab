@@ -836,7 +836,7 @@ dialog.modal.wide{width:min(780px,calc(100vw - 24px))}
 <body>
 <div id="root"><div class="loading">A carregar…</div></div>
 <div id="toasts"></div>
-<datalist id="dl-dealsrc"><option value="Formulário de contacto"><option value="Referência"><option value="Rede de parceiros"><option value="Fidelização"><option value="Reativação"><option value="Prospeção ativa (email)"><option value="Cold call"><option value="Newsletter"><option value="Redes sociais"><option value="Google Ads"><option value="Meta Ads"><option value="WhatsApp"><option value="Bigin"><option value="Outro"></datalist>
+<datalist id="dl-dealsrc"><option value="Formulário de contacto"><option value="Referência"><option value="Rede de parceiros"><option value="Fidelização"><option value="Reativação"><option value="Prospeção ativa (email)"><option value="Cold call"><option value="Newsletter"><option value="Redes sociais"><option value="Google Ads"><option value="Meta Ads"><option value="WhatsApp"><option value="Outro"></datalist>
 <datalist id="dl-vat"><option value="23"><option value="13"><option value="6"><option value="0"></datalist>
 <datalist id="dl-wh"><option value="0"><option value="11.5"><option value="20"><option value="23"><option value="25"></datalist>
 
@@ -1032,7 +1032,7 @@ function showGate(mode='login', { error='', info='' } = {}){
       <img class="home-logo" src="${LOGO}" alt="Are&amp;Be">
       <div class="eyebrow">Plataforma interna · Are&amp;Be</div>
       <h1>O nosso ritmo, organizado.</h1>
-      <p class="home-sub">Projetos, tarefas, orçamentos, clientes e fornecedores da equipa num só sítio. O complemento diário ao Bigin.</p>
+      <p class="home-sub">Projetos, tarefas, orçamentos, clientes e fornecedores da equipa num só sítio. Do primeiro contacto à faturação.</p>
       <ul class="home-list"><li>Cada pessoa vê as suas tarefas e projetos</li><li>Orçamento, fornecedores e faturação por projeto</li><li>Satisfação dos clientes no fim de cada trabalho</li></ul>
     </section>
     <section class="home-card">
@@ -1697,7 +1697,7 @@ function viewProjetos(){
   const admin = isAdmin();
   const filters = [['ativos','Ativos'],...PROJECT_STATUS.filter(s=>s[0]!=='cancelado'),['todos','Todos']];
   return `
-  <div class="top"><div><h1>Projetos</h1><div class="sub">Os negócios ganhos no Bigin, em produção.</div></div><span class="sp"></span>${dupBtn('projetos')}
+  <div class="top"><div><h1>Projetos</h1><div class="sub">Os negócios ganhos, em produção.</div></div><span class="sp"></span>${dupBtn('projetos')}
     ${admin?`<button class="btn" data-act="export-projects">${icon('download')}Exportar</button>`:''}
     <button class="btn primary" data-act="new-project">${icon('plus')}Novo projeto</button></div>
   <div class="bar">
@@ -1838,7 +1838,6 @@ function viewProjeto(id){
   <a class="crumb" href="#/projetos">${icon('back')}Projetos</a>
   <div class="top"><div><h1>${esc(p.name)}</h1><div class="sub">${clientLabel}${p.business_line?` · ${esc(p.business_line)}`:''}</div></div><span class="sp"></span>
     <select class="pstatus" data-act="proj-status" data-id="${p.id}" aria-label="Estado do projeto">${PROJECT_STATUS.map(([v,l])=>`<option value="${v}" ${p.status===v?'selected':''}>${l}</option>`).join('')}</select>
-    ${p.bigin_url?`<a class="btn" href="${esc(p.bigin_url)}" target="_blank" rel="noopener">${icon('ext')}Bigin</a>`:''}
     <button class="btn" data-act="edit-project" data-id="${p.id}">${icon('edit')}Editar</button></div>
   <div class="pd">
     <div>
@@ -2069,7 +2068,6 @@ function viewCliente(id){
   return `
   <a class="crumb" href="#/clientes">${icon('back')}Clientes</a>
   <div class="top"><div><h1>${esc(c.name)}</h1><div class="sub">${esc(c.client_type||'Sem tipo')}${c.nif?` · NIF ${esc(c.nif)}`:''}</div></div><span class="sp"></span>
-    ${c.bigin_url?`<a class="btn" href="${esc(c.bigin_url)}" target="_blank" rel="noopener">${icon('ext')}Bigin</a>`:''}
     <button class="btn" data-act="edit-client" data-id="${c.id}">${icon('edit')}Editar</button>
     <button class="btn primary" data-act="new-project" data-client="${c.id}">${icon('plus')}Projeto</button></div>
   <div class="pd">
@@ -2382,7 +2380,7 @@ function projectForm(p, defaults={}){
         ...(cts0.length === 1 ? { client_contact: cts0[0].name, contact_id: cts0[0].id, client_email: cts0[0].email || '', client_phone: cts0[0].phone || '' } : {}) };
   openForm({
     title: p ? 'Editar projeto' : 'Novo projeto',
-    intro: p ? '' : 'Para os negócios ganhos no Bigin. Escreve o nome do cliente: se já existir, aparece na lista; se não, é criado ao guardar.',
+    intro: p ? '' : 'Escreve o nome do cliente: se já existir, aparece na lista; se não, é criado ao guardar.',
     values,
     fields: [
       { name:'name', label:'Nome do projeto', required:true, placeholder:'Ex.: III Gala dos Golfinhos de Ouro' },
@@ -2404,7 +2402,6 @@ function projectForm(p, defaults={}){
       { name:'location', label:'Local', half:true },
       { name:'owner', label:'Responsável', type:'select', options:ownerOpts(), half:true },
       { name:'status', label:'Estado', type:'select', options:PROJECT_STATUS, half:true },
-      { name:'bigin_url', label:'Link do negócio no Bigin', type:'url', placeholder:'https://bigin.zoho.eu/…' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     dupCheck: p ? null : DUP_GUARD.project,
@@ -2415,7 +2412,7 @@ function projectForm(p, defaults={}){
         name:v.name, client_id: cl?.id || null, client_name: cl?.name || v.client_name,
         contact_id: ct?.id || null, client_contact: ct?.name || v.client_contact, client_email: v.client_email || ct?.email || null, client_phone: v.client_phone || ct?.phone || null,
         business_line:v.business_line, event_date:v.event_date, location:v.location, status:v.status,
-        bigin_url:v.bigin_url, notes:v.notes,
+        notes:v.notes,
         owner_all: v.owner === ALL, owner_id: v.owner === ALL ? null : (v.owner || null),
       };
       const r = await save('projects', vals, p?.id);
@@ -2463,7 +2460,6 @@ function clientForm(c){
       { name:'email', label:'Email geral', type:'email', half:true },
       { name:'phone', label:'Telefone', half:true },
       { name:'address', label:'Morada (para faturação)' },
-      { name:'bigin_url', label:'Link no Bigin', type:'url' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     validate: v => state.clients.some(x => x.id !== c?.id && norm(x.name) === norm(v.name)) ? 'Já existe um cliente com esse nome.' : null,
@@ -2833,7 +2829,7 @@ const DEAL_STAGES = [
 ];
 const DEAL_OPEN = ['por_contactar','contactado','follow_up','em_conversa','reuniao_agendada','proposta','negociacao'];
 // Origem: Fidelização = cliente recorrente que volta; Reativação = cliente parado que fomos buscar; Rede de parceiros = ex-fornecedor, parceiro, agência ou artista
-const DEAL_SOURCES = ['Formulário de contacto','Referência','Rede de parceiros','Fidelização','Reativação','Prospeção ativa (email)','Cold call','Newsletter','Redes sociais','Google Ads','Meta Ads','WhatsApp','Bigin','Outro'];
+const DEAL_SOURCES = ['Formulário de contacto','Referência','Rede de parceiros','Fidelização','Reativação','Prospeção ativa (email)','Cold call','Newsletter','Redes sociais','Google Ads','Meta Ads','WhatsApp','Outro'];
 const stageColor = s => DEAL_STAGES.find(x => x[0] === s)?.[2] || 'var(--muted)';
 const myDeal = d => !!d.owner_all || d.owner_id === me.id;
 
@@ -2931,7 +2927,6 @@ function dealForm(d, defaults={}){
       { name:'event_date', label:'Data do evento / entrega', type:'date', half:true },
       { name:'location', label:'Local', half:true },
       { name:'owner', label:'Responsável', type:'select', options:ownerOpts(), half:true },
-      { name:'bigin_url', label:'Link no Bigin (opcional)', type:'url', half:true },
       { name:'contract_monthly', label:'Avença mensal (€, contrato recorrente)', type:'number', half:true, hint:'Só para contratos recorrentes. Entra no MRR/ARR do Painel comercial.' },
       { name:'contract_start', label:'Início do contrato', type:'date', half:true, showIf: v => num(v.contract_monthly) > 0 },
       { name:'contract_end', label:'Fim do contrato', type:'date', half:true, showIf: v => num(v.contract_monthly) > 0 },
@@ -2947,7 +2942,7 @@ function dealForm(d, defaults={}){
         contact_id: ct?.id || null, client_contact: ct?.name || v.client_contact, client_email: v.client_email || ct?.email || null, client_phone: v.client_phone || ct?.phone || null,
         stage:v.stage, value_estimate:v.value_estimate, lost_reason: v.stage === 'recusado' ? v.lost_reason : null,
         next_step:v.next_step, next_step_date:v.next_step_date, business_line:v.business_line, icp: v.icp || null, source:v.source,
-        event_date:v.event_date, location:v.location, bigin_url:v.bigin_url, notes:v.notes,
+        event_date:v.event_date, location:v.location, notes:v.notes,
         contract_monthly: num(v.contract_monthly) > 0 ? v.contract_monthly : null, contract_start: num(v.contract_monthly) > 0 ? v.contract_start : null, contract_end: num(v.contract_monthly) > 0 ? v.contract_end : null,
         owner_all: v.owner === ALL, owner_id: v.owner === ALL ? null : (v.owner || null),
       };
@@ -4032,7 +4027,7 @@ function finSummaryTab(year){
       ${finCostBreakdown(year, r, p, el)}
       ${finSalesList(year, r)}
     </div>
-    <div class="faint" style="font-size:12px;margin-top:14px">Vendas = oportunidades do CRM em "Adjudicado" (pelo mês da adjudicação) + vendas registadas ou importadas no separador "Vendas". Fornecedores = pagamentos a fornecedores (data da fatura ou, sem fatura, data prevista) + despesas registadas ou importadas no separador "Despesas". Gastos fixos = os registados no separador "Gastos fixos", contados até ao mês atual. As oportunidades adjudicadas importadas do Bigin têm como data a última alteração no Bigin. Nos meses marcados como "lançado" (com a faturação e as despesas importadas da contabilidade), contam só as faturas e despesas lançadas: as adjudicações, os pagamentos a fornecedores, as contas das tours e os gastos fixos previstos desses meses já lá estão e não são somados outra vez.</div>`;
+    <div class="faint" style="font-size:12px;margin-top:14px">Vendas = oportunidades do CRM em "Adjudicado" (pelo mês da adjudicação) + vendas registadas ou importadas no separador "Vendas". Fornecedores = pagamentos a fornecedores (data da fatura ou, sem fatura, data prevista) + despesas registadas ou importadas no separador "Despesas". Gastos fixos = os registados no separador "Gastos fixos", contados até ao mês atual. As oportunidades adjudicadas importadas do histórico têm como data a da importação. Nos meses marcados como "lançado" (com a faturação e as despesas importadas da contabilidade), contam só as faturas e despesas lançadas: as adjudicações, os pagamentos a fornecedores, as contas das tours e os gastos fixos previstos desses meses já lá estão e não são somados outra vez.</div>`;
 }
 
 function finChart(title, real, plan, el, color, planned){
@@ -4182,7 +4177,7 @@ function finRows(kind, year){
     net: num(e.amount_net), vat: num(e.vat_amount), total: num(e.total), inv: e.invoice_number, batch: e.import_batch, paid: e.paid, due_date: e.due_date, tbl: 'fin_entries', proj: entryProjId(e), deal: !entryProjId(e) && e.deal_id, pay: e.supplier_payment_id }));
   if(kind === 'venda'){
     state.deals.filter(d => d.stage === 'adjudicado' && String(d.won_at || '').startsWith(y)).forEach(d => rows.push({
-      src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: d.project_id ? '#/projeto/' + d.project_id : '#/crm', out: isOut(d.won_at) || invD.has(d.id) || (books && isImported(d)), why: invD.has(d.id) ? 'Substituída pelas faturas associadas' : books && isImported(d) && !isOut(d.won_at) ? 'Importada do Bigin: a data é a da importação e as vendas deste ano vêm das faturas lançadas. Associem a fatura a esta oportunidade quando a lançarem.' : null, imp: isImported(d) }));
+      src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: d.project_id ? '#/projeto/' + d.project_id : '#/crm', out: isOut(d.won_at) || invD.has(d.id) || (books && isImported(d)), why: invD.has(d.id) ? 'Substituída pelas faturas associadas' : books && isImported(d) && !isOut(d.won_at) ? 'Importada do histórico: a data é a da importação e as vendas deste ano vêm das faturas lançadas. Associem a fatura a esta oportunidade quando a lançarem.' : null, imp: isImported(d) }));
   } else {
     const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
     state.supplier_payments.filter(x => String(spDate(x)).startsWith(y)).forEach(x => {
@@ -4240,7 +4235,7 @@ function finEntriesTab(kind, year){
         <td class="wrap">${esc(r.desc)}${r.inv ? `<div class="faint" style="font-size:12px">Fatura ${esc(r.inv)}</div>` : ''}</td>
         <td class="wrap">${esc(r.party || '—')}</td><td>${esc(r.cat || '—')}</td>
         <td class="r money">${eur(r.net)}</td><td class="r money faint">${r.vat == null ? '—' : eur(r.vat)}</td><td class="r money">${r.total == null ? '—' : eur(r.total)}</td>
-        <td><span class="chip ${SRC[r.src][1]}">${SRC[r.src][0]}</span>${r.out ? `<span class="chip" title="${esc(r.why || 'Este mês já tem a contabilidade lançada: o valor está nas faturas/despesas importadas e não é somado outra vez')}">${r.why ? (r.imp && !/Substitu/.test(r.why) ? 'Bigin · fora do total' : kind === 'venda' ? 'Substituída' : 'Substituído') : 'Fora do total'}</span>` : ''}${r.proj && project(r.proj) ? `<a class="chip ok" href="#/projeto/${r.proj}" title="${esc(project(r.proj).name)}">${icon('folder')}${esc(project(r.proj).name.slice(0, 22))}${project(r.proj).name.length > 22 ? '…' : ''}</a>` : r.deal && byId('deals', r.deal) ? `<a class="chip ok" href="#/oportunidade/${r.deal}" title="${esc(byId('deals', r.deal).name)}">${icon('funnel')}${esc(byId('deals', r.deal).name.slice(0, 22))}${byId('deals', r.deal).name.length > 22 ? '…' : ''}</a>` : ''}${r.eff ? `<div class="faint" style="font-size:11px">conta em ${MONTHS[+r.eff.slice(5, 7) - 1].toLowerCase()}</div>` : ''}</td>
+        <td><span class="chip ${SRC[r.src][1]}">${SRC[r.src][0]}</span>${r.out ? `<span class="chip" title="${esc(r.why || 'Este mês já tem a contabilidade lançada: o valor está nas faturas/despesas importadas e não é somado outra vez')}">${r.why ? (r.imp && !/Substitu/.test(r.why) ? 'Histórico · fora do total' : kind === 'venda' ? 'Substituída' : 'Substituído') : 'Fora do total'}</span>` : ''}${r.proj && project(r.proj) ? `<a class="chip ok" href="#/projeto/${r.proj}" title="${esc(project(r.proj).name)}">${icon('folder')}${esc(project(r.proj).name.slice(0, 22))}${project(r.proj).name.length > 22 ? '…' : ''}</a>` : r.deal && byId('deals', r.deal) ? `<a class="chip ok" href="#/oportunidade/${r.deal}" title="${esc(byId('deals', r.deal).name)}">${icon('funnel')}${esc(byId('deals', r.deal).name.slice(0, 22))}${byId('deals', r.deal).name.length > 22 ? '…' : ''}</a>` : ''}${r.eff ? `<div class="faint" style="font-size:11px">conta em ${MONTHS[+r.eff.slice(5, 7) - 1].toLowerCase()}</div>` : ''}</td>
         <td style="white-space:nowrap">${r.id ? `<button class="icon-btn" data-act="link-entry" data-id="${r.id}" title="${r.proj ? 'Associação ao projeto' : 'Associar a um projeto'}">${icon('folder')}</button><button class="icon-btn" data-act="edit-entry" data-id="${r.id}" title="Editar">${icon('edit')}</button>` : r.link ? `<a class="icon-btn" href="${r.link}" title="Abrir">${icon('ext')}</a>` : ''}</td></tr>`).join('')
         : `<tr><td colspan="9"><div class="empty">${q || srcF ? 'Nada encontrado com estes filtros.' : `Sem ${kind === 'venda' ? 'vendas' : 'despesas'} em ${year}. Importa um ficheiro CSV ou Excel, ou acrescenta à mão.`}</div></td></tr>`}</tbody>
       ${list.length ? `<tfoot><tr class="trow"><td colspan="4">Total${q || srcF ? ' (filtrado)' : ''} · ${list.filter(r => !r.out).length}${list.some(r => r.out) ? ' (sem os que estão fora do total)' : ''}</td><td class="r money">${eur(totNet)}</td><td colspan="4"></td></tr></tfoot>` : ''}
@@ -5775,7 +5770,7 @@ function viewNewsletter(id){
       <td class="c-edit"><button class="icon-btn" data-act="nl-edit" data-id="${x.id}" title="Editar contacto">${icon('edit')}</button></td>
     </tr>`).join('') || `<tr><td colspan="7"><div class="empty">Nenhum contacto com estes filtros.</div></td></tr>`}</tbody>
   </table></div>`
-  : `<div class="card"><div class="empty">Sem contactos nesta newsletter. Adiciona à mão, importa um CSV (por exemplo exportado do Bigin) ou junta os contactos da página Clientes.</div></div>`}`;
+  : `<div class="card"><div class="empty">Sem contactos nesta newsletter. Adiciona à mão, importa um CSV (por exemplo exportado de outro CRM) ou junta os contactos da página Clientes.</div></div>`}`;
 }
 
 /* ---------- gravar contactos ---------- */
@@ -5992,7 +5987,7 @@ function nlImportDialog(nid){
   const cats = state.nl_categories.slice().sort((a,b)=>a.name.localeCompare(b.name,'pt')).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   dlg.innerHTML = `<form novalidate>
     <header><h2>Importar contactos (CSV)</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
-    <div class="body"><p class="intro">Um contacto por linha. Colunas reconhecidas: nome (ou primeiro nome e apelido), email, empresa, telemóvel e categoria. Funciona com ficheiros exportados do Bigin ou do Excel (separados por vírgula ou ponto e vírgula).</p>
+    <div class="body"><p class="intro">Um contacto por linha. Colunas reconhecidas: nome (ou primeiro nome e apelido), email, empresa, telemóvel e categoria. Funciona com ficheiros exportados de outro CRM ou do Excel (separados por vírgula ou ponto e vírgula).</p>
       <div class="fields">
         <div class="f"><label for="nlfile">Ficheiro CSV</label><input type="file" id="nlfile" accept=".csv,text/csv,text/plain"></div>
         <div class="f"><label for="nlcat">Categoria para quem não tiver categoria no ficheiro</label><select id="nlcat"><option value="">Sem categoria</option>${cats}<option value="__new">+ Nova categoria…</option></select></div>
@@ -6299,7 +6294,7 @@ async function saveMktSettings(patch){
    PAINEL COMERCIAL · objetivo, ritmo, previsão, funil, atividade, alertas
    ===================================================================== */
 const STAGE_PROB = { por_contactar:.05, contactado:.10, follow_up:.15, em_conversa:.25, reuniao_agendada:.35, proposta:.50, negociacao:.70 };
-const isImported = d => !!d.bigin_url;
+const isImported = d => !!d.imported;
 const dOf = ts => String(ts || '').slice(0, 10);
 function comTarget(){
   const t = todayISO(), list = [...state.sales_targets].sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
@@ -6346,7 +6341,7 @@ function viewComercial(){
         <div class="kpi"><span>Adjudicado no período</span><strong>${eur(s.wonVal)}</strong><small class="fk">${s.won.length} oportunidade${s.won.length === 1 ? '' : 's'}${s.other ? ` · + ${eur(s.other)} outras vendas` : ''}</small></div>
         <div class="kpi"><span>Faturado no período</span><strong>${eur(s.invoiced)}</strong><small class="fk">recebimentos com fatura emitida</small></div>
       </div>
-      ${s.wonImp.length ? `<label class="nf-pref" style="margin-top:12px"><input type="checkbox" class="check" data-comimp ${withImp ? 'checked' : ''}><span>Incluir ${s.wonImp.length} adjudicações importadas do Bigin (${eur(s.wonImpVal)}) — as datas vieram da última alteração no Bigin e são aproximadas</span></label>` : ''}
+      ${s.wonImp.length ? `<label class="nf-pref" style="margin-top:12px"><input type="checkbox" class="check" data-comimp ${withImp ? 'checked' : ''}><span>Incluir ${s.wonImp.length} adjudicações importadas do histórico (${eur(s.wonImpVal)}) — as datas são as da importação e são aproximadas</span></label>` : ''}
     </div>`;
   } else goal = `<div class="card"><div class="empty">Sem objetivo de vendas definido. <button class="btn sm primary" data-act="edit-target">${icon('plus')}Definir objetivo</button></div></div>`;
 
@@ -6424,13 +6419,13 @@ function viewComercial(){
         ${alerts.length ? `<div class="rows">${alerts.slice(0, state.ui.comAll ? 200 : 8).map(([lv, d, msg]) => `<div class="row"><span class="sdot" style="background:${lv > 1 ? 'var(--danger)' : 'var(--accent)'}"></span><div class="t"><button class="link" data-act="edit-deal" data-id="${d.id}">${esc(d.name)}</button><div class="s">${esc(msg)}${d.owner_id ? ' · ' + esc(firstName(pname(d.owner_id))) : ''}</div></div><span class="money">${num(d.value_estimate) ? eur(d.value_estimate) : ''}</span></div>`).join('')}</div>
           ${alerts.length > 8 && !state.ui.comAll ? `<button class="btn sm ghost" data-act="ui" data-k="comAll" data-v="1" style="margin-top:8px">Ver todos (${alerts.length})</button>` : ''}`
           : '<div class="empty">Tudo em dia.</div>'}
-        ${impStale ? `<p class="faint" style="font-size:12.5px;margin:10px 0 0">Há ainda ${impStale} oportunidades importadas do Bigin em aberto sem próximo passo. Vale a pena uma revisão no CRM: avançar, marcar próximo passo ou fechar como recusado.</p>` : ''}</div>
+        ${impStale ? `<p class="faint" style="font-size:12.5px;margin:10px 0 0">Há ainda ${impStale} oportunidades importadas do histórico em aberto sem próximo passo. Vale a pena uma revisão no CRM: avançar, marcar próximo passo ou fechar como recusado.</p>` : ''}</div>
     </div>
     <div style="margin-top:16px">${lostInsights()}</div>
     <div class="card" style="margin-top:16px"><h3>${icon('star')}De onde vêm as vendas</h3>
       <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Origem</th><th class="r">Oportunidades</th><th class="r">Em aberto</th><th class="r">Adjudicadas</th><th class="r">Valor adjudicado</th></tr></thead><tbody>
       ${srcRows.map(x => `<tr><td>${esc(x.s)}</td><td class="r">${x.n}</td><td class="r">${x.open}</td><td class="r">${x.won}</td><td class="r money">${x.val ? eur(x.val) : '—'}</td></tr>`).join('')}</tbody></table></div>
-      <p class="faint" style="font-size:12.5px;margin:10px 0 0">"Bigin" agrupa o histórico importado. Nas novas oportunidades escolham sempre a origem real, para saberem onde investir tempo e dinheiro.</p></div>`;
+      <p class="faint" style="font-size:12.5px;margin:10px 0 0">"Histórico" agrupa as oportunidades importadas. Nas novas oportunidades escolham sempre a origem real, para saberem onde investir tempo e dinheiro.</p></div>`;
 }
 function targetForm(t){
   openForm({
@@ -6453,7 +6448,7 @@ function targetForm(t){
    revisão do pipeline, reunião semanal e pós-venda
    ===================================================================== */
 const NL = String.fromCharCode(10);
-const BOOKING_DEFAULT = 'https://eu.bigin.online/areandbe/bookings/meeting';
+const BOOKING_DEFAULT = '';
 const STAGE_NEXT = {
   contactado: ['Follow-up do primeiro contacto', 4],
   follow_up: ['Novo contacto (chamada)', 5],
@@ -6702,7 +6697,7 @@ function reviewDialog(){
       <div class="rv-prog"><i style="width:${(i / queue.length) * 100}%"></i></div>
       <div class="body">
         <div class="rv-head"><div><b>${esc(d.name)}</b><div class="faint" style="font-size:13px">${esc(d.client_name || '—')}${d.client_contact ? ` · ${esc(d.client_contact)}` : ''}${d.client_email ? ` · ${esc(d.client_email)}` : ''}${d.client_phone ? ` · ${esc(d.client_phone)}` : ''}</div>
-          <div class="faint" style="font-size:12.5px;margin-top:4px">Fase atual: <b>${esc(label(DEAL_STAGES, d.stage))}</b> há ${age} dias · origem: ${esc(d.source || '—')}${d.bigin_url ? ` · <a class="u" href="${esc(d.bigin_url)}" target="_blank" rel="noopener">ver no Bigin</a>` : ''}</div></div></div>
+          <div class="faint" style="font-size:12.5px;margin-top:4px">Fase atual: <b>${esc(label(DEAL_STAGES, d.stage))}</b> há ${age} dias · origem: ${esc(d.source || '—')}</div></div></div>
         ${d.notes ? `<div class="rv-notes">${esc(String(d.notes).slice(0, 600))}</div>` : ''}
         <div class="fields">
           <div class="f half"><label>Fase</label><select name="stage">${DEAL_STAGES.filter(s => s[0] !== 'recusado').map(s => `<option value="${s[0]}" ${s[0] === d.stage ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></div>
@@ -7701,7 +7696,7 @@ function comIndicators(){
   const lostList = lost.map(c => { const ws = prevW.filter(w => w.client === c); return { c, name: ws[0]?.name, val: ws.reduce((s, w) => s + w.val, 0) }; }).sort((a, b) => b.val - a.val).slice(0, 6);
   const noLine = all.filter(w => !w.line).length;
   return `<div class="bar" style="margin-top:0">${seg('indPer', [['12m','Últimos 12 meses'],['ano',`Ano ${t.slice(0, 4)}`],['obj','Período do objetivo']])}
-      ${state.deals.some(d => d.stage === 'adjudicado' && isImported(d)) ? `<label class="nf-pref" style="margin-left:auto"><input type="checkbox" class="check" data-comimp ${withImp ? 'checked' : ''}><span>Incluir adjudicações importadas do Bigin</span></label>` : ''}</div>
+      ${state.deals.some(d => d.stage === 'adjudicado' && isImported(d)) ? `<label class="nf-pref" style="margin-left:auto"><input type="checkbox" class="check" data-comimp ${withImp ? 'checked' : ''}><span>Incluir adjudicações importadas do histórico</span></label>` : ''}</div>
     <h2 class="ind-h">Receita e venda direta</h2>
     <div class="kpis ind-g">
       ${indTile('Ticket médio', avg ? eur(avg) : '—', `${sales.length} venda${sales.length === 1 ? '' : 's'} ${R.label} · mediana ${eur(median(sales.map(w => w.val)))}`, 'Soma do valor adjudicado ÷ número de adjudicações no período (sem IVA). Conta oportunidades adjudicadas e projetos criados diretamente. A mediana mostra o valor "típico", sem ser puxado por um projeto muito grande.', 'hl')}
@@ -7722,7 +7717,7 @@ function comIndicators(){
     </div>
     <div class="grid g2">
       <div class="card"><h3>${icon('users')}Clientes que não voltaram</h3>${lostList.length ? `<div class="rows">${lostList.map(x => `<div class="row"><div class="t">${x.c.startsWith('n:') ? esc(x.name || '') : `<a class="u" href="#/cliente/${x.c}">${esc(x.name || '')}</a>`}</div><span class="money">${x.val ? eur(x.val) : ''}</span></div>`).join('')}</div><button class="btn sm" data-act="go-rea" style="margin-top:10px">${icon('refresh')}Abrir a lista de reativação</button>` : '<div class="empty">Nenhum.</div>'}</div>
-      <div class="card"><h3>${icon('star')}Notas sobre os dados</h3><p class="muted" style="font-size:13.5px;margin:0">As datas das adjudicações importadas do Bigin são aproximadas, por isso os indicadores de carteira (que precisam de histórico) incluem-nas sempre. ${noLine ? `<b>${noLine}</b> vendas não têm linha de negócio: preencham-na (por exemplo no "Rever pipeline") para o cross-sell e o ticket por linha ficarem fiáveis.` : ''} A margem dos projetos fica mais rigorosa quando registam a faturação e os pagamentos a fornecedores em cada projeto.</p></div>
+      <div class="card"><h3>${icon('star')}Notas sobre os dados</h3><p class="muted" style="font-size:13.5px;margin:0">As datas das adjudicações importadas do histórico são aproximadas, por isso os indicadores de carteira (que precisam de histórico) incluem-nas sempre. ${noLine ? `<b>${noLine}</b> vendas não têm linha de negócio: preencham-na (por exemplo no "Rever pipeline") para o cross-sell e o ticket por linha ficarem fiáveis.` : ''} A margem dos projetos fica mais rigorosa quando registam a faturação e os pagamentos a fornecedores em cada projeto.</p></div>
     </div>`;
 }
 
@@ -8221,7 +8216,7 @@ function utmTargets(){
   (state.catalog_collections || []).filter(c => c.share_enabled).forEach(c => out.push(['col-' + c.id, 'Catálogo · ' + c.name, colLink(c)]));
   (state.catalog_items || []).filter(i => i.share_enabled && i.status === 'ativo').sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, 'pt')).forEach(i => out.push(['kit-' + i.id, `${catKindLbl(i.kind)} · ${i.name}`, catLink(i)]));
   LANDINGS.forEach(([u, l]) => out.push(['lp-' + u, l, u]));
-  out.push(['booking', 'Marcação de reunião (Bigin)', BOOKING_DEFAULT]);
+  if(state.company?.booking_url) out.push(['booking', 'Marcação de reunião', state.company.booking_url]);
   out.push(['custom', 'Outro link…', '']);
   return out;
 }
