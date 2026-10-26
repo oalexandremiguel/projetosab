@@ -5997,6 +5997,9 @@ async function nlUpdate(ids, patchFor){
   render();
 }
 async function nlInsertMany(nid, rows){
+  // nunca o mesmo email duas vezes na mesma newsletter (a base de dados não deixa e o envio falhava todo)
+  const have = nlExisting(nid), seen = new Set();
+  rows = rows.filter(r => { const k = String(r.email || '').trim().toLowerCase(); if(!k || have.has(k) || seen.has(k)) return false; seen.add(k); return true; });
   const out = [];
   for(let i = 0; i < rows.length; i += 500){
     const { data, error } = await sb.from('newsletter_contacts').insert(rows.slice(i, i+500)).select();
@@ -6094,7 +6097,10 @@ function nlCategoryForm(c){
 }
 function nlFromClientsForm(nid){
   const have = nlExisting(nid);
-  const cands = state.client_contacts.filter(c => c.email && EMAIL_RE.test(c.email) && !have.has(c.email.toLowerCase()));
+  const cands0 = state.client_contacts.filter(c => c.email && EMAIL_RE.test(c.email.trim()) && !have.has(c.email.trim().toLowerCase()));
+  // o mesmo email pode estar em mais do que um cliente (ou repetido): na newsletter entra só uma vez
+  const uniq = list => { const seen = new Set(); return list.filter(c => { const k = c.email.trim().toLowerCase(); if(seen.has(k)) return false; seen.add(k); return true; }); };
+  const cands = uniq(cands0);
   openForm({
     title: 'Adicionar contactos dos Clientes',
     intro: cands.length ? `Vão ser adicionadas <strong>${cands.length}</strong> pessoas de contacto com email (as que já estão nesta newsletter ficam de fora).` : 'Todas as pessoas de contacto com email já estão nesta newsletter.',
@@ -6106,10 +6112,10 @@ function nlFromClientsForm(nid){
     submitLabel: 'Adicionar',
     validate: () => cands.length ? null : 'Não há contactos novos para adicionar.',
     onSubmit: async v => {
-      const pick = cands.filter(c => !v.type || client(c.client_id)?.client_type === v.type);
+      const pick = uniq(cands0.filter(c => !v.type || client(c.client_id)?.client_type === v.type));
       if(!pick.length) throw new Error('Nenhum contacto desse tipo de cliente.');
       const cat = await ensureNlCategory(v.category_id, v.category_name);
-      const rows = pick.map(c => ({ newsletter_id:nid, name:c.name, email:c.email.toLowerCase(), company: client(c.client_id)?.name || null, phone:c.phone || null, category_id: cat?.id || null, status:'por_enviar' }));
+      const rows = pick.map(c => ({ newsletter_id:nid, name:c.name, email:c.email.trim().toLowerCase(), company: client(c.client_id)?.name || null, phone:c.phone || null, category_id: cat?.id || null, status:'por_enviar' }));
       await nlInsertMany(nid, rows); toast(`${rows.length} contacto${rows.length>1?'s':''} adicionado${rows.length>1?'s':''}.`);
     },
   });
