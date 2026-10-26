@@ -2433,12 +2433,14 @@ async function ensureClient(id, name){
   if(!name) return null;
   return state.clients.find(c => norm(c.name) === norm(name)) || await save('clients', { name });
 }
+// cada email só existe uma vez nos contactos (sem pessoas repetidas)
+const contactByEmail = (email, exceptId) => { const k = String(email || '').trim().toLowerCase(); return k ? state.client_contacts.find(x => x.id !== exceptId && String(x.email || '').trim().toLowerCase() === k) : null; };
 async function ensureContact(cl, id, name, email, phone){
   if(!cl) return null;
-  let c = id ? contact(id) : (name ? contactsOf(cl.id).find(x => norm(x.name) === norm(name)) : null);
+  let c = id ? contact(id) : (name ? contactsOf(cl.id).find(x => norm(x.name) === norm(name)) : null) || (email ? contactByEmail(email) : null);
   if(c){
     const upd = {};
-    if(email && email !== c.email) upd.email = email;
+    if(email && email !== c.email && !contactByEmail(email, c.id)) upd.email = email;
     if(phone && phone !== c.phone) upd.phone = phone;
     if(Object.keys(upd).length) c = await save('client_contacts', upd, c.id);
     return c;
@@ -2570,6 +2572,7 @@ function contactForm(x, clientId){
       { name:'email', label:'Email', type:'email' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
+    validate: v => { const d = v.email && contactByEmail(v.email, x?.id); return d ? `Este email já existe no contacto "${d.name}"${client(d.client_id) ? ` do cliente ${client(d.client_id).name}` : ''}. Não criamos contactos repetidos: edita esse contacto.` : null; },
     onSubmit: v => save('client_contacts', x ? v : { ...v, client_id: clientId }, x?.id),
     onDelete: x ? () => remove('client_contacts', x.id) : null,
     okMsg: 'Contacto guardado.',
