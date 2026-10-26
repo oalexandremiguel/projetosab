@@ -773,6 +773,7 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .mt-nums span{font-family:var(--mono);font-size:11px;color:var(--muted)}.mt-nums b{font-family:var(--display);font-size:18px;color:var(--text)}.mt-nums small{font-size:11.5px;color:var(--muted)}
 .meet-add{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;margin-top:10px}
 .meet-add input,.meet-add select{min-width:0}
+.mt-goal{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.mt-goal-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px}.mt-goal-h .faint{font-size:12px}.mt-goal-f{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:13px}.mt-goal-f input{width:130px}.mt-goal-f label{color:var(--muted)}
 .mt-bar{height:8px;border-radius:99px;background:var(--card-2);overflow:hidden;margin-top:12px}.mt-bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
 .mt-kind{display:inline-flex}.mt-prevn{background:var(--card-2);border-radius:10px;padding:8px 12px;margin:0 0 10px;font-size:13.5px}.mt-prevn summary{cursor:pointer;font-weight:600;font-size:13px}.mt-prevn p{white-space:pre-wrap;margin:8px 0 2px}
 .taxtbl tr.fsub td{font-size:12.5px;padding-top:3px;padding-bottom:3px}.taxtbl tr.fsub td:first-child{padding-left:22px;color:var(--muted)}
@@ -6986,6 +6987,30 @@ function meetReal(prev){
   const S = (a, f) => a.reduce((t, x) => t + num(f(x)), 0);
   return { since, fat, man, rec, pago, wonD, fatV: S(fat, x => x.amount_net) + S(man, e => e.amount_net), recV: S(rec, x => x.amount_net), pagoV: S(pago, x => x.amount_net), wonV: S(wonD, d => d.value_estimate) };
 }
+// Mês em curso: faturado no mês (valor real indicado, sem BOL) contra o objetivo do mês
+function monthGoal(){
+  const t = todayISO(), y = +t.slice(0, 4), m = +t.slice(5, 7), row = (state.fin_month_actuals || []).find(x => x.year === y && x.month === m) || {};
+  const plan = num(state.fin_budget.find(b => b.year === y && b.month === m && b.line === 'vendas')?.amount) || null;
+  const pre = t.slice(0, 7), reg = state.client_payments.filter(x => ['faturado', 'recebido'].includes(x.status) && String(x.invoice_date || '').startsWith(pre)).reduce((a, x) => a + num(x.amount_net), 0)
+    + state.fin_entries.filter(e => e.kind === 'venda' && e.source !== 'importacao' && String(e.entry_date || '').startsWith(pre)).reduce((a, e) => a + num(e.amount_net), 0);
+  const fat = row.sales_ex_bol != null ? num(row.sales_ex_bol) : null, goal = row.sales_goal != null ? num(row.sales_goal) : plan;
+  const end = new Date(y, m, 0).getDate(), left = end - +t.slice(8, 10), weeksLeft = Math.max(1, Math.ceil((left + 1) / 7));
+  const done = fat ?? reg;
+  return { y, m, fat, reg, goal, goalFromPlan: row.sales_goal == null && plan != null, done, pct: goal ? done / goal * 100 : null, gap: goal != null ? Math.max(0, goal - done) : null, weeksLeft, left };
+}
+function monthGoalBox(){
+  const G = monthGoal(), mn = MONTHS[G.m - 1].toLowerCase();
+  return `<div class="mt-goal"><div class="mt-goal-h"><b>Objetivo de ${mn}</b><span class="faint">faturas sem IVA e sem BOL</span></div>
+    <div class="mt-nums"><div><span>Faturado em ${mn}</span><b>${eur(G.done)}</b><small>${G.fat != null ? 'valor real indicado' : 'faturas registadas na plataforma'}${G.fat != null && G.reg ? ` · registado ${eur(G.reg)}` : ''}</small></div>
+      <div><span>Objetivo</span><b>${G.goal != null ? eur(G.goal) : '—'}</b><small>${G.goal == null ? 'por definir' : G.goalFromPlan ? 'do orçamento previsto' : 'definido por vocês'}</small></div>
+      <div><span>Atingido</span><b class="${G.pct != null && G.pct < 100 ? '' : 'okc'}">${G.pct != null ? pct(G.pct) : '—'}</b><small>${G.gap != null ? (G.gap ? `faltam ${eur(G.gap)}` : 'objetivo cumprido') : ''}</small></div>
+      <div><span>Ritmo necessário</span><b>${G.gap ? eur(G.gap / G.weeksLeft) : '—'}</b><small>${G.gap ? `por semana · ${G.left} dia${G.left === 1 ? '' : 's'} até ao fim do mês` : ''}</small></div></div>
+    ${G.goal ? `<div class="mt-bar" role="img" aria-label="${pct(G.pct)} do objetivo do mês"><i style="width:${Math.min(100, G.pct || 0)}%"></i></div>` : ''}
+    <div class="mt-goal-f"><label for="mgFat">Faturado em ${mn} até hoje (€)</label><input id="mgFat" type="number" step="0.01" inputmode="decimal" value="${G.fat ?? ''}" placeholder="${G.reg ? String(Math.round(G.reg * 100) / 100) : '0'}">
+      <label for="mgGoal">Objetivo do mês (€)</label><input id="mgGoal" type="number" step="0.01" inputmode="decimal" value="${G.goal ?? ''}">
+      <button class="btn sm primary" data-act="mg-save" data-y="${G.y}" data-m="${G.m}">${icon('check')}Atualizar</button></div>
+    <p class="faint" style="font-size:12px;margin:6px 0 0">O valor faturado é o mesmo do quadro "Valores reais por mês" do Financeiro: atualizá-lo aqui atualiza lá. Em branco, conta o que está registado nos projetos.</p></div>`;
+}
 function meetRealCard(prev){
   const R = meetReal(prev), pj = x => x.project_id && project(x.project_id);
   const row = (t, sub, v, href) => `<div class="row"><div class="t">${href ? `<a class="link" href="${href}">${esc(t)}</a>` : esc(t)}<div class="s">${sub}</div></div><span class="money">${eur(v)}</span></div>`;
@@ -6997,6 +7022,7 @@ function meetRealCard(prev){
       <div><span>Recebido</span><b>${eur(R.recV)}</b><small>${R.rec.length} recebimento${R.rec.length === 1 ? '' : 's'}</small></div>
       <div><span>Adjudicado</span><b>${eur(R.wonV)}</b><small>${R.wonD.length} oportunidade${R.wonD.length === 1 ? '' : 's'}</small></div>
       <div><span>Pago a fornecedores</span><b>${eur(R.pagoV)}</b><small>${R.pago.length} pagamento${R.pago.length === 1 ? '' : 's'}</small></div></div>
+    ${monthGoalBox()}
     ${list('Faturas', [...R.fat.map(x => row(`${x.invoice_number ? x.invoice_number + ' · ' : ''}${pj(x)?.name || x.description || 'Fatura'}`, `${esc(pj(x)?.client_name || '')} · ${esc(fmtShort(x.invoice_date))}`, x.amount_net, pj(x) ? '#/projeto/' + pj(x).id : '')), ...R.man.map(e => row(e.description || e.party || 'Venda registada', `${esc(e.party || '')} · ${esc(fmtShort(e.entry_date))} · registada no Financeiro`, e.amount_net, ''))])}
     ${list('Recebimentos', R.rec.map(x => row(pj(x)?.name || x.description || 'Recebimento', `${esc(pj(x)?.client_name || '')} · recebido a ${esc(fmtShort(x.received_at))}`, x.amount_net, pj(x) ? '#/projeto/' + pj(x).id : '')))}
     ${list('Adjudicadas', R.wonD.map(d => row(d.name, esc(d.client_name || '—'), d.value_estimate, '#/oportunidade/' + d.id)))}
@@ -7069,7 +7095,7 @@ function comMeeting(){
       <div class="stack">${agenda}</div>
       <div class="stack">${side}
         ${hist.length ? `<div class="card"><h3>${icon('list')}Reuniões anteriores</h3>${hist.slice(0, 12).map(m => { const c = m.commitments || [], ok = c.filter(x => { const t = x.task_id && meetTask(x.task_id); return t ? t.status === 'feito' : x.done; }).length;
-          return `<details class="mh"><summary><b>${esc(fmtDate(m.meeting_date))}</b><span class="chip ${meetKind(m) === 'fecho' ? 'ok' : ''}">${MEET_KIND[meetKind(m)]}</span><span class="faint">${m.snapshot?.real ? `faturado ${eur(m.snapshot.real.fat)} · recebido ${eur(m.snapshot.real.rec)} · ` : ''}${m.snapshot?.week ? `semana ${eur(m.snapshot.week.sold)}${m.snapshot.week.need != null ? ' de ' + eur(m.snapshot.week.need) : ''} · ` : ''}${c.length ? `${ok}/${c.length} compromissos` : 'sem compromissos'}${m.snapshot?.total != null ? ` · vendido ${eur(m.snapshot.total)}` : ''}</span></summary>
+          return `<details class="mh"><summary><b>${esc(fmtDate(m.meeting_date))}</b><span class="chip ${meetKind(m) === 'fecho' ? 'ok' : ''}">${MEET_KIND[meetKind(m)]}</span><span class="faint">${m.snapshot?.real ? `faturado ${eur(m.snapshot.real.fat)} · recebido ${eur(m.snapshot.real.rec)}${m.snapshot.real.monthGoal ? ` · mês ${eur(m.snapshot.real.monthDone)} de ${eur(m.snapshot.real.monthGoal)}` : ''} · ` : ''}${m.snapshot?.week ? `semana ${eur(m.snapshot.week.sold)}${m.snapshot.week.need != null ? ' de ' + eur(m.snapshot.week.need) : ''} · ` : ''}${c.length ? `${ok}/${c.length} compromissos` : 'sem compromissos'}${m.snapshot?.total != null ? ` · vendido ${eur(m.snapshot.total)}` : ''}</span></summary>
             ${m.notes ? `<p style="white-space:pre-wrap;font-size:13.5px">${esc(m.notes)}</p>` : ''}${c.length ? `<div class="rows">${c.map((x, i) => commitRow(x, i, false)).join('')}</div>` : ''}</details>`; }).join('')}</div>` : ''}
       </div></div>`;
 }
@@ -8973,6 +8999,9 @@ const ACTIONS = {
   'go-rea': () => { state.ui.crmView = 'reativacao'; persistUI(); location.hash = '#/crm'; },
   'go-ideas': () => { state.ui.mktTab = 'ideias'; persistUI(); location.hash = '#/marketing'; },
   'fin-actuals': d => finActualsDialog(+d.y),
+  'mg-save': d => { const y = +d.y, m = +d.m, f = document.getElementById('mgFat')?.value, g = document.getElementById('mgGoal')?.value;
+    act(async () => { const { data, error } = await sb.from('fin_month_actuals').upsert({ year: y, month: m, sales_ex_bol: f === '' ? null : num(f), sales_goal: g === '' ? null : num(g), updated_by: me.id, updated_at: new Date().toISOString() }, { onConflict: 'year,month' }).select().single(); if(error) throw error;
+      state.fin_month_actuals = [...state.fin_month_actuals.filter(x => !(x.year === y && x.month === m)), Array.isArray(data) ? data[0] : data]; DATA_REV++; render(); }, 'Mês atualizado.'); },
   'meet-kind': d => act(() => meetPatch(d.id, { kind: d.k })),
   'meet-start': d => act(async () => { const { data, error } = await sb.from('sales_meetings').insert({ meeting_date: todayISO(), kind: d?.k || meetKindDefault() }).select().single(); if(error) throw error; state.sales_meetings.push(data); render(); }, 'Reunião iniciada.'),
   'meet-cadd': d => {
@@ -8989,7 +9018,7 @@ const ACTIONS = {
     act(async () => { await meetPatch(cur.id, { commitments: cur.commitments.filter((_, i) => i !== +d.i) }); if(c.task_id && meetTask(c.task_id)?.status !== 'feito') await remove('tasks', c.task_id); }, 'Compromisso removido.');
   },
   'meet-save': d => { const v = document.getElementById('meetNotes')?.value.trim() || null, m = byId('sales_meetings', d.id); act(() => meetPatch(d.id, { notes: v }), 'Notas guardadas.'); },
-  'meet-close': d => { const N = comNumbers(), nt = document.getElementById('meetNotes'); act(() => meetPatch(d.id, { ...(nt ? { notes: nt.value.trim() || null } : {}), closed_at: new Date().toISOString(), kind: meetKind(byId('sales_meetings', d.id)), snapshot: { real: (() => { const ms = [...state.sales_meetings].filter(m => m.id !== d.id && m.closed_at).sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at))); const R = meetReal(ms[0]); return { since: R.since, fat: R.fatV, rec: R.recV, won: R.wonV, pago: R.pagoV }; })(), total: N.total ?? null, amt: N.amt ?? null, gap: N.gap ?? null, forecast: N.forecast, open: N.open.length, ...(meetKind(byId('sales_meetings', d.id)) === 'fecho' ? { week: (({ sold, need, props, won, cOk, cN }) => ({ sold, need, props, won, cOk, cN }))(weekBalance(N, (() => { const ms = [...state.sales_meetings].filter(m => m.id !== d.id && m.closed_at).sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at))); return ms[0]?.commitments || []; })())) } : {}) } }), 'Reunião fechada. Os números ficaram guardados.'); },
+  'meet-close': d => { const N = comNumbers(), nt = document.getElementById('meetNotes'); act(() => meetPatch(d.id, { ...(nt ? { notes: nt.value.trim() || null } : {}), closed_at: new Date().toISOString(), kind: meetKind(byId('sales_meetings', d.id)), snapshot: { real: (() => { const ms = [...state.sales_meetings].filter(m => m.id !== d.id && m.closed_at).sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at))); const R = meetReal(ms[0]), G = monthGoal(); return { since: R.since, fat: R.fatV, rec: R.recV, won: R.wonV, pago: R.pagoV, month: G.m, monthDone: G.done, monthGoal: G.goal }; })(), total: N.total ?? null, amt: N.amt ?? null, gap: N.gap ?? null, forecast: N.forecast, open: N.open.length, ...(meetKind(byId('sales_meetings', d.id)) === 'fecho' ? { week: (({ sold, need, props, won, cOk, cN }) => ({ sold, need, props, won, cOk, cN }))(weekBalance(N, (() => { const ms = [...state.sales_meetings].filter(m => m.id !== d.id && m.closed_at).sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at))); return ms[0]?.commitments || []; })())) } : {}) } }), 'Reunião fechada. Os números ficaram guardados.'); },
   'ps-tpl': d => { const p = project(d.id); if(!p) return; templateDialog({ project: p, kind: d.k, onSent: d.k === 'satisfacao' ? () => act(() => markFeedbackSent(p)) : d.k === 'referencia' ? () => act(() => save('projects', { postsale: { ...(p.postsale || {}), referral_at: todayISO() } }, p.id)) : null }); },
   'ps-mark': d => { const p = project(d.id); if(p) act(() => save('projects', { postsale: { ...(p.postsale || {}), [d.k]: d.v ? todayISO() : null } }, p.id)); },
   'new-post': d => postForm(null, { ...(d.status ? { status:d.status } : {}), ...(d.date ? { date:d.date } : {}) }),
