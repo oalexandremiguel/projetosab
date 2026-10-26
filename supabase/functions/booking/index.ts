@@ -9,7 +9,7 @@ const ACCOUNTS = "https://accounts.zoho.eu";
 const ZAPI = "https://calendar.zoho.eu/api/v1";
 const BREVO = "https://api.brevo.com/v3";
 const APP = "https://projetosab.areandbe.pt";
-const PAGE = `${APP}/reuniao.html`;
+const PAGE = `${APP}/reuniao`;
 const TZ = "Europe/Lisbon";
 const NL = String.fromCharCode(10);
 const CORS = {
@@ -175,15 +175,17 @@ async function slotFree(cfg: any, startMs: number, duration: number, opts: { ign
 }
 
 /* ---------------- emails (Brevo) ---------------- */
-function mailHtml(title: string, paras: string[], btn?: { href: string; label: string }, btn2?: { href: string; label: string }) {
-  return `<!doctype html><html lang="pt-PT"><body style="margin:0;background:#f4f2ec;font-family:Arial,Helvetica,sans-serif;color:#1b1b1d">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f2ec;padding:28px 12px"><tr><td align="center">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-top:6px solid #FCCB00">
-  <tr><td style="padding:28px 28px 8px"><div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#7a786f">Are&amp;Be</div>
-  <h1 style="font-size:22px;line-height:1.25;margin:10px 0 6px">${title}</h1></td></tr>
-  <tr><td style="padding:0 28px 8px;font-size:15.5px;line-height:1.6">${paras.map((p) => `<p style="margin:0 0 14px">${p}</p>`).join("")}</td></tr>
-  ${btn ? `<tr><td style="padding:4px 28px 8px"><a href="${btn.href}" style="display:inline-block;background:#FCCB00;color:#08080a;text-decoration:none;font-weight:bold;padding:13px 22px">${btn.label}</a>${btn2 ? `&nbsp;&nbsp;<a href="${btn2.href}" style="display:inline-block;color:#1b1b1d;text-decoration:underline;padding:13px 4px">${btn2.label}</a>` : ""}</td></tr>` : ""}
-  <tr><td style="padding:18px 28px 26px;font-size:13px;color:#7a786f">Are&amp;Be · areandbe.pt</td></tr></table></td></tr></table></body></html>`;
+// Emails como os da equipa: Arial 10, texto preto, sem fundo forçado (no tema escuro o programa de email inverte as cores)
+function mailHtml(_title: string, paras: string[], btn?: { href: string; label: string }, btn2?: { href: string; label: string }) {
+  const P = "margin:0 0 10px;color:#000000;font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.45";
+  const A = "color:#1a5fb4;text-decoration:underline;font-weight:bold";
+  return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
+<style>:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){.m,.m p,.m b,.m i{color:#f2f2f2!important}.m a{color:#8ab4f8!important}}[data-ogsc] .m p,[data-ogsc] .m b{color:#f2f2f2!important}[data-ogsc] .m a{color:#8ab4f8!important}</style></head>
+<body style="margin:0;padding:12px"><div class="m" style="font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#000000;max-width:600px">
+${paras.map((p) => `<p style="${P}">${p}</p>`).join("")}
+${btn ? `<p style="${P}"><a href="${btn.href}" style="${A}">${btn.label}</a>${btn2 ? ` &nbsp;·&nbsp; <a href="${btn2.href}" style="${A}">${btn2.label}</a>` : ""}</p>` : ""}
+<p style="${P}">Com os melhores cumprimentos,<br>Equipa Are&amp;Be<br><a href="https://areandbe.pt" style="color:#1a5fb4">areandbe.pt</a></p>
+</div></body></html>`;
 }
 function b64(s: string) { const b = new TextEncoder().encode(s); let x = ""; for (const c of b) x += String.fromCharCode(c); return btoa(x); }
 function ics(r: any, cfg: any, method: "REQUEST" | "CANCEL" = "REQUEST") {

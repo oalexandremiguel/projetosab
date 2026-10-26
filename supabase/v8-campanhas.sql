@@ -18,3 +18,6 @@ create policy campaign_items_member on public.campaign_items for all using (is_m
 
 -- Faturas com várias taxas de IVA (restauração): detalhe por taxa
 alter table public.fin_entries add column if not exists vat_lines jsonb;
+
+-- Tickets de sugestões e melhorias (Equipa → Tickets), com notificação aos administradores
+-- (aplicado na migração "tickets": tabela tickets, políticas e trigger tickets_notify)

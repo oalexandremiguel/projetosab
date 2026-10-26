@@ -216,6 +216,7 @@ dialog.gsdlg{width:min(640px,calc(100vw - 24px));padding:0;margin-top:10vh;align
 .ci-tbl tr.ci-marco td{background:rgba(252,203,0,.04)}.ci-tbl tr.ci-marco .link .i{width:14px;height:14px;margin-right:4px;vertical-align:-2px;color:var(--accent)}
 .ci-tbl tr.ci-off{opacity:.45}.ci-tbl tr.ci-off .link{text-decoration:line-through}
 .ci-brief{white-space:pre-wrap;max-width:420px}
+.tk-row .t .s{display:flex;gap:8px;flex-wrap:wrap}.tk-row.done .link{opacity:.6}.tk-resp{display:flex;gap:6px;margin-top:6px;font-size:13px;color:var(--muted);white-space:pre-wrap}.tk-resp .i{width:14px;height:14px;flex:none;color:var(--ok);margin-top:2px}
 @media (max-width:640px){.ci-tbl tr:not(.ci-m){display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--line)}.ci-tbl tr:not(.ci-m) td{border:0;padding:0}.ci-tbl td.ci-d{grid-column:1/-1;width:auto}.ci-tbl td.ci-d b,.ci-tbl td.ci-d span{display:inline;margin-right:6px}.ci-tbl tr:not(.ci-m) td:last-child{grid-column:2;grid-row:2/4;align-self:start}}
 .ci-st{background:var(--bg);border:1px solid var(--line-strong);border-radius:99px;padding:4px 8px;font-size:12px;color:var(--text)}.ci-st.ok{border-color:var(--ok);color:var(--ok)}.ci-st.warn{border-color:var(--accent);color:var(--accent)}.ci-st.info{border-color:var(--info);color:var(--info)}.ci-st.danger{border-color:var(--danger);color:var(--danger)}
 .bk-week{display:grid;gap:6px}
@@ -994,7 +995,7 @@ const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persi
 
 let me = null, booted = false, lastLoad = 0, signingUp = false;
 const UI_KEY = 'areandbe-interno-ui';
-const UI_SAVED = ['budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
+const UI_SAVED = ['teamTab','tkF','budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
@@ -1249,6 +1250,7 @@ async function loadAll(){
     state.fin_history = fh.data || []; state.fin_invoices_hist = fi.data || []; state.fin_month_actuals = fa.data || [];
   }
   { const [di, tl, br, ci] = await Promise.all([sb.from('dup_ignores').select('*'), sb.from('tracking_links').select('*').order('created_at', { ascending: false }), sb.from('billing_requests').select('*').order('created_at', { ascending: false }), sb.from('campaign_items').select('*').order('item_date', { ascending: true, nullsFirst: false })]); state.dup_ignores = di.data || []; state.tracking_links = tl.data || []; state.billing_requests = br.data || []; state.campaign_items = ci.data || []; }
+  { const { data } = await sb.from('tickets').select('*').order('created_at', { ascending: false }); state.tickets = data || []; }
   try{ await bkReload(); }catch(e){ state.booking_requests = state.booking_requests || []; }
   DATA_REV++;
   if(!isAdmin()){
@@ -2223,14 +2225,71 @@ function viewFornecedores(){
 /* =====================================================================
    EQUIPA
    ===================================================================== */
+/* ---------- Tickets: sugestões e melhorias da plataforma ---------- */
+const TK_KIND = [['melhoria', 'Melhoria'], ['sugestao', 'Sugestão'], ['erro', 'Erro / algo não funciona'], ['pergunta', 'Dúvida']];
+const TK_STATUS = [['novo', 'Novo', 'warn'], ['em_analise', 'Em análise', 'info'], ['planeado', 'Planeado', 'info'], ['em_curso', 'Em curso', 'info'], ['feito', 'Feito', 'ok'], ['recusado', 'Não avança', 'danger']];
+const TK_PRIO = [['baixa', 'Baixa'], ['normal', 'Normal'], ['alta', 'Alta']];
+const TK_AREAS = ['Geral', 'O meu dia', 'Projetos', 'Tarefas', 'CRM', 'Comercial', 'Financeiro', 'Pagamentos e recebimentos', 'Tour', 'Catálogo', 'Marketing', 'Newsletters', 'Documentação', 'Equipa', 'Emails', 'Telemóvel / app', 'Outro'];
+const tkOpen = x => !['feito', 'recusado'].includes(x.status);
+const tkSt = x => TK_STATUS.find(s => s[0] === x.status) || TK_STATUS[0];
+function ticketsView(){
+  const all = [...(state.tickets || [])].sort((a, b) => (tkOpen(b) - tkOpen(a)) || ({ alta: 0, normal: 1, baixa: 2 }[a.priority] - { alta: 0, normal: 1, baixa: 2 }[b.priority]) || String(b.created_at).localeCompare(String(a.created_at)));
+  const f = state.ui.tkF || 'abertos', q = norm(state.ui.tkQ || '');
+  let list = f === 'abertos' ? all.filter(tkOpen) : f === 'meus' ? all.filter(x => x.created_by === me.id) : f === 'fechados' ? all.filter(x => !tkOpen(x)) : all;
+  if(q) list = list.filter(x => norm(`${x.number} ${x.title} ${x.description || ''} ${x.area || ''} ${x.response || ''}`).includes(q));
+  const n = s => all.filter(x => x.status === s).length;
+  const row = x => { const [, sl, sc] = tkSt(x);
+    return `<div class="row tk-row ${tkOpen(x) ? '' : 'done'}"><div class="t"><button class="link" data-act="tk-edit" data-id="${x.id}">${x.number ? `<span class="faint mono">#${x.number}</span> ` : ''}${esc(x.title)}</button>
+      <div class="s"><span>${esc(label(TK_KIND, x.kind))}</span>${x.area ? `<span>${esc(x.area)}</span>` : ''}<span>${esc(profName(x.created_by) || '—')} · ${esc(fmtShort(String(x.created_at).slice(0, 10)))}</span>${x.priority === 'alta' ? '<span class="chip danger">prioridade alta</span>' : ''}</div>
+      ${x.response ? `<div class="tk-resp">${icon('check')}<span>${esc(x.response)}</span></div>` : ''}</div>
+      ${isAdmin() ? `<select class="ci-st ${sc}" data-tk-status="${x.id}" aria-label="Estado do ticket #${x.number}">${TK_STATUS.map(([v, l]) => `<option value="${v}" ${v === x.status ? 'selected' : ''}>${l}</option>`).join('')}</select>` : `<span class="chip ${sc}">${esc(sl)}</span>`}</div>`; };
+  return `<div class="kpis">
+      <div class="kpi ${n('novo') ? 'hl' : ''}"><span>Novos</span><strong>${n('novo')}</strong><small class="fk">por analisar</small></div>
+      <div class="kpi"><span>Em análise, planeados ou em curso</span><strong>${n('em_analise') + n('planeado') + n('em_curso')}</strong></div>
+      <div class="kpi"><span>Feitos</span><strong>${n('feito')}</strong></div>
+    </div>
+    <div class="bar">${seg('tkF', [['abertos', `Abertos · ${all.filter(tkOpen).length}`], ['meus', 'Os meus'], ['fechados', 'Fechados'], ['todos', `Todos · ${all.length}`]])}<span class="sp"></span>
+      <label class="search">${icon('search')}<input id="tkQ" data-ui="tkQ" placeholder="Procurar ticket" value="${esc(state.ui.tkQ || '')}"></label></div>
+    <div class="card"><div class="rows">${list.length ? list.map(row).join('') : `<div class="empty">${f === 'abertos' && !q ? 'Sem tickets em aberto. Tens uma ideia ou algo que podia funcionar melhor? Carrega em "Novo ticket".' : 'Nada encontrado.'}</div>`}</div></div>
+    <div class="faint" style="font-size:12px;margin-top:10px">Cada ticket fica registado com quem o pediu e quando. Os administradores recebem uma notificação quando entra um ticket novo, e quem o pediu é avisado quando o estado muda.</div>`;
+}
+function ticketForm(x){
+  const mine = !x || x.created_by === me.id, admin = isAdmin(), canEdit = admin || mine;
+  openForm({
+    title: x ? `Ticket #${x.number}` : 'Novo ticket', submitLabel: x ? 'Guardar' : 'Registar ticket',
+    intro: x ? `Pedido por ${esc(profName(x.created_by) || '—')} a ${esc(fmtDate(String(x.created_at).slice(0, 10)))}.${x.done_at ? ` Fechado a ${esc(fmtDate(String(x.done_at).slice(0, 10)))}.` : ''}` : 'Descreve a sugestão, melhoria ou problema. Quanto mais concreto (onde, o que fazes e o que esperavas), mais rápido se resolve.',
+    values: x ? { ...x } : { kind: 'melhoria', priority: 'normal', status: 'novo', area: (() => { const pg = (location.hash.split('/')[1] || ''); return { hoje: 'O meu dia', projetos: 'Projetos', projeto: 'Projetos', tarefas: 'Tarefas', crm: 'CRM', oportunidade: 'CRM', comercial: 'Comercial', financeiro: 'Financeiro', tour: 'Tour', catalogo: 'Catálogo', marketing: 'Marketing' }[pg] || 'Geral'; })() },
+    fields: [
+      { name: 'title', label: 'Resumo', required: true, placeholder: 'Ex.: Resumo mensal nas despesas' },
+      { name: 'kind', label: 'Tipo', type: 'select', options: TK_KIND, half: true },
+      { name: 'area', label: 'Onde na plataforma', type: 'select', options: TK_AREAS.map(a => [a, a]), half: true },
+      { name: 'description', label: 'Descrição', type: 'textarea', rows: 6, placeholder: 'O que acontece hoje, o que gostavas que acontecesse e porquê.' },
+      { name: 'priority', label: 'Prioridade', type: 'select', options: TK_PRIO, half: true },
+      ...(admin ? [{ name: 'status', label: 'Estado', type: 'select', options: TK_STATUS.map(s => [s[0], s[1]]), half: true }, { name: 'response', label: 'Resposta / o que foi feito', type: 'textarea', rows: 3 }] : []),
+    ],
+    onSubmit: async v => {
+      if(!canEdit) throw new Error('Só quem pediu o ticket ou um administrador o pode alterar.');
+      const row = { title: v.title, kind: v.kind, area: v.area, description: v.description, priority: v.priority, updated_at: new Date().toISOString() };
+      if(admin){ row.status = v.status || 'novo'; row.response = v.response || null; row.done_at = ['feito', 'recusado'].includes(row.status) ? (x?.done_at || new Date().toISOString()) : null; }
+      await save('tickets', row, x?.id);
+    },
+    onDelete: x && admin ? async () => { await remove('tickets', x.id); } : null,
+    okMsg: x ? 'Ticket guardado.' : 'Ticket registado. Obrigado!',
+  });
+}
+
 function viewEquipa(){
   const admin = isAdmin();
   const pending = state.profiles.filter(p => p.status === 'pendente');
   const people = state.profiles.filter(p => p.status !== 'pendente' && (admin || p.status === 'ativo'));
   const url = location.origin + location.pathname;
   const STATUS_CHIP = { ativo:'', inativo:'<span class="chip">Inativo</span>', recusado:'<span class="chip danger">Recusado</span>' };
+  const tkN = (state.tickets || []).filter(tkOpen).length, tab = state.ui.teamTab || 'pessoas';
+  const top = `<div class="top"><div><h1>Equipa</h1><div class="sub">${tab === 'tickets' ? 'Sugestões e melhorias da plataforma.' : 'Quem tem acesso à plataforma.'}</div></div><span class="sp"></span><button class="btn primary" data-act="tk-new">${icon('plus')}Novo ticket</button></div>
+  <div class="bar">${seg('teamTab', [['pessoas', 'Pessoas'], ['tickets', `${icon('flag')}Tickets${tkN ? ` · ${tkN}` : ''}`]])}</div>`;
+  if(tab === 'tickets') return top + ticketsView();
   return `
-  <div class="top"><div><h1>Equipa</h1><div class="sub">Quem tem acesso à plataforma.</div></div></div>
+  ${top}
   ${admin && pending.length?`<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('users')}Pedidos de acesso <span class="chip warn">${pending.length}</span></h3>
     <div class="rows">${pending.map(p => `<div class="row" style="flex-wrap:wrap">${avatar(p.id)}<div class="t"><strong>${esc(p.full_name||'—')}</strong><div class="s">${esc(p.email||'')} · pedido a ${esc(fmtShort(p.created_at))}</div></div>
       <button class="btn sm primary" data-act="approve" data-id="${p.id}" data-role="membro">Aprovar como membro</button>
@@ -4959,6 +5018,7 @@ const NOTIF_KINDS = [
   ['approval', 'Orçamentos: pedido de validação e resposta às minhas propostas'],
   ['billing', 'Dados de faturação preenchidos por um cliente'],
   ['reuniao', 'Pedidos de reunião feitos pela página de marcação', true],
+  ['ticket', 'Tickets: novos pedidos (administradores) e mudanças de estado dos meus'],
   ['member', 'Pedido de acesso de um novo membro', true],
 ];
 let swReg = null;
@@ -5278,7 +5338,7 @@ async function proposalPdf(x){
 }
 const blobB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 const downloadBlob = (b, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); };
-const mailHtml = txt => `<div style="${MAIL_TXT}">${htmlOfMd(txt)}</div>`;
+const mailHtml = txt => `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${htmlOfMd(txt)}</div>`;
 async function zohoMail(body){
   const { data, error } = await sb.functions.invoke('zoho-mail', { body });
   if(error){ let m = error.message; try{ const j = await error.context.json(); m = j.error || m; }catch(x){} throw new Error(m); }
@@ -6586,7 +6646,7 @@ function targetForm(t){
    revisão do pipeline, reunião semanal e pós-venda
    ===================================================================== */
 const NL = String.fromCharCode(10);
-const BOOKING_DEFAULT = 'https://projetosab.areandbe.pt/reuniao.html';
+const BOOKING_DEFAULT = 'https://projetosab.areandbe.pt/reuniao';
 const STAGE_NEXT = {
   contactado: ['Follow-up do primeiro contacto', 4],
   follow_up: ['Novo contacto (chamada)', 5],
@@ -6674,7 +6734,9 @@ const LINK_LABEL = { link_satisfacao: 'Avalie-nos aqui', link_reuniao: 'Escolha 
 const MDLINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
 const textOfMd = s => String(s || '').replace(MDLINK, '$1: $2');
 // cores sempre explícitas: ao copiar, o telemóvel (modo escuro) aplicava a cor clara da plataforma ao texto, que ficava invisível no email do cliente
-const MAIL_TXT = 'color:#141414;background-color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55';
+// Arial 10, texto preto e sem fundo forçado: no tema escuro os programas de email invertem o preto para claro (e o bloco <style> trata dos que respeitam prefers-color-scheme)
+const MAIL_TXT = 'color:#000000;font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.45';
+const MAIL_DARK = '<style>:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){.arebe-mail,.arebe-mail span{color:#f2f2f2!important}.arebe-mail a{color:#8ab4f8!important}}[data-ogsc] .arebe-mail,[data-ogsc] .arebe-mail span{color:#f2f2f2!important}[data-ogsc] .arebe-mail a{color:#8ab4f8!important}</style>';
 const MAIL_A = 'color:#1a5fb4;text-decoration:underline';
 const linkifyEsc = s => s.replace(/(https?:\/\/[^\s<]+)/g, `<a href="$1" style="${MAIL_A}">$1</a>`);
 function htmlOfMd(s){
@@ -6682,10 +6744,10 @@ function htmlOfMd(s){
     let out = '', last = 0;
     for(const m of l.matchAll(MDLINK)){ out += linkifyEsc(esc(l.slice(last, m.index))) + `<a href="${esc(m[2])}" style="${MAIL_A}">${esc(m[1])}</a>`; last = m.index + m[0].length; }
     return out + linkifyEsc(esc(l.slice(last)));
-  }).map(l => `<span style="color:#141414">${l || '&nbsp;'}</span>`).join('<br>');
+  }).map(l => `<span style="color:#000000;font-family:Arial,Helvetica,sans-serif;font-size:10pt">${l || '&nbsp;'}</span>`).join('<br>');
 }
 async function copyRich(md, okMsg){
-  const html = `<div style="${MAIL_TXT}">${htmlOfMd(md)}</div>`, plain = textOfMd(md);
+  const html = `<div class="arebe-mail" style="${MAIL_TXT}">${htmlOfMd(md)}</div>`, plain = textOfMd(md);
   try{
     if(!window.ClipboardItem || !navigator.clipboard?.write) throw new Error('sem suporte');
     await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]);
@@ -7779,7 +7841,7 @@ function lostInsights(){
 }
 
 /* ---------- Página de marcação de reuniões (reuniao.html) ---------- */
-const BOOK_PAGE = 'https://projetosab.areandbe.pt/reuniao.html';
+const BOOK_PAGE = 'https://projetosab.areandbe.pt/reuniao';
 const BK_ST = { pendente: ['A aguardar resposta', 'warn'], proposto: ['À espera do cliente', 'warn'], aceite: ['Confirmada', 'ok'], recusado: ['Recusada', 'danger'], cancelado: ['Cancelada', 'danger'] };
 const BK_FORMATS = ['Videochamada', 'Chamada telefónica', 'Presencial'];
 const BK_SENDERS = [['mariana.morado@areandbe.pt', 'Mariana · mariana.morado@areandbe.pt'], ['alexandre.miguel@areandbe.pt', 'Alexandre · alexandre.miguel@areandbe.pt']];
@@ -9472,6 +9534,8 @@ const ACTIONS = {
   'texp-no': d => { const x = byId('tour_expense_submissions', d.id); if(x) texpRejectForm(x); },
   'texp-file': d => { const x = byId('tour_expense_submissions', d.id); if(x?.file_path) openStorageFile(x.file_path, x.file_name); else toast('Sem ficheiro anexado.'); },
   'tentry-file': d => { const e = state.tour_entries.find(y => y.id === d.id); if(e?.file_path) openStorageFile(e.file_path, e.file_name); },
+  'tk-new': () => ticketForm(null),
+  'tk-edit': d => { const x = byId('tickets', d.id); if(x) ticketForm(x); },
   'ci-new': d => ciForm(null, { project: d.project, kind: d.kind }),
   'ci-edit': d => { const x = byId('campaign_items', d.id); if(x) ciForm(x); },
   'ci-export': d => openCampaign(d.id),
@@ -9759,6 +9823,11 @@ document.addEventListener('change', e => {
   if(el.dataset.catrider){ const f = el.files[0]; act(() => catRiderUpload(el.dataset.catrider, f)); el.value = ''; return; }
   if(el.dataset.catphotos){ const files = el.files; act(() => catPhotosUpload(el.dataset.catphotos, files), 'Fotografias carregadas.'); el.value = ''; return; }
   if(el.dataset.docupload !== undefined){ const f = el.files[0]; el.value = ''; if(f) act(() => docUpload(f), 'Documento carregado.'); return; }
+  if(el.dataset.tkStatus){
+    const x = byId('tickets', el.dataset.tkStatus); if(!x) return;
+    const st = el.value; act(() => save('tickets', { status: st, done_at: ['feito', 'recusado'].includes(st) ? (x.done_at || new Date().toISOString()) : null, updated_at: new Date().toISOString() }, x.id), 'Estado do ticket atualizado.');
+    return;
+  }
   if(el.dataset.ciStatus){
     const x = byId('campaign_items', el.dataset.ciStatus); if(!x) return;
     act(() => save('campaign_items', { status: el.value, updated_at: new Date().toISOString() }, x.id), 'Estado atualizado.');
