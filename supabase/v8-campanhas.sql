@@ -15,3 +15,6 @@ create table if not exists public.campaign_items (
 create index if not exists campaign_items_project on public.campaign_items (project_id, item_date);
 alter table public.campaign_items enable row level security;
 create policy campaign_items_member on public.campaign_items for all using (is_member()) with check (is_member());
+
+-- Faturas com várias taxas de IVA (restauração): detalhe por taxa
+alter table public.fin_entries add column if not exists vat_lines jsonb;

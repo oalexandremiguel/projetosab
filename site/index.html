@@ -4288,7 +4288,7 @@ function finRows(kind, year){
   const y = String(year), rows = [], cl = finClosed(year)[kind === 'venda' ? 'v' : 'd'], isOut = d => { const m = String(d || '').startsWith(y) ? +String(d).slice(5, 7) - 1 : -1; return m >= 0 && cl[m]; };
   state.fin_entries.filter(e => e.kind === kind && String(e.entry_date).startsWith(y)).forEach(e => rows.push({
     id: e.id, src: e.source === 'importacao' ? 'imp' : 'man', date: e.entry_date, desc: e.description, party: e.party, cat: e.category,
-    net: num(e.amount_net), vat: num(e.vat_amount), total: num(e.total), inv: e.invoice_number, batch: e.import_batch, paid: e.paid, due_date: e.due_date, tbl: 'fin_entries', proj: entryProjId(e), deal: !entryProjId(e) && e.deal_id, pay: e.supplier_payment_id }));
+    net: num(e.amount_net), vat: num(e.vat_amount), total: num(e.total), multi: Array.isArray(e.vat_lines) && e.vat_lines.length > 1 ? e.vat_lines : null, inv: e.invoice_number, batch: e.import_batch, paid: e.paid, due_date: e.due_date, tbl: 'fin_entries', proj: entryProjId(e), deal: !entryProjId(e) && e.deal_id, pay: e.supplier_payment_id }));
   if(kind === 'venda'){
     state.deals.filter(d => d.stage === 'adjudicado' && String(d.won_at || '').startsWith(y)).forEach(d => rows.push({
       src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: d.project_id ? '#/projeto/' + d.project_id : '#/crm', out: isOut(d.won_at) || invD.has(d.id) || (books && isImported(d)), why: invD.has(d.id) ? 'Substituída pelas faturas associadas' : books && isImported(d) && !isOut(d.won_at) ? 'Importada do histórico: a data é a da importação e as vendas deste ano vêm das faturas lançadas. Associem a fatura a esta oportunidade quando a lançarem.' : null, imp: isImported(d) }));
@@ -4349,7 +4349,7 @@ function finEntriesTab(kind, year){
         <td>${esc(fmtShort(r.date))}${r.tbl ? paidChip(r.tbl, kind, { id: r.id || r.pid, paid: r.paid, due_date: r.due_date }) : ''}</td>
         <td class="wrap">${esc(r.desc)}${r.inv ? `<div class="faint" style="font-size:12px">Fatura ${esc(r.inv)}</div>` : ''}</td>
         <td class="wrap">${esc(r.party || '—')}</td><td>${esc(r.cat || '—')}</td>
-        <td class="r money">${eur(r.net)}</td><td class="r money faint">${r.vat == null ? '—' : eur(r.vat)}</td><td class="r money">${r.total == null ? '—' : eur(r.total)}</td>
+        <td class="r money">${eur(r.net)}</td><td class="r money faint">${r.vat == null ? '—' : eur(r.vat)}${r.multi ? `<div class="tsm" title="${esc(r.multi.map(l => `${l.rate ? l.rate + '%' : 'Isento'}: ${eur(l.net)} + IVA ${eur(l.vat)}`).join(' · '))}">${r.multi.length} taxas</div>` : ''}</td><td class="r money">${r.total == null ? '—' : eur(r.total)}</td>
         <td><span class="chip ${SRC[r.src][1]}">${SRC[r.src][0]}</span>${r.out ? `<span class="chip" title="${esc(r.why || 'Este mês já tem a contabilidade lançada: o valor está nas faturas/despesas importadas e não é somado outra vez')}">${r.why ? (r.imp && !/Substitu/.test(r.why) ? 'Histórico · fora do total' : kind === 'venda' ? 'Substituída' : 'Substituído') : 'Fora do total'}</span>` : ''}${r.proj && project(r.proj) ? `<a class="chip ok" href="#/projeto/${r.proj}" title="${esc(project(r.proj).name)}">${icon('folder')}${esc(project(r.proj).name.slice(0, 22))}${project(r.proj).name.length > 22 ? '…' : ''}</a>` : r.deal && byId('deals', r.deal) ? `<a class="chip ok" href="#/oportunidade/${r.deal}" title="${esc(byId('deals', r.deal).name)}">${icon('funnel')}${esc(byId('deals', r.deal).name.slice(0, 22))}${byId('deals', r.deal).name.length > 22 ? '…' : ''}</a>` : ''}${r.eff ? `<div class="faint" style="font-size:11px">conta em ${MONTHS[+r.eff.slice(5, 7) - 1].toLowerCase()}</div>` : ''}</td>
         <td style="white-space:nowrap">${r.id ? `<button class="icon-btn" data-act="link-entry" data-id="${r.id}" title="${r.proj ? 'Associação ao projeto' : 'Associar a um projeto'}">${icon('folder')}</button><button class="icon-btn" data-act="edit-entry" data-id="${r.id}" title="Editar">${icon('edit')}</button>` : r.link ? `<a class="icon-btn" href="${r.link}" title="Abrir">${icon('ext')}</a>` : ''}</td></tr>`).join('')
         : `<tr><td colspan="9"><div class="empty">${q || srcF ? 'Nada encontrado com estes filtros.' : `Sem ${kind === 'venda' ? 'vendas' : 'despesas'} em ${year}. Importa um ficheiro CSV ou Excel, ou acrescenta à mão.`}</div></td></tr>`}</tbody>
@@ -4360,6 +4360,13 @@ function finEntriesTab(kind, year){
     <div class="faint" style="font-size:12px;margin-top:10px">${kind === 'venda' ? 'As vendas do Resumo somam as oportunidades adjudicadas no CRM e os registos aqui (manuais ou importados). Se importares faturação de algo que já está adjudicado no CRM, a verificação avisa-te de possíveis duplicados.' : 'As despesas do Resumo somam os pagamentos a fornecedores, os gastos fixos e os registos aqui. Registos com categoria de gasto fixo (ex.: Software, Seguros) contam nessa linha do orçamento; os restantes contam em "Fornecedores".'}</div></div>`;
 }
 
+// Faturas com várias taxas de IVA (ex.: restauração: 23% bebidas, 13% refeição, 6% água/pão)
+const VAT_MULTI = [[23, 'b23'], [13, 'b13'], [6, 'b6'], [0, 'b0']];
+function multiCalc(v){
+  const lines = VAT_MULTI.map(([rate, k]) => ({ rate, net: r2(v[k]), vat: r2(r2(v[k]) * rate / 100) })).filter(l => l.net);
+  const net = r2(lines.reduce((t, l) => t + l.net, 0)), vat = r2(lines.reduce((t, l) => t + l.vat, 0));
+  return { lines, amount_net: net, vat_amount: vat, total: r2(net + vat), vat_rate: net ? Math.round(vat / net * 10000) / 100 : 0 };
+}
 function finEntryForm(kind, e){
   const K = KIND_LBL[kind || e.kind]; kind = kind || e.kind;
   const parties = kind === 'venda' ? state.clients.map(c => c.name) : state.suppliers.map(s => s.name);
@@ -4368,7 +4375,7 @@ function finEntryForm(kind, e){
   openForm({
     title: e ? `Editar ${K.one}` : `Nova ${K.one}`, submitLabel: e ? 'Guardar' : 'Criar',
     intro: desp && !e ? 'Escreve o fornecedor: se já existir, aparece na lista; se não, é acrescentado aos Fornecedores ao guardar.' : '',
-    values: e ? { ...e, supplier_id: sup0?.id || '', vat_rate: String(num(e.vat_rate)), paid: e.paid === false ? '0' : '1' } : { entry_date: todayISO(), vat_rate: '23', paid: '1' },
+    values: e ? { ...e, supplier_id: sup0?.id || '', vat_rate: Array.isArray(e.vat_lines) && e.vat_lines.length ? 'multi' : String(num(e.vat_rate)), ...Object.fromEntries((e.vat_lines || []).map(l => ['b' + num(l.rate), num(l.net)])), paid: e.paid === false ? '0' : '1' } : { entry_date: todayISO(), vat_rate: '23', paid: '1' },
     fields: [
       { name:'entry_date', label:'Data', type:'date', required:true, half:true },
       { name:'invoice_number', label:'N.º da fatura (opcional)', half:true },
@@ -4377,17 +4384,24 @@ function finEntryForm(kind, e){
         onPick: (it, form) => { const sp = supplier(it.id); if(!sp) return; if(sp.category && K.cats().includes(sp.category) && !form.elements.category.value) form.elements.category.value = sp.category; if(!e && sp.default_vat_rate != null && ['23','13','6','0'].includes(String(num(sp.default_vat_rate)))) form.elements.vat_rate.value = String(num(sp.default_vat_rate)); } }
         : { name:'party', label:K.party, list:'dl-finparty', half:true },
       { name:'category', label:'Categoria', type:'select', empty:'—', options:K.cats().map(c => [c, c]), half:true },
-      { name:'amount_net', label:'Valor sem IVA (€)', type:'number', required:true, half:true },
-      { name:'vat_rate', label:'IVA', type:'select', options:[['23','23%'],['13','13%'],['6','6%'],['0','Isento / sem IVA']], half:true },
+      { name:'amount_net', label:'Valor sem IVA (€)', type:'number', half:true, showIf: v => v.vat_rate !== 'multi' },
+      { name:'vat_rate', label:'IVA', type:'select', options:[['23','23%'],['13','13%'],['6','6%'],['0','Isento / sem IVA'], ...(desp ? [['multi','Várias taxas na mesma fatura']] : [])], half:true },
+      ...(desp ? VAT_MULTI.map(([rate, k]) => ({ name: k, label: rate ? `Base a ${rate}% (sem IVA, €)` : 'Isento (€)', type: 'number', half: true, showIf: v => v.vat_rate === 'multi' })) : []),
       ...paidFields(kind),
       ...(kind === 'despesa' ? [{ name:'withholding_amount', label:'Retenção na fonte (€, opcional)', type:'number', half:true }] : []),
       { name:'notes', label:'Notas', type:'textarea' },
     ],
-    calc: v => { const c = entryCalc({ amount_net: v.amount_net, vat_rate: v.vat_rate }); return v.amount_net != null ? `IVA ${eur(c.vat_amount)} · Total <b>${eur(c.total)}</b>` : ''; },
-    dupCheck: e ? null : v => DUP_GUARD.entry(kind, v),
+    calc: v => {
+      if(v.vat_rate === 'multi'){ const m = multiCalc(v); return m.lines.length ? `${m.lines.map(l => `${l.rate ? l.rate + '%' : 'Isento'}: ${eur(l.net)}${l.rate ? ` + IVA ${eur(l.vat)}` : ''}`).join(' · ')}<br>Sem IVA <b>${eur(m.amount_net)}</b> · IVA ${eur(m.vat_amount)} · Total <b>${eur(m.total)}</b>` : 'Preenche a base (sem IVA) de cada taxa que aparece na fatura. No fim da fatura costuma vir o resumo por taxa: "Incidência" e "IVA".'; }
+      const c = entryCalc({ amount_net: v.amount_net, vat_rate: v.vat_rate }); return v.amount_net != null ? `IVA ${eur(c.vat_amount)} · Total <b>${eur(c.total)}</b>` : ''; },
+    onChange: (form, v, ev) => { if(desp && !e && ev?.target?.name === 'category' && v.category === 'Restauração' && v.amount_net == null){ form.elements.vat_rate.value = 'multi'; form.elements.vat_rate.dispatchEvent(new Event('change', { bubbles: true })); } },
+    validate: v => v.vat_rate === 'multi' ? (multiCalc(v).amount_net ? null : 'Indica a base de pelo menos uma taxa de IVA.') : (v.amount_net == null ? 'Indica o valor sem IVA.' : null),
+    dupCheck: e ? null : v => DUP_GUARD.entry(kind, v.vat_rate === 'multi' ? { ...v, amount_net: multiCalc(v).amount_net } : v),
     onSubmit: async v => {
-      const c = entryCalc({ amount_net: v.amount_net, vat_rate: v.vat_rate });
-      const row = { ...v, ...c, ...paidRow(v), kind, withholding_amount: num(v.withholding_amount), source: e?.source || 'manual' };
+      const multi = v.vat_rate === 'multi', m = multi ? multiCalc(v) : null;
+      const c = multi ? { amount_net: m.amount_net, vat_rate: m.vat_rate, vat_amount: m.vat_amount, total: m.total } : entryCalc({ amount_net: v.amount_net, vat_rate: v.vat_rate });
+      const row = { ...v, ...c, vat_lines: multi ? m.lines : null, ...paidRow(v), kind, withholding_amount: num(v.withholding_amount), source: e?.source || 'manual' };
+      VAT_MULTI.forEach(([, k]) => { delete row[k]; });
       if(desp){ const sp = v.party ? await ensureSupplier(v.supplier_id, v.party) : null; row.supplier_id = sp?.id || null; row.party = sp?.name || null; if(sp && !sp.category && v.category) { try{ await sb.from('suppliers').update({ category: v.category }).eq('id', sp.id); sp.category = v.category; }catch(x){} } }
       else delete row.supplier_id;
       await save('fin_entries', row, e?.id);
