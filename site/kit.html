@@ -463,7 +463,8 @@ function campaignHTML(d){
   const cover = d.cover_path || photos[0];
   const rest = photos.filter(p => p !== cover);
   const co = d.company || {};
-  const mail = co.email ? `mailto:${co.email}?subject=${encodeURIComponent(d.name)}` : '';
+  const mailBody = `Olá, Are&Be.\n\nTemos interesse em ${d.name} para a nossa empresa. O evento está previsto para [data], em [local], para cerca de [n.º de pessoas] pessoas.\n\nPodem enviar-nos uma proposta ou sugerir uma reunião?\n\nCumprimentos,\n[nome, empresa e telefone]`;
+  const mail = co.email ? `mailto:${co.email}?subject=${encodeURIComponent('Pedido de proposta · ' + d.name)}&body=${encodeURIComponent(mailBody)}` : '';
   const cta = d.cta_url ? `<a class="cp-btn y" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || 'Falar connosco')}</a>` : mail ? `<a class="cp-btn y" href="${esc(mail)}">Pedir proposta</a>` : '';
   const clients = (d.works || []).map(w => w.brand).filter(Boolean);
   const band = [...(d.tags || []), ...(clients.length ? clients.map(c => `✦ ${c}`) : [])];

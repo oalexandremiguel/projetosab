@@ -11,7 +11,8 @@
   // 1) origem da visita
   var q = new URLSearchParams(location.search), o = {}, keys = ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','gclid','fbclid'];
   keys.forEach(function(k){ var v = q.get(k); if(v) o[k] = v.slice(0, 120); });
-  if(Object.keys(o).length){ o.ts = Date.now(); o.landing = location.host + location.pathname; set('arebe_origin', JSON.stringify(o)); }
+  var pageKey = location.host + location.pathname + (q.get('t') ? '?t=' + q.get('t') : '');
+  if(Object.keys(o).length){ o.ts = Date.now(); o.landing = location.host + location.pathname; o.page = pageKey; set('arebe_origin', JSON.stringify(o)); }
   var origin = null; try{ origin = JSON.parse(get('arebe_origin') || 'null'); if(origin && Date.now() - origin.ts > 90 * 864e5) origin = null; }catch(e){}
   var src = function(x){ if(!x) return ''; var s = (x.utm_source || '').toLowerCase(); if(s === 'brevo' || s === 'sendinblue') s = 'newsletter'; if(!s) s = x.gclid ? 'google-ads' : x.fbclid ? 'meta' : ''; return s; };
   var label = function(x){ return [src(x), x && x.utm_campaign].filter(Boolean).join(' / '); };
@@ -23,6 +24,8 @@
       if(a.dataset.arebeOrig) return; var h = a.getAttribute('href') || '';
       try{
         if(/^mailto:/i.test(h)){
+          // no assunto do email só entra a origem da página onde a pessoa chegou pelo link com utm (não a de outra campanha vista antes)
+          if(origin.page !== pageKey){ a.dataset.arebeOrig = 1; return; }
           var i = h.indexOf('?'), base = i < 0 ? h : h.slice(0, i), p = new URLSearchParams(i < 0 ? '' : h.slice(i + 1));
           var sub = p.get('subject') || ''; if(sub.indexOf(' · via ') < 0 && label(origin)) p.set('subject', (sub ? sub + ' · ' : '') + 'via ' + label(origin));
           a.setAttribute('href', base + '?' + p.toString().replace(/\+/g, '%20')); a.dataset.arebeOrig = 1; return;
