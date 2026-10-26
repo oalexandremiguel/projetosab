@@ -7553,8 +7553,10 @@ function zohoBoxHTML(){
     <span class="hint" style="display:block;margin-top:8px">As credenciais ficam guardadas só no servidor, nunca no browser.</span>`;
   return `<div class="nf-on">${icon('check')}<div><b>Ligado ao Zoho Calendar</b><div class="faint" style="font-size:12.5px">desde ${esc(fmtDate(String(s.connected_at || '').slice(0, 10)))}</div></div></div>
     <div class="fields" style="margin-top:12px"><div class="f"><label for="zcal">Calendário onde criar os eventos</label><select id="zcal" data-zoho-cal>${(zohoCals || [{ uid: s.calendar_uid, name: s.calendar_name }]).filter(c => c.uid).map(c => `<option value="${esc(c.uid)}" ${c.uid === s.calendar_uid ? 'selected' : ''}>${esc(c.name || c.uid)}</option>`).join('')}</select></div></div>
-    <label class="nf-pref"><input type="checkbox" class="check" data-zoho-opt="sync_next" ${s.sync_next ? 'checked' : ''}><span>Criar evento para o <b>próximo passo</b> de cada oportunidade em aberto</span></label>
+    <label class="nf-pref"><input type="checkbox" class="check" data-zoho-opt="sync_next" ${s.sync_next ? 'checked' : ''}><span>Criar evento para o <b>próximo passo</b> de cada oportunidade em aberto <span class="faint">(cria muitos eventos)</span></span></label>
     <label class="nf-pref" style="margin-top:8px"><input type="checkbox" class="check" data-zoho-opt="sync_event" ${s.sync_event ? 'checked' : ''}><span>Criar evento para a <b>data do evento</b> (exceto oportunidades recusadas)</span></label>
+    <label class="nf-pref" style="margin-top:8px"><input type="checkbox" class="check" data-zoho-opt="sync_projects" ${s.sync_projects !== false ? 'checked' : ''}><span>Criar evento para cada <b>projeto</b>, do primeiro ao último dia da planificação (ou só a data do evento). Com o projeto criado, substitui o evento da oportunidade.</span></label>
+    <p class="faint" style="font-size:12px;margin:8px 0 0">Os próximos passos e as tarefas ficam só na plataforma (O meu dia e CRM), para não encherem o calendário.</p>
     ${s.last_error ? `<div class="note" style="margin-top:10px">Último erro: ${esc(s.last_error)}</div>` : ''}
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px"><button class="btn sm" data-act="zoho-resync">${icon('refresh')}Sincronizar oportunidades agora</button><button class="btn sm ghost danger" data-act="zoho-off">Desligar</button></div>`;
 }

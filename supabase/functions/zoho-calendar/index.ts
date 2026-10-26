@@ -55,7 +55,8 @@ function desired(d: any, c: Cfg) {
   if (c.sync_next && OPEN.includes(d.stage) && d.next_step_date) {
     out.next = { title: `${d.next_step || "Próximo passo"} · ${d.name}`, isallday: true, dateandtime: { start: ymd(d.next_step_date), end: ymd(d.next_step_date), timezone: "Europe/Lisbon" }, description: info };
   }
-  if (c.sync_event && d.event_date && d.stage !== "recusado") {
+  // com o projeto criado, a data do evento passa a vir do projeto (evita eventos repetidos)
+  if (c.sync_event && d.event_date && d.stage !== "recusado" && !(d.project_id && c.sync_projects !== false)) {
     out.event = { title: `Evento: ${d.name}${d.client_name ? ` · ${d.client_name}` : ""}`, isallday: true, dateandtime: { start: ymd(d.event_date), end: ymd(d.event_date), timezone: "Europe/Lisbon" }, description: info, ...(d.location ? { location: d.location } : {}) };
   }
   return out;
@@ -102,16 +103,40 @@ async function syncDeal(c: Cfg, id: string) {
   return { ok: !patch.zoho_error, error: patch.zoho_error };
 }
 
+// Projetos: um evento de dia inteiro do primeiro ao último dia da planificação (ou só a data do evento)
+const addDay = (d: string, n: number) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+async function syncProject(c: Cfg, id: string) {
+  const { data: p } = await admin.from("projects").select("*").eq("id", id).maybeSingle();
+  if (!p) return { skipped: true };
+  const { data: days } = await admin.from("project_days").select("day_date").eq("project_id", id).not("day_date", "is", null).order("day_date");
+  const ds = (days || []).map((x: any) => String(x.day_date).slice(0, 10)).filter(Boolean);
+  const start = ds[0] || p.event_date, end = ds[ds.length - 1] || p.event_date;
+  const want = c.sync_projects !== false && start && !["cancelado"].includes(p.status);
+  const patch: Record<string, any> = {};
+  try {
+    if (want) {
+      const link = `${APP}/#/projeto/${p.id}`;
+      const span = ds.length > 1 ? `Montagem/início: ${ds[0]} · Fim: ${ds[ds.length - 1]}` : "";
+      const info = [...[p.client_name && `Cliente: ${p.client_name}`, p.event_date && `Data do evento: ${p.event_date}`, span, p.location && `Local: ${p.location}`].filter(Boolean), "", `Abrir na plataforma: ${link}`].join(NL);
+      const data = { title: `Projeto: ${p.name}${p.client_name ? ` · ${p.client_name}` : ""}`, isallday: true, dateandtime: { start: ymd(start), end: ymd(end), timezone: "Europe/Lisbon" }, description: info, ...(p.location ? { location: p.location } : {}) };
+      const r = await upsertEvent(c, p.zoho_uid, p.zoho_etag, data); patch.zoho_uid = r.uid; patch.zoho_etag = r.etag;
+    } else if (p.zoho_uid) { await removeEvent(c, p.zoho_uid, p.zoho_etag); patch.zoho_uid = null; patch.zoho_etag = null; }
+  } catch (e) { const m = String((e as Error).message || e).slice(0, 500); await setCfg({ last_error: m }); return { ok: false, error: m }; }
+  if (Object.keys(patch).length) await admin.from("projects").update(patch).eq("id", id);
+  return { ok: true };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   let body: any = {}; try { body = await req.json(); } catch { /* vazio */ }
   const action = body.action;
   const c = await cfg();
 
-  if (action === "sync" || action === "remove") {
+  if (action === "sync" || action === "remove" || action === "sync_project") {
     if (req.headers.get("x-zoho-secret") !== c.hook_secret) return json({ error: "Sem acesso." }, 401);
     if (!c.refresh_token || !c.calendar_uid) return json({ skipped: "não ligado" });
     if (action === "sync") return json(await syncDeal(c, body.deal_id));
+    if (action === "sync_project") return json(await syncProject(c, body.project_id));
     for (const u of body.uids || []) { try { await removeEvent(c, u.uid, u.etag); } catch { /* ignora */ } }
     return json({ ok: true });
   }
@@ -125,7 +150,7 @@ Deno.serve(async (req) => {
 
   try {
     if (action === "status") {
-      return json({ connected: !!c.refresh_token, calendar_uid: c.calendar_uid, calendar_name: c.calendar_name, sync_next: c.sync_next, sync_event: c.sync_event, connected_at: c.connected_at, last_error: c.last_error, has_client: !!c.client_id });
+      return json({ connected: !!c.refresh_token, calendar_uid: c.calendar_uid, calendar_name: c.calendar_name, sync_next: c.sync_next, sync_event: c.sync_event, sync_projects: c.sync_projects !== false, connected_at: c.connected_at, last_error: c.last_error, has_client: !!c.client_id });
     }
     if (action === "connect") {
       const client_id = String(body.client_id || c.client_id || "").trim(), client_secret = String(body.client_secret || c.client_secret || "").trim(), code = String(body.code || "").trim();
@@ -147,6 +172,7 @@ Deno.serve(async (req) => {
       if (body.calendar_uid) { patch.calendar_uid = body.calendar_uid; patch.calendar_name = body.calendar_name || null; }
       if (typeof body.sync_next === "boolean") patch.sync_next = body.sync_next;
       if (typeof body.sync_event === "boolean") patch.sync_event = body.sync_event;
+      if (typeof body.sync_projects === "boolean") patch.sync_projects = body.sync_projects;
       await setCfg(patch);
       return json({ ok: true });
     }
@@ -160,8 +186,14 @@ Deno.serve(async (req) => {
       const { data: ds } = await admin.from("deals").select("id,stage,next_step_date,event_date,zoho_next_uid,zoho_event_uid")
         .or(`next_step_date.gte.${today},event_date.gte.${today},zoho_next_uid.not.is.null,zoho_event_uid.not.is.null`).limit(150);
       let ok = 0, fail = 0, lastErr = "";
-      for (const d of ds || []) { const r = await syncDeal(c, d.id); if (r.ok) ok++; else if (!r.skipped) { fail++; lastErr = r.error || lastErr; } }
-      return json({ ok: true, synced: ok, failed: fail, error: lastErr || null });
+      // oportunidades que ainda têm eventos de "próximo passo" (para os retirar quando a opção está desligada), sem limite
+      const { data: dn } = await admin.from("deals").select("id").not("zoho_next_uid", "is", null);
+      const ids = [...new Set([...(ds || []).map((d: any) => d.id), ...(dn || []).map((d: any) => d.id)])];
+      for (const id of ids) { const r = await syncDeal(c, id); if (r.ok) ok++; else if (!r.skipped) { fail++; lastErr = r.error || lastErr; } }
+      const { data: ps } = await admin.from("projects").select("id,status,event_date,zoho_uid").or(`event_date.gte.${addDay(today, -60)},zoho_uid.not.is.null`).limit(300);
+      let pOk = 0;
+      for (const p of ps || []) { const r = await syncProject(c, p.id); if (r.ok) pOk++; else if (!r.skipped) { fail++; lastErr = r.error || lastErr; } }
+      return json({ ok: true, synced: ok, projects: pOk, failed: fail, error: lastErr || null });
     }
     return json({ error: "Ação desconhecida." }, 400);
   } catch (e) {
