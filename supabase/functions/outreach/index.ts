@@ -2,10 +2,11 @@
 // Cada email sai da caixa Zoho Mail de quem criou o envio, só com o destinatário no "Para".
 //
 // POST com cabeçalho x-outreach-secret  { action: "tick" }   → chamado pelo agendamento a cada minuto
-// POST com sessão de utilizador          { action: "test" | "start", campaign_id }
+// POST com sessão de utilizador          { action: "test" | "start" | "check", campaign_id }
 //
 // Regras do tick, por remetente: no máximo 1 email por intervalo (por defeito 2 min), só no horário
 // definido (hora de Lisboa, dias úteis por defeito) e até ao limite diário do envio.
+// Também: verifica respostas, devoluções e reuniões (de 10 em 10 min) e envia o follow-up a quem não respondeu.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const DEFAULT_ACCOUNTS = "https://accounts.zoho.eu";
@@ -36,6 +37,7 @@ function htmlOfMd(s: string) {
 const fill = (s: string, v: Record<string, string>) => String(s || "")
   .replace(/[{]([a-z_]+)[}]/g, (m, k) => (v[k] != null ? v[k] : m))
   .replace(/Olá ,/g, "Olá,").replace(/Caro\(a\) ,/g, "Caro(a),").replace(/ ,/g, ",");
+export const DEFAULT_FU_BODY = "Olá {nome}, como está?\n\nVolto ao email que lhe enviei há uns dias, para saber se teve oportunidade de ver.\n\nSe fizer sentido, podemos falar **15 minutos esta semana**. [Pode escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)\n\n{assinatura}";
 export const OPTOUT_LINE = "Se preferir não voltar a receber emails nossos, basta responder a este email com «Remover».";
 const SIG = "\u0000ASSINATURA\u0000";
 // sig: HTML da assinatura do Zoho Mail de quem envia; sem ela, usa nome + Are&Be
@@ -116,12 +118,171 @@ async function signatureFor(uid: string, s: { t: any; c: any }) {
   }
   return sigCache.get(uid) || null;
 }
+/* ---------- leitura da caixa: respostas, devoluções e reuniões ---------- */
+const ACC = "https://accounts.zoho.eu";
+const DAY = 864e5;
+const AUTO_RE = /(fora do escrit[oó]rio|aus[eê]ncia|ausente|out of (the )?office|automatic reply|resposta autom[aá]tica|auto.?reply|autoresponder|f[eé]rias|vacation)/i;
+const BOUNCE_FROM = /(mailer-daemon|postmaster|mail delivery)/i;
+const BOUNCE_SUBJ = /(undeliver|n[aã]o (foi )?entregue|delivery (status|failure)|failure notice|returned mail|falha na entrega|mail delivery failed)/i;
+const OPTOUT_RE = /\bremov(er|a|am)\b|unsubscribe|n[aã]o (quero|pretendo|desejo) (voltar a )?receber/i;
+const emailsIn = (s: string) => (String(s || "").toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []);
+async function readerFor(owner: string) {
+  const [{ data: t }, { data: p }, { data: rows }] = await Promise.all([
+    admin.from("zoho_mail_tokens").select("email").eq("user_id", owner).maybeSingle(),
+    admin.from("profiles").select("email").eq("id", owner).maybeSingle(),
+    admin.from("integration_tokens").select("*").like("provider", "zoho_mail%"),
+  ]);
+  const want = [t?.email, p?.email].filter(Boolean).map((x: string) => x.toLowerCase());
+  for (const r of rows || []) {
+    const accs = Array.isArray(r.account) ? r.account : r.account ? [r.account] : [];
+    const a = accs.find((x: any) => want.includes(String(x.primaryEmailAddress || x.mailboxAddress || "").toLowerCase()));
+    if (a) return { row: r, accountId: String(a.accountId) };
+  }
+  return null;
+}
+async function readerToken(r: any) {
+  if (r.access_token && r.access_exp && new Date(r.access_exp).getTime() > Date.now() + 60000) return r.access_token as string;
+  const u = `${ACC}/oauth/v2/token?refresh_token=${encodeURIComponent(r.refresh_token)}&client_id=${encodeURIComponent(r.client_id)}&client_secret=${encodeURIComponent(r.client_secret)}&grant_type=refresh_token`;
+  const j = await (await fetch(u, { method: "POST" })).json().catch(() => ({}));
+  if (!j.access_token) throw new Error("A leitura da caixa Zoho não está autorizada.");
+  await admin.from("integration_tokens").update({ access_token: j.access_token, access_exp: new Date(Date.now() + 50 * 60000).toISOString() }).eq("provider", r.provider);
+  return j.access_token as string;
+}
+async function zget(tok: string, path: string) { const r = await fetch("https://mail.zoho.eu/api" + path, { headers: { Authorization: "Zoho-oauthtoken " + tok } }); return await r.json().catch(() => ({})); }
+const todayYmd = () => lisbon().ymd;
+async function ensureDeal(rec: any, c: any, owner: string, snippet: string) {
+  if (rec.deal_id) return rec.deal_id;
+  const first = rec.first_name || (rec.name || "").split(" ")[0] || rec.email;
+  const step = { next_step: `Responder a ${first}: respondeu ao envio "${c.name}"`, next_step_date: todayYmd() };
+  if (rec.client_id) {
+    const { data: open } = await admin.from("deals").select("id,stage").eq("client_id", rec.client_id)
+      .in("stage", ["por_contactar", "contactado", "follow_up", "em_conversa", "reuniao_agendada", "proposta", "negociacao"]).order("created_at", { ascending: false }).limit(1);
+    if (open && open[0]) {
+      const d = open[0];
+      if (["por_contactar", "contactado", "follow_up"].includes(d.stage)) await admin.from("deals").update({ stage: "em_conversa", ...step }).eq("id", d.id);
+      return d.id;
+    }
+  }
+  const { data: d } = await admin.from("deals").insert({
+    name: `${c.deal_name || c.name}${rec.company ? " · " + rec.company : ""}`.slice(0, 200), client_id: rec.client_id, client_name: rec.company || "",
+    contact_id: rec.contact_id, client_contact: rec.name, client_email: rec.email, stage: "em_conversa", owner_id: owner, created_by: owner,
+    source: "Prospeção ativa (email)", icp: rec.icp, ...step,
+    notes: `Respondeu ao envio comercial "${c.name}" (${new Date().toLocaleDateString("pt-PT", { timeZone: TZ })}).${snippet ? "\n\n" + snippet : ""}`.slice(0, 4000),
+  }).select("id").single();
+  return d?.id || null;
+}
+// verifica a caixa de uma pessoa (no máximo de 10 em 10 minutos, salvo quando é obrigatório, antes de um follow-up)
+async function checkReplies(owner: string, force = false) {
+  const { data: sy } = await admin.from("outreach_sync").select("*").eq("owner_id", owner).maybeSingle();
+  if (!force && sy?.last_checked_at && Date.now() - new Date(sy.last_checked_at).getTime() < 10 * 60000) return [];
+  if (force && sy?.last_checked_at && Date.now() - new Date(sy.last_checked_at).getTime() < 90000) return [];
+  const log: string[] = [];
+  const { data: camps } = await admin.from("outreach_campaigns").select("*").eq("owner_id", owner);
+  const cById = new Map((camps || []).map((c: any) => [c.id, c]));
+  if (!cById.size) return log;
+  const since = new Date(Date.now() - 45 * DAY).toISOString();
+  const { data: watch } = await admin.from("outreach_recipients").select("*").in("campaign_id", [...cById.keys()])
+    .eq("status", "enviado").gt("sent_at", since).or("outcome.is.null,outcome.eq.respondeu");
+  const now = new Date().toISOString();
+  if (!watch?.length) { await admin.from("outreach_sync").upsert({ owner_id: owner, last_checked_at: now, last_error: null }); return log; }
+  const byEmail = new Map<string, any>(); watch.forEach((r: any) => byEmail.set(String(r.email).toLowerCase(), r));
+  try {
+    // reuniões marcadas pelo link de marcação
+    const { data: books } = await admin.from("booking_requests").select("email,deal_id,created_at").gt("created_at", since);
+    for (const b of books || []) {
+      const r = byEmail.get(String(b.email || "").toLowerCase().trim());
+      if (!r || r.outcome === "reuniao" || new Date(b.created_at) < new Date(r.sent_at)) continue;
+      await admin.from("outreach_recipients").update({ outcome: "reuniao", replied_at: r.replied_at || b.created_at, deal_id: r.deal_id || b.deal_id || null }).eq("id", r.id);
+      r.outcome = "reuniao"; log.push(`reunião: ${r.email}`);
+    }
+    // respostas e devoluções na caixa de entrada
+    const rd = await readerFor(owner);
+    if (!rd) throw new Error("A leitura da caixa Zoho desta pessoa ainda não está ligada: as respostas não são detetadas.");
+    const tok = await readerToken(rd.row);
+    const fol = await zget(tok, `/accounts/${rd.accountId}/folders`);
+    const inbox = (fol?.data || []).find((f: any) => String(f.folderType || "").toLowerCase() === "inbox" || f.folderName === "Inbox");
+    if (!inbox) throw new Error("Não encontrei a caixa de entrada no Zoho.");
+    const minSent = Math.min(...watch.map((r: any) => new Date(r.sent_at).getTime()));
+    const floor = Math.max(minSent, sy?.last_seen_at ? new Date(sy.last_seen_at).getTime() - 5 * 60000 : 0);
+    let start = 1, seen = sy?.last_seen_at ? new Date(sy.last_seen_at).getTime() : 0;
+    for (let page = 0; page < 5; page++) {
+      const res = await zget(tok, `/accounts/${rd.accountId}/messages/view?folderId=${inbox.folderId}&start=${start}&limit=200&sortBy=date&sortorder=false&includeto=true`);
+      const list = Array.isArray(res?.data) ? res.data : [];
+      if (!list.length) break;
+      for (const m of list) {
+        const t = Number(m.receivedTime) || 0; if (t < floor) continue;
+        seen = Math.max(seen, t);
+        const from = String(m.fromAddress || "").toLowerCase(), subj = String(m.subject || ""), sum = String(m.summary || "");
+        if (BOUNCE_FROM.test(from) || BOUNCE_SUBJ.test(subj)) {
+          for (const e of emailsIn(sum + " " + subj)) {
+            const r = byEmail.get(e);
+            if (r && !r.outcome && t > new Date(r.sent_at).getTime()) {
+              await admin.from("outreach_recipients").update({ status: "erro", error: "Email devolvido: o endereço não existe ou recusou a mensagem." }).eq("id", r.id);
+              byEmail.delete(e); log.push(`devolvido: ${e}`);
+            }
+          }
+          continue;
+        }
+        const r = byEmail.get(from);
+        if (!r || r.outcome || t <= new Date(r.sent_at).getTime() || AUTO_RE.test(subj)) continue;
+        const c: any = cById.get(r.campaign_id), snippet = sum.slice(0, 400);
+        if (OPTOUT_RE.test(subj + " " + sum.slice(0, 300))) {
+          await admin.from("mail_optouts").upsert({ email: from, reason: `Respondeu a pedir para sair · envio "${c?.name || ""}"` }, { onConflict: "email", ignoreDuplicates: true });
+          await admin.from("outreach_recipients").update({ outcome: "saiu", replied_at: new Date(t).toISOString(), reply_subject: subj.slice(0, 300), reply_snippet: snippet }).eq("id", r.id);
+          r.outcome = "saiu"; log.push(`saiu: ${from}`); continue;
+        }
+        const dealId = await ensureDeal(r, c, owner, snippet).catch(() => null);
+        await admin.from("outreach_recipients").update({ outcome: "respondeu", replied_at: new Date(t).toISOString(), reply_subject: subj.slice(0, 300), reply_snippet: snippet, deal_id: dealId }).eq("id", r.id);
+        r.outcome = "respondeu"; log.push(`respondeu: ${from}`);
+        await notify(owner, `${r.name || r.email}${r.company ? " (" + r.company + ")" : ""} respondeu`, `Ao envio "${c?.name || ""}". Já está no CRM em "Em conversa": responde hoje.`, dealId ? `#/oportunidade/${dealId}` : `#/envio/${r.campaign_id}`);
+      }
+      if (list.length < 200 || (Number(list[list.length - 1].receivedTime) || 0) < floor) break;
+      start += list.length;
+    }
+    await admin.from("outreach_sync").upsert({ owner_id: owner, last_checked_at: now, last_seen_at: seen ? new Date(seen).toISOString() : sy?.last_seen_at || null, last_error: null });
+  } catch (e) {
+    await admin.from("outreach_sync").upsert({ owner_id: owner, last_checked_at: now, last_seen_at: sy?.last_seen_at || null, last_error: String((e as Error).message || e).slice(0, 300) });
+    log.push(`verificação: ${String((e as Error).message || e)}`);
+  }
+  return log;
+}
+// dias úteis (segunda a sexta) entre o envio e agora
+function workdaysSince(iso: string) {
+  let d = new Date(iso), n = 0; const end = new Date();
+  d = new Date(d.getTime() + DAY);
+  while (d <= end) { const wd = d.getUTCDay(); if (wd !== 0 && wd !== 6) n++; d = new Date(d.getTime() + DAY); }
+  return n;
+}
+// follow-up como resposta na mesma conversa; se o Zoho não aceitar, sai como email novo com "Re:"
+async function zohoReply(uid: string, s: { t: any; c: any }, messageId: string, to: string, subject: string, html: string) {
+  if (messageId) {
+    try {
+      const access = await accessToken(uid, s.t, s.c);
+      const r = await fetch(`${s.t.api_domain || "https://mail.zoho.eu"}/api/accounts/${s.t.account_id}/messages/${messageId}`, {
+        method: "POST", headers: { Authorization: `Zoho-oauthtoken ${access}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reply", fromAddress: s.t.email, toAddress: to, subject, content: html, mailFormat: "html" }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && !(j?.status?.code >= 300)) return String(j?.data?.messageId || messageId);
+    } catch (_) { /* tenta como email novo */ }
+  }
+  return await zohoSend(uid, s, to, subject, html);
+}
 const validEmail = (e: string) => /^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(e);
 
 async function notify(uid: string, title: string, body: string, url: string) {
   await admin.from("notifications").insert({ user_id: uid, kind: "envio", title, body, url }).then(() => {}, () => {});
 }
 async function profileName(uid: string) { const { data } = await admin.from("profiles").select("full_name").eq("id", uid).maybeSingle(); return data?.full_name || ""; }
+
+async function sentTodayCount(campaignId: string, L: ReturnType<typeof lisbon>) {
+  const since = L.midnight.toISOString();
+  const [{ count: a }, { count: b }] = await Promise.all([
+    admin.from("outreach_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId).eq("status", "enviado").gte("sent_at", since),
+    admin.from("outreach_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId).gte("followup_sent_at", since),
+  ]);
+  return (a || 0) + (b || 0);
+}
 
 /* ---------- um passo do agendamento ---------- */
 async function tick() {
@@ -130,9 +291,13 @@ async function tick() {
   await admin.from("outreach_recipients").update({ status: "erro", error: "Envio interrompido. Confirma nos Enviados do Zoho se saiu antes de voltar a pôr em pendente." })
     .eq("status", "a_enviar").lt("claimed_at", new Date(now.getTime() - 10 * 60000).toISOString());
 
-  const { data: camps } = await admin.from("outreach_campaigns").select("*").eq("status", "a_enviar").order("started_at", { ascending: true });
+  const { data: camps } = await admin.from("outreach_campaigns").select("*").in("status", ["a_enviar", "concluido"]).order("started_at", { ascending: true });
   const byOwner = new Map<string, any[]>();
   for (const c of camps || []) { if (!byOwner.has(c.owner_id)) byOwner.set(c.owner_id, []); byOwner.get(c.owner_id)!.push(c); }
+
+  // quem tem emails enviados nos últimos 45 dias: verificar respostas (de 10 em 10 minutos)
+  const { data: watchers } = await admin.from("outreach_campaigns").select("owner_id").in("status", ["a_enviar", "concluido", "pausado", "cancelado"]).gt("last_sent_at", new Date(now.getTime() - 45 * DAY).toISOString());
+  for (const o of new Set((watchers || []).map((x: any) => x.owner_id))) log.push(...(await checkReplies(o as string)));
 
   for (const [owner, list] of byOwner) {
     // ritmo por remetente (vários envios da mesma pessoa não aceleram o ritmo)
@@ -140,10 +305,41 @@ async function tick() {
     const gap = Math.min(...list.map((c) => c.interval_min)) * 60000 - 20000;
     if (now.getTime() - last < gap) { log.push(`${owner}: a aguardar intervalo`); continue; }
 
-    for (const c of list) {
+    let did = false;
+    // 1.º follow-ups em atraso (a quem não respondeu), 2.º emails novos
+    for (const c of list.filter((x) => x.followup_enabled)) {
+      if (did || !inWindow(c, L)) continue;
+      const { data: cand } = await admin.from("outreach_recipients").select("*").eq("campaign_id", c.id).eq("status", "enviado").is("outcome", null)
+        .is("followup_sent_at", null).is("followup_error", null).lt("sent_at", new Date(now.getTime() - c.followup_days * DAY).toISOString()).order("sent_at").limit(20);
+      const due = (cand || []).find((r: any) => workdaysSince(r.sent_at) >= c.followup_days);
+      if (!due) continue;
+      const sentToday = await sentTodayCount(c.id, L);
+      if (sentToday >= c.daily_cap) continue;
+      let s: any; try { s = await sender(owner); } catch (_) { continue; }
+      log.push(...(await checkReplies(owner, true)));
+      const { data: fresh } = await admin.from("outreach_recipients").select("*").eq("id", due.id).single();
+      if (!fresh || fresh.outcome || fresh.status !== "enviado" || fresh.followup_sent_at) continue;
+      const { data: opt } = await admin.from("mail_optouts").select("email").eq("email", String(fresh.email).toLowerCase()).maybeSingle();
+      if (opt) { await admin.from("outreach_recipients").update({ outcome: "saiu" }).eq("id", fresh.id); continue; }
+      const fc = { ...c, subject: c.followup_subject || `Re: ${c.subject || ""}`, body: c.followup_body || DEFAULT_FU_BODY };
+      const msg = render(fc, fresh, await profileName(owner), await signatureFor(owner, s));
+      try {
+        const id = await zohoReply(owner, s, fresh.zoho_message_id, fresh.email.trim(), msg.subject, msg.html);
+        const at = new Date().toISOString();
+        await admin.from("outreach_recipients").update({ followup_sent_at: at, followup_message_id: id || null, followup_error: null }).eq("id", fresh.id);
+        await admin.from("outreach_campaigns").update({ last_sent_at: at }).eq("id", c.id);
+        log.push(`${c.name}: follow-up para ${fresh.email}`);
+      } catch (e) {
+        await admin.from("outreach_recipients").update({ followup_error: String((e as Error).message || e).slice(0, 300) }).eq("id", fresh.id);
+        await admin.from("outreach_campaigns").update({ last_sent_at: new Date().toISOString() }).eq("id", c.id);
+      }
+      did = true;
+    }
+    if (did) continue;
+
+    for (const c of list.filter((x) => x.status === "a_enviar")) {
       if (!inWindow(c, L)) { log.push(`${c.name}: fora do horário`); continue; }
-      const { count: today } = await admin.from("outreach_recipients").select("id", { count: "exact", head: true })
-        .eq("campaign_id", c.id).eq("status", "enviado").gte("sent_at", L.midnight.toISOString());
+      const today = await sentTodayCount(c.id, L);
       if ((today || 0) >= c.daily_cap) { log.push(`${c.name}: limite diário`); continue; }
 
       let s: any;
@@ -235,10 +431,16 @@ Deno.serve(async (req) => {
     if (body.action === "test") {
       const s = await sender(uid);
       const { data: sample } = await admin.from("outreach_recipients").select("*").eq("campaign_id", c.id).order("position").limit(1).maybeSingle();
-      const msg = render(c, sample || { first_name: (prof?.full_name || "").split(" ")[0], company: "Entidade de exemplo" }, await profileName(c.owner_id), await signatureFor(uid, s));
+      const src = body.followup ? { ...c, subject: c.followup_subject || `Re: ${c.subject || ""}`, body: c.followup_body || DEFAULT_FU_BODY } : c;
+      const msg = render(src, sample || { first_name: (prof?.full_name || "").split(" ")[0], company: "Entidade de exemplo" }, await profileName(c.owner_id), await signatureFor(uid, s));
       if (!msg.subject) return json({ error: "Falta o assunto do email." }, 400);
       await zohoSend(uid, s, s.t.email, `[Teste] ${msg.subject}`, msg.html);
       return json({ ok: true, to: s.t.email, sample: sample ? (sample.first_name || sample.email) : null });
+    }
+    if (body.action === "check") {
+      const log = await checkReplies(c.owner_id, true);
+      const { data: sy } = await admin.from("outreach_sync").select("last_checked_at,last_error").eq("owner_id", c.owner_id).maybeSingle();
+      return json({ ok: true, log, last_checked_at: sy?.last_checked_at || null, error: sy?.last_error || null });
     }
     if (body.action === "signature") {
       const s = await sender(uid);

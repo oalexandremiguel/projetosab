@@ -115,3 +115,5 @@ $$);
 
 -- v9b: assinatura dos envios comerciais (HTML), por pessoa
 alter table public.profiles add column if not exists mail_signature text;
+
+-- v10: respostas, reuniões e follow-up automático (aplicado no Supabase como v10_envios_respostas_followup)
