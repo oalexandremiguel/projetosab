@@ -483,6 +483,12 @@ function campaignHTML(d){
     return `<section class="cp-sec cp-dark"><div class="cp-in ${ph ? 'cp-person' : ''}">${ph ? `<figure><img src="${esc(img(ph))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}<div><h2 class="cp-h">${esc(x.title)}</h2><div class="cp-body">${para(x.text)}</div></div></div></section>`;
   }).join('');
   const fm = (d.formats || []).filter(f => f && f.name);
+  // vídeo da campanha (ex.: uma Vistoria já feita): logo a seguir ao título, é a melhor prova
+  const vids = (d.videos || []).filter(v => v && v.url), vid0 = vids.find(v => ytId(v.url));
+  const vtitle = v => v.title && !['Ouvir', 'Ver'].includes(v.title) ? v.title : '';
+  const vidsHTML = vids.length ? `<section class="cp-sec cp-dark" id="video"><div class="cp-in"><h2 class="cp-h">${esc((vid0 && vtitle(vid0)) || 'Vejam em ação')}</h2>
+      ${vid0 ? `<button type="button" class="cp-video" data-yt="${esc(ytId(vid0.url))}" aria-label="Ver o vídeo"><img src="https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/hqdefault.jpg'" alt=""><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>` : ''}
+      ${vids.filter(v => v !== vid0).length ? `<div class="cp-acts" style="margin-top:18px">${vids.filter(v => v !== vid0).map(v => `<a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(vtitle(v) || 'Ver o vídeo')}</a>`).join('')}</div>` : ''}</div></section>` : '';
   const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${d.kind === 'servico' ? 'Formatos' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>
       <div class="cp-opts">${fm.map((f, k) => `<article class="${k === fm.length - 1 && fm.length > 1 ? 'top' : ''}">${k === fm.length - 1 && fm.length > 1 ? '<span class="cp-flag">A mais completa</span>' : ''}<h3>${esc(f.name)}</h3>
         ${d.show_prices && (f.price != null && f.price !== '') ? `<div class="cp-price">${eurf(f.price)} <small>+ IVA</small></div>` : ''}
@@ -495,11 +501,12 @@ function campaignHTML(d){
         ${d.category ? `<span class="cp-live"><i></i>${esc(d.category)}</span>` : ''}
         <h1 class="cp-title">${words.map((w, k) => `<span style="--d:${k}"><span>${esc(w)}</span></span>`).join(' ')}</h1>
         ${d.tagline ? `<p class="cp-lede">${esc(d.tagline)}</p>` : ''}
-        <div class="cp-acts noprint">${cta}${fm.length ? `<a class="cp-btn ghost" href="#opcoes">Ver as opções</a>` : ''}</div>
+        <div class="cp-acts noprint">${cta}${vids.length ? `<a class="cp-btn ghost" href="#video">▶ Ver o vídeo</a>` : fm.length ? `<a class="cp-btn ghost" href="#opcoes">Ver as opções</a>` : ''}</div>
       </div>
       ${cover ? `<figure class="cp-hphoto"><img src="${esc(img(cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${(d.tags || [])[0] ? `<span class="cp-stamp">${esc(d.tags[0])}</span>` : ''}</figure>` : ''}
     </div></section>
     ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1, 2, 3].map(() => band.map(t => `<span>${esc(t)}</span>`).join('')).join('')}</div></div>` : ''}
+    ${vidsHTML}
     ${d.bio ? `<section class="cp-sec"><div class="cp-in cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div></section>` : ''}
     ${secs}
     ${opts}
