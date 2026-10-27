@@ -265,6 +265,14 @@ async function doAccept(r: any, cfg: any, by: string | null) {
     const data: any = { title: `Reunião: ${r.name}${r.company ? ` · ${r.company}` : ""}`, dateandtime: { start: ymdUtc(Date.parse(r.starts_at)), end: ymdUtc(Date.parse(r.ends_at)), timezone: TZ }, description: info };
     const loc = r.format === "Presencial" ? cfg.address : r.format === "Videochamada" ? cfg.video_link : null;
     if (loc) data.location = loc;
+    // os outros administradores entram como convidados: a reunião aparece (e ocupa) também no calendário deles
+    try {
+      const { data: adm } = await admin.from("profiles").select("email").eq("role", "admin").eq("status", "ativo");
+      const { data: org } = c.connected_by ? await admin.from("profiles").select("email").eq("id", c.connected_by).maybeSingle() : { data: null as any };
+      const orgMail = String(org?.email || "").toLowerCase();
+      const att = (adm || []).map((p: any) => String(p.email || "").toLowerCase()).filter((e: string) => e && e !== orgMail);
+      if (att.length) data.attendees = att.map((email: string) => ({ email, permission: 1, attendance: 1 }));
+    } catch { /* segue sem convidados */ }
     try {
       if (zoho_uid) { await removeZoho(r); zoho_uid = null; zoho_etag = null; }
       zoho_cal = await meetingCal(c, cfg);
