@@ -54,7 +54,8 @@ function desired(d: any, c: Cfg) {
   const link = `${APP}/#/oportunidade/${d.id}`;
   const info = [d.client_name && `Cliente: ${d.client_name}`, d.client_contact && `Contacto: ${d.client_contact}`, d.client_phone && `Telefone: ${d.client_phone}`, d.client_email && `Email: ${d.client_email}`, `Fase: ${STAGE[d.stage] || d.stage}`, d.value_estimate != null && `Valor estimado: ${Number(d.value_estimate).toLocaleString("pt-PT")} € s/ IVA`, "", `Abrir na plataforma: ${link}`].filter((x) => x !== false && x !== null && x !== undefined).join(NL);
   const out: Record<string, any> = { next: null, event: null };
-  if (c.sync_next && OPEN.includes(d.stage) && d.next_step_date) {
+  // os follow-ups automáticos dos envios comerciais ficam só na plataforma (não enchem o Zoho Calendar)
+  if (c.sync_next && OPEN.includes(d.stage) && d.next_step_date && !/^Follow-up do email comercial/i.test(d.next_step || "")) {
     out.next = { title: `${d.next_step || "Próximo passo"} · ${d.name}`, isallday: true, dateandtime: { start: ymd(d.next_step_date), end: ymd(d.next_step_date), timezone: "Europe/Lisbon" }, description: info };
   }
   // com o projeto criado, a data do evento passa a vir do projeto (evita eventos repetidos)
