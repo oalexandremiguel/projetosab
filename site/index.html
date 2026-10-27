@@ -1498,7 +1498,7 @@ function render(){
   if(!document.getElementById('view')) root.innerHTML = shell();
   updateNav(page); updateBell();
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
-                  clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id),
+                  clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id),
                   marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:viewDocumentacao };
   let fn = views[page] || viewHoje;
   if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
@@ -1538,6 +1538,7 @@ function shell(){
         <a href="#/clientes" data-p="clientes">${icon('building')}<span class="lbl">Clientes</span></a>
         <a href="#/catalogo" data-p="catalogo">${icon('list')}<span class="lbl">Catálogo</span><span class="count" data-c="catalogo"></span></a>
         <a href="#/newsletters" data-p="newsletters">${icon('send')}<span class="lbl">Newsletters</span></a>
+        <a href="#/envios" data-p="envios">${icon('mail')}<span class="lbl">Envios comerciais</span></a>
         <a href="#/marketing" data-p="marketing">${icon('star')}<span class="lbl">Marketing</span></a>
         <a href="#/documentacao" data-p="documentacao">${icon('book')}<span class="lbl">Documentação</span></a>
         ${admin?`<div class="sep"></div>
@@ -1557,7 +1558,7 @@ function shell(){
   </div>`;
 }
 function updateNav(page){
-  const map = { projeto:'projetos', cliente:'clientes', newsletter:'newsletters', oportunidade:'crm' };
+  const map = { projeto:'projetos', cliente:'clientes', newsletter:'newsletters', envio:'envios', oportunidade:'crm' };
   const p = map[page] || page;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
   const c = {
@@ -2229,7 +2230,7 @@ function viewFornecedores(){
 const TK_KIND = [['melhoria', 'Melhoria'], ['sugestao', 'Sugestão'], ['erro', 'Erro / algo não funciona'], ['pergunta', 'Dúvida']];
 const TK_STATUS = [['novo', 'Novo', 'warn'], ['em_analise', 'Em análise', 'info'], ['planeado', 'Planeado', 'info'], ['em_curso', 'Em curso', 'info'], ['feito', 'Feito', 'ok'], ['recusado', 'Não avança', 'danger']];
 const TK_PRIO = [['baixa', 'Baixa'], ['normal', 'Normal'], ['alta', 'Alta']];
-const TK_AREAS = ['Geral', 'O meu dia', 'Projetos', 'Tarefas', 'CRM', 'Comercial', 'Financeiro', 'Pagamentos e recebimentos', 'Tour', 'Catálogo', 'Marketing', 'Newsletters', 'Documentação', 'Equipa', 'Emails', 'Telemóvel / app', 'Outro'];
+const TK_AREAS = ['Geral', 'O meu dia', 'Projetos', 'Tarefas', 'CRM', 'Comercial', 'Financeiro', 'Pagamentos e recebimentos', 'Tour', 'Catálogo', 'Marketing', 'Newsletters', 'Envios comerciais', 'Documentação', 'Equipa', 'Emails', 'Telemóvel / app', 'Outro'];
 const tkOpen = x => !['feito', 'recusado'].includes(x.status);
 const tkSt = x => TK_STATUS.find(s => s[0] === x.status) || TK_STATUS[0];
 function ticketsView(){
@@ -5973,6 +5974,456 @@ function viewNewsletter(id){
   </table></div>`
   : `<div class="card"><div class="empty">Sem contactos nesta newsletter. Adiciona à mão, importa um CSV (por exemplo exportado de outro CRM) ou junta os contactos da página Clientes.</div></div>`}`;
 }
+
+/* =====================================================================
+   ENVIOS COMERCIAIS · emails individuais pelo Zoho Mail
+   Cada envio guarda uma lista fixa de destinatários (copiada ao criar).
+   A função "outreach" envia 1 email de cada vez, do Zoho Mail de quem criou o envio,
+   só com o destinatário no "Para", com o ritmo e o horário definidos.
+   ===================================================================== */
+const OC_STATUS = [['rascunho','Rascunho','var(--muted)'],['a_enviar','A enviar','var(--info)'],['pausado','Em pausa','var(--warn, #d99000)'],['concluido','Concluído','var(--ok)'],['cancelado','Cancelado','var(--muted)']];
+const OR_STATUS = [['pendente','Pendente','var(--muted)'],['a_enviar','A enviar','var(--info)'],['enviado','Enviado','var(--ok)'],['erro','Erro','var(--danger)'],['excluido','Excluído','var(--muted)']];
+const OC_CHIP = { rascunho:'', a_enviar:'info', pausado:'warn', concluido:'ok', cancelado:'' };
+const OC_ONGOING = ['follow_up','em_conversa','reuniao_agendada','proposta','negociacao'];
+const OC_OPTOUT = 'Se preferir não voltar a receber emails nossos, basta responder a este email com «Remover».';
+const oc = { list: null, counts: {}, recips: {}, zm: null, zmLoading: false, show: 200 };
+const ocById = id => (oc.list || []).find(c => c.id === id);
+const ocWho = uid => { const p = state.profiles.find(x => x.id === uid); return p ? (p.full_name || p.email) : '—'; };
+const ocFirst = name => {
+  const w = String(name || '').trim().split(/\s+/).filter(Boolean);
+  while(w.length > 1 && /^(dr|dra|drª|eng|enga|engª|arq|arqª|sr|sra|srª|prof|profª|exmo|exma)\.?$/i.test(w[0])) w.shift();
+  const f = w[0] || ''; return f && f === f.toUpperCase() && f.length > 1 ? f[0] + f.slice(1).toLowerCase() : f;
+};
+async function ocCall(body){
+  const { data, error } = await sb.functions.invoke('outreach', { body });
+  if(error){ let m = error.message; try{ const j = await error.context.json(); m = j.error || m; }catch(x){} if(/Failed to send a request|Failed to fetch/i.test(m)) m = 'Não foi possível contactar o servidor. Verifica a ligação.'; throw new Error(m); }
+  if(data?.error) throw new Error(data.error);
+  return data;
+}
+async function ocLoad(){
+  const { data, error } = await sb.from('outreach_campaigns').select('*').order('created_at', { ascending: false });
+  if(error) throw error;
+  oc.list = data || [];
+  const rows = oc.list.length ? await fetchAllRows(() => sb.from('outreach_recipients').select('campaign_id,status').order('id')) : [];
+  oc.counts = {};
+  rows.forEach(r => { const c = oc.counts[r.campaign_id] || (oc.counts[r.campaign_id] = { total: 0 }); c.total++; c[r.status] = (c[r.status] || 0) + 1; });
+}
+async function ocLoadRecips(id){
+  oc.recips[id] = await fetchAllRows(() => sb.from('outreach_recipients').select('*').eq('campaign_id', id).order('position'));
+  const c = oc.counts[id] = { total: 0 }; oc.recips[id].forEach(r => { c.total++; c[r.status] = (c[r.status] || 0) + 1; });
+}
+async function ocReload(id){
+  const { data } = await sb.from('outreach_campaigns').select('*').eq('id', id).maybeSingle();
+  if(data){ const i = oc.list.findIndex(x => x.id === id); if(i >= 0) oc.list[i] = data; else oc.list.unshift(data); }
+  await ocLoadRecips(id); render();
+}
+function ocZmLoad(force){
+  if(oc.zmLoading || (oc.zm && !force)) return;
+  oc.zmLoading = true;
+  zohoMail({ action: 'status' }).then(r => { oc.zm = r; }, e => { oc.zm = { error: errMsg(e) }; }).finally(() => { oc.zmLoading = false; if(['envios','envio'].includes(route().page)) render(); });
+}
+window.addEventListener('message', ev => {
+  if(ev.origin !== location.origin || !ev.data || typeof ev.data.zohoMail !== 'boolean') return;
+  if(!['envios','envio'].includes(route().page)) return;
+  if(ev.data.zohoMail) toast('Zoho Mail ligado.'); else toast(`${ev.data.title || 'Não foi possível ligar'}${ev.data.msg ? ' · ' + ev.data.msg : ''}`, 'error');
+  ocZmLoad(true);
+});
+// atualiza o progresso sozinho enquanto há envios a decorrer
+setInterval(() => {
+  const { page, id } = route();
+  if(document.hidden || document.querySelector('dialog[open]') || !['envios','envio'].includes(page) || !oc.list) return;
+  if(!oc.list.some(c => c.status === 'a_enviar')) return;
+  (page === 'envio' && id ? ocReload(id) : ocLoad().then(render)).catch(() => {});
+}, 30000);
+
+function ocStats(id){
+  const c = oc.counts[id] || { total: 0 };
+  return { total: c.total || 0, pending: (c.pendente || 0) + (c.a_enviar || 0), sent: c.enviado || 0, err: c.erro || 0, excl: c.excluido || 0 };
+}
+function ocBar(st, h = 8){
+  if(!st.total) return '';
+  const seg = [['enviado', st.sent], ['erro', st.err], ['excluido', st.excl], ['pendente', st.pending]].filter(x => x[1] > 0);
+  return `<div class="nlbar" style="height:${h}px" role="img" aria-label="${seg.map(([k, v]) => `${label(OR_STATUS, k)}: ${v}`).join(', ')}">${seg.map(([k, v]) => `<i style="flex:${v};background:${OR_STATUS.find(x => x[0] === k)[2]}" title="${esc(label(OR_STATUS, k))}: ${v}"></i>`).join('')}</div>`;
+}
+function ocPerDay(c){ const hours = Math.max(0, c.end_hour - c.start_hour); return Math.max(1, Math.min(c.daily_cap, Math.floor(hours * 60 / c.interval_min))); }
+function ocEta(c, pending){
+  if(!pending) return '';
+  const per = ocPerDay(c), days = Math.ceil(pending / per);
+  return `${per} por dia · cerca de ${days} dia${days === 1 ? '' : 's'}${c.weekdays_only ? ' úteis' : ''} para os ${pending} pendentes`;
+}
+function ocZmCard(){
+  const z = oc.zm;
+  if(!z){ ocZmLoad(); return `<div class="zm">${icon('mail')}<span class="faint">A verificar a ligação ao Zoho Mail…</span></div>`; }
+  if(z.error) return `<div class="zm">${icon('mail')}<span>Não foi possível verificar o Zoho Mail: ${esc(z.error)}</span><button class="link u" data-act="oc-zrefresh" style="margin-left:auto;font-size:12.5px">Tentar de novo</button></div>`;
+  if(z.connected) return `<div class="zm ok">${icon('check')}<span>Os teus envios saem de <b>${esc(z.email || 'a tua caixa Zoho Mail')}</b>, um a um, e ficam nos teus Enviados.</span></div>`;
+  if(z.configured) return `<div class="zm setup">${icon('mail')}<span>Liga o teu Zoho Mail para os emails saírem da tua caixa.</span><button class="btn sm primary" data-act="oc-zcon" style="margin-left:auto">Ligar o meu Zoho Mail</button></div>`;
+  if(!z.is_admin) return `<div class="zm setup">${icon('mail')}<span>O Zoho Mail ainda não está configurado na plataforma. Pede a um administrador.</span></div>`;
+  return `<div class="zm setup">${icon('mail')}<span>Para enviar pelo Zoho Mail, configura primeiro a ligação (uma vez, cerca de 3 minutos).</span><button class="btn sm primary" data-act="oc-zsetup" style="margin-left:auto">Configurar Zoho Mail</button></div>`;
+}
+
+function viewEnvios(){
+  if(!oc.list){
+    ocLoad().then(() => { if(route().page === 'envios') render(); }).catch(e => toast(errMsg(e), 'error'));
+    return `<div class="top"><div><h1>Envios comerciais</h1></div></div><div class="card"><div class="empty">A carregar…</div></div>`;
+  }
+  const list = oc.list, all = list.map(c => ocStats(c.id));
+  const running = list.filter(c => c.status === 'a_enviar').length;
+  return `
+  <div class="top"><div><h1>Envios comerciais</h1><div class="sub">Emails individuais e personalizados, enviados um a um da tua caixa Zoho Mail.</div></div><span class="sp"></span>
+    <button class="btn primary" data-act="oc-new">${icon('plus')}Novo envio</button></div>
+  <div style="margin-bottom:14px">${ocZmCard()}</div>
+  ${list.length ? `<div class="kpis">
+    <div class="kpi"><span>Envios</span><strong>${list.length}</strong></div>
+    <div class="kpi hl"><span>A decorrer</span><strong>${running}</strong></div>
+    <div class="kpi"><span>Emails enviados</span><strong>${sum(all, 'sent')}</strong></div>
+    <div class="kpi"><span>Pendentes</span><strong>${sum(all, 'pending')}</strong></div>
+  </div>
+  <div class="nlgrid">${list.map((c, i) => { const st = all[i];
+    return `<a class="nlcard" href="#/envio/${c.id}">
+      <div><h3>${esc(c.name)}</h3><div class="nl-meta">${esc(ocWho(c.owner_id))} · ${esc(fmtShort(c.created_at))}</div></div>
+      <div class="nl-rate"><span class="chip ${OC_CHIP[c.status] || ''}">${esc(label(OC_STATUS, c.status))}</span></div>
+      ${ocBar(st)}
+      <div class="nl-meta">${st.sent} de ${st.total} enviado${st.sent === 1 ? '' : 's'}${st.err ? ` · ${st.err} com erro` : ''}${c.last_error && ['pausado', 'a_enviar'].includes(c.status) ? ` · <span style="color:var(--danger)">${esc(c.last_error)}</span>` : ''}</div>
+    </a>`; }).join('')}</div>`
+  : `<div class="card"><div class="empty">Ainda sem envios. Carrega em "Novo envio", escolhe os contactos pelos ICP dos Clientes e escreve o email uma vez: cada pessoa recebe-o individualmente, com o seu nome.</div></div>`}
+  <div class="card" style="margin-top:16px"><h3>Como funciona</h3>
+    <ul class="faint" style="font-size:13.5px;margin:0;padding-left:18px;line-height:1.6">
+      <li>A lista fica fixa no momento em que crias o envio: contactos que atualizares depois não entram a meio.</li>
+      <li>Por defeito sai 1 email a cada 2 minutos, em dias úteis das 9h às 18h, até 250 por dia. Podes mudar em cada envio.</li>
+      <li>Cada pessoa recebe o email só com o seu endereço no "Para", e o email fica nos teus Enviados do Zoho.</li>
+      <li>Quem pedir para sair vai para a lista de exclusão e nunca mais entra em nenhum envio.</li>
+      <li>Oportunidades do CRM ainda em "Por contactar" passam a "Contactado", com follow-up marcado para 4 dias depois.</li>
+    </ul></div>`;
+}
+
+function viewEnvio(id){
+  const back = `<a class="crumb" href="#/envios">${icon('back')}Envios comerciais</a>`;
+  if(!oc.list){ ocLoad().then(() => { if(route().id === id) render(); }).catch(e => toast(errMsg(e), 'error')); return `${back}<div class="card"><div class="empty">A carregar…</div></div>`; }
+  const c = ocById(id);
+  if(!c) return `${back}<div class="card">Envio não encontrado.</div>`;
+  if(!oc.recips[id]){ ocLoadRecips(id).then(() => { if(route().id === id) render(); }).catch(e => toast(errMsg(e), 'error')); return `${back}<div class="top"><div><h1>${esc(c.name)}</h1></div></div><div class="card"><div class="empty">A carregar destinatários…</div></div>`; }
+  if(state.ocOpen !== id){ state.ocOpen = id; state.ui.ocStatus = ''; state.ui.ocQ = ''; oc.show = 200; }
+  const all = oc.recips[id], st = ocStats(id), ui = state.ui, q = norm(ui.ocQ), mine = c.owner_id === me.id;
+  let list = all;
+  if(ui.ocStatus) list = list.filter(r => r.status === ui.ocStatus || (ui.ocStatus === 'pendente' && r.status === 'a_enviar'));
+  if(q) list = list.filter(r => norm(`${r.name || ''} ${r.email} ${r.company || ''}`).includes(q));
+  const ready = String(c.subject || '').trim() && String(c.body || '').trim();
+  const can = ['rascunho', 'pausado'].includes(c.status);
+  let actions = '';
+  if(c.status === 'a_enviar') actions = `<button class="btn" data-act="oc-pause" data-id="${c.id}">Pausar</button>`;
+  else if(can) actions = `${ready ? `<button class="btn" data-act="oc-test" data-id="${c.id}">${icon('mail')}Enviar teste para mim</button>` : ''}
+    ${mine ? `<button class="btn primary" data-act="oc-start" data-id="${c.id}" ${ready && st.pending ? '' : 'disabled'}>${icon('send')}${c.status === 'pausado' ? 'Retomar' : 'Iniciar envio'} · ${st.pending}</button>` : ''}`;
+  const rowAct = r => {
+    if(r.status === 'pendente') return `<button class="btn sm ghost" data-act="oc-r-excl" data-id="${r.id}">Excluir</button>`;
+    if(['erro', 'excluido'].includes(r.status) && c.status !== 'concluido' && c.status !== 'cancelado') return `<button class="btn sm ghost" data-act="oc-r-back" data-id="${r.id}">Voltar a pendente</button>`;
+    if(r.status === 'enviado') return `<button class="btn sm ghost" data-act="oc-r-optout" data-id="${r.id}" title="Juntar à lista de exclusão">Pediu para sair</button>`;
+    return '';
+  };
+  const shown = list.slice(0, oc.show);
+  return `${back}
+  <div class="top"><div><h1>${esc(c.name)} <span class="chip ${OC_CHIP[c.status] || ''}" style="vertical-align:middle">${esc(label(OC_STATUS, c.status))}</span></h1>
+    <div class="sub">Sai de ${esc(ocWho(c.owner_id))}${c.started_at ? ` · iniciado a ${esc(new Date(c.started_at).toLocaleString('pt-PT', { dateStyle: 'medium', timeStyle: 'short' }))}` : ''}${c.finished_at ? ` · concluído a ${esc(new Date(c.finished_at).toLocaleString('pt-PT', { dateStyle: 'medium', timeStyle: 'short' }))}` : ''}</div></div><span class="sp"></span>
+    ${actions}</div>
+  ${!mine && can ? `<div class="note" style="margin-bottom:12px">Os emails deste envio saem da caixa de ${esc(ocWho(c.owner_id))}, por isso só essa pessoa o pode iniciar. Podes rever o email e enviar-te um teste.</div>` : ''}
+  ${c.last_error && ['pausado', 'a_enviar'].includes(c.status) ? `<div class="note" style="margin-bottom:12px;border-color:var(--danger)"><b>Último erro:</b> ${esc(c.last_error)}</div>` : ''}
+  ${mine ? `<div style="margin-bottom:14px">${ocZmCard()}</div>` : ''}
+  <div class="nl-dash">
+    <div class="kpi"><span>Destinatários</span><strong>${st.total}</strong></div>
+    <div class="kpi hl"><span>Enviados</span><strong>${st.sent}</strong><div class="bar-mini"><i style="width:${st.total ? st.sent / st.total * 100 : 0}%"></i></div></div>
+    <div class="kpi"><span>Pendentes</span><strong>${st.pending}</strong><small>${esc(ocEta(c, st.pending))}</small></div>
+    <div class="kpi"><span>Com erro</span><strong>${st.err}</strong></div>
+    <div class="kpi"><span>Excluídos</span><strong>${st.excl}</strong></div>
+  </div>
+  ${ocBar(st, 10)}
+  <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px">
+    <div class="card"><h3>${icon('mail')}Email${can || c.status === 'rascunho' ? `<button class="btn sm" data-act="oc-edit" data-id="${c.id}">${icon('edit')}${ready ? 'Editar' : 'Escrever email'}</button>` : ''}</h3>
+      ${ready ? `<dl class="kv"><dt>Assunto</dt><dd>${esc(c.subject)}</dd></dl>
+        <div class="ocprev" style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px;max-height:260px;overflow:auto;background:#fff">${htmlOfMd(ocPreviewText(c, all[0]))}</div>
+        <div class="faint" style="font-size:12px;margin-top:6px">Pré-visualização com ${all[0] ? esc(all[0].first_name || all[0].email) : 'um exemplo'}.</div>`
+      : '<p class="muted" style="margin:0;font-size:14px">Escreve o assunto e a mensagem. Usa {nome} para o primeiro nome de cada pessoa.</p>'}
+    </div>
+    <div class="card"><h3>${icon('cal')}Ritmo e horário${can ? `<button class="btn sm" data-act="oc-settings" data-id="${c.id}">${icon('edit')}Alterar</button>` : ''}</h3>
+      <dl class="kv">
+        <dt>Ritmo</dt><dd>1 email a cada ${c.interval_min} minuto${c.interval_min === 1 ? '' : 's'}</dd>
+        <dt>Horário</dt><dd>${c.weekdays_only ? 'Dias úteis' : 'Todos os dias'}, das ${c.start_hour}h às ${c.end_hour}h (hora de Lisboa)</dd>
+        <dt>Limite por dia</dt><dd>${c.daily_cap} emails</dd>
+        <dt>Frase para sair</dt><dd>${c.include_optout ? 'Incluída no fim do email' : 'Não incluída'}</dd>
+        ${c.filters?.summary ? `<dt>Lista</dt><dd>${esc(c.filters.summary)}</dd>` : ''}
+      </dl>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">
+        ${['rascunho', 'pausado', 'a_enviar'].includes(c.status) ? `<button class="btn sm ghost danger" data-act="oc-cancel" data-id="${c.id}">Cancelar envio</button>` : ''}
+        ${['rascunho', 'cancelado', 'concluido'].includes(c.status) ? `<button class="btn sm ghost danger" data-act="oc-del" data-id="${c.id}">Eliminar</button>` : ''}
+        <button class="btn sm ghost" data-act="oc-export" data-id="${c.id}">${icon('download')}Exportar lista</button>
+      </div>
+    </div>
+  </div>
+  <div class="bar" style="margin-top:14px">
+    ${seg('ocStatus', [['', `Todos · ${all.length}`], ['pendente', `Pendentes · ${st.pending}`], ['enviado', `Enviados · ${st.sent}`], ['erro', `Erros · ${st.err}`], ['excluido', `Excluídos · ${st.excl}`]])}
+    <label class="search">${icon('search')}<input id="ocQ" data-ui="ocQ" placeholder="Nome, email, entidade" value="${esc(ui.ocQ)}"></label>
+  </div>
+  <div class="nltbl-wrap"><table class="nltbl">
+    <thead><tr><th>Destinatário</th><th>ICP</th><th>Estado</th><th>Enviado em</th><th></th></tr></thead>
+    <tbody>${shown.map(r => `<tr>
+      <td class="c-who who"><strong>${esc(r.name || r.email)}</strong><div>${[r.name ? r.email : '', r.company].filter(Boolean).map(esc).join(' · ')}</div></td>
+      <td data-label="ICP">${r.icp ? `<span class="chip">${esc((ICPS.find(x => x[0] === r.icp) || [r.icp, r.icp])[1].split(' · ')[0])}</span>` : '<span class="faint">—</span>'}</td>
+      <td data-label="Estado"><span class="chip" style="color:${OR_STATUS.find(x => x[0] === r.status)?.[2]}">${esc(label(OR_STATUS, r.status))}</span>${r.error ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:320px">${esc(r.error)}</div>` : ''}</td>
+      <td data-label="Enviado em">${r.sent_at ? esc(new Date(r.sent_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })) : '<span class="faint">—</span>'}</td>
+      <td class="c-edit">${rowAct(r)}</td>
+    </tr>`).join('') || `<tr><td colspan="5"><div class="empty">Nenhum destinatário com estes filtros.</div></td></tr>`}</tbody>
+  </table></div>
+  ${list.length > shown.length ? `<div style="text-align:center;margin-top:10px"><button class="btn" data-act="oc-more">Mostrar mais (${list.length - shown.length})</button></div>` : ''}`;
+}
+
+/* ---------- texto do email (o mesmo que a função envia) ---------- */
+function ocFill(s, r, c){
+  const sender = state.profiles.find(p => p.id === c.owner_id)?.full_name || me.full_name || '';
+  const v = { nome: r?.first_name || '', empresa: r?.company || '', assinatura: `${sender}${NL}Are&Be` };
+  return String(s || '').replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m).replace(/Olá ,/g, 'Olá,').replace(/Caro\(a\) ,/g, 'Caro(a),').replace(/ ,/g, ',');
+}
+const ocPreviewText = (c, r) => ocFill(c.body, r, c) + (c.include_optout ? `${NL}${NL}${OC_OPTOUT}` : '');
+
+/* ---------- criar envio: escolher a lista ---------- */
+function ocBuild(v, ctx){
+  const icps = new Set(['icp1', 'icp2', 'icp3', 'icp4', 'none'].filter(k => v['icp_' + k]));
+  const ongoing = new Set(v.skip_ongoing ? state.deals.filter(d => OC_ONGOING.includes(d.stage) && d.client_id).map(d => d.client_id) : []);
+  const okClient = cl => cl && !cl.no_reactivation && icps.has(cl.icp || 'none') && (!v.client_type || cl.client_type === v.client_type) && !ongoing.has(cl.id);
+  const seen = new Set(), out = [], skip = { optout: 0, recent: 0, dup: 0, invalid: 0 };
+  const push = (cl, ct, email) => {
+    const e = String(email || '').trim().toLowerCase();
+    if(!EMAIL_RE.test(e)){ skip.invalid++; return; }
+    if(seen.has(e)){ skip.dup++; return; }
+    if(ctx.optouts.has(e)){ skip.optout++; return; }
+    if(ctx.recent.has(e)){ skip.recent++; return; }
+    seen.add(e);
+    out.push({ client_id: cl.id, contact_id: ct?.id || null, name: ct?.name || null, first_name: ct ? ocFirst(ct.name) : '', email: e, company: cl.name || null, icp: cl.icp || null });
+  };
+  const byClient = new Map();
+  state.client_contacts.forEach(ct => { if(!byClient.has(ct.client_id)) byClient.set(ct.client_id, []); byClient.get(ct.client_id).push(ct); });
+  state.clients.filter(okClient).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt')).forEach(cl => {
+    const cts = (byClient.get(cl.id) || []).filter(ct => EMAIL_RE.test(String(ct.email || '').trim()));
+    if(cts.length) cts.forEach(ct => push(cl, ct, ct.email));
+    else if(v.include_general && cl.email) push(cl, null, cl.email);
+  });
+  return { list: out, skip };
+}
+async function ocNewForm(){
+  // quem recebeu um envio comercial recentemente e quem pediu para sair
+  let sentRows = [], optRows = [];
+  try{
+    [sentRows, optRows] = await Promise.all([
+      fetchAllRows(() => sb.from('outreach_recipients').select('email,sent_at').eq('status', 'enviado').order('id')),
+      fetchAllRows(() => sb.from('mail_optouts').select('email').order('email')),
+    ]);
+  }catch(e){ toast(errMsg(e), 'error'); return; }
+  const optouts = new Set(optRows.map(r => r.email));
+  const recentFor = days => new Set(days > 0 ? sentRows.filter(r => r.sent_at && Date.now() - new Date(r.sent_at).getTime() < days * 864e5).map(r => r.email.toLowerCase()) : []);
+  const ctxOf = v => ({ optouts, recent: recentFor(Number(v.recent_days) || 0) });
+  const icpCount = k => state.clients.filter(c => (c.icp || 'none') === k).length;
+  const types = [...new Set(state.clients.map(c => c.client_type).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const summaryOf = v => [
+    ['icp1', 'icp2', 'icp3', 'icp4', 'none'].filter(k => v['icp_' + k]).map(k => k === 'none' ? 'Sem ICP' : ICPS.find(x => x[0] === k)[1].split(' · ')[0]).join(', '),
+    v.client_type, v.include_general ? 'com emails gerais' : 'só pessoas de contacto', v.skip_ongoing ? 'sem oportunidades em curso' : '', Number(v.recent_days) > 0 ? `sem quem recebeu nos últimos ${v.recent_days} dias` : '',
+  ].filter(Boolean).join(' · ');
+  openForm({
+    title: 'Novo envio comercial', submitLabel: 'Criar envio',
+    intro: 'Escolhe os contactos pelos dados de Clientes. A lista fica fixa ao criar o envio; a seguir escreves o email e envias um teste antes de iniciar.',
+    values: { name: '', icp_icp1: false, icp_icp2: false, icp_icp3: false, icp_icp4: false, icp_none: false, include_general: false, skip_ongoing: true, recent_days: 30 },
+    fields: [
+      { name: 'name', label: 'Nome do envio', required: true, placeholder: 'Ex.: Vistoria Corporate · Câmaras · novembro' },
+      ...ICPS.map(([k, l]) => ({ name: 'icp_' + k, label: `${l} (${icpCount(k)} entidades)`, type: 'checkbox', half: true })),
+      { name: 'icp_none', label: `Sem ICP definido (${icpCount('none')} entidades)`, type: 'checkbox', half: true },
+      { name: 'client_type', label: 'Tipo de entidade', type: 'select', empty: 'Todos os tipos', options: types.map(t => [t, t]) },
+      { name: 'include_general', label: 'Incluir o email geral da entidade quando não há pessoa de contacto com email', type: 'checkbox' },
+      { name: 'skip_ongoing', label: 'Excluir entidades com oportunidade em curso no CRM (Follow up em diante)', type: 'checkbox' },
+      { name: 'recent_days', label: 'Não repetir quem recebeu um envio comercial nos últimos (dias)', type: 'number', step: '1', hint: '0 para não excluir ninguém por este motivo.' },
+    ],
+    calc: v => {
+      const { list, skip } = ocBuild(v, ctxOf(v)), withName = list.filter(r => r.first_name).length;
+      const why = [skip.dup && `${skip.dup} repetido${skip.dup > 1 ? 's' : ''}`, skip.recent && `${skip.recent} recebido${skip.recent > 1 ? 's' : ''} recentemente`, skip.optout && `${skip.optout} na lista de exclusão`].filter(Boolean).join(', ');
+      return `<div><b>${list.length}</b> destinatário${list.length === 1 ? '' : 's'}${list.length ? ` · ${withName} com nome para personalizar` : ''}${why ? `<div class="faint" style="font-size:12.5px;margin-top:4px">Ficam de fora: ${esc(why)}.</div>` : ''}</div>`;
+    },
+    validate: v => ocBuild(v, ctxOf(v)).list.length ? null : 'Com estes filtros não há destinatários. Escolhe pelo menos um ICP.',
+    onSubmit: async v => {
+      const { list } = ocBuild(v, ctxOf(v));
+      const tpl = state.email_templates.find(t => /comercial|prospe|frio/i.test(`${t.kind} ${t.name}`));
+      const { data: c, error } = await sb.from('outreach_campaigns').insert({ name: v.name, subject: tpl?.subject || '', body: tpl?.body || `Olá {nome},${NL}${NL}${NL}${NL}Com os melhores cumprimentos,${NL}{assinatura}`, filters: { ...v, summary: summaryOf(v) } }).select().single();
+      if(error) throw error;
+      try{
+        for(let i = 0; i < list.length; i += 500){
+          const { error: e2 } = await sb.from('outreach_recipients').insert(list.slice(i, i + 500).map((r, j) => ({ ...r, campaign_id: c.id, position: i + j })));
+          if(e2) throw e2;
+        }
+      }catch(e){ await sb.from('outreach_campaigns').delete().eq('id', c.id); throw e; }
+      oc.list = [c, ...(oc.list || [])]; delete oc.recips[c.id];
+      location.hash = '#/envio/' + c.id;
+      toast(`Envio criado com ${list.length} destinatário${list.length === 1 ? '' : 's'}. Agora escreve o email.`);
+      setTimeout(() => ocEditor(c), 300);
+    },
+  });
+}
+
+/* ---------- editor do email ---------- */
+function ocEditor(c){
+  const sample = (oc.recips[c.id] || [])[0];
+  const tpls = [...state.email_templates].sort((a, b) => a.position - b.position);
+  const V = { subject: c.subject || '', body: c.body || '', include_optout: c.include_optout !== false };
+  const dlg = document.createElement('dialog'); dlg.className = 'modal'; document.body.append(dlg);
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.innerHTML = `<form novalidate><header><h2>Email · ${esc(c.name)}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+    <div class="body"><div class="fields">
+      ${tpls.length ? `<div class="f"><label>Começar a partir de um modelo (opcional)</label><select data-tpl><option value="">—</option>${tpls.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>` : ''}
+      <div class="f"><label>Assunto <i>*</i></label><input data-v="subject" value="${esc(V.subject)}"></div>
+      <div class="f"><label>Mensagem <i>*</i></label><textarea data-v="body" rows="12" style="min-height:260px">${esc(V.body)}</textarea>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button type="button" class="btn sm ghost" data-ins="{nome}">+ Nome</button><button type="button" class="btn sm ghost" data-ins="{empresa}">+ Entidade</button><button type="button" class="btn sm ghost" data-ins="{assinatura}">+ Assinatura</button><button type="button" class="btn sm ghost" data-ins="[texto do link](https://)">+ Link numa palavra</button>
+        </div>
+        <span class="hint">{nome} é o primeiro nome de cada pessoa (se não houver nome, "Olá {nome}," fica "Olá,"). Os links ficam numa palavra com [texto](https://…). O email sai em Arial 10, preto, como os outros emails da plataforma.</span></div>
+      <div class="f chk"><input type="checkbox" class="check" id="oc_optout" data-optout ${V.include_optout ? 'checked' : ''}><label for="oc_optout">Acrescentar no fim: “${esc(OC_OPTOUT)}”</label></div>
+      <div class="f"><label>Pré-visualização${sample ? ` · ${esc(sample.first_name || sample.email)} (${esc(sample.company || '')})` : ''}</label>
+        <div data-prevs style="font-weight:600;margin-bottom:6px"></div>
+        <div data-prev style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;max-height:280px;overflow:auto;background:#fff"></div></div>
+    </div></div>
+    <div class="ferr" data-err></div>
+    <footer><span class="sp"></span><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn primary">Guardar</button></footer></form>`;
+  const $ = s => dlg.querySelector(s), ta = $('[data-v="body"]');
+  const prev = () => { const cc = { ...c, ...V }; $('[data-prevs]').textContent = ocFill(V.subject, sample, cc) || '(sem assunto)'; $('[data-prev]').innerHTML = htmlOfMd(ocPreviewText(cc, sample)); };
+  dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  dlg.querySelectorAll('[data-v]').forEach(el => el.addEventListener('input', () => { V[el.dataset.v] = el.value; prev(); }));
+  $('[data-optout]').addEventListener('change', e => { V.include_optout = e.target.checked; prev(); });
+  $('[data-tpl]')?.addEventListener('change', e => {
+    const t = tpls.find(x => x.id === e.target.value); if(!t) return;
+    if((V.body.trim() || V.subject.trim()) && !confirm('Substituir o assunto e a mensagem pelo modelo?')){ e.target.value = ''; return; }
+    V.subject = t.subject || ''; V.body = t.body || ''; $('[data-v="subject"]').value = V.subject; ta.value = V.body; prev();
+  });
+  dlg.querySelectorAll('[data-ins]').forEach(b => b.addEventListener('click', () => {
+    const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? s, t = b.dataset.ins;
+    ta.value = ta.value.slice(0, s) + t + ta.value.slice(e); V.body = ta.value; ta.focus(); ta.setSelectionRange(s + t.length, s + t.length); prev();
+  }));
+  $('form').addEventListener('submit', async e => {
+    e.preventDefault(); const err = $('[data-err]'); err.textContent = '';
+    if(!V.subject.trim() || !V.body.trim()){ err.textContent = 'Escreve o assunto e a mensagem.'; return; }
+    const left = (V.subject + V.body).match(/[{](?!nome|empresa|assinatura)[a-z_]+[}]/);
+    if(left){ err.textContent = `${left[0]} não é substituído nos envios comerciais. Usa só {nome}, {empresa} ou {assinatura}.`; return; }
+    const btn = $('[type=submit]'); btn.disabled = true;
+    try{
+      const { data, error } = await sb.from('outreach_campaigns').update({ subject: V.subject.trim(), body: V.body, include_optout: V.include_optout }).eq('id', c.id).select().single();
+      if(error) throw error;
+      const i = oc.list.findIndex(x => x.id === c.id); if(i >= 0) oc.list[i] = data;
+      close(); render(); toast('Email guardado. Envia um teste para ti antes de iniciar.');
+    }catch(ex){ err.textContent = errMsg(ex); btn.disabled = false; }
+  });
+  prev(); dlg.showModal();
+}
+function ocSettingsForm(c){
+  openForm({
+    title: 'Ritmo e horário', submitLabel: 'Guardar',
+    values: { interval_min: c.interval_min, start_hour: c.start_hour, end_hour: c.end_hour, weekdays_only: c.weekdays_only, daily_cap: c.daily_cap },
+    fields: [
+      { name: 'interval_min', label: 'Minutos entre emails', type: 'number', step: '1', min: '1', half: true, required: true },
+      { name: 'daily_cap', label: 'Máximo de emails por dia', type: 'number', step: '1', min: '1', half: true, required: true, hint: 'Confirma o limite diário do teu plano Zoho.' },
+      { name: 'start_hour', label: 'Começa às (hora)', type: 'number', step: '1', half: true, required: true },
+      { name: 'end_hour', label: 'Para às (hora)', type: 'number', step: '1', half: true, required: true },
+      { name: 'weekdays_only', label: 'Só em dias úteis (segunda a sexta)', type: 'checkbox' },
+    ],
+    calc: v => { const x = { ...c, ...v, interval_min: Math.max(1, Math.round(v.interval_min || 1)), daily_cap: Math.max(1, Math.round(v.daily_cap || 1)), start_hour: Math.round(v.start_hour || 0), end_hour: Math.round(v.end_hour || 0) }; return `<div class="faint" style="font-size:13px">${esc(ocEta(x, ocStats(c.id).pending) || `${ocPerDay(x)} emails por dia`)}</div>`; },
+    validate: v => {
+      const i = Math.round(v.interval_min), a = Math.round(v.start_hour), b = Math.round(v.end_hour), cap = Math.round(v.daily_cap);
+      if(!(i >= 1 && i <= 60)) return 'O intervalo tem de estar entre 1 e 60 minutos.';
+      if(!(a >= 0 && a <= 23 && b >= 1 && b <= 24 && b > a)) return 'Verifica as horas: a de fim tem de ser depois da de início.';
+      if(!(cap >= 1 && cap <= 2000)) return 'O máximo por dia tem de estar entre 1 e 2000.';
+      return null;
+    },
+    onSubmit: async v => {
+      const { data, error } = await sb.from('outreach_campaigns').update({ interval_min: Math.round(v.interval_min), start_hour: Math.round(v.start_hour), end_hour: Math.round(v.end_hour), daily_cap: Math.round(v.daily_cap), weekdays_only: !!v.weekdays_only }).eq('id', c.id).select().single();
+      if(error) throw error;
+      const i = oc.list.findIndex(x => x.id === c.id); if(i >= 0) oc.list[i] = data; render();
+    },
+    okMsg: 'Ritmo e horário guardados.',
+  });
+}
+function ocZohoSetup(){
+  const z = oc.zm || {};
+  openForm({
+    title: 'Configurar o Zoho Mail', submitLabel: 'Guardar e ligar a minha conta',
+    intro: `<ol class="steps" style="margin:0;padding-left:18px;font-size:13.5px;line-height:1.6">
+      <li>Abre a <a class="u" href="https://api-console.zoho.eu/" target="_blank" rel="noopener">consola de API do Zoho</a> e escolhe <b>Add Client</b> › <b>Server-based Applications</b>.</li>
+      <li>Nome: <b>Plataforma Are&amp;Be</b>. Homepage URL: <code>${esc(location.origin)}</code></li>
+      <li>Authorized Redirect URI (copia exatamente): <code style="word-break:break-all">${esc(z.redirect_uri || '')}</code></li>
+      <li>Carrega em <b>Create</b> e cola aqui o Client ID e o Client Secret.</li></ol>`,
+    values: {},
+    fields: [{ name: 'client_id', label: 'Client ID', required: true }, { name: 'client_secret', label: 'Client Secret', type: 'password', required: true }],
+    onSubmit: async v => {
+      await zohoMail({ action: 'setup', client_id: v.client_id, client_secret: v.client_secret });
+      oc.zm = { ...z, configured: true }; render();
+      setTimeout(() => ACTIONS['oc-zcon'](), 200);
+    },
+    okMsg: 'Zoho Mail configurado. Autoriza agora a tua conta na janela do Zoho.',
+  });
+}
+async function ocRecipPatch(ids, patch){
+  const { data, error } = await sb.from('outreach_recipients').update(patch).in('id', ids).select();
+  if(error) throw error;
+  const arr = oc.recips[state.ocOpen] || [];
+  (data || []).forEach(r => { const i = arr.findIndex(x => x.id === r.id); if(i >= 0) arr[i] = r; });
+  const c = oc.counts[state.ocOpen] = { total: 0 }; arr.forEach(r => { c.total++; c[r.status] = (c[r.status] || 0) + 1; });
+  render();
+}
+function ocExport(c){
+  const rows = (oc.recips[c.id] || []).map(r => [r.name || '', r.email, r.company || '', r.icp || '', label(OR_STATUS, r.status), r.sent_at ? new Date(r.sent_at).toLocaleString('pt-PT') : '', r.error || '']);
+  const csv = [['Nome', 'Email', 'Entidade', 'ICP', 'Estado', 'Enviado em', 'Erro'], ...rows].map(l => l.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  downloadBlob(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `${c.name.replace(/[\\/:*?"<>|]+/g, '-')}.csv`);
+}
+const OC_ACTIONS = {
+  'oc-new': () => ocNewForm(),
+  'oc-zrefresh': () => { oc.zm = null; render(); },
+  'oc-zsetup': () => ocZohoSetup(),
+  'oc-zcon': () => { const w = window.open('', 'zohomail', 'width=560,height=720'); act(async () => { try{ const r = await zohoMail({ action: 'authurl' }); if(w) w.location.href = r.url; else location.href = r.url; }catch(ex){ if(w) w.close(); throw ex; } }); },
+  'oc-edit': d => ocEditor(ocById(d.id)),
+  'oc-settings': d => ocSettingsForm(ocById(d.id)),
+  'oc-more': () => { oc.show += 500; render(); },
+  'oc-export': d => ocExport(ocById(d.id)),
+  'oc-test': (d, el) => {
+    el.disabled = true; const l = el.innerHTML; el.textContent = 'A enviar teste…';
+    ocCall({ action: 'test', campaign_id: d.id }).then(r => toast(`Teste enviado para ${r.to}${r.sample ? `, com os dados de ${r.sample}` : ''}. Vê como ficou na tua caixa.`), e => toast(errMsg(e), 'error'))
+      .finally(() => { if(document.body.contains(el)){ el.disabled = false; el.innerHTML = l; } });
+  },
+  'oc-start': (d, el) => {
+    const c = ocById(d.id), st = ocStats(d.id);
+    if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = `Confirmar: enviar a ${st.pending} pessoa${st.pending === 1 ? '' : 's'}`; return; }
+    el.disabled = true;
+    act(async () => {
+      const r = await ocCall({ action: 'start', campaign_id: c.id });
+      await ocReload(c.id);
+      toast(r.in_window ? `Envio iniciado. O primeiro email sai dentro de 1 minuto e depois 1 a cada ${c.interval_min} min.` : `Envio iniciado. Fora do horário agora: começa ${c.weekdays_only ? 'no próximo dia útil' : 'amanhã'} às ${c.start_hour}h.`);
+    }).finally(() => { if(document.body.contains(el)) el.disabled = false; });
+  },
+  'oc-pause': d => act(async () => { const { error } = await sb.from('outreach_campaigns').update({ status: 'pausado' }).eq('id', d.id).eq('status', 'a_enviar'); if(error) throw error; await ocReload(d.id); }, 'Envio em pausa. Podes retomar quando quiseres.'),
+  'oc-cancel': (d, el) => {
+    if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Confirmar cancelar (os pendentes não serão enviados)'; return; }
+    act(async () => { const { error } = await sb.from('outreach_campaigns').update({ status: 'cancelado', finished_at: new Date().toISOString() }).eq('id', d.id); if(error) throw error; await ocReload(d.id); }, 'Envio cancelado.');
+  },
+  'oc-del': (d, el) => {
+    if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Confirmar eliminar'; return; }
+    act(async () => { const { error } = await sb.from('outreach_campaigns').delete().eq('id', d.id); if(error) throw error; oc.list = oc.list.filter(x => x.id !== d.id); delete oc.recips[d.id]; location.hash = '#/envios'; }, 'Envio eliminado.');
+  },
+  'oc-r-excl': d => act(() => ocRecipPatch([d.id], { status: 'excluido', error: 'Excluído à mão.' })),
+  'oc-r-back': d => act(async () => {
+    const r = (oc.recips[state.ocOpen] || []).find(x => x.id === d.id); if(!r) return;
+    const { data: opt } = await sb.from('mail_optouts').select('email').eq('email', r.email.toLowerCase()).maybeSingle();
+    if(opt) throw new Error('Este contacto pediu para não receber emails (está na lista de exclusão).');
+    await ocRecipPatch([d.id], { status: 'pendente', error: null, claimed_at: null });
+  }, 'Voltou a pendente.'),
+  'oc-r-optout': (d, el) => {
+    const r = (oc.recips[state.ocOpen] || []).find(x => x.id === d.id); if(!r) return;
+    if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Confirmar'; return; }
+    act(async () => {
+      const { error } = await sb.from('mail_optouts').upsert({ email: r.email.toLowerCase(), reason: `Pediu para sair · envio "${ocById(state.ocOpen)?.name || ''}"` }, { onConflict: 'email', ignoreDuplicates: true });
+      if(error) throw error;
+      await ocRecipPatch([r.id], { error: 'Pediu para sair: não volta a receber envios comerciais.' });
+    }, `${r.email} não volta a receber envios comerciais.`);
+  },
+};
 
 /* ---------- gravar contactos ---------- */
 function nlStatusPatch(row, s){
@@ -9811,6 +10262,7 @@ const ACTIONS = {
     }, 'Contactos eliminados.');
   },
 };
+Object.assign(ACTIONS, OC_ACTIONS);
 document.addEventListener('click', e => {
   if(e.target.closest('[data-closedlg]')) document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); });
   const el = e.target.closest('[data-act]');
