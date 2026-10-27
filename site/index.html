@@ -6006,10 +6006,21 @@ const OUT_CHIP = { respondeu: ['Respondeu', 'ok'], reuniao: ['Reunião marcada',
 const oc = { list: null, counts: {}, recips: {}, zm: null, zmLoading: false, show: 200 };
 const ocById = id => (oc.list || []).find(c => c.id === id);
 const ocWho = uid => { const p = state.profiles.find(x => x.id === uid); return p ? (p.full_name || p.email) : '—'; };
+// primeiro nome para "Olá {nome}": só quando o contacto parece uma pessoa (não "Geral", "Cultural AEFFUP", "Comunicação | TMB"…)
+const OC_NOT_PERSON = /(^|[^a-zà-ú])(geral|junta|freguesia|c[âa]mara|munic[íi]pio|associa[çc][ãa]o|cultural|cultura|eventos?|dire[çc][ãa]o|gabinete|divis[ãa]o|comunica[çc][ãa]o|produ[çc][ãa]o|bilheteira|teatro|audit[óo]rio|atendimento|n[úu]cleo|departamento|servi[çc]os?|tesouraria|log[íi]stica|espa[çc]os|decora[çc][ãa]o|recreativo|semana|volunt[áa]rios|autoreply|centro|museu|c[íi]rculo|grupo|apoio|coordena[çc][ãa]o|estudantes|escola|universidade|faculdade|nebulae|blackbox|sociallab|secretaria|secretariado|recursos|reservas|loja|balc[ãa]o|educa[çc][ãa]o|pal[áa]cio|presid[êe]ncia|bombeiros|noivos?|noivas?|lda|cm|jf|uf|ae|tmb)(?![a-zà-ú])/i;
 const ocFirst = name => {
-  const w = String(name || '').trim().split(/\s+/).filter(Boolean);
+  const full = String(name || '').trim();
+  if(!full || OC_NOT_PERSON.test(full)) return '';
+  let s = full.split(/\s[|·–-]\s|_|\(|\s-\s?/)[0].trim();
+  if(s.includes(',')){ const [a, b] = s.split(','); s = `${(b || '').trim()} ${a.trim()}`.trim(); }
+  const w = s.split(/\s+/).filter(Boolean);
   while(w.length > 1 && /^(dr|dra|drª|eng|enga|engª|arq|arqª|sr|sra|srª|prof|profª|exmo|exma)\.?$/i.test(w[0])) w.shift();
-  const f = w[0] || ''; return f && f === f.toUpperCase() && f.length > 1 ? f[0] + f.slice(1).toLowerCase() : f;
+  if(!w.length) return '';
+  const up = x => x.length > 1 && x === x.toUpperCase();
+  if(w.length === 1 && up(w[0])) return '';                      // "AEFFUP"
+  let f = up(w[0]) && w[1] && !up(w[1]) ? w[1] : w[0];          // "BESSA Carolina" → Carolina
+  if(!/^[a-zà-ÿ][a-zà-ÿ'’-]*$/i.test(f)) return '';
+  return f === f.toUpperCase() || f === f.toLowerCase() ? f[0].toUpperCase() + f.slice(1).toLowerCase() : f;
 };
 async function ocCall(body){
   const { data, error } = await sb.functions.invoke('outreach', { body });
@@ -6268,6 +6279,10 @@ function ocSigDialog(){
 }
 
 /* ---------- criar envio: escolher a lista ---------- */
+// modelos que servem para envios comerciais (os do CRM — proposta, follow-up, satisfação… — ficam de fora)
+const OC_CRM_KINDS = ['proposta', 'followup', 'followup_proposta', 'satisfacao', 'referencia', 'recusa', 'ultimo'];
+const ocTpls = () => (state.email_templates || []).filter(t => !OC_CRM_KINDS.includes(t.kind));
+const ocTplDefault = () => { const l = ocTpls(); return l.find(t => /vistoria|campanha/i.test(`${t.kind} ${t.name}`)) || l.find(t => /frio|prospe/i.test(`${t.kind} ${t.name}`)) || l[0]; };
 function ocBuild(v, ctx){
   const icps = new Set(['icp1', 'icp2', 'icp3', 'icp4', 'none'].filter(k => v['icp_' + k]));
   const ongoing = new Set(v.skip_ongoing ? state.deals.filter(d => OC_ONGOING.includes(d.stage) && d.client_id).map(d => d.client_id) : []);
@@ -6319,9 +6334,10 @@ async function ocNewForm(){
   openForm({
     title: 'Novo envio comercial', submitLabel: 'Criar envio',
     intro: 'Escolhe os contactos pelos dados de Clientes. A lista fica fixa ao criar o envio; a seguir escreves o email e envias um teste antes de iniciar.',
-    values: { name: '', icp_icp1: false, icp_icp2: false, icp_icp3: false, icp_icp4: false, icp_none: false, include_general: false, skip_ongoing: true, recent_days: 30 },
+    values: { name: '', template_id: ocTplDefault()?.id || '', icp_icp1: false, icp_icp2: false, icp_icp3: false, icp_icp4: false, icp_none: false, include_general: false, skip_ongoing: true, recent_days: 30 },
     fields: [
       { name: 'name', label: 'Nome do envio', required: true, placeholder: 'Ex.: Vistoria Corporate · Câmaras · novembro' },
+      { name: 'template_id', label: 'Texto do email (modelo)', type: 'select', empty: 'Em branco', options: ocTpls().map(t => [t.id, t.name]), hint: 'Podes alterar o texto a seguir, antes de enviar o teste.' },
       ...ICPS.map(([k, l]) => ({ name: 'icp_' + k, label: `${l} (${icpCount(k)} pessoas)`, type: 'checkbox', half: true })),
       { name: 'icp_none', label: `Sem ICP definido (${icpCount('none')} pessoas)`, type: 'checkbox', half: true },
       { name: 'client_type', label: 'Tipo de entidade', type: 'select', empty: 'Todos os tipos', options: types.map(t => [t, t]) },
@@ -6337,8 +6353,9 @@ async function ocNewForm(){
     validate: v => ocBuild(v, ctxOf(v)).list.length ? null : 'Com estes filtros não há destinatários. Escolhe pelo menos um ICP.',
     onSubmit: async v => {
       const { list } = ocBuild(v, ctxOf(v));
-      const tpl = state.email_templates.find(t => /comercial|prospe|frio/i.test(`${t.kind} ${t.name}`));
-      const { data: c, error } = await sb.from('outreach_campaigns').insert({ name: v.name, subject: tpl?.subject || '', body: tpl?.body || `Olá {nome},${NL}${NL}${NL}${NL}Com os melhores cumprimentos,${NL}{assinatura}`, filters: { ...v, summary: summaryOf(v) } }).select().single();
+      const tpl = v.template_id ? state.email_templates.find(t => t.id === v.template_id) : null;
+      const { template_id, ...flt } = v;
+      const { data: c, error } = await sb.from('outreach_campaigns').insert({ name: v.name, subject: tpl?.subject || '', body: tpl?.body || `Olá {nome}, como está?${NL}${NL}${NL}${NL}{assinatura}`, filters: { ...flt, template: tpl?.name || null, summary: summaryOf(v) } }).select().single();
       if(error) throw error;
       try{
         for(let i = 0; i < list.length; i += 500){
