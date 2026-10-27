@@ -675,7 +675,7 @@ function render(d){
   afterRender();
 }
 function afterRender(){
-  document.querySelectorAll('[data-yt]').forEach(b => b.addEventListener('click', () => { b.outerHTML = `<div class="${b.className}"><iframe src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?autoplay=1&rel=0" title="Vídeo" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`; }));
+  document.querySelectorAll('[data-yt]').forEach(b => b.addEventListener('click', () => { b.outerHTML = `<div class="${b.className}"><iframe src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?autoplay=1&rel=0&playsinline=1" title="Vídeo" allow="autoplay; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`; }));
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const nums = [...document.querySelectorAll('[data-count]')];
   if(nums.length && !reduce && !autoPdf && 'IntersectionObserver' in window){
