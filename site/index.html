@@ -6151,7 +6151,7 @@ function viewEnvio(id){
         <dt>Ritmo</dt><dd>1 email a cada ${c.interval_min} minuto${c.interval_min === 1 ? '' : 's'}</dd>
         <dt>Horário</dt><dd>${c.weekdays_only ? 'Dias úteis' : 'Todos os dias'}, das ${c.start_hour}h às ${c.end_hour}h (hora de Lisboa)</dd>
         <dt>Limite por dia</dt><dd>${c.daily_cap} emails</dd>
-        <dt>Frase para sair</dt><dd>${c.include_optout ? 'Incluída no fim do email' : 'Não incluída'}</dd>
+        <dt>Frase para sair</dt><dd>${c.include_optout ? 'Depois da assinatura, pequena e a cinza' : 'Não incluída'}</dd>
         ${c.filters?.summary ? `<dt>Lista</dt><dd>${esc(c.filters.summary)}</dd>` : ''}
       </dl>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">
@@ -6191,10 +6191,9 @@ function ocPreviewHTML(c, r){
   const sender = state.profiles.find(p => p.id === c.owner_id)?.full_name || '';
   const v = { nome: r?.first_name || '', empresa: r?.company || '', assinatura: sig ? MARK : `${sender}${NL}Are&Be` };
   let body = String(c.body || '').replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m).replace(/Olá ,/g, 'Olá,').replace(/ ,/g, ',');
-  if(c.include_optout) body += `${NL}${NL}${OC_OPTOUT}`;
   let h = htmlOfMd(body);
   if(sig) h = h.replace(new RegExp(`<span[^>]*>${MARK}</span>`, 'g'), `</div><div>${sig}</div><div style="${MAIL_TXT}">`).split(MARK).join(sig);
-  return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:12px 14px;background:#fff}</style></head><body><div style="${MAIL_TXT}">${h}</div></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:12px 14px;background:#fff}</style></head><body><div style="${MAIL_TXT}">${h}</div>${c.include_optout ? `<div style="margin-top:18px;font-family:Arial,Helvetica,sans-serif;font-size:8pt;line-height:1.4;color:#8c8c8c">${esc(OC_OPTOUT)}</div>` : ''}</body></html>`;
 }
 const ocFrame = (html, h = 300) => `<iframe sandbox="" title="Pré-visualização do email" style="width:100%;height:${h}px;border:1px solid var(--line);border-radius:10px;background:#fff" srcdoc="${esc(html)}"></iframe>`;
 function ocSigDefault(){
@@ -6327,7 +6326,7 @@ function ocEditor(c){
           <button type="button" class="btn sm ghost" data-ins="{nome}">+ Nome</button><button type="button" class="btn sm ghost" data-ins="{empresa}">+ Entidade</button><button type="button" class="btn sm ghost" data-ins="{assinatura}">+ Assinatura</button><button type="button" class="btn sm ghost" data-ins="[texto do link](https://)">+ Link numa palavra</button>
         </div>
         <span class="hint">Seleciona palavras e carrega em Negrito (fica **assim**). {nome} é o primeiro nome de cada pessoa (se não houver nome, "Olá {nome}," fica "Olá,"). Os links ficam numa palavra com [texto](https://…). O email sai em Arial 10, preto, como os outros emails da plataforma.</span></div>
-      <div class="f chk"><input type="checkbox" class="check" id="oc_optout" data-optout ${V.include_optout ? 'checked' : ''}><label for="oc_optout">Acrescentar no fim: “${esc(OC_OPTOUT)}”</label></div>
+      <div class="f chk"><input type="checkbox" class="check" id="oc_optout" data-optout ${V.include_optout ? 'checked' : ''}><label for="oc_optout">Acrescentar depois da assinatura, pequeno e a cinza: “${esc(OC_OPTOUT)}”</label></div>
       <div class="f"><label>Pré-visualização${sample ? ` · ${esc(sample.first_name || sample.email)} (${esc(sample.company || '')})` : ''}</label>
         <div data-prevs style="font-weight:600;margin-bottom:6px"></div>
         <div data-prev></div></div>

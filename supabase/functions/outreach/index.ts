@@ -42,10 +42,11 @@ const SIG = "\u0000ASSINATURA\u0000";
 function render(c: any, r: any, senderName: string, sig?: string | null) {
   const vars = { nome: r?.first_name || "", empresa: r?.company || "", assinatura: sig ? SIG : `${senderName || ""}${NL}Are&Be` };
   let body = fill(c.body || "", vars);
-  if (c.include_optout) body += `${NL}${NL}${OPTOUT_LINE}`;
   let html = htmlOfMd(body);
   if (sig) html = html.replace(new RegExp(`<span[^>]*>${SIG}</span>`, "g"), `</div><div class="arebe-sig">${sig}</div><div class="arebe-mail" style="${MAIL_TXT}">`).split(SIG).join(sig);
-  return { subject: fill(c.subject || "", vars).trim(), html: `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${html}</div>` };
+  // frase para sair: depois da assinatura, pequena e a cinza (legível, sem parecer escondida)
+  const optout = c.include_optout ? `<div style="margin-top:18px;font-family:Arial,Helvetica,sans-serif;font-size:8pt;line-height:1.4;color:#8c8c8c">${esc(OPTOUT_LINE)}</div>` : "";
+  return { subject: fill(c.subject || "", vars).trim(), html: `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${html}</div>${optout}` };
 }
 
 /* ---------- hora de Lisboa ---------- */
