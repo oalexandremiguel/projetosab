@@ -137,6 +137,7 @@ a.ot:focus-visible{outline:3px solid var(--y);outline-offset:4px;border-radius:2
 .cp-video img{width:100%;height:100%;object-fit:cover;opacity:.75;transition:opacity .3s,transform .6s}
 .cp-video:hover img{opacity:.9;transform:scale(1.02)}
 .cp-video iframe{width:100%;height:100%;border:0;display:block}
+.cp-video.vert{aspect-ratio:9/16;max-width:360px;margin-left:auto;margin-right:auto}
 .cp-play{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px 0 0 -46px;border-radius:50%;background:var(--y);color:var(--ink);font-size:32px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 14px rgba(252,203,0,.25)}
 .cp-vt{position:absolute;left:24px;bottom:20px;font-family:var(--display);font-weight:700;font-size:18px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6)}
 .cp-video:focus-visible{outline:3px solid var(--y);outline-offset:4px}
@@ -487,7 +488,7 @@ function campaignHTML(d){
   const vids = (d.videos || []).filter(v => v && v.url), vid0 = vids.find(v => ytId(v.url));
   const vtitle = v => v.title && !['Ouvir', 'Ver'].includes(v.title) ? v.title : '';
   const vidsHTML = vids.length ? `<section class="cp-sec cp-dark" id="video"><div class="cp-in"><h2 class="cp-h">${esc((vid0 && vtitle(vid0)) || 'Vejam em ação')}</h2>
-      ${vid0 ? `<button type="button" class="cp-video" data-yt="${esc(ytId(vid0.url))}" aria-label="Ver o vídeo"><img src="https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/hqdefault.jpg'" alt=""><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>` : ''}
+      ${vid0 ? `<button type="button" class="cp-video${/[/]shorts[/]/.test(vid0.url) ? ' vert' : ''}" data-yt="${esc(ytId(vid0.url))}" aria-label="Ver o vídeo"><img src="https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/hqdefault.jpg'" alt=""><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>` : ''}
       ${vids.filter(v => v !== vid0).length ? `<div class="cp-acts" style="margin-top:18px">${vids.filter(v => v !== vid0).map(v => `<a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(vtitle(v) || 'Ver o vídeo')}</a>`).join('')}</div>` : ''}</div></section>` : '';
   const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${d.kind === 'servico' ? 'Formatos' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>
       <div class="cp-opts">${fm.map((f, k) => `<article class="${k === fm.length - 1 && fm.length > 1 ? 'top' : ''}">${k === fm.length - 1 && fm.length > 1 ? '<span class="cp-flag">A mais completa</span>' : ''}<h3>${esc(f.name)}</h3>
@@ -674,7 +675,7 @@ function render(d){
   afterRender();
 }
 function afterRender(){
-  document.querySelectorAll('[data-yt]').forEach(b => b.addEventListener('click', () => { b.outerHTML = `<div class="cp-video"><iframe src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?autoplay=1&rel=0" title="Vídeo" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`; }));
+  document.querySelectorAll('[data-yt]').forEach(b => b.addEventListener('click', () => { b.outerHTML = `<div class="${b.className}"><iframe src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?autoplay=1&rel=0" title="Vídeo" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`; }));
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const nums = [...document.querySelectorAll('[data-count]')];
   if(nums.length && !reduce && !autoPdf && 'IntersectionObserver' in window){
