@@ -112,3 +112,6 @@ select cron.schedule('outreach-tick', '* * * * *', $$
     timeout_milliseconds := 55000)
   where exists (select 1 from public.outreach_campaigns where status = 'a_enviar');
 $$);
+
+-- v9b: assinatura dos envios comerciais (HTML), por pessoa
+alter table public.profiles add column if not exists mail_signature text;

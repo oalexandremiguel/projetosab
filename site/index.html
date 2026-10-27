@@ -6061,6 +6061,10 @@ function ocZmCard(){
   return `<div class="zm setup">${icon('mail')}<span>Para enviar pelo Zoho Mail, configura primeiro a ligação (uma vez, cerca de 3 minutos).</span><button class="btn sm primary" data-act="oc-zsetup" style="margin-left:auto">Configurar Zoho Mail</button></div>`;
 }
 
+function ocSigCard(){
+  return ocSigOf(me.id) ? `<div class="zm ok" style="margin-top:8px">${icon('check')}<span>A tua assinatura está guardada e vai no fim de cada envio.</span><button class="link u" data-act="oc-sig" style="margin-left:auto;font-size:12.5px">Ver ou alterar</button></div>`
+    : `<div class="zm setup" style="margin-top:8px">${icon('edit')}<span>Ainda sem assinatura nos envios: confirma a tua (logótipo, nome, cargo e telefone).</span><button class="btn sm primary" data-act="oc-sig" style="margin-left:auto">A minha assinatura</button></div>`;
+}
 function viewEnvios(){
   if(!oc.list){
     ocLoad().then(() => { if(route().page === 'envios') render(); }).catch(e => toast(errMsg(e), 'error'));
@@ -6071,7 +6075,7 @@ function viewEnvios(){
   return `
   <div class="top"><div><h1>Envios comerciais</h1><div class="sub">Emails individuais e personalizados, enviados um a um da tua caixa Zoho Mail.</div></div><span class="sp"></span>
     <button class="btn primary" data-act="oc-new">${icon('plus')}Novo envio</button></div>
-  <div style="margin-bottom:14px">${ocZmCard()}</div>
+  <div style="margin-bottom:14px">${ocZmCard()}${ocSigCard()}</div>
   ${list.length ? `<div class="kpis">
     <div class="kpi"><span>Envios</span><strong>${list.length}</strong></div>
     <div class="kpi hl"><span>A decorrer</span><strong>${running}</strong></div>
@@ -6126,7 +6130,7 @@ function viewEnvio(id){
     ${actions}</div>
   ${!mine && can ? `<div class="note" style="margin-bottom:12px">Os emails deste envio saem da caixa de ${esc(ocWho(c.owner_id))}, por isso só essa pessoa o pode iniciar. Podes rever o email e enviar-te um teste.</div>` : ''}
   ${c.last_error && ['pausado', 'a_enviar'].includes(c.status) ? `<div class="note" style="margin-bottom:12px;border-color:var(--danger)"><b>Último erro:</b> ${esc(c.last_error)}</div>` : ''}
-  ${mine ? `<div style="margin-bottom:14px">${ocZmCard()}</div>` : ''}
+  ${mine ? `<div style="margin-bottom:14px">${ocZmCard()}${ocSigCard()}</div>` : ''}
   <div class="nl-dash">
     <div class="kpi"><span>Destinatários</span><strong>${st.total}</strong></div>
     <div class="kpi hl"><span>Enviados</span><strong>${st.sent}</strong><div class="bar-mini"><i style="width:${st.total ? st.sent / st.total * 100 : 0}%"></i></div></div>
@@ -6138,7 +6142,7 @@ function viewEnvio(id){
   <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px">
     <div class="card"><h3>${icon('mail')}Email${can || c.status === 'rascunho' ? `<button class="btn sm" data-act="oc-edit" data-id="${c.id}">${icon('edit')}${ready ? 'Editar' : 'Escrever email'}</button>` : ''}</h3>
       ${ready ? `<dl class="kv"><dt>Assunto</dt><dd>${esc(c.subject)}</dd></dl>
-        <div class="ocprev" style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px;max-height:260px;overflow:auto;background:#fff">${htmlOfMd(ocPreviewText(c, all[0]))}</div>
+        <div class="ocprev" style="margin-top:10px">${ocFrame(ocPreviewHTML(c, all[0]), 320)}</div>
         <div class="faint" style="font-size:12px;margin-top:6px">Pré-visualização com ${all[0] ? esc(all[0].first_name || all[0].email) : 'um exemplo'}.</div>`
       : '<p class="muted" style="margin:0;font-size:14px">Escreve o assunto e a mensagem. Usa {nome} para o primeiro nome de cada pessoa.</p>'}
     </div>
@@ -6181,6 +6185,50 @@ function ocFill(s, r, c){
   return String(s || '').replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m).replace(/Olá ,/g, 'Olá,').replace(/Caro\(a\) ,/g, 'Caro(a),').replace(/ ,/g, ',');
 }
 const ocPreviewText = (c, r) => ocFill(c.body, r, c) + (c.include_optout ? `${NL}${NL}${OC_OPTOUT}` : '');
+const ocSigOf = uid => String(state.profiles.find(p => p.id === uid)?.mail_signature || '').trim();
+function ocPreviewHTML(c, r){
+  const sig = ocSigOf(c.owner_id), MARK = '\u0001ASS\u0001';
+  const sender = state.profiles.find(p => p.id === c.owner_id)?.full_name || '';
+  const v = { nome: r?.first_name || '', empresa: r?.company || '', assinatura: sig ? MARK : `${sender}${NL}Are&Be` };
+  let body = String(c.body || '').replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m).replace(/Olá ,/g, 'Olá,').replace(/ ,/g, ',');
+  if(c.include_optout) body += `${NL}${NL}${OC_OPTOUT}`;
+  let h = htmlOfMd(body);
+  if(sig) h = h.replace(new RegExp(`<span[^>]*>${MARK}</span>`, 'g'), `</div><div>${sig}</div><div style="${MAIL_TXT}">`).split(MARK).join(sig);
+  return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:12px 14px;background:#fff}</style></head><body><div style="${MAIL_TXT}">${h}</div></body></html>`;
+}
+const ocFrame = (html, h = 300) => `<iframe sandbox="" title="Pré-visualização do email" style="width:100%;height:${h}px;border:1px solid var(--line);border-radius:10px;background:#fff" srcdoc="${esc(html)}"></iframe>`;
+function ocSigDefault(){
+  const name = me.full_name || '', tel = String(me.phone || '').replace(/\s+/g, '');
+  const role = /^mariana\.morado@/i.test(me.email || '') ? 'Partner &amp; Head of Communication' : '';
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;color:#000000"><tr><td style="vertical-align:top;padding:2px 12px 0 0"><img src="${location.origin}/apple-touch-icon.png" width="65" height="65" alt="Are&amp;Be" style="display:block;width:65px;height:65px;border:0;border-radius:6px"></td><td style="vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.5;color:#000000">Muito obrigada e até breve,<br><b>${esc(name)}</b>${role ? `<br><i style="font-size:8pt">${role}</i>` : ''}${tel ? `<br><span style="font-size:8pt;color:#a0a0a0"><b>T</b>: ${esc(tel)}</span>` : ''}</td></tr></table>`;
+}
+function ocSigDialog(){
+  const cur = ocSigOf(me.id), V = { html: cur || ocSigDefault() };
+  const dlg = document.createElement('dialog'); dlg.className = 'modal'; document.body.append(dlg);
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.innerHTML = `<form novalidate><header><h2>A minha assinatura</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+    <div class="body">${cur ? '' : '<div class="intro">Preparei esta assinatura a partir da que usas no Zoho Mail (logótipo, despedida, nome, cargo e telefone). Confirma e guarda: é a que vai no fim dos envios comerciais, no lugar de {assinatura}.</div>'}
+      <div class="f"><label>Pré-visualização</label><div data-sp></div></div>
+      <details style="margin-top:10px"><summary class="faint" style="cursor:pointer;font-size:13px">Editar o código da assinatura (HTML)</summary>
+        <textarea data-h rows="8" spellcheck="false" style="width:100%;margin-top:8px;font-family:ui-monospace,monospace;font-size:12px">${esc(V.html)}</textarea>
+        <span class="hint">Podes colar aqui a assinatura copiada do Zoho (Definições › Assinatura › código fonte). As imagens têm de estar num endereço público (https://…).</span></details>
+    </div><div class="ferr" data-err></div>
+    <footer>${cur ? '<button type="button" class="btn ghost danger" data-clear>Remover</button>' : ''}<span class="sp"></span><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn primary">Guardar assinatura</button></footer></form>`;
+  const sp = dlg.querySelector('[data-sp]'), ta = dlg.querySelector('[data-h]');
+  const draw = () => { sp.innerHTML = ocFrame(`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:12px 14px;background:#fff}</style></head><body>${V.html}</body></html>`, 140); };
+  ta.addEventListener('input', () => { V.html = ta.value; draw(); });
+  dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  const saveSig = async val => { const { data, error } = await sb.from('profiles').update({ mail_signature: val }).eq('id', me.id).select().single(); if(error) throw error; const i = state.profiles.findIndex(p => p.id === me.id); if(i >= 0) state.profiles[i] = { ...state.profiles[i], ...data }; me.mail_signature = data.mail_signature; };
+  dlg.querySelector('[data-clear]')?.addEventListener('click', () => act(async () => { await saveSig(null); close(); render(); }, 'Assinatura removida.'));
+  dlg.querySelector('form').addEventListener('submit', async e => {
+    e.preventDefault(); const err = dlg.querySelector('[data-err]'); err.textContent = '';
+    if(!V.html.trim()){ err.textContent = 'A assinatura está vazia.'; return; }
+    if(/<script|\son[a-z]+=/i.test(V.html)){ err.textContent = 'A assinatura não pode ter código (scripts).'; return; }
+    try{ await saveSig(V.html.trim()); close(); render(); toast('Assinatura guardada. Vai no fim de todos os teus envios comerciais.'); }catch(ex){ err.textContent = errMsg(ex); }
+  });
+  draw(); dlg.showModal();
+}
 
 /* ---------- criar envio: escolher a lista ---------- */
 function ocBuild(v, ctx){
@@ -6275,18 +6323,19 @@ function ocEditor(c){
       <div class="f"><label>Assunto <i>*</i></label><input data-v="subject" value="${esc(V.subject)}"></div>
       <div class="f"><label>Mensagem <i>*</i></label><textarea data-v="body" rows="12" style="min-height:260px">${esc(V.body)}</textarea>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+          <button type="button" class="btn sm ghost" data-bold title="Destacar o texto selecionado"><b>N</b> Negrito</button>
           <button type="button" class="btn sm ghost" data-ins="{nome}">+ Nome</button><button type="button" class="btn sm ghost" data-ins="{empresa}">+ Entidade</button><button type="button" class="btn sm ghost" data-ins="{assinatura}">+ Assinatura</button><button type="button" class="btn sm ghost" data-ins="[texto do link](https://)">+ Link numa palavra</button>
         </div>
-        <span class="hint">{nome} é o primeiro nome de cada pessoa (se não houver nome, "Olá {nome}," fica "Olá,"). Os links ficam numa palavra com [texto](https://…). O email sai em Arial 10, preto, como os outros emails da plataforma.</span></div>
+        <span class="hint">Seleciona palavras e carrega em Negrito (fica **assim**). {nome} é o primeiro nome de cada pessoa (se não houver nome, "Olá {nome}," fica "Olá,"). Os links ficam numa palavra com [texto](https://…). O email sai em Arial 10, preto, como os outros emails da plataforma.</span></div>
       <div class="f chk"><input type="checkbox" class="check" id="oc_optout" data-optout ${V.include_optout ? 'checked' : ''}><label for="oc_optout">Acrescentar no fim: “${esc(OC_OPTOUT)}”</label></div>
       <div class="f"><label>Pré-visualização${sample ? ` · ${esc(sample.first_name || sample.email)} (${esc(sample.company || '')})` : ''}</label>
         <div data-prevs style="font-weight:600;margin-bottom:6px"></div>
-        <div data-prev style="border:1px solid var(--line);border-radius:10px;padding:12px 14px;max-height:280px;overflow:auto;background:#fff"></div></div>
+        <div data-prev></div></div>
     </div></div>
     <div class="ferr" data-err></div>
     <footer><span class="sp"></span><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn primary">Guardar</button></footer></form>`;
   const $ = s => dlg.querySelector(s), ta = $('[data-v="body"]');
-  const prev = () => { const cc = { ...c, ...V }; $('[data-prevs]').textContent = ocFill(V.subject, sample, cc) || '(sem assunto)'; $('[data-prev]').innerHTML = htmlOfMd(ocPreviewText(cc, sample)); };
+  const prev = () => { const cc = { ...c, ...V }; $('[data-prevs]').textContent = ocFill(V.subject, sample, cc) || '(sem assunto)'; $('[data-prev]').innerHTML = ocFrame(ocPreviewHTML(cc, sample), 320); };
   dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
   dlg.querySelectorAll('[data-v]').forEach(el => el.addEventListener('input', () => { V[el.dataset.v] = el.value; prev(); }));
@@ -6295,6 +6344,12 @@ function ocEditor(c){
     const t = tpls.find(x => x.id === e.target.value); if(!t) return;
     if((V.body.trim() || V.subject.trim()) && !confirm('Substituir o assunto e a mensagem pelo modelo?')){ e.target.value = ''; return; }
     V.subject = t.subject || ''; V.body = t.body || ''; $('[data-v="subject"]').value = V.subject; ta.value = V.body; prev();
+  });
+  $('[data-bold]').addEventListener('click', () => {
+    const s = ta.selectionStart ?? 0, e = ta.selectionEnd ?? s;
+    if(e <= s){ toast('Seleciona primeiro as palavras a destacar.'); ta.focus(); return; }
+    const sel = ta.value.slice(s, e), on = /^\*\*[\s\S]*\*\*$/.test(sel), rep = on ? sel.slice(2, -2) : `**${sel.trim()}**${/\s$/.test(sel) ? ' ' : ''}`;
+    ta.value = ta.value.slice(0, s) + rep + ta.value.slice(e); V.body = ta.value; ta.focus(); ta.setSelectionRange(s, s + rep.length); prev();
   });
   dlg.querySelectorAll('[data-ins]').forEach(b => b.addEventListener('click', () => {
     const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? s, t = b.dataset.ins;
@@ -6376,6 +6431,7 @@ function ocExport(c){
 }
 const OC_ACTIONS = {
   'oc-new': () => ocNewForm(),
+  'oc-sig': () => ocSigDialog(),
   'oc-zrefresh': () => { oc.zm = null; render(); },
   'oc-zsetup': () => ocZohoSetup(),
   'oc-zcon': () => { const w = window.open('', 'zohomail', 'width=560,height=720'); act(async () => { try{ const r = await zohoMail({ action: 'authurl' }); if(w) w.location.href = r.url; else location.href = r.url; }catch(ex){ if(w) w.close(); throw ex; } }); },
@@ -7192,7 +7248,7 @@ function tplVars(ctx){
 /* ---------- links nas palavras: [texto](https://…) ---------- */
 const LINK_LABEL = { link_satisfacao: 'Avalie-nos aqui', link_reuniao: 'Escolha aqui o melhor horário', link_recusa: 'Dê-nos a sua opinião aqui', link_proposta: 'ver e aceitar aqui' };
 const MDLINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
-const textOfMd = s => String(s || '').replace(MDLINK, '$1: $2');
+const textOfMd = s => String(s || '').replace(MDLINK, '$1: $2').replace(/\*\*([^*]+?)\*\*/g, '$1');
 // cores sempre explícitas: ao copiar, o telemóvel (modo escuro) aplicava a cor clara da plataforma ao texto, que ficava invisível no email do cliente
 // Arial 10, texto preto e sem fundo forçado: no tema escuro os programas de email invertem o preto para claro (e o bloco <style> trata dos que respeitam prefers-color-scheme)
 const MAIL_TXT = 'color:#000000;font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.45';
@@ -7203,7 +7259,7 @@ function htmlOfMd(s){
   return String(s || '').split(NL).map(l => {
     let out = '', last = 0;
     for(const m of l.matchAll(MDLINK)){ out += linkifyEsc(esc(l.slice(last, m.index))) + `<a href="${esc(m[2])}" style="${MAIL_A}">${esc(m[1])}</a>`; last = m.index + m[0].length; }
-    return out + linkifyEsc(esc(l.slice(last)));
+    return (out + linkifyEsc(esc(l.slice(last)))).replace(/\*\*([^*]+?)\*\*/g, '<strong style="font-weight:bold">$1</strong>');
   }).map(l => `<span style="color:#000000;font-family:Arial,Helvetica,sans-serif;font-size:10pt">${l || '&nbsp;'}</span>`).join('<br>');
 }
 async function copyRich(md, okMsg){

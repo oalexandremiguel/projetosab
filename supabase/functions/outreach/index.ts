@@ -30,18 +30,22 @@ function htmlOfMd(s: string) {
   return String(s || "").replace(/\r\n?/g, NL).split(NL).map((l) => {
     let out = "", last = 0;
     for (const m of l.matchAll(MDLINK)) { out += linkifyEsc(esc(l.slice(last, m.index))) + `<a href="${esc(m[2])}" style="${MAIL_A}">${esc(m[1])}</a>`; last = (m.index || 0) + m[0].length; }
-    return out + linkifyEsc(esc(l.slice(last)));
+    return (out + linkifyEsc(esc(l.slice(last)))).replace(/\*\*([^*]+?)\*\*/g, '<strong style="font-weight:bold">$1</strong>');
   }).map((l) => `<span style="color:#000000;font-family:Arial,Helvetica,sans-serif;font-size:10pt">${l || "&nbsp;"}</span>`).join("<br>");
 }
 const fill = (s: string, v: Record<string, string>) => String(s || "")
   .replace(/[{]([a-z_]+)[}]/g, (m, k) => (v[k] != null ? v[k] : m))
   .replace(/Olá ,/g, "Olá,").replace(/Caro\(a\) ,/g, "Caro(a),").replace(/ ,/g, ",");
 export const OPTOUT_LINE = "Se preferir não voltar a receber emails nossos, basta responder a este email com «Remover».";
-function render(c: any, r: any, senderName: string) {
-  const vars = { nome: r?.first_name || "", empresa: r?.company || "", assinatura: `${senderName || ""}${NL}Are&Be` };
+const SIG = "\u0000ASSINATURA\u0000";
+// sig: HTML da assinatura do Zoho Mail de quem envia; sem ela, usa nome + Are&Be
+function render(c: any, r: any, senderName: string, sig?: string | null) {
+  const vars = { nome: r?.first_name || "", empresa: r?.company || "", assinatura: sig ? SIG : `${senderName || ""}${NL}Are&Be` };
   let body = fill(c.body || "", vars);
   if (c.include_optout) body += `${NL}${NL}${OPTOUT_LINE}`;
-  return { subject: fill(c.subject || "", vars).trim(), html: `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${htmlOfMd(body)}</div>` };
+  let html = htmlOfMd(body);
+  if (sig) html = html.replace(new RegExp(`<span[^>]*>${SIG}</span>`, "g"), `</div><div class="arebe-sig">${sig}</div><div class="arebe-mail" style="${MAIL_TXT}">`).split(SIG).join(sig);
+  return { subject: fill(c.subject || "", vars).trim(), html: `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${html}</div>` };
 }
 
 /* ---------- hora de Lisboa ---------- */
@@ -87,6 +91,29 @@ async function zohoSend(uid: string, s: { t: any; c: any }, to: string, subject:
   if (r.status === 401 || j?.data?.errorCode === "INVALID_OAUTHTOKEN") throw new AuthErr("O Zoho recusou o envio (sessão expirada). Volta a ligar o Zoho Mail na plataforma.");
   if (!r.ok || (j?.status?.code && j.status.code >= 300)) throw new Error(`O Zoho não enviou (${r.status}): ${String(j?.data?.moreInfo || j?.status?.description || JSON.stringify(j)).slice(0, 200)}`);
   return String(j?.data?.messageId || "");
+}
+// assinatura definida no Zoho Mail (a da caixa que envia; senão a primeira)
+async function zohoSignature(uid: string, s: { t: any; c: any }, raw = false): Promise<any> {
+  const access = await accessToken(uid, s.t, s.c);
+  const r = await fetch(`${s.t.api_domain || "https://mail.zoho.eu"}/api/accounts/signature`, { headers: { Authorization: `Zoho-oauthtoken ${access}` } });
+  const j = await r.json().catch(() => ({}));
+  if (raw) return { status: r.status, body: j };
+  const list = Array.isArray(j?.data) ? j.data : [];
+  const mine = list.find((x: any) => JSON.stringify(x.assignUsers || x.assignedTo || "").toLowerCase().includes(String(s.t.email).toLowerCase()))
+    || list.find((x: any) => x.isDefault || x.default) || list[0];
+  const html = String(mine?.content || "").trim();
+  return html || null;
+}
+const sigCache = new Map<string, string | null>();
+// 1.º a assinatura guardada na plataforma (perfil); 2.º a do Zoho Mail; sem nenhuma, nome + Are&Be
+async function signatureFor(uid: string, s: { t: any; c: any }) {
+  if (!sigCache.has(uid)) {
+    const { data } = await admin.from("profiles").select("mail_signature").eq("id", uid).maybeSingle();
+    const own = String(data?.mail_signature || "").trim();
+    if (own) sigCache.set(uid, own);
+    else { try { sigCache.set(uid, await zohoSignature(uid, s)); } catch { sigCache.set(uid, null); } }
+  }
+  return sigCache.get(uid) || null;
 }
 const validEmail = (e: string) => /^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(e);
 
@@ -150,7 +177,7 @@ async function tick() {
         continue;
       }
 
-      const msg = render(c, r, await profileName(owner));
+      const msg = render(c, r, await profileName(owner), await signatureFor(owner, s));
       try {
         const id = await zohoSend(owner, s, r.email.trim(), msg.subject, msg.html);
         const at = new Date().toISOString();
@@ -189,6 +216,7 @@ Deno.serve(async (req) => {
   if (secret) {
     const { data: k } = await admin.from("outreach_config").select("hook_secret").eq("id", 1).single();
     if (!k?.hook_secret || secret !== k.hook_secret) return json({ error: "no" }, 403);
+    if (body.action === "signature") { try { return json(await zohoSignature(String(body.user_id), await sender(String(body.user_id)), true)); } catch (e) { return json({ error: String(e) }, 500); } }
     try { return json({ ok: true, log: await tick() }); } catch (e) { return json({ error: String(e) }, 500); }
   }
 
@@ -206,10 +234,14 @@ Deno.serve(async (req) => {
     if (body.action === "test") {
       const s = await sender(uid);
       const { data: sample } = await admin.from("outreach_recipients").select("*").eq("campaign_id", c.id).order("position").limit(1).maybeSingle();
-      const msg = render(c, sample || { first_name: (prof?.full_name || "").split(" ")[0], company: "Entidade de exemplo" }, await profileName(c.owner_id));
+      const msg = render(c, sample || { first_name: (prof?.full_name || "").split(" ")[0], company: "Entidade de exemplo" }, await profileName(c.owner_id), await signatureFor(uid, s));
       if (!msg.subject) return json({ error: "Falta o assunto do email." }, 400);
       await zohoSend(uid, s, s.t.email, `[Teste] ${msg.subject}`, msg.html);
       return json({ ok: true, to: s.t.email, sample: sample ? (sample.first_name || sample.email) : null });
+    }
+    if (body.action === "signature") {
+      const s = await sender(uid);
+      return json({ html: await zohoSignature(uid, s) });
     }
     if (body.action === "start") {
       if (c.owner_id !== uid) return json({ error: "Só quem criou o envio o pode iniciar: os emails saem da caixa dessa pessoa." }, 403);
