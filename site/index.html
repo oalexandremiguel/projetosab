@@ -7534,7 +7534,7 @@ function reviewDialog(mode){
     : stageIdx(b.stage) - stageIdx(a.stage) || num(b.value_estimate) - num(a.value_estimate) || String(b.updated_at).localeCompare(String(a.updated_at))).map(d => d.id);
   if(!queue.length){ toast(hist ? 'O histórico já está todo revisto.' : 'O pipeline está em dia: todas as oportunidades em aberto têm valor, linha e próximo passo.'); return; }
   const stamp = () => ({ reviewed_at: new Date().toISOString() });
-  let kept = 0;
+  let kept = 0, rea = 0;
   let i = 0, done = 0, lost = 0;
   const dlg = document.createElement('dialog'); dlg.className = 'modal rv'; document.body.append(dlg);
   const close = () => { dlg.close(); dlg.remove(); render(); };
@@ -7542,7 +7542,7 @@ function reviewDialog(mode){
   const draw = () => {
     if(i >= queue.length){
       dlg.innerHTML = `<form novalidate><header><h2>Revisão concluída</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
-        <div class="body"><p style="font-size:15px">Reviste <b>${done + kept}</b> oportunidade${done + kept === 1 ? '' : 's'}${kept ? ` (${kept} mantida${kept === 1 ? '' : 's'} como estava${kept === 1 ? '' : 'm'})` : ''}${lost ? ` e fechaste <b>${lost}</b> como recusada${lost === 1 ? '' : 's'}` : ''}. ${state.deals.filter(pick).length ? `Ficam ${state.deals.filter(pick).length} por rever (as que saltaste ou ainda não viste): podes continuar quando quiseres.` : hist ? 'O histórico está todo revisto.' : 'O pipeline está em dia.'}</p></div>
+        <div class="body"><p style="font-size:15px">Reviste <b>${done + kept}</b> oportunidade${done + kept === 1 ? '' : 's'}${kept ? ` (${kept} mantida${kept === 1 ? '' : 's'} como estava${kept === 1 ? '' : 'm'})` : ''}${lost ? `, fechaste <b>${lost}</b> como recusada${lost === 1 ? '' : 's'}` : ''}${rea ? ` e passaste <b>${rea}</b> cliente${rea === 1 ? '' : 's'} para reativação (vê em CRM › Reativação)` : ''}. ${state.deals.filter(pick).length ? `Ficam ${state.deals.filter(pick).length} por rever (as que saltaste ou ainda não viste): podes continuar quando quiseres.` : hist ? 'O histórico está todo revisto.' : 'O pipeline está em dia.'}</p></div>
         <footer><span class="sp"></span><button type="button" class="btn primary" data-close>Fechar</button></footer></form>`;
       dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
       return;
@@ -7563,19 +7563,34 @@ function reviewDialog(mode){
           <div class="f half"><label>Linha de negócio</label><select name="line"><option value="">—</option>${LINES.map(l => `<option ${d.business_line === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
           <div class="f half"><label>Sequência de contactos</label><select name="cad"><option value="">— (próximo passo manual)</option><option value="frio">Prospeção a frio</option><option value="reativacao">Reativação</option></select></div>
           <div class="f"><label>Próximo passo</label><input name="next" value="${esc(d.next_step || (sug ? sug[0] : ''))}" placeholder="Ex.: ligar a perguntar pela data do evento"></div>
-          <div class="f"><label>Data do próximo passo</label><div class="rv-dates"><input type="date" name="date" value="${esc(d.next_step_date || '')}">${quick.map(([l, n]) => `<button type="button" class="btn sm ghost" data-q="${n}">${l}</button>`).join('')}</div></div>
+          <div class="f"><label>Data do próximo passo</label><div class="rv-dates"><input type="date" name="date" value="${esc(d.next_step_date || '')}">${quick.map(([l, n]) => `<button type="button" class="btn sm ghost" data-q="${n}">${l}</button>`).join('')}</div>${hist ? '<div class="faint" style="font-size:12.5px;margin-top:4px">Em <b>Fechar e reativar cliente</b>, a sequência de reativação começa nesta data (se estiver vazia ou no passado, começa hoje).</div>' : ''}</div>
           <div class="f rv-lost" hidden><label>Motivo da recusa (opcional)</label><input name="reason" value="${hist ? 'Sem resposta (revisão do histórico)' : ''}" placeholder="Ex.: sem resposta, sem orçamento, escolheram outra empresa"></div>
         </div>
       </div>
       <div class="ferr" data-err></div>
       <footer><button type="button" class="btn ghost danger" data-lost>Fechar como recusada</button><span class="sp"></span>
-        <button type="button" class="btn ghost" data-skip>Saltar</button>${hist ? '<button type="button" class="btn" data-keep title="Fica tal como está e sai desta lista">Manter como está</button>' : ''}<button type="button" class="btn primary" data-ok>${icon('check')}Guardar e seguinte</button></footer></form>`;
+        <button type="button" class="btn ghost" data-skip>Saltar</button>${hist ? '<button type="button" class="btn" data-keep title="Fica tal como está e sai desta lista">Manter como está</button><button type="button" class="btn" data-rea title="Fecha esta proposta antiga e abre uma oportunidade nova de reativação do cliente, com a sequência de contactos">Fechar e reativar cliente</button>' : ''}<button type="button" class="btn primary" data-ok>${icon('check')}Guardar e seguinte</button></footer></form>`;
     const f = dlg.querySelector('form'), err = dlg.querySelector('[data-err]');
     dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
     dlg.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => { f.elements.date.value = addDays(todayISO(), +b.dataset.q); }));
     f.elements.stage.addEventListener('change', () => { const s = STAGE_NEXT[f.elements.stage.value]; if(s && (!f.elements.next.value || f.elements.next.value === (sug ? sug[0] : ''))) f.elements.next.value = s[0]; if(f.elements.stage.value === 'proposta') f.elements.next.value = CADENCES.proposta.steps[0].t; });
     f.elements.cad.addEventListener('change', () => { const c = CADENCES[f.elements.cad.value]; if(c){ f.elements.next.value = c.steps[0].t; f.elements.date.value = todayISO(); } });
     dlg.querySelector('[data-skip]').addEventListener('click', () => { i++; draw(); });
+    // a proposta antiga fecha; o que se trabalha é o cliente, numa oportunidade nova de reativação
+    dlg.querySelector('[data-rea]')?.addEventListener('click', async () => {
+      err.textContent = '';
+      try{
+        const t0 = todayISO(), start = f.elements.date.value && f.elements.date.value >= t0 ? f.elements.date.value : t0;
+        await save('deals', { stage: 'recusado', lost_reason: 'Proposta antiga sem seguimento · cliente passou para reativação', next_step_date: null, cadence: null, cadence_step: null, ...stamp() }, d.id);
+        const same = x => x.id !== d.id && DEAL_OPEN.includes(x.stage) && (d.client_id ? x.client_id === d.client_id : !!d.client_name && norm(x.client_name || '') === norm(d.client_name));
+        const other = state.deals.find(same);
+        if(!other) await save('deals', { name: `Reativação · ${d.client_name || d.name}`, client_id: d.client_id || null, client_name: d.client_name || null, contact_id: d.contact_id || null, client_contact: d.client_contact || null,
+          client_email: d.client_email || null, client_phone: d.client_phone || null, stage: 'por_contactar', source: 'Reativação', business_line: d.business_line || null, icp: d.icp || null,
+          owner_id: d.owner_id || me.id, owner_all: !!d.owner_all, ...startCadence('reativacao', start), ...stamp() });
+        else toast(`Fechada. ${d.client_name || 'Este cliente'} já tem uma oportunidade em aberto (${other.name}): não criei outra.`);
+        rea++; i++; draw();
+      }catch(e){ err.textContent = errMsg(e); }
+    });
     dlg.querySelector('[data-keep]')?.addEventListener('click', async () => { try{ await save('deals', stamp(), d.id); kept++; i++; draw(); }catch(e){ err.textContent = errMsg(e); } });
     const lostBtn = dlg.querySelector('[data-lost]');
     lostBtn.addEventListener('click', async () => {
