@@ -136,6 +136,18 @@ const AUTO_BODY = /(mensagem (gerada )?autom[aá]tica|resposta autom[aá]tica|em
 const BOUNCE_FROM = /(mailer-daemon|postmaster|mail delivery)/i;
 const BOUNCE_SUBJ = /(undeliver|n[aã]o (foi )?entregue|delivery (status|failure)|failure notice|returned mail|falha na entrega|mail delivery failed)/i;
 const OPTOUT_RE = /\bremov(er|a|am)\b|unsubscribe|n[aã]o (quero|pretendo|desejo) (voltar a )?receber/i;
+// mesma pessoa noutro endereço: mesmo nome antes do @ (com pelo menos um ponto, ex. nome.apelido)
+// e domínio da mesma empresa (um começa pelo nome do outro: adecco.com / adeccogroup.com)
+function sameperson(from: string, list: any[]) {
+  const [lp, dom] = from.split("@"); if (!lp || !dom || !lp.includes(".")) return null;
+  const d1 = dom.split(".")[0];
+  const hits = list.filter((r: any) => {
+    const [l2, dm2] = String(r.email).toLowerCase().trim().split("@"); if (l2 !== lp || !dm2) return false;
+    const d2 = dm2.split(".")[0];
+    return d1.length >= 4 && d2.length >= 4 && (d1.startsWith(d2) || d2.startsWith(d1));
+  });
+  return hits.length === 1 ? hits[0] : null;
+}
 const emailsIn = (s: string) => (String(s || "").toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []);
 async function readerFor(owner: string) {
   const [{ data: t }, { data: p }, { data: rows }] = await Promise.all([
@@ -234,7 +246,8 @@ async function checkReplies(owner: string, force = false) {
           }
           continue;
         }
-        const r = byEmail.get(from);
+        // a pessoa pode responder de outro endereço da mesma empresa (ex.: enviado para @adecco.com, resposta de @adeccogroup.com)
+        const r = byEmail.get(from) || sameperson(from, watch);
         if (!r || r.outcome || t <= new Date(r.sent_at).getTime()) continue;
         // respostas automáticas (ausente, férias, "o seu email foi rececionado"): contam à parte e não param o follow-up
         if (AUTO_RE.test(subj) || AUTO_BODY.test(sum.slice(0, 400))) {
@@ -243,7 +256,8 @@ async function checkReplies(owner: string, force = false) {
         }
         const c: any = cById.get(r.campaign_id), snippet = sum.slice(0, 400);
         if (OPTOUT_RE.test(subj + " " + sum.slice(0, 300))) {
-          await admin.from("mail_optouts").upsert({ email: from, reason: `Respondeu a pedir para sair · envio "${c?.name || ""}"` }, { onConflict: "email", ignoreDuplicates: true });
+          for (const e of new Set([from, String(r.email).toLowerCase().trim()]))
+            await admin.from("mail_optouts").upsert({ email: e, reason: `Respondeu a pedir para sair · envio "${c?.name || ""}"` }, { onConflict: "email", ignoreDuplicates: true });
           await admin.from("outreach_recipients").update({ outcome: "saiu", replied_at: new Date(t).toISOString(), reply_subject: subj.slice(0, 300), reply_snippet: snippet }).eq("id", r.id);
           r.outcome = "saiu"; log.push(`saiu: ${from}`); continue;
         }
