@@ -2938,8 +2938,9 @@ const stageColor = s => DEAL_STAGES.find(x => x[0] === s)?.[2] || 'var(--muted)'
 const myDeal = d => !!d.owner_all || d.owner_id === me.id;
 
 function crmTop(){
-  const nr = state.deals.filter(needsReview).length;
+  const nr = state.deals.filter(needsReview).length, nh = state.deals.filter(needsHist).length;
   return `<div class="top"><div><h1>CRM</h1><div class="sub">Oportunidades de negócio, do primeiro contacto à adjudicação. Ao adjudicar, o projeto é criado automaticamente.</div></div><span class="sp"></span>${dupBtn('crm')}
+    ${nh ? `<button class="btn" data-act="crm-review" data-mode="hist" title="Oportunidades importadas do Bigin ainda em Por contactar, Contactado ou Follow-up: manter, atualizar ou fechar">${icon('check')}Rever histórico <span class="chip warn" style="margin-left:4px">${nh}</span></button>` : ''}
     ${nr ? `<button class="btn" data-act="crm-review">${icon('check')}Rever pipeline <span class="chip warn" style="margin-left:4px">${nr}</span></button>` : ''}
     <button class="btn primary" data-act="new-deal">${icon('plus')}Nova oportunidade</button></div>
   <div class="bar">${seg('crmView', [['pipeline','Pipeline'],['reativacao',`Reativação`],['modelos','Modelos de email']])}</div>`;
@@ -7524,9 +7525,16 @@ async function reaStart(cid){
 
 /* ---------- 1 · revisão do pipeline ---------- */
 const needsReview = d => DEAL_OPEN.includes(d.stage) && (!d.next_step_date || !num(d.value_estimate) || !d.business_line);
-function reviewDialog(){
-  const queue = state.deals.filter(needsReview).sort((a, b) => stageIdx(b.stage) - stageIdx(a.stage) || num(b.value_estimate) - num(a.value_estimate) || String(b.updated_at).localeCompare(String(a.updated_at))).map(d => d.id);
-  if(!queue.length){ toast('O pipeline está em dia: todas as oportunidades em aberto têm valor, linha e próximo passo.'); return; }
+// histórico importado do Bigin ainda nas primeiras fases e por rever (manter, atualizar ou fechar)
+const needsHist = d => d.source === 'Histórico' && ['por_contactar', 'contactado', 'follow_up'].includes(d.stage) && !d.reviewed_at;
+function reviewDialog(mode){
+  const hist = mode === 'hist', pick = hist ? needsHist : needsReview;
+  const queue = state.deals.filter(pick).sort((a, b) => hist
+    ? num(b.value_estimate) - num(a.value_estimate) || String(a.next_step_date || '0000').localeCompare(String(b.next_step_date || '0000')) || String(a.client_name || '').localeCompare(String(b.client_name || ''), 'pt')
+    : stageIdx(b.stage) - stageIdx(a.stage) || num(b.value_estimate) - num(a.value_estimate) || String(b.updated_at).localeCompare(String(a.updated_at))).map(d => d.id);
+  if(!queue.length){ toast(hist ? 'O histórico já está todo revisto.' : 'O pipeline está em dia: todas as oportunidades em aberto têm valor, linha e próximo passo.'); return; }
+  const stamp = () => ({ reviewed_at: new Date().toISOString() });
+  let kept = 0;
   let i = 0, done = 0, lost = 0;
   const dlg = document.createElement('dialog'); dlg.className = 'modal rv'; document.body.append(dlg);
   const close = () => { dlg.close(); dlg.remove(); render(); };
@@ -7534,7 +7542,7 @@ function reviewDialog(){
   const draw = () => {
     if(i >= queue.length){
       dlg.innerHTML = `<form novalidate><header><h2>Revisão concluída</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
-        <div class="body"><p style="font-size:15px">Reviste <b>${done}</b> oportunidade${done === 1 ? '' : 's'}${lost ? ` e fechaste <b>${lost}</b> como recusada${lost === 1 ? '' : 's'}` : ''}. ${state.deals.filter(needsReview).length ? `Ficam ${state.deals.filter(needsReview).length} por rever (as que saltaste).` : 'O pipeline está em dia.'}</p></div>
+        <div class="body"><p style="font-size:15px">Reviste <b>${done + kept}</b> oportunidade${done + kept === 1 ? '' : 's'}${kept ? ` (${kept} mantida${kept === 1 ? '' : 's'} como estava${kept === 1 ? '' : 'm'})` : ''}${lost ? ` e fechaste <b>${lost}</b> como recusada${lost === 1 ? '' : 's'}` : ''}. ${state.deals.filter(pick).length ? `Ficam ${state.deals.filter(pick).length} por rever (as que saltaste ou ainda não viste): podes continuar quando quiseres.` : hist ? 'O histórico está todo revisto.' : 'O pipeline está em dia.'}</p></div>
         <footer><span class="sp"></span><button type="button" class="btn primary" data-close>Fechar</button></footer></form>`;
       dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
       return;
@@ -7543,11 +7551,11 @@ function reviewDialog(){
     if(!d || !DEAL_OPEN.includes(d.stage)){ i++; draw(); return; }
     const sug = STAGE_NEXT[d.stage];
     const age = daysBetween(dOf(d.stage_changed_at || d.updated_at || d.created_at), todayISO());
-    dlg.innerHTML = `<form novalidate><header><h2>Rever pipeline <span class="faint" style="font-size:14px;font-weight:500">${i + 1} de ${queue.length}</span></h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+    dlg.innerHTML = `<form novalidate><header><h2>${hist ? 'Rever histórico' : 'Rever pipeline'} <span class="faint" style="font-size:14px;font-weight:500">${i + 1} de ${queue.length}</span></h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
       <div class="rv-prog"><i style="width:${(i / queue.length) * 100}%"></i></div>
       <div class="body">
         <div class="rv-head"><div><b>${esc(d.name)}</b><div class="faint" style="font-size:13px">${esc(d.client_name || '—')}${d.client_contact ? ` · ${esc(d.client_contact)}` : ''}${d.client_email ? ` · ${esc(d.client_email)}` : ''}${d.client_phone ? ` · ${esc(d.client_phone)}` : ''}</div>
-          <div class="faint" style="font-size:12.5px;margin-top:4px">Fase atual: <b>${esc(label(DEAL_STAGES, d.stage))}</b> há ${age} dias · origem: ${esc(d.source || '—')}</div></div></div>
+          <div class="faint" style="font-size:12.5px;margin-top:4px">Fase atual: <b>${esc(label(DEAL_STAGES, d.stage))}</b> há ${age} dias · origem: ${esc(d.source || '—')}${d.next_step ? ` · próximo passo: ${esc(d.next_step)}${d.next_step_date ? ` (${esc(fmtDate(d.next_step_date))})` : ''}` : ''}${d.value_estimate ? ` · ${eur(d.value_estimate)}` : ''}</div></div></div>
         ${d.notes ? `<div class="rv-notes">${esc(String(d.notes).slice(0, 600))}</div>` : ''}
         <div class="fields">
           <div class="f half"><label>Fase</label><select name="stage">${DEAL_STAGES.filter(s => s[0] !== 'recusado').map(s => `<option value="${s[0]}" ${s[0] === d.stage ? 'selected' : ''}>${s[1]}</option>`).join('')}</select></div>
@@ -7556,28 +7564,29 @@ function reviewDialog(){
           <div class="f half"><label>Sequência de contactos</label><select name="cad"><option value="">— (próximo passo manual)</option><option value="frio">Prospeção a frio</option><option value="reativacao">Reativação</option></select></div>
           <div class="f"><label>Próximo passo</label><input name="next" value="${esc(d.next_step || (sug ? sug[0] : ''))}" placeholder="Ex.: ligar a perguntar pela data do evento"></div>
           <div class="f"><label>Data do próximo passo</label><div class="rv-dates"><input type="date" name="date" value="${esc(d.next_step_date || '')}">${quick.map(([l, n]) => `<button type="button" class="btn sm ghost" data-q="${n}">${l}</button>`).join('')}</div></div>
-          <div class="f rv-lost" hidden><label>Motivo da recusa (opcional)</label><input name="reason" placeholder="Ex.: sem resposta, sem orçamento, escolheram outra empresa"></div>
+          <div class="f rv-lost" hidden><label>Motivo da recusa (opcional)</label><input name="reason" value="${hist ? 'Sem resposta (revisão do histórico)' : ''}" placeholder="Ex.: sem resposta, sem orçamento, escolheram outra empresa"></div>
         </div>
       </div>
       <div class="ferr" data-err></div>
       <footer><button type="button" class="btn ghost danger" data-lost>Fechar como recusada</button><span class="sp"></span>
-        <button type="button" class="btn ghost" data-skip>Saltar</button><button type="button" class="btn primary" data-ok>${icon('check')}Guardar e seguinte</button></footer></form>`;
+        <button type="button" class="btn ghost" data-skip>Saltar</button>${hist ? '<button type="button" class="btn" data-keep title="Fica tal como está e sai desta lista">Manter como está</button>' : ''}<button type="button" class="btn primary" data-ok>${icon('check')}Guardar e seguinte</button></footer></form>`;
     const f = dlg.querySelector('form'), err = dlg.querySelector('[data-err]');
     dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
     dlg.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => { f.elements.date.value = addDays(todayISO(), +b.dataset.q); }));
     f.elements.stage.addEventListener('change', () => { const s = STAGE_NEXT[f.elements.stage.value]; if(s && (!f.elements.next.value || f.elements.next.value === (sug ? sug[0] : ''))) f.elements.next.value = s[0]; if(f.elements.stage.value === 'proposta') f.elements.next.value = CADENCES.proposta.steps[0].t; });
     f.elements.cad.addEventListener('change', () => { const c = CADENCES[f.elements.cad.value]; if(c){ f.elements.next.value = c.steps[0].t; f.elements.date.value = todayISO(); } });
     dlg.querySelector('[data-skip]').addEventListener('click', () => { i++; draw(); });
+    dlg.querySelector('[data-keep]')?.addEventListener('click', async () => { try{ await save('deals', stamp(), d.id); kept++; i++; draw(); }catch(e){ err.textContent = errMsg(e); } });
     const lostBtn = dlg.querySelector('[data-lost]');
     lostBtn.addEventListener('click', async () => {
       const box = dlg.querySelector('.rv-lost');
       if(box.hidden){ box.hidden = false; lostBtn.textContent = 'Confirmar recusada'; f.elements.reason.focus(); return; }
-      try{ await save('deals', { stage: 'recusado', lost_reason: f.elements.reason.value.trim() || null, next_step_date: null, cadence: null, cadence_step: null }, d.id); lost++; i++; draw(); }catch(e){ err.textContent = errMsg(e); }
+      try{ await save('deals', { stage: 'recusado', lost_reason: f.elements.reason.value.trim() || null, next_step_date: null, cadence: null, cadence_step: null, ...stamp() }, d.id); lost++; i++; draw(); }catch(e){ err.textContent = errMsg(e); }
     });
     dlg.querySelector('[data-ok]').addEventListener('click', async () => {
       err.textContent = '';
       const stage = f.elements.stage.value, cad = f.elements.cad.value;
-      const patch = { stage, value_estimate: f.elements.value.value.trim() === '' ? null : parseNum(f.elements.value.value), business_line: f.elements.line.value || null };
+      const patch = { stage, value_estimate: f.elements.value.value.trim() === '' ? null : parseNum(f.elements.value.value), business_line: f.elements.line.value || null, ...stamp() };
       if(cad) Object.assign(patch, startCadence(cad, f.elements.date.value || todayISO()));
       else {
         Object.assign(patch, { next_step: f.elements.next.value.trim() || null, next_step_date: f.elements.date.value || null });
@@ -10257,7 +10266,7 @@ const ACTIONS = {
   'dcrew-budget': d => { const day = byId('project_days', d.day); if(day) act(() => addBudgetCrew(day), 'Equipa do orçamento adicionada ao dia.'); },
   'dcrew-edit': d => dayCrewForm(byId('project_day_crew', d.id)),
   roadbook: d => openRoadbook(d.id, d.day),
-  'crm-review': () => { document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); reviewDialog(); },
+  'crm-review': d => { document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); reviewDialog(d.mode); },
   'deal-done': d => { const x = byId('deals', d.id); if(x) dealDone(x); },
   'deal-tpl': d => { const x = byId('deals', d.id); if(!x) return; document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); const st = cadStep(x); templateDialog({ deal: x, kind: st?.tpl || (x.stage === 'proposta' ? 'followup_proposta' : 'followup'), step: !!st }); },
   'deal-proposal': d => { const x = byId('deals', d.id); if(!x) return; document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); const pj = x.project_id && project(x.project_id); proposalDialog(pj || null, null, pj ? null : x); },
