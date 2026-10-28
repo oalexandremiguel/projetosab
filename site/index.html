@@ -1655,6 +1655,44 @@ function agendaBox(){
     return `<div class="ag-day"><div class="ag-lbl">${lbl}</div>${list.length ? list.map(e => `<div class="ag-ev"><span class="ag-t">${e.allday ? 'Dia todo' : esc(e.s.t) + (e.e2.t ? '–' + esc(e.e2.t) : '')}</span><span class="ag-n">${e.url ? `<a class="u" href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.title)}</a>` : esc(e.title)}${e.location ? ` <span class="faint">· ${esc(e.location)}</span>` : ''}</span></div>`).join('') : '<div class="faint" style="font-size:13px">Sem eventos.</div>'}</div>`; };
   return head + `<div class="ag-days">${day(t, 'Hoje')}${day(tm, 'Amanhã')}</div></div>`;
 }
+/* ---------- Ligar hoje: quem abriu várias vezes ou clicou nos meus envios e ainda não respondeu (só com telefone) ---------- */
+const cl = { day: null, list: null, loading: false };
+const clDigits = p => String(p || '').replace(/[^\d+]/g, '');
+function clLoad(force){
+  const t = todayISO();
+  if(cl.loading || (!force && cl.day === t)) return;
+  cl.loading = true; cl.day = t;
+  (async () => {
+    const { data: camps } = await sb.from('outreach_campaigns').select('id,name').or(`owner_id.eq.${me.id},created_by.eq.${me.id}`);
+    const ids = (camps || []).map(x => x.id); if(!ids.length){ cl.list = []; return; }
+    const { data, error } = await sb.from('outreach_recipients').select('id,campaign_id,client_id,contact_id,name,email,company,sent_at,open_count,click_count,clicked_at,opened_at')
+      .in('campaign_id', ids).eq('status', 'enviado').is('outcome', null).is('called_at', null).or('click_count.gt.0,open_count.gte.2').lte('sent_at', new Date(Date.now() - 864e5).toISOString()).limit(500);
+    if(error) throw error;
+    const cname = Object.fromEntries((camps || []).map(x => [x.id, x.name]));
+    const seen = new Set();
+    cl.list = (data || []).map(r => {
+      const ct = r.contact_id ? state.client_contacts.find(x => x.id === r.contact_id) : state.client_contacts.find(x => norm(x.email) === norm(r.email));
+      const c = client(r.client_id || ct?.client_id);
+      const phone = ct?.phone || c?.phone || null;
+      return { ...r, phone, client: c, camp: cname[r.campaign_id], score: (r.click_count || 0) * 3 + (r.open_count || 0) };
+    }).filter(r => r.phone && clDigits(r.phone).length >= 9 && !seen.has(norm(r.email)) && seen.add(norm(r.email)))
+      .filter(r => !(r.client && state.deals.some(d => d.client_id === r.client.id && ['em_conversa','reuniao_agendada','proposta','negociacao'].includes(d.stage))))
+      .sort((a, b) => b.score - a.score);
+  })().catch(() => { cl.list = []; }).finally(() => { cl.loading = false; if(route().page === 'hoje') render(); });
+}
+function callBox(){
+  clLoad();
+  const list = cl.list || [];
+  if(!list.length) return '';
+  const show = list.slice(0, state.ui.clAll === '1' ? 40 : 5);
+  return `<div class="card"><h3>${icon('phone')}Ligar hoje <span class="faint" style="font-weight:500">${list.length} pessoa${list.length === 1 ? '' : 's'} com interesse e telefone</span></h3>
+    <p class="muted" style="font-size:12.5px;margin:-4px 0 8px">Abriram o teu email várias vezes ou clicaram num link, mas ainda não responderam. Uma chamada curta agora costuma converter mais do que outro email.</p>
+    <div class="rows">${show.map(r => `<div class="row"><div class="t"><strong>${esc(r.name || r.email)}</strong>${r.client ? ` · <a class="u" href="#/cliente/${r.client.id}">${esc(r.client.name)}</a>` : r.company ? ` · ${esc(r.company)}` : ''}
+      <div class="s">${[r.click_count ? `clicou ${r.click_count}×` : '', r.open_count ? `abriu ${r.open_count}×` : '', r.camp || '', r.sent_at ? 'enviado a ' + fmtShort(String(r.sent_at).slice(0, 10)) : ''].filter(Boolean).map(esc).join(' · ')}</div></div>
+      <a class="btn sm" href="tel:${esc(clDigits(r.phone))}">${icon('phone')}${esc(r.phone)}</a>
+      <button class="btn sm primary" data-act="call-done" data-id="${r.id}">Liguei</button></div>`).join('')}</div>
+    ${list.length > 5 && state.ui.clAll !== '1' ? `<button class="btn sm ghost" data-act="ui" data-k="clAll" data-v="1" style="margin-top:8px">Ver mais (${list.length - 5})</button>` : ''}</div>`;
+}
 function viewHoje(){
   const t = todayISO(), wk = addDays(t,7), h = new Date().getHours();
   const greet = h < 5 ? 'Boa noite' : h < 13 ? 'Bom dia' : h < 20 ? 'Boa tarde' : 'Boa noite';
@@ -1719,6 +1757,7 @@ function viewHoje(){
     <button class="btn primary" data-act="new-deal">${icon('plus')}Nova oportunidade</button></div>
   ${approvalsBox()}
   ${agendaBox()}
+  ${callBox()}
   ${bookingBox()}
   ${rbBox()}
   ${projectStats()}
@@ -2170,6 +2209,7 @@ function viewCliente(id){
           <dt>Telefone</dt><dd>${esc(c.phone||'—')}</dd>
           <dt>Morada</dt><dd>${esc(c.address||'—')}</dd>
           <dt>Último projeto</dt><dd>${s.last?esc(fmtDate(s.last)):'—'}</dd>
+          ${c.prog_month?`<dt>Programa em</dt><dd><strong>${esc(MONTHS[c.prog_month-1])}</strong>${c.prog_note?`<div class="faint" style="font-size:12.5px">${esc(c.prog_note)}</div>`:''}</dd>`:''}
           ${admin?`<dt>Faturado</dt><dd>${eur(s.billed)}</dd>`:''}
           ${c.notes?`<dt>Notas</dt><dd style="white-space:pre-wrap">${esc(c.notes)}</dd>`:''}
         </dl>
@@ -2596,11 +2636,16 @@ function clientForm(c){
       { name:'email', label:'Email geral', type:'email', half:true },
       { name:'phone', label:'Telefone', half:true },
       { name:'address', label:'Morada (para faturação)' },
+      { name:'prog_month', label:'Mês em que fecham a programação', type:'select', empty:'— não sabemos', options:MONTHS.map((m,i)=>[String(i+1),m]), half:true, hint:'Nesse mês, a plataforma cria sozinha uma oportunidade "Por contactar" e avisa a equipa.' },
+      { name:'prog_note', label:'Nota sobre a programação', half:true, placeholder:'Ex.: reunir com a diretora em janeiro' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     validate: v => state.clients.some(x => x.id !== c?.id && norm(x.name) === norm(v.name)) ? 'Já existe um cliente com esse nome.' : null,
     dupCheck: c ? null : DUP_GUARD.client,
     onSubmit: async v => {
+      v.prog_month = v.prog_month ? Number(v.prog_month) : null;
+      v.prog_note = (v.prog_note || '').trim() || null;
+      if(v.prog_month !== (c?.prog_month ?? null)) v.prog_last_year = null;
       const r = await save('clients', v, c?.id);
       if(!c) location.hash = '#/cliente/'+r.id;
       else state.projects.filter(p => p.client_id === c.id && p.client_name !== r.name).forEach(p => save('projects', { client_name:r.name }, p.id).catch(()=>{}));
@@ -4867,7 +4912,7 @@ function viewTour(id){
   const t = tourOf(id) || tours.find(x => !x.end_date || x.end_date >= todayISO()) || tours[0];
   const all = tourEntries(t.id), today = todayISO();
   const ui = state.ui, f = ui.tourF || '', cf = ui.tourCat || '', q = norm(ui.tourQ || '');
-  if(!['cc','res','vendas'].includes(ui.tourTab)) ui.tourTab = 'cc';
+  if(!['cc','res','vendas','perto'].includes(ui.tourTab)) ui.tourTab = 'cc';
   const tab = ui.tourTab;
   const cred = all.filter(e => e.kind === 'credito').reduce((s, e) => s + num(e.amount), 0);
   const debAll = all.filter(e => e.kind === 'debito').reduce((s, e) => s + num(e.amount), 0);
@@ -4913,7 +4958,7 @@ function viewTour(id){
       <button class="btn" data-act="edit-tour" data-id="${t.id}">${icon('edit')}Editar</button>
       <button class="btn primary" data-act="new-tour-entry" data-id="${t.id}">${icon('plus')}Movimento</button></div>
     ${tours.length > 1 ? `<div class="bar">${tours.map(x => `<a class="btn sm ${x.id === t.id ? 'primary' : ''}" href="#/tour/${x.id}">${esc(x.name)}</a>`).join('')}<span class="sp"></span><button class="btn sm ghost" data-act="new-tour">${icon('plus')}Nova conta corrente</button></div>` : ''}
-    ${tourTabs()}${tab !== 'cc' ? (tab === 'res' ? tourResultsCard(t) + salasCard(t) : tourSalesView(t)) : `<div class="kpis">
+    ${tourTabs()}${tab !== 'cc' ? (tab === 'res' ? tourResultsCard(t) + salasCard(t) : tab === 'perto' ? nearbyView(t) : tourSalesView(t)) : `<div class="kpis">
       <div class="kpi"><span>Faturação (créditos)</span><strong>${eur(cred)}</strong><small class="fk">${toGet ? `${eur(toGet)} por receber` : `${all.filter(e => e.kind === 'credito').length} entradas`}</small></div>
       <div class="kpi"><span>Despesas (débitos)</span><strong>${eur(debAll)}</strong><small class="fk">${[toPay ? `${eur(toPay)} por pagar` : '', future.length ? `inclui ${eur(future.filter(e => e.kind === 'debito').reduce((s, e) => s + num(e.amount), 0))} previstos` : ''].filter(Boolean).join(' · ') || `${all.filter(e => e.kind === 'debito').length} saídas`}</small></div>
       <div class="kpi hl"><span>Saldo hoje</span><strong>${eur(balNow)}</strong><small class="fk">${unpaid.length ? 'pago e recebido' : 'movimentos'} até ${esc(fmtShort(today))}</small></div>
@@ -10127,7 +10172,28 @@ function showResult(s){
   const pD = pCost + pT.fee + pT.iva + pT.arebe, rD = rCost + rT.fee + rT.iva + rT.arebe;
   return { rC, rD, pC, pD, real: rC - rD, prev: pC - pD, n: ents.length + sales.length, nb: bud.length, qty, tickets, pV, rV, pCost, rCost, pT, rT, hasSales };
 }
-function tourTabs(){ return `<div class="bar">${seg('tourTab', [['cc','Conta corrente'],['res','Resultados por data'],['vendas','Vendas de bilhetes']])}</div>`; }
+function tourTabs(){ return `<div class="bar">${seg('tourTab', [['cc','Conta corrente'],['res','Resultados por data'],['vendas','Vendas de bilhetes'],['perto','Salas próximas']])}</div>`; }
+/* ---------- tour: salas (ICP 4) perto de cada data, para vender o mesmo ou outro espetáculo na zona ---------- */
+const kmBetween = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+function nearbyView(t){
+  if(!state.ui.nearKm) state.ui.nearKm = '60';
+  const today = todayISO(), R = Number(state.ui.nearKm);
+  const shows = tourShows(t.id).filter(s => s.show_date >= today);
+  const venues = state.clients.filter(c => c.icp === 'icp4' && c.lat != null && c.lon != null);
+  const pending = state.clients.filter(c => c.icp === 'icp4' && !c.geo_at).length;
+  const head = `<div class="bar"><span class="faint" style="font-size:13px">Salas do ICP 4 a menos de</span>${seg('nearKm', [['30','30 km'],['60','60 km'],['100','100 km']])}<span class="sp"></span><span class="faint" style="font-size:12.5px">${venues.length} salas localizadas${pending ? ` · ${pending} por localizar` : ''}</span>${pending ? `<button class="btn sm" data-act="geo-fill">${icon('refresh')}Localizar</button>` : ''}</div>`;
+  if(!shows.length) return head + '<div class="card"><div class="empty">Sem datas futuras nesta tour.</div></div>';
+  const openDeal = c => state.deals.filter(d => d.client_id === c.id && DEAL_OPEN.includes(d.stage)).sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')))[0];
+  const card = s => {
+    if(s.lat == null) return `<div class="card"><h3>${icon('building')}${esc(showLbl(s))}</h3><div class="empty">Ainda sem localização desta data. Carrega em “Localizar”.</div></div>`;
+    const near = venues.map(c => ({ c, km: kmBetween(s.lat, s.lon, c.lat, c.lon) })).filter(x => x.km <= R).sort((a, b) => a.km - b.km);
+    return `<div class="card"><h3>${icon('building')}${esc(showLbl(s))}<span class="faint" style="font-weight:500;margin-left:auto">${near.length} sala${near.length === 1 ? '' : 's'}</span></h3>
+      ${rowsOrEmpty(near, ({ c, km }) => { const d = openDeal(c), ph = c.phone || contactsOf(c.id).find(x => x.phone)?.phone;
+        return `<div class="row"><div class="t"><a class="u" href="#/cliente/${c.id}">${esc(c.name)}</a><div class="s">${[km < 1 ? 'mesma cidade' : Math.round(km) + ' km', c.prog_month ? 'programa em ' + MONTHS[c.prog_month - 1].toLowerCase() : '', ph || ''].filter(Boolean).map(esc).join(' · ')}</div></div>
+        ${d ? `<button class="chip" style="color:${stageColor(d.stage)}" data-act="edit-deal" data-id="${d.id}">${esc(label(DEAL_STAGES, d.stage))}</button>` : `<span class="chip">Sem oportunidade aberta</span>`}</div>`; }, `Nenhuma sala do ICP 4 a menos de ${R} km.`)}</div>`;
+  };
+  return head + `<p class="muted" style="font-size:13px;margin:0 0 12px">Salas que podem receber esta tour ou outro espetáculo nosso: estamos na zona, por isso o transporte fica mais barato. A distância é em linha reta.</p><div class="grid g2">${shows.map(card).join('')}</div>`;
+}
 function tourResultsCard(t){
   const shows = tourShows(t.id);
   if(!shows.length) return `<div class="card"><div class="empty">Sem datas. <button class="btn sm" data-act="tshow-new" data-id="${t.id}">${icon('plus')}Data</button></div></div>`;
@@ -10415,6 +10481,17 @@ const ACTIONS = {
   'tsale-show': d => showSalesDialog(d.id),
   'tshow-new': d => tourShowForm(d.id, null),
   'tshow-edit': d => tourShowForm(null, byId('tour_shows', d.id)),
+  'geo-fill': () => act(async () => { const r = await sb.functions.invoke('geo', { body: { action: 'fill', limit: 40 } }); if(r.error) throw r.error; if(r.data?.error) throw new Error(r.data.error);
+    const { data } = await sb.from('clients').select('id,lat,lon,geo_at,geo_label').eq('icp', 'icp4'); (data || []).forEach(x => { const c = client(x.id); if(c) Object.assign(c, x); });
+    const { data: sh } = await sb.from('tour_shows').select('id,lat,lon'); (sh || []).forEach(x => { const s = byId('tour_shows', x.id); if(s) Object.assign(s, x); }); }, 'Localizações atualizadas.'),
+  'call-done': d => { const r = (cl.list || []).find(x => String(x.id) === String(d.id)); if(!r) return;
+    openForm({ title: 'Chamada para ' + (r.name || r.email), values: {}, submitLabel: 'Guardar',
+      fields: [{ name: 'call_note', label: 'Como correu?', type: 'textarea', placeholder: 'Ex.: pediu para reenviar o catálogo; ligar de novo em janeiro' }, { name: 'deal', label: 'Criar oportunidade “Em conversa” para este cliente', type: 'checkbox' }],
+      onSubmit: async v => {
+        const { error } = await sb.from('outreach_recipients').update({ called_at: new Date().toISOString(), call_note: v.call_note || null }).eq('id', r.id); if(error) throw error;
+        if(v.deal && r.client) await save('deals', { name: `${r.camp || 'Envio comercial'} — ${r.client.name}`, client_id: r.client.id, client_name: r.client.name, stage: 'em_conversa', source: 'Envio comercial', owner_id: me.id, next_step: v.call_note || 'Seguimento da chamada', next_step_date: addDays(todayISO(), 3) });
+        cl.list = cl.list.filter(x => x.id !== r.id); toast('Chamada registada.'); render();
+      } }); },
   'texp-link': d => act(() => save('tours', { upload_enabled: d.v === '1' }, d.id), d.v === '1' ? 'Link ativo. Copia-o e envia ao artista.' : 'Link desativado.'),
   'texp-new': d => texpInternalForm(d.id),
   'texp-ok': d => { const x = byId('tour_expense_submissions', d.id); if(x) texpApproveForm(x); },
