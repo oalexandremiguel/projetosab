@@ -1,6 +1,6 @@
 // Are&Be · Página de marcação de reuniões (reuniao.html)
 // Públicas (sem sessão): config · slots · request · view · client_accept · client_cancel
-// Equipa (sessão de membro ativo): staff_slots · accept · decline · propose · cancel · test_email
+// Equipa (sessão de membro ativo): staff_slots · accept · set_link · decline · propose · cancel · test_email
 // Interna (x-zoho-secret): probe
 // A disponibilidade = horário semanal + horários extra − bloqueios − eventos do Zoho Calendar − outros pedidos em aberto.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -187,12 +187,15 @@ ${btn ? `<p style="${P}"><a href="${btn.href}" style="${A}">${btn.label}</a>${bt
 <p style="${P}">Com os melhores cumprimentos,<br>Equipa Are&amp;Be<br><a href="https://areandbe.pt" style="color:#1a5fb4">areandbe.pt</a></p>
 </div></body></html>`;
 }
+// link da videochamada: o desta reunião, senão o link geral da página de marcação
+const linkOf = (r: any, cfg: any) => String(r?.video_link || cfg?.video_link || "").trim();
+const okLink = (v: unknown) => { const s = String(v ?? "").trim(); if (!s) return null; if (!/^https:\/\/[^\s<>"]+$/i.test(s) || s.length > 500) throw new HttpError(400, "O link tem de começar por https:// e não pode ter espaços."); return s; };
 function b64(s: string) { const b = new TextEncoder().encode(s); let x = ""; for (const c of b) x += String.fromCharCode(c); return btoa(x); }
 function ics(r: any, cfg: any, method: "REQUEST" | "CANCEL" = "REQUEST") {
-  const loc = r.format === "Presencial" ? (cfg.address || "") : r.format === "Videochamada" ? (cfg.video_link || "Videochamada") : r.format || "";
+  const loc = r.format === "Presencial" ? (cfg.address || "") : r.format === "Videochamada" ? (linkOf(r, cfg) || "Videochamada") : r.format || "";
   const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Are&Be//Reunioes//PT", `METHOD:${method === "CANCEL" ? "CANCEL" : "PUBLISH"}`, "BEGIN:VEVENT",
     `UID:${r.id}@areandbe.pt`, `DTSTAMP:${ymdUtc(Date.now())}`, `DTSTART:${ymdUtc(Date.parse(r.starts_at))}`, `DTEND:${ymdUtc(Date.parse(r.ends_at))}`,
-    `SUMMARY:Reunião com a Are&Be`, `LOCATION:${String(loc).replace(/[,;]/g, " ")}`, `DESCRIPTION:${String(r.topic || "Reunião").replace(/[,;\n]/g, " ")}`,
+    `SUMMARY:Reunião com a Are&Be`, `LOCATION:${String(loc).replace(/[,;]/g, " ")}`, `DESCRIPTION:${String([r.topic || "Reunião", r.format === "Videochamada" && linkOf(r, cfg) ? `Videochamada: ${linkOf(r, cfg)}` : ""].filter(Boolean).join(" · ")).replace(/[,;\n]/g, " ")}`,
     method === "CANCEL" ? "STATUS:CANCELLED" : "STATUS:CONFIRMED", "END:VEVENT", "END:VCALENDAR"];
   return L.join("\r\n");
 }
@@ -206,12 +209,12 @@ async function sendMail(cfg: any, to: { email: string; name?: string }[], subjec
   });
   if (!r.ok) throw new Error(`Brevo ${r.status}: ${(await r.text()).slice(0, 200)}`);
 }
-const fmtLabel = (r: any, cfg: any) => r.format === "Videochamada" ? `Videochamada${cfg.video_link ? ` — <a href="${esc(cfg.video_link)}">${esc(cfg.video_link)}</a>` : " (enviamos o link antes da reunião)"}`
+const fmtLabel = (r: any, cfg: any) => r.format === "Videochamada" ? `Videochamada${linkOf(r, cfg) ? ` — <a href="${esc(linkOf(r, cfg))}">${esc(linkOf(r, cfg))}</a>` : " (enviamos o link antes da reunião)"}`
   : r.format === "Presencial" ? `Presencial${cfg.address ? ` — ${esc(cfg.address)}` : ""}` : esc(r.format || "");
 const first = (n: string) => esc(String(n || "").trim().split(/\s+/)[0]);
 const manage = (r: any) => `${PAGE}?t=${r.token}`;
 
-async function mailClient(kind: "recebido" | "aceite" | "recusado" | "proposto" | "cancelado", r: any, cfg: any) {
+async function mailClient(kind: "recebido" | "aceite" | "recusado" | "proposto" | "cancelado" | "link", r: any, cfg: any) {
   const when = longDate(Date.parse(kind === "proposto" ? r.proposed_starts_at : r.starts_at));
   const dur = Math.round((Date.parse(r.ends_at) - Date.parse(r.starts_at)) / 60000);
   const note = r.response_note ? `<i>“${esc(r.response_note)}”</i>` : "";
@@ -222,6 +225,11 @@ async function mailClient(kind: "recebido" | "aceite" | "recusado" | "proposto" 
   } else if (kind === "aceite") {
     subject = "Reunião confirmada · Are&Be";
     html = mailHtml("A reunião está confirmada", [`Olá ${first(r.name)},`, `Está combinado: <b>${when}</b> (${dur} min).`, `Formato: ${fmtLabel(r, cfg)}`, note, "Juntámos o convite em anexo para o adicionar ao seu calendário. Até breve!"].filter(Boolean), { href: manage(r), label: "Ver detalhes ou cancelar" });
+    att = { name: "reuniao-areandbe.ics", content: b64(ics(r, cfg)) };
+  } else if (kind === "link") {
+    const L = linkOf(r, cfg);
+    subject = "Link da videochamada · Are&Be";
+    html = mailHtml("Link da videochamada", [`Olá ${first(r.name)},`, `Deixamos-lhe o link para a nossa reunião de <b>${when}</b> (${dur} min):`, `<a href="${esc(L)}" style="color:#1a5fb4;font-weight:bold">${esc(L)}</a>`, "O convite em anexo já tem o link, para o atualizar no seu calendário. Até breve!"].filter(Boolean), { href: manage(r), label: "Ver detalhes ou cancelar" });
     att = { name: "reuniao-areandbe.ics", content: b64(ics(r, cfg)) };
   } else if (kind === "recusado") {
     subject = "O seu pedido de reunião · Are&Be";
@@ -255,15 +263,15 @@ async function logPush(id: string, entry: Record<string, unknown>) {
 }
 
 /* ---------------- aceitar: Zoho + CRM + email ---------------- */
-async function doAccept(r: any, cfg: any, by: string | null) {
+async function doAccept(r: any, cfg: any, by: string | null, mail: "aceite" | "link" | null = "aceite") {
   const c = await zcfg();
   let zoho_uid: string | null = r.zoho_uid, zoho_etag: string | null = r.zoho_etag, zoho_error: string | null = null, zoho_cal: string | null = null;
   let dealId: string | null = null;
   try { const { data } = await admin.rpc("booking_attach_deal", { p_id: r.id }); dealId = data as any; } catch { /* segue */ }
   if (c.refresh_token) {
-    const info = [r.company && `Entidade: ${r.company}`, `Contacto: ${r.name}`, r.email && `Email: ${r.email}`, r.phone && `Telefone: ${r.phone}`, r.format && `Formato: ${r.format}`, r.topic && `Assunto: ${r.topic}`, r.message && `Mensagem: ${r.message}`, "", dealId ? `Oportunidade: ${APP}/#/oportunidade/${dealId}` : `${APP}/#/hoje`].filter((x) => x !== null && x !== undefined && x !== false).join(NL);
+    const info = [r.company && `Entidade: ${r.company}`, `Contacto: ${r.name}`, r.email && `Email: ${r.email}`, r.phone && `Telefone: ${r.phone}`, r.format && `Formato: ${r.format}`, r.format === "Videochamada" && linkOf(r, cfg) && `Videochamada: ${linkOf(r, cfg)}`, r.topic && `Assunto: ${r.topic}`, r.message && `Mensagem: ${r.message}`, "", dealId ? `Oportunidade: ${APP}/#/oportunidade/${dealId}` : `${APP}/#/hoje`].filter((x) => x !== null && x !== undefined && x !== false).join(NL);
     const data: any = { title: `Reunião: ${r.name}${r.company ? ` · ${r.company}` : ""}`, dateandtime: { start: ymdUtc(Date.parse(r.starts_at)), end: ymdUtc(Date.parse(r.ends_at)), timezone: TZ }, description: info };
-    const loc = r.format === "Presencial" ? cfg.address : r.format === "Videochamada" ? cfg.video_link : null;
+    const loc = r.format === "Presencial" ? cfg.address : r.format === "Videochamada" ? linkOf(r, cfg) || null : null;
     if (loc) data.location = loc;
     // os outros administradores entram como convidados: a reunião aparece (e ocupa) também no calendário deles
     try {
@@ -286,7 +294,7 @@ async function doAccept(r: any, cfg: any, by: string | null) {
   } else zoho_error = "Zoho Calendar não está ligado.";
   await admin.from("booking_requests").update({ status: "aceite", handled_by: by, handled_at: new Date().toISOString(), zoho_uid, zoho_etag, zoho_error, zoho_calendar_uid: zoho_cal, proposed_starts_at: null, proposed_ends_at: null }).eq("id", r.id);
   const { data: fresh } = await admin.from("booking_requests").select("*").eq("id", r.id).single();
-  const mailErr = await safeMail(() => mailClient("aceite", fresh, cfg), r.id);
+  const mailErr = mail ? await safeMail(() => mailClient(mail, fresh, cfg), r.id) : null;
   return { zoho_error, email_error: mailErr, deal_id: dealId };
 }
 async function removeZoho(r: any) {
@@ -307,7 +315,7 @@ async function removeZoho(r: any) {
 
 /* ---------------- pedidos ---------------- */
 const clean = (v: unknown, n: number) => { const s = String(v ?? "").trim().slice(0, n); return s || null; };
-const publicView = (r: any) => ({ status: r.status, name: r.name, email: r.email, company: r.company, topic: r.topic, format: r.format, starts_at: r.starts_at, ends_at: r.ends_at, proposed_starts_at: r.proposed_starts_at, proposed_ends_at: r.proposed_ends_at, response_note: r.response_note, duration: Math.round((Date.parse(r.ends_at) - Date.parse(r.starts_at)) / 60000) });
+const publicView = (r: any) => ({ status: r.status, name: r.name, email: r.email, company: r.company, topic: r.topic, format: r.format, video_link: r.status === "aceite" && r.format === "Videochamada" ? r.video_link || null : null, starts_at: r.starts_at, ends_at: r.ends_at, proposed_starts_at: r.proposed_starts_at, proposed_ends_at: r.proposed_ends_at, response_note: r.response_note, duration: Math.round((Date.parse(r.ends_at) - Date.parse(r.starts_at)) / 60000) });
 async function byToken(t: string) {
   if (!/^[0-9a-f-]{36}$/i.test(String(t || ""))) throw new HttpError(404, "Pedido não encontrado.");
   const { data } = await admin.from("booking_requests").select("*").eq("token", t).maybeSingle();
@@ -454,10 +462,22 @@ Deno.serve(async (req) => {
 
     if (action === "accept") {
       if (r.status === "aceite") return json({ ok: true });
-      if (note) await admin.from("booking_requests").update({ response_note: note }).eq("id", r.id);
-      const res = await doAccept({ ...r, response_note: note }, cfg, u.user.id);
+      const video_link = body.video_link === undefined ? r.video_link : okLink(body.video_link);
+      await admin.from("booking_requests").update({ ...(note ? { response_note: note } : {}), video_link }).eq("id", r.id);
+      const res = await doAccept({ ...r, response_note: note, video_link }, cfg, u.user.id);
       await logPush(r.id, { what: "aceite", by: who });
       return json({ ok: true, ...res });
+    }
+    if (action === "set_link") {
+      const video_link = okLink(body.video_link);
+      await admin.from("booking_requests").update({ video_link }).eq("id", r.id);
+      await logPush(r.id, { what: video_link ? "link da videochamada atualizado" : "link da videochamada retirado", by: who });
+      // reunião já aceite: atualiza o evento no Zoho Calendar e (se pedido) envia o link ao cliente
+      if (r.status === "aceite" && Date.parse(r.ends_at) > Date.now()) {
+        const res = await doAccept({ ...r, video_link }, cfg, r.handled_by || u.user.id, body.notify === false || !video_link ? null : "link");
+        return json({ ok: true, ...res });
+      }
+      return json({ ok: true });
     }
     if (action === "decline") {
       await removeZoho(r);
