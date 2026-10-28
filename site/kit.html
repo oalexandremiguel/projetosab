@@ -360,6 +360,10 @@ body.is-cp{background:#08080a}
 }
 .back{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:99px;padding:9px 16px;font-family:var(--display);font-weight:600;font-size:13px;cursor:pointer}
 /* campanhas para salas: resultados e calculadora de bilheteira */
+.cp-wide{margin:36px 0 0;border-radius:24px;overflow:hidden;aspect-ratio:16/9;box-shadow:0 30px 60px rgba(0,0,0,.45)}
+.cp-wide img{width:100%;height:100%;object-fit:cover;display:block}
+@media print{.cp-wide{max-width:150mm;box-shadow:none}}
+
 .cp-res{display:grid;gap:12px;margin-top:26px;max-width:820px}
 .cp-res div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:baseline}
 .cp-res b{font-family:var(--display);font-weight:700;font-size:17px}.cp-res em{font-style:normal;color:var(--body);font-size:14px;margin-left:8px}
@@ -513,7 +517,7 @@ function campaignHTML(d){
   const cta2 = venue && d.cta_url ? `<a class="cp-btn ghost" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || 'Marcar uma conversa')}</a>` : '';
   const clients = (d.works || []).map(w => w.brand).filter(Boolean);
   const band = [...(d.tags || []), ...(clients.length ? clients.map(c => `✦ ${c}`) : [])];
-  let photoIx = 0, listsSeen = 0;
+  let photoIx = 0, listsSeen = 0, wideUsed = false;
   const words = String(d.name || '').split(/\s+/);
   const secs = (d.sections || []).filter(x => x && (x.title || x.text || (x.items || []).length)).map(x => {
     if(x.type === 'numeros') return numbersHTML(x);
@@ -521,8 +525,11 @@ function campaignHTML(d){
     if(x.type === 'calculadora') return calcHTML(x);
     const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
     const para = t => String(t || '').split(/\n{2,}/).map(p => pLink(p)).join('');
+    // página para salas: o primeiro bloco de passos leva uma foto larga do espetáculo (ex.: o ecrã com o nome da cidade)
+    const wide = steps && venue && !wideUsed ? rest[photoIx] : null; if(wide){ wideUsed = true; photoIx++; }
     if(steps) return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}
-      <ol class="cp-steps" style="--n:${its.length}">${its.map(i => `<li><b>${esc(i.t)}</b><p>${esc(i.d)}</p></li>`).join('')}</ol></div></section>`;
+      <ol class="cp-steps" style="--n:${its.length}">${its.map(i => `<li><b>${esc(i.t)}</b><p>${esc(i.d)}</p></li>`).join('')}</ol>
+      ${wide ? `<figure class="cp-wide"><img src="${esc(img(wide))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}</div></section>`;
     if(its.length){ listsSeen++;
       if(listsSeen === 1) return `<section class="cp-sec"><div class="cp-in cp-split"><div><h2 class="cp-h big">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}</div>
         <ul class="cp-ticket">${its.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul></div></section>`;
