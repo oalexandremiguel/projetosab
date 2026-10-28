@@ -9238,11 +9238,14 @@ const isShowKind = k => ['artista', 'espetaculo', 'servico', 'campanha'].include
 const eur0 = v => v == null || v === '' ? '' : String(Math.round(num(v))).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €';
 const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/])([A-Za-z0-9_-]{11})/) || [])[1];
 // blocos de conteúdo (campanhas e serviços) ⇄ texto editável
-const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`)].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
+// blocos especiais: "# Título {numeros}", "{resultados}" ou "{calculadora}" (páginas para salas)
+const SEC_TYPES = ['numeros', 'resultados', 'calculadora'];
+const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}${x.type ? ` {${x.type}}` : ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`)].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
 function textToSections(t){
   const out = []; let cur = null;
   String(t || '').split(/\r?\n/).forEach(raw => { const l = raw.trim();
-    if(l.startsWith('#')){ cur = { title: l.replace(/^#+/, '').trim(), text: '', items: [] }; out.push(cur); return; }
+    if(l.startsWith('#')){ let ti = l.replace(/^#+/, '').trim(); const m = ti.match(/\s*\{([a-z]+)\}\s*$/); const ty = m && SEC_TYPES.includes(m[1]) ? m[1] : null; if(ty) ti = ti.slice(0, m.index).trim();
+      cur = { title: ti, text: '', items: [] }; if(ty) cur.type = ty; out.push(cur); return; }
     if(!cur){ if(!l) return; cur = { title: '', text: '', items: [] }; out.push(cur); }
     if(/^[-•*]\s+/.test(l)){ const b = l.replace(/^[-•*]\s+/, ''), m = b.match(/^(.*?)\s+[—–]\s+(.*)$/); cur.items.push(m ? { t: m[1].trim(), d: m[2].trim() } : { t: b, d: '' }); return; }
     cur.text = cur.text ? cur.text + (l ? NL + l : NL) : l;
@@ -9478,7 +9481,7 @@ function catItemForm(it, kind){
       { name:'hero_pos', label:'Enquadramento da foto principal', type:'select', options:[['', 'Centro'], ['center top', 'Topo (rostos)'], ['center 30%', 'Um pouco acima'], ['center bottom', 'Base']], half:true },
       { name:'formats_txt', label:'Formatos e preços', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Formato | pessoas na comitiva | preço sem IVA | descrição\nQuinteto | 7 | 5500\nDJ Set | | Sob consulta', hint:'Um formato por linha, separado por “|”. O preço só aparece no kit se escolherem mostrar.' },
       { name:'videos_txt', label:'Ouvir / ver (links)', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Um link por linha (YouTube, Spotify, Instagram…). Opcional: Título — link' },
-      { name:'sections_txt', label:'Blocos da página', type:'textarea', showIf: x => ['campanha', 'servico'].includes(x.kind), placeholder:'# Como funciona\nDo questionário ao palco.\n- Questionário — A empresa preenche um questionário simples\n- O evento — 30 a 45 minutos de comédia', hint:'Cada bloco começa com “# Título”. Linhas com “-” viram lista; com “—” ficam passos numerados (título — texto). Um parágrafo só com [Texto do botão](https://…) vira botão.' },
+      { name:'sections_txt', label:'Blocos da página', type:'textarea', showIf: x => ['campanha', 'servico'].includes(x.kind), placeholder:'# Como funciona\nDo questionário ao palco.\n- Questionário — A empresa preenche um questionário simples\n- O evento — 30 a 45 minutos de comédia', hint:'Cada bloco começa com “# Título”. Linhas com “-” viram lista; com “—” ficam passos numerados (título — texto). Um parágrafo só com [Texto do botão](https://…) vira botão. Para salas: “# Título {numeros}” (- 70% — legenda), “{resultados}” (- Cidade — 240 lugares · 98%) e “{calculadora}” (- lotacao — 200, - bilhete — 12, - ocupacao — 70).' },
       { name:'cta_label', label:'Botão principal (texto)', half:true, placeholder:'Ex.: Agendar reunião', showIf: x => isShowKind(x.kind) },
       { name:'cta_url', label:'Botão principal (link)', half:true, placeholder:'https://…', showIf: x => isShowKind(x.kind) },
       { name:'conditions', label:'Condições de venda', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Ex.: Estadia e alimentação de toda a comitiva a cargo do promotor. 50% na adjudicação.' },
