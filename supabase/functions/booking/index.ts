@@ -78,7 +78,9 @@ function zTime(s: string, allday: boolean, isEnd: boolean): number | null {
   const m = String(s).match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z|[+-]\d{2}:?\d{2})?)?$/);
   if (!m) return null;
   const date = `${m[1]}-${m[2]}-${m[3]}`;
-  if (allday || !m[4]) return localMs(isEnd ? addDays(date, 1) : date, "00:00");
+  // dia inteiro: o Zoho dá o fim já como o dia seguinte (exclusivo): 20261104 → 20261105 é só o dia 4
+  if (allday) return localMs(date, "00:00");
+  if (!m[4]) return localMs(isEnd ? addDays(date, 1) : date, "00:00");
   if (m[7] && m[7] !== "Z") { const sg = m[7][0] === "-" ? -1 : 1, hh = Number(m[7].slice(1, 3)), mm = Number(m[7].slice(-2)); return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - sg * (hh * 60 + mm) * 60000; }
   if (m[7] === "Z") return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
   return localMs(date, `${m[4]}:${m[5]}`);
@@ -119,7 +121,7 @@ async function zohoBusy(fromDate: string, toDate: string, cfg: any) {
         if (ev.transparency === 1 || ev.transparency === "1" || ev.isfree === true || ignored(ev.title, ign)) continue;
         const allday = !!ev.isallday;
         const s = zTime(ev.dateandtime?.start, allday, false), e = zTime(ev.dateandtime?.end, allday, true);
-        if (s != null && e != null) out.push({ s, e: Math.max(e, s + 60000), allday });
+        if (s != null && e != null) out.push({ s, e: Math.max(e, s + (allday ? 86400000 : 60000)), allday });
       }
     }
   }
@@ -163,7 +165,7 @@ async function personalBusy(fromDate: string, toDate: string, ign: string[] = []
             if (ev.transparency === 1 || ev.transparency === "1" || ev.isfree === true || ignored(ev.title, ign)) continue;
             const allday = !!ev.isallday;
             const s = zTime(ev.dateandtime?.start, allday, false), e = zTime(ev.dateandtime?.end, allday, true);
-            if (s != null && e != null) out.push({ s, e: Math.max(e, s + 60000), allday });
+            if (s != null && e != null) out.push({ s, e: Math.max(e, s + (allday ? 86400000 : 60000)), allday });
           }
         }
       }
