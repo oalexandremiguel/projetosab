@@ -10,7 +10,10 @@ const GIF = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAA
 const HOME = "https://areandbe.pt";
 // antivírus e pré-visualizações que abrem links/imagens sozinhos (ex.: Microsoft Safe Links nas câmaras)
 const BOT = /(bot\b|bot\/|crawl|spider|preview|scan|safelinks|safe-links|barracuda|mimecast|proofpoint|fortinet|forcepoint|symantec|trendmicro|sophos|cisco|curl|wget|python|go-http|java\/|okhttp|headless|phantom|slurp|facebookexternalhit|linkexpander|validator)/i;
-const SOON_MS = 60_000; // abrir/clicar menos de 1 minuto depois do envio é quase sempre um filtro automático
+const SOON_MS = 60_000; // abrir menos de 1 minuto depois do envio é quase sempre um filtro automático
+// os antivírus das empresas (ex.: Microsoft Defender) abrem todos os links 2 a 4 minutos depois de o email chegar,
+// com um navegador "normal": cliques nos primeiros 5 minutos, ou vários links diferentes em segundos, não contam
+const SOON_CLICK_MS = 300_000, BURST_MS = 20_000;
 
 const gif = () => new Response(GIF, { headers: { "Content-Type": "image/gif", "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", Pragma: "no-cache" } });
 const go = (to: string) => new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store" } });
@@ -38,7 +41,21 @@ Deno.serve(async (req) => {
       if (ok) dest = u;
     }
     const last = Math.max(r.sent_at ? Date.parse(r.sent_at) : 0, r.followup_sent_at ? Date.parse(r.followup_sent_at) : 0);
-    const suspect = BOT.test(ua) || !ua || (last > 0 && Date.now() - last < SOON_MS);
+    let suspect = BOT.test(ua) || !ua || (last > 0 && Date.now() - last < (k === "c" ? SOON_CLICK_MS : SOON_MS));
+    if (!suspect && k === "c") {
+      const { data: near } = await admin.from("outreach_events").select("id,url,suspect").eq("recipient_id", r.id).eq("kind", "click").gte("at", new Date(Date.now() - BURST_MS).toISOString());
+      const other = (near || []).filter((e: any) => e.url !== dest);
+      if (other.length) {
+        suspect = true;
+        // o clique anterior da mesma rajada também era do antivírus: deixa de contar
+        const was = other.filter((e: any) => !e.suspect);
+        if (was.length) {
+          await admin.from("outreach_events").update({ suspect: true }).in("id", was.map((e: any) => e.id));
+          const n = Math.max(0, (r.click_count || 0) - was.length);
+          await admin.from("outreach_recipients").update({ click_count: n, clicked_at: n ? r.clicked_at : null }).eq("id", r.id);
+        }
+      }
+    }
     const now = new Date().toISOString();
     await admin.from("outreach_events").insert({ recipient_id: r.id, campaign_id: r.campaign_id, kind: k === "c" ? "click" : "open", url: k === "c" ? dest.slice(0, 1000) : null, user_agent: ua, suspect });
     if (!suspect) {
