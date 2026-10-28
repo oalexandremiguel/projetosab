@@ -1,5 +1,5 @@
 -- v13 · Envios comerciais: aberturas, cliques e respostas automáticas
--- (POR APLICAR em produção como migração v13_envios_aberturas_cliques; o código funciona sem ela, só não mede)
+-- (aplicada em produção como migração v13_envios_aberturas_cliques, 28/10/2026)
 alter table public.outreach_recipients
   add column if not exists track_token uuid not null default gen_random_uuid(),
   add column if not exists tracked boolean not null default false,
