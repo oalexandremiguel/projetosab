@@ -130,9 +130,9 @@ async function signatureFor(uid: string, s: { t: any; c: any }) {
 /* ---------- leitura da caixa: respostas, devoluções e reuniões ---------- */
 const ACC = "https://accounts.zoho.eu";
 const DAY = 864e5;
-const AUTO_RE = /(fora do escrit[oó]rio|aus[eê]ncia|ausente|out of (the )?office|automatic reply|resposta autom[aá]tica|auto.?reply|autoresponder|f[eé]rias|vacation)/i;
+const AUTO_RE = /(fora do escrit[oó]rio|aus[eê]ncia|ausente|out of (the )?office|automatic reply|resposta autom[aá]tica|auto.?reply|autoresponder|f[eé]rias|vacation|risposta automatica|respuesta autom[aá]tica|r[eé]ponse automatique|automatische antwort|abwesenheit|fuera de la oficina)/i;
 // respostas automáticas pelo conteúdo (ex.: "O seu e-mail foi rececionado… vai ser objeto do devido tratamento")
-const AUTO_BODY = /(mensagem (gerada )?autom[aá]tica|resposta autom[aá]tica|email autom[aá]tico|n[aã]o responda a (este|esta)|do not reply|this is an automated|foi rece[cp]ionad[oa]|objeto do devido tratamento|automatically generated|estarei ausente|encontro-me ausente|i am (currently )?out of)/i;
+const AUTO_BODY = /(mensagem (gerada )?autom[aá]tica|resposta autom[aá]tica|email autom[aá]tico|n[aã]o responda a (este|esta)|do not reply|this is an automated|foi rece[cp]ionad[oa]|objeto do devido tratamento|automatically generated|estarei ausente|encontro-me ausente|i am (currently )?out of|(maternity|paternity|parental) leave|licen[cç]a (de )?(maternidade|parentalidade|paternidade)|won(&#39;|'|’)?t be checking|n[aã]o estarei a (consultar|ver)|currently away|limited access to (my )?e-?mail)/i;
 // recibos de leitura ("Lida:", "Not read:", "foi eliminada sem ser lida"): não são respostas
 const RECEIPT = /^\s*(not read|read|lida|lido|n[aã]o lida|n[aã]o lido|le[ií]do|lu|gelesen)\s*:/i;
 const RECEIPT_BODY = /(eliminada sem ser lida|foi lida em|was deleted without being read|was read on)/i;
