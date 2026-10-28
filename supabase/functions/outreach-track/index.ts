@@ -1,6 +1,7 @@
 // Are&Be · Envios comerciais — medição de aberturas e cliques
-// GET /t?k=o&t=<código>          → imagem invisível (1x1); regista a abertura
-// GET /t?k=c&t=<código>&u=<link> → regista o clique e reencaminha para o link (só links que estão no texto do envio)
+// GET /t/o/<código>.gif            → imagem invisível (1x1); regista a abertura
+// GET /t/c/<código>/<link base64url> → regista o clique e reencaminha para o link (só links que estão no texto do envio)
+// (formato antigo ?k=&t=&u= continua a funcionar; o novo não tem "?" para o Netlify não o colar ao link de destino)
 // Chamado através de projetosab.areandbe.pt/t (Netlify reencaminha para esta função). Sem sessão.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -16,7 +17,13 @@ const go = (to: string) => new Response(null, { status: 302, headers: { Location
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
-  const k = url.searchParams.get("k"), t = url.searchParams.get("t") || "", u = url.searchParams.get("u") || "";
+  let k = url.searchParams.get("k"), t = url.searchParams.get("t") || "", u = url.searchParams.get("u") || "";
+  const seg = url.pathname.split("/").filter(Boolean);
+  const at = seg.indexOf("outreach-track");
+  if (at >= 0 && seg.length > at + 2) {
+    k = seg[at + 1]; t = seg[at + 2].replace(/\.gif$/i, "");
+    if (k === "c" && seg[at + 3]) { try { u = new TextDecoder().decode(Uint8Array.from(atob(seg[at + 3].replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0))); } catch { u = ""; } }
+  }
   const ua = (req.headers.get("user-agent") || "").slice(0, 300);
   let dest = HOME;
   try {
