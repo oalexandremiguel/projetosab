@@ -8,3 +8,6 @@ http://contacto.areandbe.pt/*            https://contacto.areandbe.pt/:splat  30
 
 # Página de marcação de reuniões
 /reuniao  /reuniao.html  200
+
+# Envios comerciais: medição de aberturas e cliques (imagem invisível e links do email)
+/t  https://frnpnrfmcifsicvggkoz.supabase.co/functions/v1/outreach-track  200

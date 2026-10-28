@@ -6001,7 +6001,7 @@ const OR_STATUS = [['pendente','Pendente','var(--muted)'],['a_enviar','A enviar'
 const OC_CHIP = { rascunho:'', a_enviar:'info', pausado:'warn', concluido:'ok', cancelado:'' };
 const OC_ONGOING = ['follow_up','em_conversa','reuniao_agendada','proposta','negociacao'];
 const OC_OPTOUT = 'Se preferir não voltar a receber emails nossos, basta responder a este email com «Remover».';
-const OC_FU_BODY = `Olá {nome}, como está?${'\n'}${'\n'}Volto ao email que lhe enviei há uns dias, para saber se teve oportunidade de ver.${'\n'}${'\n'}Se fizer sentido, podemos falar **15 minutos esta semana**. [Pode escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)${'\n'}${'\n'}{assinatura}`;
+const OC_FU_BODY = `Olá {nome}, como está?${'\n'}${'\n'}Volto ao email que lhe enviei há uns dias, para saber se teve oportunidade de ver.${'\n'}${'\n'}Se fizer sentido, podemos falar **30 minutos esta semana**. [Pode escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)${'\n'}${'\n'}{assinatura}`;
 const OUT_CHIP = { respondeu: ['Respondeu', 'ok'], reuniao: ['Reunião marcada', 'ok'], saiu: ['Pediu para sair', ''] };
 const oc = { list: null, counts: {}, recips: {}, zm: null, zmLoading: false, show: 200 };
 const ocById = id => (oc.list || []).find(c => c.id === id);
@@ -6036,9 +6036,14 @@ async function ocLoad(){
   oc.counts = {};
   rows.forEach(r => ocCount(oc.counts[r.campaign_id] || (oc.counts[r.campaign_id] = { total: 0 }), r));
 }
-function ocCount(c, r){ c.total++; c[r.status] = (c[r.status] || 0) + 1; if(r.outcome) c['o_' + r.outcome] = (c['o_' + r.outcome] || 0) + 1; if(r.followup_sent_at) c.fu = (c.fu || 0) + 1; }
+function ocCount(c, r){ c.total++; c[r.status] = (c[r.status] || 0) + 1; if(r.outcome) c['o_' + r.outcome] = (c['o_' + r.outcome] || 0) + 1; if(r.followup_sent_at) c.fu = (c.fu || 0) + 1;
+  if('tracked' in r) c.hasTrack = true;
+  if(r.tracked && r.status === 'enviado'){ c.tracked = (c.tracked || 0) + 1; if(r.opened_at || r.clicked_at || r.outcome) c.opened = (c.opened || 0) + 1; if(r.clicked_at) c.clicked = (c.clicked || 0) + 1; }
+  if(r.auto_reply_at) c.auto = (c.auto || 0) + 1; }
 async function ocLoadRecips(id){
   oc.recips[id] = await fetchAllRows(() => sb.from('outreach_recipients').select('*').eq('campaign_id', id).order('position'));
+  // cliques por link (sem os automáticos dos antivírus); se a medição ainda não existir, fica vazio
+  try{ const { data } = await sb.from('outreach_events').select('url,recipient_id').eq('campaign_id', id).eq('kind', 'click').eq('suspect', false).limit(5000); oc.clicks = oc.clicks || {}; oc.clicks[id] = data || []; }catch(e){ oc.clicks = oc.clicks || {}; oc.clicks[id] = []; }
   const c = oc.counts[id] = { total: 0 }; oc.recips[id].forEach(r => ocCount(c, r));
 }
 async function ocReload(id){
@@ -6069,7 +6074,16 @@ function ocStats(id){
   const c = oc.counts[id] || { total: 0 };
   const sent = c.enviado || 0, replied = (c.o_respondeu || 0) + (c.o_reuniao || 0);
   return { total: c.total || 0, pending: (c.pendente || 0) + (c.a_enviar || 0), sent, err: c.erro || 0, excl: c.excluido || 0,
-    replied, meetings: c.o_reuniao || 0, optout: c.o_saiu || 0, fu: c.fu || 0, rate: sent ? replied / sent * 100 : null };
+    replied, meetings: c.o_reuniao || 0, optout: c.o_saiu || 0, fu: c.fu || 0, rate: sent ? replied / sent * 100 : null,
+    hasTrack: !!c.hasTrack, tracked: c.tracked || 0, opened: c.opened || 0, clicked: c.clicked || 0, auto: c.auto || 0,
+    openRate: c.tracked ? (c.opened || 0) / c.tracked * 100 : null, clickRate: c.tracked ? (c.clicked || 0) / c.tracked * 100 : null };
+}
+const OC_LINKNAME = u => { try{ const x = new URL(u); if(/reuniao/.test(x.pathname)) return 'Marcar reunião'; if(/kit\.html/.test(x.pathname)) return 'Vídeo / página da campanha'; if(/^artistas\./.test(x.hostname)) return 'Catálogo de artistas'; return x.hostname.replace(/^www\./, '') + (x.pathname.length > 1 ? x.pathname : ''); }catch(e){ return u; } };
+function ocClicksBox(id){
+  const L = (oc.clicks && oc.clicks[id]) || [];
+  if(!L.length) return '';
+  const by = new Map(); L.forEach(e => { const k = OC_LINKNAME(e.url || ''); const o = by.get(k) || { n: 0, who: new Set() }; o.n++; o.who.add(e.recipient_id); by.set(k, o); });
+  return `<div class="kpi" style="grid-column:span 2"><span>Cliques por link</span><div style="font-size:13px;margin-top:4px;line-height:1.6">${[...by].sort((a, b) => b[1].who.size - a[1].who.size).map(([k, o]) => `<div><b>${esc(k)}</b> · ${o.who.size} pessoa${o.who.size === 1 ? '' : 's'}${o.n > o.who.size ? ` (${o.n} cliques)` : ''}</div>`).join('')}</div></div>`;
 }
 function ocBar(st, h = 8){
   if(!st.total) return '';
@@ -6131,6 +6145,7 @@ function viewEnvios(){
       <li>As respostas são detetadas na tua caixa do Zoho (de 10 em 10 minutos): quem responde passa a "Respondeu" e ganha uma oportunidade no CRM em "Em conversa". Quem marca pelo link de reunião passa a "Reunião".</li>
       <li>A quem não respondeu, sai um follow-up automático 4 dias úteis depois, na mesma conversa. Podes mudar o texto e os dias em cada envio, ou desligá-lo.</li>
       <li>Quem responde "Remover" vai sozinho para a lista de exclusão. Emails devolvidos ficam marcados como erro.</li>
+      <li>Cada email mede aberturas (estimativa) e cliques nos links. Respostas automáticas (ausente, férias, "recebido") contam à parte e não param o follow-up.</li>
     </ul></div>`;
 }
 
@@ -6143,7 +6158,8 @@ function viewEnvio(id){
   if(state.ocOpen !== id){ state.ocOpen = id; state.ui.ocStatus = ''; state.ui.ocQ = ''; oc.show = 200; }
   const all = oc.recips[id], st = ocStats(id), ui = state.ui, q = norm(ui.ocQ), mine = c.owner_id === me.id;
   let list = all;
-  const OF = { respondeu: r => r.outcome === 'respondeu' || r.outcome === 'reuniao', reuniao: r => r.outcome === 'reuniao', saiu: r => r.outcome === 'saiu', semresposta: r => r.status === 'enviado' && !r.outcome };
+  const OF = { respondeu: r => r.outcome === 'respondeu' || r.outcome === 'reuniao', reuniao: r => r.outcome === 'reuniao', saiu: r => r.outcome === 'saiu', semresposta: r => r.status === 'enviado' && !r.outcome,
+    aberto: r => r.status === 'enviado' && !!(r.opened_at || r.clicked_at), clicou: r => !!r.clicked_at, automatica: r => !!r.auto_reply_at };
   if(ui.ocStatus) list = list.filter(r => OF[ui.ocStatus] ? OF[ui.ocStatus](r) : (r.status === ui.ocStatus || (ui.ocStatus === 'pendente' && r.status === 'a_enviar')));
   if(q) list = list.filter(r => norm(`${r.name || ''} ${r.email} ${r.company || ''}`).includes(q));
   const ready = String(c.subject || '').trim() && String(c.body || '').trim();
@@ -6176,6 +6192,14 @@ function viewEnvio(id){
     <div class="kpi"><span>Follow-ups enviados</span><strong>${st.fu}</strong></div>
     <div class="kpi"><span>Erros · saídas</span><strong>${st.err} · ${st.optout + st.excl}</strong><small>devolvidos ou inválidos · pediram para sair</small></div>
   </div>
+  ${st.hasTrack ? `<div class="nl-dash" style="margin-top:10px">
+    <div class="kpi"><span>Abertos <span class="faint">(estimativa)</span></span><strong>${st.opened}</strong><small>${st.openRate != null ? pct(st.openRate) + ` dos ${st.tracked} medidos` : 'ainda sem emails medidos'}</small></div>
+    <div class="kpi hl"><span>Clicaram</span><strong>${st.clicked}</strong><small>${st.clickRate != null ? pct(st.clickRate) + ' dos medidos' : '—'}</small></div>
+    <div class="kpi"><span>Respostas automáticas</span><strong>${st.auto}</strong><small>ausente, férias, "recebido"</small></div>
+    <div class="kpi"><span>Não entregues</span><strong>${all.filter(r => r.status === 'erro' && /devolvid/i.test(r.error || '')).length}</strong><small>endereço inexistente ou recusado</small></div>
+    ${ocClicksBox(id)}
+  </div>
+  <div class="faint" style="font-size:12px;margin-top:6px">Aberturas e cliques medidos nos emails enviados depois de a medição ser ligada (os anteriores não contam). As aberturas são uma estimativa: há programas que bloqueiam imagens (não contam) e outros que as abrem sozinhos. Os cliques são o sinal mais fiável. Os cliques automáticos dos antivírus não contam.</div>` : ''}
   ${ocBar(st, 10)}
   <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px">
     <div class="card"><h3>${icon('mail')}Email${can || c.status === 'rascunho' ? `<button class="btn sm" data-act="oc-edit" data-id="${c.id}">${icon('edit')}${ready ? 'Editar' : 'Escrever email'}</button>` : ''}</h3>
@@ -6207,7 +6231,7 @@ function viewEnvio(id){
     </div>
   </div>
   <div class="bar" style="margin-top:14px">
-    ${seg('ocStatus', [['', `Todos · ${all.length}`], ['pendente', `Pendentes · ${st.pending}`], ['enviado', `Enviados · ${st.sent}`], ['respondeu', `Responderam · ${st.replied}`], ['reuniao', `Reuniões · ${st.meetings}`], ['semresposta', `Sem resposta · ${all.filter(OF.semresposta).length}`], ['saiu', `Pediram para sair · ${st.optout}`], ['erro', `Erros · ${st.err}`], ['excluido', `Excluídos · ${st.excl}`]])}
+    ${seg('ocStatus', [['', `Todos · ${all.length}`], ['pendente', `Pendentes · ${st.pending}`], ['enviado', `Enviados · ${st.sent}`], ['respondeu', `Responderam · ${st.replied}`], ['reuniao', `Reuniões · ${st.meetings}`], ['semresposta', `Sem resposta · ${all.filter(OF.semresposta).length}`], ['saiu', `Pediram para sair · ${st.optout}`], ...(st.hasTrack ? [['aberto', `Abriram · ${all.filter(OF.aberto).length}`], ['clicou', `Clicaram · ${st.clicked}`], ['automatica', `Resposta automática · ${st.auto}`]] : []), ['erro', `Erros · ${st.err}`], ['excluido', `Excluídos · ${st.excl}`]])}
     ${st.sent ? `<button class="btn sm ghost" data-act="oc-check" data-id="${c.id}" title="Procurar já respostas na caixa do Zoho">${icon('refresh')}Verificar respostas</button>` : ''}
     <label class="search">${icon('search')}<input id="ocQ" data-ui="ocQ" placeholder="Nome, email, entidade" value="${esc(ui.ocQ)}"></label>
   </div>
@@ -6216,7 +6240,7 @@ function viewEnvio(id){
     <tbody>${shown.map(r => `<tr>
       <td class="c-who who"><strong>${esc(r.name || r.email)}</strong><div>${[r.name ? r.email : '', r.company].filter(Boolean).map(esc).join(' · ')}</div></td>
       <td data-label="ICP">${r.icp ? `<span class="chip">${esc((ICPS.find(x => x[0] === r.icp) || [r.icp, r.icp])[1].split(' · ')[0])}</span>` : '<span class="faint">—</span>'}</td>
-      <td data-label="Estado">${r.outcome ? `<span class="chip ${OUT_CHIP[r.outcome][1]}">${OUT_CHIP[r.outcome][0]}</span>` : `<span class="chip" style="color:${OR_STATUS.find(x => x[0] === r.status)?.[2]}">${esc(label(OR_STATUS, r.status))}</span>`}
+      <td data-label="Estado">${r.outcome ? `<span class="chip ${OUT_CHIP[r.outcome][1]}">${OUT_CHIP[r.outcome][0]}</span>` : `<span class="chip" style="color:${OR_STATUS.find(x => x[0] === r.status)?.[2]}">${esc(label(OR_STATUS, r.status))}</span>`}${r.clicked_at ? ` <span class="chip ok" title="Clicou ${esc(new Date(r.clicked_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }))}${r.click_count > 1 ? ' · ' + r.click_count + ' cliques' : ''}">clicou</span>` : r.opened_at ? ` <span class="chip" title="Aberto ${esc(new Date(r.opened_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }))}${r.open_count > 1 ? ' · ' + r.open_count + ' vezes' : ''} (estimativa)">abriu</span>` : ''}${r.auto_reply_at ? ` <span class="chip" title="${esc(r.auto_reply_subject || 'Resposta automática')}">resposta automática</span>` : ''}
         ${r.deal_id && state.deals.some(d => d.id === r.deal_id) ? ` <a class="u" href="#/oportunidade/${r.deal_id}" style="font-size:12.5px">ver no CRM</a>` : ''}
         ${r.reply_snippet ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:340px">“${esc(r.reply_snippet.slice(0, 160))}${r.reply_snippet.length > 160 ? '…' : ''}”</div>` : ''}
         ${r.error ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:320px">${esc(r.error)}</div>` : ''}</td>

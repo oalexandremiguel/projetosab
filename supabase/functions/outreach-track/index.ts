@@ -1,0 +1,44 @@
+// Are&Be · Envios comerciais — medição de aberturas e cliques
+// GET /t?k=o&t=<código>          → imagem invisível (1x1); regista a abertura
+// GET /t?k=c&t=<código>&u=<link> → regista o clique e reencaminha para o link (só links que estão no texto do envio)
+// Chamado através de projetosab.areandbe.pt/t (Netlify reencaminha para esta função). Sem sessão.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const GIF = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), (c) => c.charCodeAt(0));
+const HOME = "https://areandbe.pt";
+// antivírus e pré-visualizações que abrem links/imagens sozinhos (ex.: Microsoft Safe Links nas câmaras)
+const BOT = /(bot\b|bot\/|crawl|spider|preview|scan|safelinks|safe-links|barracuda|mimecast|proofpoint|fortinet|forcepoint|symantec|trendmicro|sophos|cisco|curl|wget|python|go-http|java\/|okhttp|headless|phantom|slurp|facebookexternalhit|linkexpander|validator)/i;
+const SOON_MS = 60_000; // abrir/clicar menos de 1 minuto depois do envio é quase sempre um filtro automático
+
+const gif = () => new Response(GIF, { headers: { "Content-Type": "image/gif", "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", Pragma: "no-cache" } });
+const go = (to: string) => new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store" } });
+
+Deno.serve(async (req) => {
+  const url = new URL(req.url);
+  const k = url.searchParams.get("k"), t = url.searchParams.get("t") || "", u = url.searchParams.get("u") || "";
+  const ua = (req.headers.get("user-agent") || "").slice(0, 300);
+  let dest = HOME;
+  try {
+    if (!/^[0-9a-f-]{36}$/i.test(t)) return k === "c" ? go(HOME) : gif();
+    const { data: r } = await admin.from("outreach_recipients").select("id,campaign_id,sent_at,followup_sent_at,opened_at,open_count,clicked_at,click_count").eq("track_token", t).maybeSingle();
+    if (!r) return k === "c" ? go(HOME) : gif();
+    if (k === "c") {
+      // só reencaminha para links que estão no texto do envio (ou do follow-up): nada de reencaminhamentos abertos
+      const { data: c } = await admin.from("outreach_campaigns").select("body,followup_body").eq("id", r.campaign_id).maybeSingle();
+      let ok = false;
+      try { const x = new URL(u); ok = /^https?:$/.test(x.protocol) && (`${c?.body || ""}\n${c?.followup_body || ""}`.includes(u) || x.hostname.endsWith("areandbe.pt")); } catch { ok = false; }
+      if (ok) dest = u;
+    }
+    const last = Math.max(r.sent_at ? Date.parse(r.sent_at) : 0, r.followup_sent_at ? Date.parse(r.followup_sent_at) : 0);
+    const suspect = BOT.test(ua) || !ua || (last > 0 && Date.now() - last < SOON_MS);
+    const now = new Date().toISOString();
+    await admin.from("outreach_events").insert({ recipient_id: r.id, campaign_id: r.campaign_id, kind: k === "c" ? "click" : "open", url: k === "c" ? dest.slice(0, 1000) : null, user_agent: ua, suspect });
+    if (!suspect) {
+      const patch: Record<string, unknown> = { opened_at: r.opened_at || now, open_count: (r.open_count || 0) + (k === "c" ? 0 : 1) };
+      if (k === "c") { patch.clicked_at = r.clicked_at || now; patch.click_count = (r.click_count || 0) + 1; if (!r.opened_at) patch.open_count = (r.open_count || 0) + 1; }
+      await admin.from("outreach_recipients").update(patch).eq("id", r.id);
+    }
+  } catch (_) { /* nunca falha para quem abre o email */ }
+  return k === "c" ? go(dest) : gif();
+});

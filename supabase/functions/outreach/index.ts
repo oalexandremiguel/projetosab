@@ -37,18 +37,25 @@ function htmlOfMd(s: string) {
 const fill = (s: string, v: Record<string, string>) => String(s || "")
   .replace(/[{]([a-z_]+)[}]/g, (m, k) => (v[k] != null ? v[k] : m))
   .replace(/Olá ,/g, "Olá,").replace(/Caro\(a\) ,/g, "Caro(a),").replace(/ ,/g, ",");
-export const DEFAULT_FU_BODY = "Olá {nome}, como está?\n\nVolto ao email que lhe enviei há uns dias, para saber se teve oportunidade de ver.\n\nSe fizer sentido, podemos falar **15 minutos esta semana**. [Pode escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)\n\n{assinatura}";
+export const DEFAULT_FU_BODY = "Olá {nome}, como está?\n\nVolto ao email que lhe enviei há uns dias, para saber se teve oportunidade de ver.\n\nSe fizer sentido, podemos falar **30 minutos esta semana**. [Pode escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)\n\n{assinatura}";
 export const OPTOUT_LINE = "Se preferir não voltar a receber emails nossos, basta responder a este email com «Remover».";
 const SIG = "\u0000ASSINATURA\u0000";
+// medição de aberturas e cliques: imagem invisível + links que passam por projetosab.areandbe.pt/t
+const TRACK = "https://projetosab.areandbe.pt/t";
+const decAmp = (s: string) => s.replace(/&amp;/g, "&");
 // sig: HTML da assinatura do Zoho Mail de quem envia; sem ela, usa nome + Are&Be
-function render(c: any, r: any, senderName: string, sig?: string | null) {
+// track: código do destinatário (só nos envios a sério; o teste não é medido)
+function render(c: any, r: any, senderName: string, sig?: string | null, track?: string | null) {
   const vars = { nome: r?.first_name || "", empresa: r?.company || "", assinatura: sig ? SIG : `${senderName || ""}${NL}Are&Be` };
   let body = fill(c.body || "", vars);
   let html = htmlOfMd(body);
+  // só os links do texto (a assinatura entra depois e fica como está)
+  if (track) html = html.replace(/href="(https?:\/\/[^"]+)"/g, (_m, u) => `href="${TRACK}?k=c&amp;t=${track}&amp;u=${encodeURIComponent(decAmp(u))}"`);
   if (sig) html = html.replace(new RegExp(`<span[^>]*>${SIG}</span>`, "g"), `</div><div class="arebe-sig">${sig}</div><div class="arebe-mail" style="${MAIL_TXT}">`).split(SIG).join(sig);
   // frase para sair: depois da assinatura, pequena e a cinza (legível, sem parecer escondida)
   const optout = c.include_optout ? `<div style="margin-top:18px;font-family:Arial,Helvetica,sans-serif;font-size:8pt;line-height:1.4;color:#8c8c8c">${esc(OPTOUT_LINE)}</div>` : "";
-  return { subject: fill(c.subject || "", vars).trim(), html: `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${html}</div>${optout}` };
+  const pixel = track ? `<img src="${TRACK}?k=o&amp;t=${track}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0">` : "";
+  return { subject: fill(c.subject || "", vars).trim(), html: `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${html}</div>${optout}${pixel}` };
 }
 
 /* ---------- hora de Lisboa ---------- */
@@ -122,6 +129,8 @@ async function signatureFor(uid: string, s: { t: any; c: any }) {
 const ACC = "https://accounts.zoho.eu";
 const DAY = 864e5;
 const AUTO_RE = /(fora do escrit[oó]rio|aus[eê]ncia|ausente|out of (the )?office|automatic reply|resposta autom[aá]tica|auto.?reply|autoresponder|f[eé]rias|vacation)/i;
+// respostas automáticas pelo conteúdo (ex.: "O seu e-mail foi rececionado… vai ser objeto do devido tratamento")
+const AUTO_BODY = /(mensagem (gerada )?autom[aá]tica|resposta autom[aá]tica|email autom[aá]tico|n[aã]o responda a (este|esta)|do not reply|this is an automated|foi rece[cp]ionad[oa]|objeto do devido tratamento|automatically generated|estarei ausente|encontro-me ausente|i am (currently )?out of)/i;
 const BOUNCE_FROM = /(mailer-daemon|postmaster|mail delivery)/i;
 const BOUNCE_SUBJ = /(undeliver|n[aã]o (foi )?entregue|delivery (status|failure)|failure notice|returned mail|falha na entrega|mail delivery failed)/i;
 const OPTOUT_RE = /\bremov(er|a|am)\b|unsubscribe|n[aã]o (quero|pretendo|desejo) (voltar a )?receber/i;
@@ -224,7 +233,12 @@ async function checkReplies(owner: string, force = false) {
           continue;
         }
         const r = byEmail.get(from);
-        if (!r || r.outcome || t <= new Date(r.sent_at).getTime() || AUTO_RE.test(subj)) continue;
+        if (!r || r.outcome || t <= new Date(r.sent_at).getTime()) continue;
+        // respostas automáticas (ausente, férias, "o seu email foi rececionado"): contam à parte e não param o follow-up
+        if (AUTO_RE.test(subj) || AUTO_BODY.test(sum.slice(0, 400))) {
+          if (!r.auto_reply_at) { await admin.from("outreach_recipients").update({ auto_reply_at: new Date(t).toISOString(), auto_reply_subject: subj.slice(0, 300) }).eq("id", r.id); r.auto_reply_at = new Date(t).toISOString(); log.push(`automática: ${from}`); }
+          continue;
+        }
         const c: any = cById.get(r.campaign_id), snippet = sum.slice(0, 400);
         if (OPTOUT_RE.test(subj + " " + sum.slice(0, 300))) {
           await admin.from("mail_optouts").upsert({ email: from, reason: `Respondeu a pedir para sair · envio "${c?.name || ""}"` }, { onConflict: "email", ignoreDuplicates: true });
@@ -322,11 +336,12 @@ async function tick() {
       const { data: opt } = await admin.from("mail_optouts").select("email").eq("email", String(fresh.email).toLowerCase()).maybeSingle();
       if (opt) { await admin.from("outreach_recipients").update({ outcome: "saiu" }).eq("id", fresh.id); continue; }
       const fc = { ...c, subject: c.followup_subject || `Re: ${c.subject || ""}`, body: c.followup_body || DEFAULT_FU_BODY };
-      const msg = render(fc, fresh, await profileName(owner), await signatureFor(owner, s));
+      const msg = render(fc, fresh, await profileName(owner), await signatureFor(owner, s), fresh.track_token || null);
       try {
         const id = await zohoReply(owner, s, fresh.zoho_message_id, fresh.email.trim(), msg.subject, msg.html);
         const at = new Date().toISOString();
         await admin.from("outreach_recipients").update({ followup_sent_at: at, followup_message_id: id || null, followup_error: null }).eq("id", fresh.id);
+        if (fresh.track_token) await admin.from("outreach_recipients").update({ tracked: true }).eq("id", fresh.id);
         await admin.from("outreach_campaigns").update({ last_sent_at: at }).eq("id", c.id);
         log.push(`${c.name}: follow-up para ${fresh.email}`);
       } catch (e) {
@@ -374,11 +389,12 @@ async function tick() {
         continue;
       }
 
-      const msg = render(c, r, await profileName(owner), await signatureFor(owner, s));
+      const msg = render(c, r, await profileName(owner), await signatureFor(owner, s), r.track_token || null);
       try {
         const id = await zohoSend(owner, s, r.email.trim(), msg.subject, msg.html);
         const at = new Date().toISOString();
         await admin.from("outreach_recipients").update({ status: "enviado", sent_at: at, error: null, zoho_message_id: id || null }).eq("id", r.id);
+        if (r.track_token) await admin.from("outreach_recipients").update({ tracked: true }).eq("id", r.id);
         await admin.from("outreach_campaigns").update({ last_sent_at: at, last_error: null }).eq("id", c.id);
         // CRM: oportunidades ainda "Por contactar" deste contacto (ou da entidade) passam a "Contactado"
         const deals = admin.from("deals").update({ stage: "contactado", next_step: `Follow-up do email comercial "${c.name}"`, next_step_date: addDays(L.ymd, 4) }).eq("stage", "por_contactar");
