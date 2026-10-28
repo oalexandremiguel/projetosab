@@ -37,6 +37,13 @@ async function accessToken(uid: string, t: any, c: any) {
   await setTok(uid, { access_token: j.access_token, access_expires: exp });
   return j.access_token as string;
 }
+// ligações ao Zoho que caem a meio (connection reset): tenta mais 2 vezes
+async function fetchRetry(u: string, init: RequestInit) {
+  for (let i = 0; ; i++) {
+    try { return await fetch(u, init); }
+    catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, 600 * (i + 1))); }
+  }
+}
 // o Supabase serve HTML como texto simples, por isso o resultado volta para a plataforma
 const page = (title: string, text: string, ok: boolean) => new Response(null, { status: 302, headers: { Location: `${APP}/?zoho_mail=${ok ? "ok" : "erro"}&t=${encodeURIComponent(title)}&m=${encodeURIComponent(text)}` } });
 
@@ -109,7 +116,7 @@ Deno.serve(async (req) => {
       const from = /^\d{4}-\d{2}-\d{2}$/.test(body.from) ? body.from : new Date().toISOString().slice(0, 10);
       const to = /^\d{4}-\d{2}-\d{2}$/.test(body.to) ? body.to : from;
       const H = { Authorization: `Zoho-oauthtoken ${access}` };
-      const cr = await fetch(`${cal}/api/v1/calendars`, { headers: H });
+      const cr = await fetchRetry(`${cal}/api/v1/calendars`, { headers: H });
       const cj = await cr.json().catch(() => ({}));
       if (!cr.ok && (cr.status === 401 || /scope|OAUTH/i.test(JSON.stringify(cj).slice(0, 300)))) return json({ connected: true, needs_reconnect: true, events: [] });
       if (!cr.ok) throw new Error(`Zoho Calendar respondeu ${cr.status}`);
@@ -117,7 +124,7 @@ Deno.serve(async (req) => {
       const range = JSON.stringify({ start: from.replaceAll("-", ""), end: to.replaceAll("-", "") });
       const events: any[] = [];
       for (const k of cals.slice(0, 12)) {
-        const r = await fetch(`${cal}/api/v1/calendars/${encodeURIComponent(k.uid)}/events?range=${encodeURIComponent(range)}`, { headers: H });
+        const r = await fetchRetry(`${cal}/api/v1/calendars/${encodeURIComponent(k.uid)}/events?range=${encodeURIComponent(range)}`, { headers: H });
         const j = await r.json().catch(() => ({}));
         for (const e of j.events || []) {
           if (e.isprivate && e.role === "attendee" && !e.title) continue;
