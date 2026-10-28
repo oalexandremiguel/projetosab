@@ -2,7 +2,8 @@
 // Públicas (sem sessão): config · slots · request · view · client_accept · client_cancel
 // Equipa (sessão de membro ativo): staff_slots · accept · set_link · decline · propose · cancel · test_email
 // Interna (x-zoho-secret): probe
-// A disponibilidade = horário semanal + horários extra − bloqueios − eventos do Zoho Calendar − outros pedidos em aberto.
+// A disponibilidade = horário semanal + horários extra − bloqueios − eventos do Zoho Calendar (o da empresa e a agenda pessoal
+// de cada pessoa que ligou o seu Zoho na plataforma) − outros pedidos em aberto.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const ACCOUNTS = "https://accounts.zoho.eu";
@@ -101,7 +102,7 @@ async function zohoBusy(fromDate: string, toDate: string, cfg: any) {
   const key = `${fromDate}|${toDate}|${(cfg.busy_calendars || []).join(",")}`;
   if (busyCache && busyCache.key === key && Date.now() - busyCache.at < 90000) return busyCache.data;
   const c = await zcfg();
-  if (!c.refresh_token) return [];
+  if (!c.refresh_token) { const p = await personalBusy(fromDate, toDate).catch(() => []); busyCache = { at: Date.now(), key, data: p }; return p; }
   const all = await zCalendars(c);
   const list = cfg.busy_calendars?.length ? all.filter((x: any) => cfg.busy_calendars.includes(x.uid)) : all.filter((x: any) => x.freebusy);
   const out: { s: number; e: number; allday: boolean }[] = [];
@@ -119,7 +120,52 @@ async function zohoBusy(fromDate: string, toDate: string, cfg: any) {
       }
     }
   }
+  // agendas pessoais (cada pessoa que ligou o Zoho na plataforma, com leitura do calendário): também ficam ocupadas
+  try { out.push(...(await personalBusy(fromDate, toDate))); } catch { /* sem agendas pessoais */ }
   busyCache = { at: Date.now(), key, data: out };
+  return out;
+}
+async function personalBusy(fromDate: string, toDate: string) {
+  const out: { s: number; e: number; allday: boolean }[] = [];
+  const [{ data: conf }, { data: toks }] = await Promise.all([
+    admin.from("zoho_config").select("mail_client_id,mail_client_secret").eq("id", 1).single(),
+    admin.from("zoho_mail_tokens").select("user_id,refresh_token,access_token,access_expires,accounts_server").not("refresh_token", "is", null),
+  ]);
+  if (!conf?.mail_client_id) return out;
+  const { data: ppl } = await admin.from("profiles").select("id").eq("status", "ativo");
+  const active = new Set((ppl || []).map((p: any) => p.id));
+  for (const t of toks || []) {
+    if (!active.has(t.user_id)) continue;
+    try {
+      const acc = String(t.accounts_server || ACCOUNTS);
+      let tok = t.access_token;
+      if (!tok || !t.access_expires || new Date(t.access_expires).getTime() < Date.now() + 60000) {
+        const r = await fetch(`${acc}/oauth/v2/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "refresh_token", client_id: conf.mail_client_id, client_secret: conf.mail_client_secret, refresh_token: t.refresh_token }) });
+        const j = await r.json().catch(() => ({}));
+        if (!j.access_token) continue;
+        tok = j.access_token;
+        await admin.from("zoho_mail_tokens").update({ access_token: tok, access_expires: new Date(Date.now() + (Number(j.expires_in) || 3600) * 1000).toISOString() }).eq("user_id", t.user_id);
+      }
+      const api = `${acc.replace("accounts.", "calendar.")}/api/v1`, H = { Authorization: `Zoho-oauthtoken ${tok}` };
+      const cr = await fetch(`${api}/calendars`, { headers: H });
+      if (!cr.ok) continue; // ainda sem autorização para o calendário
+      const cals = ((await cr.json().catch(() => ({}))).calendars || []).filter((x: any) => x.uid && x.include_infreebusy !== false);
+      for (const cal of cals.slice(0, 12)) {
+        for (let a = fromDate; a <= toDate; a = addDays(a, 30)) {
+          const b = addDays(a, 29) < toDate ? addDays(a, 29) : toDate;
+          const range = JSON.stringify({ start: a.replaceAll("-", ""), end: b.replaceAll("-", "") });
+          const r = await fetch(`${api}/calendars/${encodeURIComponent(cal.uid)}/events?range=${encodeURIComponent(range)}`, { headers: H });
+          if (!r.ok) continue;
+          for (const ev of (await r.json().catch(() => ({}))).events || []) {
+            if (ev.transparency === 1 || ev.transparency === "1" || ev.isfree === true) continue;
+            const allday = !!ev.isallday;
+            const s = zTime(ev.dateandtime?.start, allday, false), e = zTime(ev.dateandtime?.end, allday, true);
+            if (s != null && e != null) out.push({ s, e: Math.max(e, s + 60000), allday });
+          }
+        }
+      }
+    } catch { /* esta pessoa fica de fora; as outras continuam */ }
+  }
   return out;
 }
 
