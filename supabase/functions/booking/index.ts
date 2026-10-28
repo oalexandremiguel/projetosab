@@ -83,6 +83,8 @@ function zTime(s: string, allday: boolean, isEnd: boolean): number | null {
   if (m[7] === "Z") return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
   return localMs(date, `${m[4]}:${m[5]}`);
 }
+// eventos que não ocupam a agenda para marcações (palavras no título, configuráveis em booking_config.busy_ignore; ex.: "Vistoria")
+const ignored = (title: unknown, words: string[]) => { const t = String(title || "").toLowerCase(); return words.some((w) => w && t.includes(String(w).toLowerCase())); };
 let busyCache: { at: number; key: string; data: { s: number; e: number; allday: boolean }[] } | null = null;
 let calCache: { at: number; list: any[] } | null = null;
 async function zCalendars(c: Cfg) {
@@ -99,10 +101,11 @@ async function meetingCal(c: Cfg, cfg: any) {
   return (l.find((x: any) => x.isdefault) || l.find((x: any) => x.freebusy) || { uid: c.calendar_uid }).uid as string;
 }
 async function zohoBusy(fromDate: string, toDate: string, cfg: any) {
-  const key = `${fromDate}|${toDate}|${(cfg.busy_calendars || []).join(",")}`;
+  const key = `${fromDate}|${toDate}|${(cfg.busy_calendars || []).join(",")}|${(cfg.busy_ignore || []).join(",")}`;
+  const ign: string[] = cfg.busy_ignore || [];
   if (busyCache && busyCache.key === key && Date.now() - busyCache.at < 90000) return busyCache.data;
   const c = await zcfg();
-  if (!c.refresh_token) { const p = await personalBusy(fromDate, toDate).catch(() => []); busyCache = { at: Date.now(), key, data: p }; return p; }
+  if (!c.refresh_token) { const p = await personalBusy(fromDate, toDate, ign).catch(() => []); busyCache = { at: Date.now(), key, data: p }; return p; }
   const all = await zCalendars(c);
   const list = cfg.busy_calendars?.length ? all.filter((x: any) => cfg.busy_calendars.includes(x.uid)) : all.filter((x: any) => x.freebusy);
   const out: { s: number; e: number; allday: boolean }[] = [];
@@ -113,7 +116,7 @@ async function zohoBusy(fromDate: string, toDate: string, cfg: any) {
       const r = await zoho(c, "GET", `/calendars/${encodeURIComponent(cal.uid)}/events?range=${encodeURIComponent(range)}`);
       if (!r.ok) continue;
       for (const ev of r.body?.events || []) {
-        if (ev.transparency === 1 || ev.transparency === "1" || ev.isfree === true) continue;
+        if (ev.transparency === 1 || ev.transparency === "1" || ev.isfree === true || ignored(ev.title, ign)) continue;
         const allday = !!ev.isallday;
         const s = zTime(ev.dateandtime?.start, allday, false), e = zTime(ev.dateandtime?.end, allday, true);
         if (s != null && e != null) out.push({ s, e: Math.max(e, s + 60000), allday });
@@ -121,11 +124,11 @@ async function zohoBusy(fromDate: string, toDate: string, cfg: any) {
     }
   }
   // agendas pessoais (cada pessoa que ligou o Zoho na plataforma, com leitura do calendário): também ficam ocupadas
-  try { out.push(...(await personalBusy(fromDate, toDate))); } catch { /* sem agendas pessoais */ }
+  try { out.push(...(await personalBusy(fromDate, toDate, ign))); } catch { /* sem agendas pessoais */ }
   busyCache = { at: Date.now(), key, data: out };
   return out;
 }
-async function personalBusy(fromDate: string, toDate: string) {
+async function personalBusy(fromDate: string, toDate: string, ign: string[] = []) {
   const out: { s: number; e: number; allday: boolean }[] = [];
   const [{ data: conf }, { data: toks }] = await Promise.all([
     admin.from("zoho_config").select("mail_client_id,mail_client_secret").eq("id", 1).single(),
@@ -157,7 +160,7 @@ async function personalBusy(fromDate: string, toDate: string) {
           const r = await fetch(`${api}/calendars/${encodeURIComponent(cal.uid)}/events?range=${encodeURIComponent(range)}`, { headers: H });
           if (!r.ok) continue;
           for (const ev of (await r.json().catch(() => ({}))).events || []) {
-            if (ev.transparency === 1 || ev.transparency === "1" || ev.isfree === true) continue;
+            if (ev.transparency === 1 || ev.transparency === "1" || ev.isfree === true || ignored(ev.title, ign)) continue;
             const allday = !!ev.isallday;
             const s = zTime(ev.dateandtime?.start, allday, false), e = zTime(ev.dateandtime?.end, allday, true);
             if (s != null && e != null) out.push({ s, e: Math.max(e, s + 60000), allday });
