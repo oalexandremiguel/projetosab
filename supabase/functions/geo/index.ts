@@ -17,8 +17,9 @@ const inPT = (lat: number, lon: number) => lat > 29.5 && lat < 42.3 && lon > -31
 
 let last = 0;
 let lastErr = "";
-async function photon(q: string) {
-  const u = `https://photon.komoot.io/api/?limit=5&lang=default&bbox=-31.6,29.5,-6.0,42.3&q=${encodeURIComponent(q)}`;
+async function photon(q: string, placeOnly = false) {
+  const tags = placeOnly ? "&osm_tag=place:city&osm_tag=place:town&osm_tag=place:village" : "";
+  const u = `https://photon.komoot.io/api/?limit=5&lang=default&bbox=-31.6,29.5,-6.0,42.3${tags}&q=${encodeURIComponent(q)}`;
   const r = await fetch(u, { headers: { "User-Agent": UA } });
   if (!r.ok) { lastErr = `photon ${r.status}`; return null; }
   const j = await r.json().catch(() => null);
@@ -27,11 +28,11 @@ async function photon(q: string) {
   const [lon, lat] = f.geometry.coordinates, p = f.properties;
   return { lat: Number(lat), lon: Number(lon), label: [p.name, p.city || p.county, p.state].filter(Boolean).join(", ") };
 }
-async function search(q: string) {
+async function search(q: string, placeOnly = false) {
   let g: any = null;
   const wait = 400 - (Date.now() - last); if (wait > 0) await sleep(wait);
   last = Date.now();
-  try { g = await photon(q.replace(/, Portugal$/, "")); } catch (e) { lastErr = "photon " + String(e).slice(0, 80); }
+  try { g = await photon(q.replace(/, Portugal$/, ""), placeOnly); } catch (e) { lastErr = "photon " + String(e).slice(0, 80); }
   return g && inPT(g.lat, g.lon) ? { ...g, label: g.label.slice(0, 200) } : null;
 }
 // "cm-ovar.pt" / "mun-guarda.pt" / "cm-santacombadao.pt" → nome do concelho para pesquisar
@@ -47,7 +48,8 @@ async function fill(limit = 60) {
   const { data: shows } = await admin.from("tour_shows").select("id,city,venue").is("lat", null).gte("show_date", new Date(Date.now() - 864e5).toISOString().slice(0, 10)).limit(20);
   for (const s of shows || []) {
     if (!s.city) continue;
-    const g = (await search(`${s.venue}, ${s.city}`)) || (await search(s.city));
+    // só a cidade, e só lugares (cidade/vila/aldeia): pesquisar o nome da sala dava sítios errados
+    const g = await search(s.city, true);
     n++; if (g) { ok++; await admin.from("tour_shows").update({ lat: g.lat, lon: g.lon }).eq("id", s.id); } else log.push(`tour: ${s.city} não encontrado`);
   }
   // salas (ICP 4) ainda por localizar
@@ -60,7 +62,7 @@ async function fill(limit = 60) {
     const generic = !/\s/.test(name) && name.length < 9;
     let g = generic ? null : await search(`${name}, Portugal`);
     const town = townOf(doms);
-    if (!g && town) g = await search(`${town}, Portugal`);
+    if (!g && town) g = await search(town, true);
     n++;
     await admin.from("clients").update(g ? { lat: g.lat, lon: g.lon, geo_label: g.label, geo_at: new Date().toISOString() } : { geo_at: new Date().toISOString(), geo_label: null }).eq("id", c.id);
     if (g) ok++; else log.push(`sala: ${name} não encontrada`);

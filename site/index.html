@@ -2209,6 +2209,7 @@ function viewCliente(id){
           <dt>Telefone</dt><dd>${esc(c.phone||'—')}</dd>
           <dt>Morada</dt><dd>${esc(c.address||'—')}</dd>
           <dt>Último projeto</dt><dd>${s.last?esc(fmtDate(s.last)):'—'}</dd>
+          ${c.icp==='icp4'?`<dt>Zona</dt><dd>${c.geo_label?esc(c.geo_label.replace(' (sede do concelho)','')):'<span class="faint">por localizar</span>'}</dd>`:''}
           ${c.prog_month?`<dt>Programa em</dt><dd><strong>${esc(MONTHS[c.prog_month-1])}</strong>${c.prog_note?`<div class="faint" style="font-size:12.5px">${esc(c.prog_note)}</div>`:''}</dd>`:''}
           ${admin?`<dt>Faturado</dt><dd>${eur(s.billed)}</dd>`:''}
           ${c.notes?`<dt>Notas</dt><dd style="white-space:pre-wrap">${esc(c.notes)}</dd>`:''}
