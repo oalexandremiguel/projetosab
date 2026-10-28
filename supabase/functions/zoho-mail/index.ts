@@ -6,7 +6,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const APP = "https://projetosab.areandbe.pt";
 const DEFAULT_ACCOUNTS = "https://accounts.zoho.eu";
-const SCOPES = "ZohoMail.accounts.READ,ZohoMail.messages.CREATE";
+// o Zoho Calendar (só leitura) vai na mesma autorização: a agenda de cada pessoa aparece n'O meu dia
+const SCOPES = "ZohoMail.accounts.READ,ZohoMail.messages.CREATE,ZohoCalendar.calendar.READ,ZohoCalendar.event.READ";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -64,7 +65,7 @@ Deno.serve(async (req) => {
       await setTok(t.user_id, { refresh_token: j.refresh_token, access_token: j.access_token, access_expires: new Date(Date.now() + (Number(j.expires_in) || 3600) * 1000).toISOString(),
         accounts_server: server, api_domain: apiDomain, account_id: String(acc.accountId), email: acc.primaryEmailAddress || acc.mailboxAddress || acc.incomingUserName || null,
         display_name: acc.displayName || acc.accountDisplayName || null, connected_at: new Date().toISOString(), state_nonce: null, state_expires: null, last_error: null });
-      return page("Zoho Mail ligado", `A partir de agora, “Preparar email” cria o rascunho na tua caixa${acc.primaryEmailAddress ? ` (${acc.primaryEmailAddress})` : ""}. Podes fechar esta janela.`, true);
+      return page("Zoho ligado", `O teu Zoho Mail${acc.primaryEmailAddress ? ` (${acc.primaryEmailAddress})` : ""} e o teu Zoho Calendar ficaram ligados. Podes fechar esta janela.`, true);
     } catch (e) {
       await setTok(t.user_id, { last_error: String((e as Error).message || e).slice(0, 400) });
       return page("Não foi possível ligar", String((e as Error).message || e), false);
@@ -98,6 +99,33 @@ Deno.serve(async (req) => {
       await setTok(uid, { state_nonce: nonce, state_expires: new Date(Date.now() + 15 * 60000).toISOString() });
       const q = new URLSearchParams({ scope: SCOPES, client_id: c.mail_client_id, response_type: "code", access_type: "offline", prompt: "consent", redirect_uri: REDIRECT, state: nonce });
       return json({ url: `${DEFAULT_ACCOUNTS}/oauth/v2/auth?${q}` });
+    }
+    // a minha agenda (Zoho Calendar, só leitura): eventos de todos os meus calendários entre duas datas (AAAA-MM-DD)
+    if (body.action === "agenda") {
+      const t = await tok(uid);
+      if (!t?.refresh_token) return json({ connected: false, events: [] });
+      const access = await accessToken(uid, t, c);
+      const cal = String(t.accounts_server || DEFAULT_ACCOUNTS).replace("accounts.", "calendar.");
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(body.from) ? body.from : new Date().toISOString().slice(0, 10);
+      const to = /^\d{4}-\d{2}-\d{2}$/.test(body.to) ? body.to : from;
+      const H = { Authorization: `Zoho-oauthtoken ${access}` };
+      const cr = await fetch(`${cal}/api/v1/calendars`, { headers: H });
+      const cj = await cr.json().catch(() => ({}));
+      if (!cr.ok && (cr.status === 401 || /scope|OAUTH/i.test(JSON.stringify(cj).slice(0, 300)))) return json({ connected: true, needs_reconnect: true, events: [] });
+      if (!cr.ok) throw new Error(`Zoho Calendar respondeu ${cr.status}`);
+      const cals = (cj.calendars || []).filter((x: any) => x.include_infreebusy !== false || x.isdefault);
+      const range = JSON.stringify({ start: from.replaceAll("-", ""), end: to.replaceAll("-", "") });
+      const events: any[] = [];
+      for (const k of cals.slice(0, 12)) {
+        const r = await fetch(`${cal}/api/v1/calendars/${encodeURIComponent(k.uid)}/events?range=${encodeURIComponent(range)}`, { headers: H });
+        const j = await r.json().catch(() => ({}));
+        for (const e of j.events || []) {
+          if (e.isprivate && e.role === "attendee" && !e.title) continue;
+          events.push({ title: e.title || "(sem título)", start: e.dateandtime?.start || null, end: e.dateandtime?.end || null, allday: !!e.isallday, calendar: k.name || "", color: k.color || null, location: e.location || null, url: e.viewEventURL || null });
+        }
+      }
+      events.sort((a, b) => String(a.start).localeCompare(String(b.start)));
+      return json({ connected: true, events });
     }
     if (body.action === "disconnect") {
       await setTok(uid, { refresh_token: null, access_token: null, access_expires: null, account_id: null, email: null, connected_at: null });

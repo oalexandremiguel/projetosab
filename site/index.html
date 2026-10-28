@@ -786,6 +786,13 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .kc-cad{font-family:var(--mono);font-size:10.5px;color:var(--accent);margin-top:6px}
 .rv .rv-prog{height:3px;background:var(--card-2)}.rv .rv-prog i{display:block;height:100%;background:var(--accent);transition:width .2s}
 .rv-head{margin-bottom:10px}.rv-head b{font-size:16px;color:var(--text)}
+.ag{margin-bottom:14px}.ag-h{display:flex;align-items:center;gap:8px}.ag-h h3{margin:0}.ag-days{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px}
+.ag-lbl{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:4px}.ag-ev{display:flex;gap:10px;font-size:13.5px;padding:3px 0}.ag-t{flex:none;min-width:92px;color:var(--muted);font-variant-numeric:tabular-nums}
+@media (max-width:640px){.ag-days{grid-template-columns:1fr}}
+.td-list{display:grid;gap:10px}.td-card{padding:14px 16px}.td-h{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}.td-h h3{font-size:15px;line-height:1.35}
+.td-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.td-st{flex:none;max-width:170px}.td-more{margin-top:8px}.td-more summary{cursor:pointer;font-size:13px;color:var(--muted)}
+.td-sum{font-size:13.5px;line-height:1.5;margin-top:8px}.td-links{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+@media (max-width:640px){.td-h{flex-direction:column}.td-st{max-width:none;width:100%}}
 .rv-notes{background:var(--card-2);border-radius:10px;padding:8px 10px;font-size:12.5px;color:var(--muted);white-space:pre-wrap;max-height:110px;overflow:auto;margin-bottom:10px}
 .rv-dates{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.rv-dates input{flex:0 0 auto;width:auto}
 .row.rea .btn{flex:none}
@@ -1498,7 +1505,7 @@ function render(){
   if(!document.getElementById('view')) root.innerHTML = shell();
   updateNav(page); updateBell();
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
-                  clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id),
+                  clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id), concursos:viewConcursos,
                   marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:viewDocumentacao };
   let fn = views[page] || viewHoje;
   if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
@@ -1539,6 +1546,7 @@ function shell(){
         <a href="#/catalogo" data-p="catalogo">${icon('list')}<span class="lbl">Catálogo</span><span class="count" data-c="catalogo"></span></a>
         <a href="#/newsletters" data-p="newsletters">${icon('send')}<span class="lbl">Newsletters</span></a>
         <a href="#/envios" data-p="envios">${icon('mail')}<span class="lbl">Envios comerciais</span></a>
+        <a href="#/concursos" data-p="concursos">${icon('flag')}<span class="lbl">Concursos públicos</span></a>
         <a href="#/marketing" data-p="marketing">${icon('star')}<span class="lbl">Marketing</span></a>
         <a href="#/documentacao" data-p="documentacao">${icon('book')}<span class="lbl">Documentação</span></a>
         ${admin?`<div class="sep"></div>
@@ -1621,6 +1629,32 @@ function projectStats(){
 /* =====================================================================
    O MEU DIA
    ===================================================================== */
+/* ---------- a minha agenda (Zoho Calendar de cada pessoa, só leitura) ---------- */
+const ag = { day: null, data: null, loading: false, err: null };
+function agFmt(v){ const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/.exec(String(v || '')); if(!m) return { d: '', t: '' };
+  if(!m[4]) return { d: `${m[1]}-${m[2]}-${m[3]}`, t: '' };
+  const tz = /([+-]\d{4})$/.exec(String(v)); const dt = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00${tz ? tz[1].slice(0, 3) + ':' + tz[1].slice(3) : 'Z'}`);
+  return { d: dt.toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' }), t: dt.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' }) }; }
+function agLoad(){
+  const t = todayISO();
+  if(ag.loading || ag.day === t) return;
+  ag.loading = true; ag.day = t;
+  sb.functions.invoke('zoho-mail', { body: { action: 'agenda', from: t, to: addDays(t, 1) } })
+    .then(r => { if(r.error) throw r.error; if(r.data?.error) throw new Error(r.data.error); ag.data = r.data; ag.err = null; })
+    .catch(e => { ag.err = errMsg(e); ag.data = null; })
+    .finally(() => { ag.loading = false; if(route().page === 'hoje') render(); });
+}
+function agendaBox(){
+  agLoad();
+  const d = ag.data, t = todayISO(), tm = addDays(t, 1);
+  const head = `<div class="card ag"><div class="ag-h"><h3>${icon('cal')}A minha agenda</h3><span class="sp"></span><button class="link u" data-act="ag-refresh" style="font-size:12.5px">Atualizar</button></div>`;
+  if(!d){ return head + (ag.err ? `<div class="faint" style="font-size:13px">Não foi possível ler o calendário: ${esc(ag.err)}</div>` : '<div class="faint" style="font-size:13px">A ler o teu Zoho Calendar…</div>') + '</div>'; }
+  if(!d.connected || d.needs_reconnect) return head + `<div class="zm setup" style="margin:0">${icon('cal')}<span>${d.needs_reconnect ? 'Falta autorizar a leitura do teu calendário: volta a ligar a tua conta Zoho (é o mesmo botão do Zoho Mail; os envios continuam a funcionar).' : 'Liga a tua conta Zoho para veres aqui as tuas reuniões de hoje e de amanhã.'}</span><button class="btn sm primary" data-act="oc-zcon" style="margin-left:auto">Ligar o meu calendário</button></div></div>`;
+  const evs = (d.events || []).map(e => ({ ...e, s: agFmt(e.start), e2: agFmt(e.end) }));
+  const day = (iso, lbl) => { const list = evs.filter(e => e.allday ? (e.s.d <= iso && (e.e2.d || e.s.d) >= iso) : e.s.d === iso);
+    return `<div class="ag-day"><div class="ag-lbl">${lbl}</div>${list.length ? list.map(e => `<div class="ag-ev"><span class="ag-t">${e.allday ? 'Dia todo' : esc(e.s.t) + (e.e2.t ? '–' + esc(e.e2.t) : '')}</span><span class="ag-n">${e.url ? `<a class="u" href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.title)}</a>` : esc(e.title)}${e.location ? ` <span class="faint">· ${esc(e.location)}</span>` : ''}</span></div>`).join('') : '<div class="faint" style="font-size:13px">Sem eventos.</div>'}</div>`; };
+  return head + `<div class="ag-days">${day(t, 'Hoje')}${day(tm, 'Amanhã')}</div></div>`;
+}
 function viewHoje(){
   const t = todayISO(), wk = addDays(t,7), h = new Date().getHours();
   const greet = h < 5 ? 'Boa noite' : h < 13 ? 'Bom dia' : h < 20 ? 'Boa tarde' : 'Boa noite';
@@ -1684,6 +1718,7 @@ function viewHoje(){
     <button class="btn" data-act="new-task">${icon('plus')}Tarefa</button>
     <button class="btn primary" data-act="new-deal">${icon('plus')}Nova oportunidade</button></div>
   ${approvalsBox()}
+  ${agendaBox()}
   ${bookingBox()}
   ${rbBox()}
   ${projectStats()}
@@ -2243,7 +2278,7 @@ function viewFornecedores(){
 const TK_KIND = [['melhoria', 'Melhoria'], ['sugestao', 'Sugestão'], ['erro', 'Erro / algo não funciona'], ['pergunta', 'Dúvida']];
 const TK_STATUS = [['novo', 'Novo', 'warn'], ['em_analise', 'Em análise', 'info'], ['planeado', 'Planeado', 'info'], ['em_curso', 'Em curso', 'info'], ['feito', 'Feito', 'ok'], ['recusado', 'Não avança', 'danger']];
 const TK_PRIO = [['baixa', 'Baixa'], ['normal', 'Normal'], ['alta', 'Alta']];
-const TK_AREAS = ['Geral', 'O meu dia', 'Projetos', 'Tarefas', 'CRM', 'Comercial', 'Financeiro', 'Pagamentos e recebimentos', 'Tour', 'Catálogo', 'Marketing', 'Newsletters', 'Envios comerciais', 'Documentação', 'Equipa', 'Emails', 'Telemóvel / app', 'Outro'];
+const TK_AREAS = ['Geral', 'O meu dia', 'Projetos', 'Tarefas', 'CRM', 'Comercial', 'Financeiro', 'Pagamentos e recebimentos', 'Tour', 'Catálogo', 'Marketing', 'Newsletters', 'Envios comerciais', 'Concursos públicos', 'Documentação', 'Equipa', 'Emails', 'Telemóvel / app', 'Outro'];
 const tkOpen = x => !['feito', 'recusado'].includes(x.status);
 const tkSt = x => TK_STATUS.find(s => s[0] === x.status) || TK_STATUS[0];
 function ticketsView(){
@@ -6111,6 +6146,150 @@ function ocSigCard(){
   return ocSigOf(me.id) ? `<div class="zm ok" style="margin-top:8px">${icon('check')}<span>A tua assinatura está guardada e vai no fim de cada envio.</span><button class="link u" data-act="oc-sig" style="margin-left:auto;font-size:12.5px">Ver ou alterar</button></div>`
     : `<div class="zm setup" style="margin-top:8px">${icon('edit')}<span>Ainda sem assinatura nos envios: confirma a tua (logótipo, nome, cargo e telefone).</span><button class="btn sm primary" data-act="oc-sig" style="margin-left:auto">A minha assinatura</button></div>`;
 }
+/* =====================================================================
+   CONCURSOS PÚBLICOS · TED + Diário da República (dados abertos BASE)
+   Recolha diária pela função "tenders"; aqui: lista, estados, resumo e
+   contactos das entidades que compram serviços da nossa área.
+   ===================================================================== */
+const td = { list: null, contacts: null, sync: null, loading: false };
+const TD_STATUS = [['novo', 'Novo'], ['analisar', 'A analisar'], ['concorrer', 'Vamos concorrer'], ['submetido', 'Proposta entregue'], ['ganho', 'Ganho'], ['perdido', 'Perdido'], ['nao_interessa', 'Não interessa']];
+const TD_CHIP = { novo: 'warn', analisar: 'info', concorrer: 'ok', submetido: 'ok', ganho: 'ok', perdido: 'danger', nao_interessa: '' };
+const TD_KIND = { aberto: 'Concurso', alteracao: 'Alteração', adjudicacao: 'Adjudicação', outro: 'Outro' };
+const tdKey = t => t.buyer_nif ? 'nif:' + t.buyer_nif : 'nome:' + norm(t.buyer_name || '');
+const tdVenue = n => /(teatro|cine|coliseu|audit[oó]rio|casa da m[uú]sica|centro cultural|centro de artes|culturgest|f[aá]brica de arte|sala de espet)/i.test(n || '');
+async function tdLoad(){
+  td.loading = true;
+  try{
+    const [a, b, s] = await Promise.all([
+      fetchAllRows(() => sb.from('tenders').select('*').order('published_on', { ascending: false }).order('id')),
+      sb.from('tender_contacts').select('*'),
+      sb.functions.invoke('tenders', { body: { action: 'status' } }).catch(() => ({ data: null })),
+    ]);
+    if(b.error) throw b.error;
+    td.list = a || []; td.contacts = b.data || []; td.sync = s?.data || null;
+  } finally { td.loading = false; }
+}
+function tdOpen(t){ return ['aberto', 'alteracao'].includes(t.kind) && t.deadline && t.deadline >= todayISO(); }
+function tdLeft(t){ if(!t.deadline) return ''; const n = daysBetween(todayISO(), t.deadline); return n < 0 ? '<span class="chip">Prazo terminado</span>' : `<span class="chip ${n <= 5 ? 'danger' : n <= 10 ? 'warn' : ''}">${icon('cal')}${n === 0 ? 'Termina hoje' : n === 1 ? 'Termina amanhã' : `Faltam ${n} dias`}</span>`; }
+function viewConcursos(){
+  if(!td.list){
+    if(!td.loading) tdLoad().then(() => { if(route().page === 'concursos') render(); }).catch(e => { td.list = []; td.contacts = []; toast(errMsg(e), 'error'); render(); });
+    return `<div class="top"><div><h1>Concursos públicos</h1></div></div><div class="card"><div class="empty">A carregar…</div></div>`;
+  }
+  const ui = state.ui, tab = ui.tdTab || 'concursos';
+  const top = `<div class="top"><div><h1>Concursos públicos</h1><div class="sub">Concursos da nossa área (eventos, espetáculos, artistas, som/luz/vídeo, audiovisual, comunicação), recolhidos todos os dias do TED (UE) e do Diário da República.</div></div><span class="sp"></span>
+    <button class="btn" data-act="td-sync">${icon('refresh')}Procurar agora</button></div>
+    <div class="bar">${seg('tdTab', [['concursos', 'Concursos'], ['contactos', 'Contactos das entidades']])}</div>`;
+  return top + (tab === 'contactos' ? tdContactsView() : tdListView());
+}
+function tdListView(){
+  const ui = state.ui, f = ui.tdF || 'abertos', q = norm(ui.tdQ || '');
+  let list = td.list.filter(t => t.kind !== 'adjudicacao');
+  const open = list.filter(tdOpen);
+  if(f === 'abertos') list = open.filter(t => t.status !== 'nao_interessa');
+  else if(f === 'trabalho') list = list.filter(t => ['analisar', 'concorrer', 'submetido'].includes(t.status));
+  else if(f === 'fechados') list = list.filter(t => !tdOpen(t) || ['ganho', 'perdido', 'nao_interessa'].includes(t.status));
+  if(q) list = list.filter(t => norm(`${t.title} ${t.buyer_name || ''} ${t.match || ''} ${t.description || ''}`).includes(q));
+  if(f === 'abertos') list.sort((a, b) => String(a.deadline).localeCompare(String(b.deadline)));
+  const s = td.sync;
+  return `<div class="kpis">
+      <div class="kpi hl"><span>Abertos agora</span><strong>${open.length}</strong><small class="fk">com prazo de propostas a decorrer</small></div>
+      <div class="kpi"><span>Novos por analisar</span><strong>${open.filter(t => t.status === 'novo').length}</strong></div>
+      <div class="kpi"><span>A trabalhar</span><strong>${td.list.filter(t => ['analisar', 'concorrer', 'submetido'].includes(t.status)).length}</strong></div>
+      <div class="kpi"><span>Última procura</span><strong style="font-size:15px">${s?.last_run_at ? esc(fmtShort(s.last_run_at)) + ' ' + esc(String(new Date(s.last_run_at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }))) : '—'}</strong>${s?.last_error ? `<small class="fk" style="color:var(--danger)">${esc(s.last_error)}</small>` : ''}</div>
+    </div>
+    <div class="bar">${seg('tdF', [['abertos', 'Abertos'], ['trabalho', 'A trabalhar'], ['fechados', 'Fechados'], ['todos', 'Todos']])}
+      <label class="search">${icon('search')}<input id="tdQ" data-ui="tdQ" placeholder="Procurar por entidade, tema…" value="${esc(ui.tdQ || '')}"></label></div>
+    ${list.length ? `<div class="td-list">${list.slice(0, 200).map(tdCard).join('')}</div>` : `<div class="card"><div class="empty">${td.list.length ? 'Nenhum concurso neste filtro.' : 'Ainda não há concursos recolhidos. Carrega em "Procurar agora".'}</div></div>`}
+    <p class="faint" style="font-size:12.5px;margin-top:12px">O TED é atualizado todos os dias. Os anúncios do Diário da República vêm dos dados abertos do portal BASE, que são atualizados pelo Estado de alguns em alguns dias: um anúncio novo do DR pode demorar a aparecer aqui. As peças do procedimento (programa e caderno de encargos, com os documentos a apresentar) abrem na plataforma da entidade.</p>`;
+}
+function tdCard(t){
+  const src = t.source === 'ted' ? 'TED' : 'Diário da República';
+  return `<div class="card td-card">
+    <div class="td-h"><div style="min-width:0"><div class="faint" style="font-size:12.5px">${esc(t.buyer_name || '—')} · ${esc(src)}${t.published_on ? ' · publicado a ' + esc(fmtShort(t.published_on)) : ''}</div>
+      <h3 style="margin:2px 0 6px">${esc(t.title || '—')}</h3>
+      <div class="td-chips">${tdLeft(t)}${t.kind !== 'aberto' ? `<span class="chip">${esc(TD_KIND[t.kind] || t.kind)}</span>` : ''}${t.base_price ? `<span class="chip">${eur(t.base_price)} s/ IVA</span>` : ''}${t.match ? `<span class="chip info">${esc(t.match)}</span>` : ''}${t.procedure ? `<span class="faint" style="font-size:12.5px">${esc(t.procedure)}</span>` : ''}</div></div>
+      <select class="td-st" data-td-status="${t.id}" aria-label="Estado">${TD_STATUS.map(([v, l]) => `<option value="${v}" ${t.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <details class="td-more"><summary>Resumo e links</summary>
+      <div class="td-sum">${esc(t.summary || '').replace(/\n/g, '<br>')}</div>
+      ${t.notes ? `<div class="rv-notes" style="margin-top:8px">${esc(t.notes)}</div>` : ''}
+      <div class="td-links">${t.docs_url ? `<a class="btn sm primary" href="${esc(t.docs_url)}" target="_blank" rel="noopener">${icon('download')}Peças do procedimento</a>` : ''}${t.submit_url ? `<a class="btn sm" href="${esc(t.submit_url)}" target="_blank" rel="noopener">${icon('ext')}Plataforma (${esc(String(t.submit_url).replace(/^https?:\/\/(www\.)?/, '').split('/')[0])})</a>` : ''}${t.notice_url ? `<a class="btn sm ghost" href="${esc(t.notice_url)}" target="_blank" rel="noopener">${icon('doc')}Anúncio</a>` : ''}
+        <button class="btn sm ghost" data-act="td-edit" data-id="${t.id}">${icon('edit')}Resumo e notas</button>${t.buyer_email ? `<span class="faint" style="font-size:12.5px">Contratação: ${esc(t.buyer_email)}</span>` : ''}</div>
+    </details></div>`;
+}
+/* ---------- contactos das entidades compradoras ---------- */
+function tdBuyers(){
+  const byName = new Map(); td.list.forEach(t => { if(t.buyer_nif && t.buyer_name) byName.set(norm(t.buyer_name), t.buyer_nif); });
+  const map = new Map();
+  for(const t of td.list){
+    if(!t.buyer_name) continue;
+    const nif = t.buyer_nif || byName.get(norm(t.buyer_name)) || null;
+    const key = nif ? 'nif:' + nif : 'nome:' + norm(t.buyer_name);
+    const b = map.get(key) || map.set(key, { key, name: t.buyer_name, nif, emails: new Set(), n: 0, total: 0, last: '', areas: new Set(), titles: [] }).get(key);
+    b.n++; b.total += num(t.base_price); if(t.buyer_email) b.emails.add(String(t.buyer_email).toLowerCase()); if(t.match) b.areas.add(t.match);
+    if(String(t.published_on || '') > b.last) b.last = t.published_on || ''; if(b.titles.length < 3) b.titles.push(t.title);
+  }
+  const saved = new Map((td.contacts || []).map(c => [c.key, c]));
+  return [...map.values()].map(b => {
+    const c = saved.get(b.key) || null;
+    const cli = state.clients.find(x => (b.nif && x.nif && String(x.nif).replace(/\D/g, '') === b.nif) || norm(x.name) === norm(b.name)) || (c?.client_id ? byId('clients', c.client_id) : null);
+    return { ...b, c, cli, email: c?.email || [...b.emails][0] || cli?.email || '', icp: c?.icp || cli?.icp || (tdVenue(b.name) ? 'icp4' : 'icp1') };
+  }).sort((a, b) => b.n - a.n || b.total - a.total);
+}
+function tdContactsView(){
+  const ui = state.ui, f = ui.tdCf || 'novos', q = norm(ui.tdCq || '');
+  const all = tdBuyers();
+  let list = all;
+  if(f === 'novos') list = list.filter(b => !b.cli && b.c?.status !== 'ignorado' && b.c?.status !== 'adicionado');
+  else if(f === 'crm') list = list.filter(b => b.cli || b.c?.status === 'adicionado');
+  else if(f === 'ignorados') list = list.filter(b => b.c?.status === 'ignorado');
+  if(q) list = list.filter(b => norm(`${b.name} ${b.email} ${[...b.areas].join(' ')}`).includes(q));
+  return `<p class="muted" style="font-size:13.5px;margin:0 0 10px">Entidades públicas que abriram ou adjudicaram concursos da nossa área: quem compra, quanto e o quê. Edita os dados de contacto e adiciona ao CRM no ICP certo (por defeito, ICP 1 · Entidades Públicas; teatros, cineteatros e auditórios sugerem ICP 4). O email de contratação serve para o concurso; para apresentar os serviços, o melhor contacto é o pelouro da cultura ou dos eventos. Durante um concurso aberto, as perguntas sobre ele fazem-se só na plataforma.</p>
+    <div class="bar">${seg('tdCf', [['novos', `Fora do CRM (${all.filter(b => !b.cli && !b.c?.status?.match(/ignorado|adicionado/)).length})`], ['crm', 'Já no CRM'], ['ignorados', 'Ignorados'], ['todos', 'Todos']])}
+      <label class="search">${icon('search')}<input id="tdCq" data-ui="tdCq" placeholder="Procurar entidade…" value="${esc(ui.tdCq || '')}"></label></div>
+    ${list.length ? `<div class="card"><div class="rows">${list.slice(0, 300).map(b => `<div class="row">
+      <div class="t"><b>${esc(b.name)}</b>${b.nif ? ` <span class="faint" style="font-size:12px">NIF ${esc(b.nif)}</span>` : ''}
+        <div class="s">${b.n} concurso${b.n === 1 ? '' : 's'}${b.total ? ` · ${eur(b.total)} em preço base` : ''}${b.last ? ` · último a ${esc(fmtShort(b.last))}` : ''}${b.areas.size ? ` · ${esc([...b.areas].slice(0, 3).join(', '))}` : ''}</div>
+        <div class="s">${b.email ? esc(b.email) : '<span class="faint">sem email</span>'}${b.c?.phone ? ` · ${esc(b.c.phone)}` : ''}${b.c?.contact_name ? ` · ${esc(b.c.contact_name)}` : ''}${b.c?.website ? ` · <a class="u" href="${esc(b.c.website)}" target="_blank" rel="noopener">site</a>` : ''}</div></div>
+      <span class="chip">${esc((ICPS.find(x => x[0] === b.icp) || ['', ''])[1].split(' · ')[0])}</span>
+      ${b.cli ? `<a class="btn sm" href="#/cliente/${b.cli.id}">${icon('building')}No CRM</a>` : ''}
+      <button class="btn sm ghost" data-act="tdc-edit" data-key="${esc(b.key)}">${icon('edit')}Editar</button>
+      ${b.cli ? `<button class="btn sm" data-act="tdc-add" data-key="${esc(b.key)}" title="Atualizar ICP e contactos da entidade no CRM">${icon('refresh')}Atualizar no CRM</button>` : `<button class="btn sm primary" data-act="tdc-add" data-key="${esc(b.key)}">${icon('plus')}Adicionar ao CRM</button>`}
+      ${b.c?.status === 'ignorado' ? `<button class="btn sm ghost" data-act="tdc-ign" data-key="${esc(b.key)}" data-v="novo">Voltar a mostrar</button>` : b.cli ? '' : `<button class="btn sm ghost" data-act="tdc-ign" data-key="${esc(b.key)}" data-v="ignorado">Ignorar</button>`}
+    </div>`).join('')}</div></div>` : '<div class="card"><div class="empty">Nenhuma entidade neste filtro.</div></div>'}`;
+}
+async function tdcSave(b, patch){
+  const row = { key: b.key, name: b.name, nif: b.nif || null, ...patch, updated_by: me.id, updated_at: new Date().toISOString() };
+  const { data, error } = await sb.from('tender_contacts').upsert(row, { onConflict: 'key' }).select().single();
+  if(error) throw error;
+  const i = td.contacts.findIndex(x => x.key === data.key); if(i >= 0) td.contacts[i] = data; else td.contacts.push(data);
+  render(); return data;
+}
+const TD_ACTIONS = {
+  'td-sync': (d, el) => { el.disabled = true; el.textContent = 'A procurar… (pode levar 1 a 2 minutos)';
+    sb.functions.invoke('tenders', { body: { action: 'sync' } }).then(async r => { if(r.error) throw r.error; await tdLoad(); render(); toast(r.data?.added ? `${r.data.added} anúncio${r.data.added === 1 ? '' : 's'} novo${r.data.added === 1 ? '' : 's'}.` : 'Sem anúncios novos.'); })
+      .catch(e => { toast(errMsg(e), 'error'); el.disabled = false; render(); }); },
+  'td-edit': d => { const t = td.list.find(x => x.id === d.id); if(!t) return;
+    openForm({ title: 'Resumo e notas do concurso', values: { summary: t.summary || '', notes: t.notes || '' }, fields: [
+      { name: 'summary', label: 'Resumo (o que é pedido, documentos a apresentar, prazos)', type: 'textarea', rows: 10 },
+      { name: 'notes', label: 'Notas internas', type: 'textarea', rows: 4, placeholder: 'Ex.: pedir declaração de não dívida; visitar o local; dúvidas a colocar na plataforma até…' }],
+      onSubmit: async v => { const { data, error } = await sb.from('tenders').update({ summary: v.summary || null, notes: v.notes || null, updated_at: new Date().toISOString() }).eq('id', t.id).select().single(); if(error) throw error; Object.assign(t, data); render(); } }); },
+  'tdc-edit': d => { const b = tdBuyers().find(x => x.key === d.key); if(!b) return;
+    openForm({ title: b.name, values: { email: b.email, phone: b.c?.phone || b.cli?.phone || '', contact_name: b.c?.contact_name || '', website: b.c?.website || '', icp: b.icp, notes: b.c?.notes || '' }, fields: [
+      { name: 'email', label: 'Email', type: 'email', half: true }, { name: 'phone', label: 'Telefone', half: true },
+      { name: 'contact_name', label: 'Pessoa de contacto', half: true, placeholder: 'Ex.: vereação da cultura' }, { name: 'website', label: 'Site', half: true, placeholder: 'https://' },
+      { name: 'icp', label: 'ICP', type: 'select', options: ICPS }, { name: 'notes', label: 'Notas', type: 'textarea', rows: 3 }],
+      onSubmit: v => tdcSave(b, { email: v.email || null, phone: v.phone || null, contact_name: v.contact_name || null, website: v.website || null, icp: v.icp || null, notes: v.notes || null, status: b.c?.status || 'novo' }) }); },
+  'tdc-ign': d => { const b = tdBuyers().find(x => x.key === d.key); if(b) act(() => tdcSave(b, { status: d.v }), d.v === 'ignorado' ? 'Entidade ignorada.' : 'Entidade de volta à lista.'); },
+  'tdc-add': d => { const b = tdBuyers().find(x => x.key === d.key); if(!b) return;
+    act(async () => {
+      let cli = b.cli;
+      if(cli){ const patch = { icp: b.icp }; if(!cli.email && b.email) patch.email = b.email; if(!cli.phone && b.c?.phone) patch.phone = b.c.phone; if(!cli.nif && b.nif) patch.nif = b.nif; cli = await save('clients', patch, cli.id); }
+      else cli = await save('clients', { name: b.name, nif: b.nif || null, email: b.email || null, phone: b.c?.phone || null, client_type: 'Setor público', icp: b.icp, notes: ['Origem: concursos públicos (' + b.n + ' concurso' + (b.n === 1 ? '' : 's') + ' da nossa área).', b.c?.contact_name ? 'Contacto: ' + b.c.contact_name : '', b.c?.website ? 'Site: ' + b.c.website : '', b.c?.notes || ''].filter(Boolean).join('\n'), created_by: me.id });
+      await tdcSave(b, { status: 'adicionado', client_id: cli.id, icp: b.icp });
+    }, b.cli ? 'Entidade atualizada no CRM.' : 'Entidade adicionada ao CRM.'); },
+};
+
 function viewEnvios(){
   if(!oc.list){
     ocLoad().then(() => { if(route().page === 'envios') render(); }).catch(e => toast(errMsg(e), 'error'));
@@ -10511,7 +10690,7 @@ const ACTIONS = {
     }, 'Contactos eliminados.');
   },
 };
-Object.assign(ACTIONS, OC_ACTIONS);
+Object.assign(ACTIONS, OC_ACTIONS, TD_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
 document.addEventListener('click', e => {
   if(e.target.closest('[data-closedlg]')) document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); });
   const el = e.target.closest('[data-act]');
@@ -10533,6 +10712,11 @@ document.addEventListener('change', e => {
   if(el.dataset.catrider){ const f = el.files[0]; act(() => catRiderUpload(el.dataset.catrider, f)); el.value = ''; return; }
   if(el.dataset.catphotos){ const files = el.files; act(() => catPhotosUpload(el.dataset.catphotos, files), 'Fotografias carregadas.'); el.value = ''; return; }
   if(el.dataset.docupload !== undefined){ const f = el.files[0]; el.value = ''; if(f) act(() => docUpload(f), 'Documento carregado.'); return; }
+  if(el.dataset.tdStatus){
+    const t = (td.list || []).find(x => x.id === el.dataset.tdStatus); if(!t) return;
+    const st = el.value; act(async () => { const { data, error } = await sb.from('tenders').update({ status: st, owner_id: t.owner_id || me.id, updated_at: new Date().toISOString() }).eq('id', t.id).select().single(); if(error) throw error; Object.assign(t, data); render(); }, 'Estado do concurso atualizado.');
+    return;
+  }
   if(el.dataset.tkStatus){
     const x = byId('tickets', el.dataset.tkStatus); if(!x) return;
     const st = el.value; act(() => save('tickets', { status: st, done_at: ['feito', 'recusado'].includes(st) ? (x.done_at || new Date().toISOString()) : null, updated_at: new Date().toISOString() }, x.id), 'Estado do ticket atualizado.');
