@@ -133,6 +133,21 @@ const DAY = 864e5;
 const AUTO_RE = /(fora do escrit[oó]rio|aus[eê]ncia|ausente|out of (the )?office|automatic reply|resposta autom[aá]tica|auto.?reply|autoresponder|f[eé]rias|vacation)/i;
 // respostas automáticas pelo conteúdo (ex.: "O seu e-mail foi rececionado… vai ser objeto do devido tratamento")
 const AUTO_BODY = /(mensagem (gerada )?autom[aá]tica|resposta autom[aá]tica|email autom[aá]tico|n[aã]o responda a (este|esta)|do not reply|this is an automated|foi rece[cp]ionad[oa]|objeto do devido tratamento|automatically generated|estarei ausente|encontro-me ausente|i am (currently )?out of)/i;
+// recibos de leitura ("Lida:", "Not read:", "foi eliminada sem ser lida"): não são respostas
+const RECEIPT = /^\s*(not read|read|lida|lido|n[aã]o lida|n[aã]o lido|le[ií]do|lu|gelesen)\s*:/i;
+const RECEIPT_BODY = /(eliminada sem ser lida|foi lida em|was deleted without being read|was read on)/i;
+// a resposta tem de ser ao email do envio (mesmo assunto, com "RE:"), e não a outra conversa com a mesma pessoa
+const subjWords = (s: string) => new Set(String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[{][a-z_]+[}]/g, " ")
+  .replace(/^\s*((re|res|fw|fwd|enc|reenc|aw|wg|tr)\s*:\s*)+/i, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 2));
+function aboutCampaign(subj: string, c: any) {
+  const R = subjWords(subj);
+  if (!R.size) return true; // assunto vazio: conta (há quem responda sem assunto)
+  return [c?.subject, c?.followup_subject].filter(Boolean).some((cs: string) => {
+    const C = subjWords(cs); if (!C.size) return false;
+    let n = 0; C.forEach((w) => { if (R.has(w)) n++; });
+    return n / C.size >= 0.6;
+  });
+}
 const BOUNCE_FROM = /(mailer-daemon|postmaster|mail delivery)/i;
 const BOUNCE_SUBJ = /(undeliver|n[aã]o (foi )?entregue|delivery (status|failure)|failure notice|returned mail|falha na entrega|mail delivery failed)/i;
 const OPTOUT_RE = /\bremov(er|a|am)\b|unsubscribe|n[aã]o (quero|pretendo|desejo) (voltar a )?receber/i;
@@ -249,11 +264,14 @@ async function checkReplies(owner: string, force = false) {
         // a pessoa pode responder de outro endereço da mesma empresa (ex.: enviado para @adecco.com, resposta de @adeccogroup.com)
         const r = byEmail.get(from) || sameperson(from, watch);
         if (!r || r.outcome || t <= new Date(r.sent_at).getTime()) continue;
+        if (RECEIPT.test(subj) || RECEIPT_BODY.test(sum.slice(0, 400))) continue;
         // respostas automáticas (ausente, férias, "o seu email foi rececionado"): contam à parte e não param o follow-up
         if (AUTO_RE.test(subj) || AUTO_BODY.test(sum.slice(0, 400))) {
           if (!r.auto_reply_at) { await admin.from("outreach_recipients").update({ auto_reply_at: new Date(t).toISOString(), auto_reply_subject: subj.slice(0, 300) }).eq("id", r.id); r.auto_reply_at = new Date(t).toISOString(); log.push(`automática: ${from}`); }
           continue;
         }
+        // outra conversa com a mesma pessoa (assunto diferente do envio): não é resposta ao envio
+        if (!aboutCampaign(subj, cById.get(r.campaign_id))) continue;
         const c: any = cById.get(r.campaign_id), snippet = sum.slice(0, 400);
         if (OPTOUT_RE.test(subj + " " + sum.slice(0, 300))) {
           for (const e of new Set([from, String(r.email).toLowerCase().trim()]))
