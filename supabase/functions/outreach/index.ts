@@ -43,6 +43,8 @@ const SIG = "\u0000ASSINATURA\u0000";
 // medição de aberturas e cliques: imagem invisível + links que passam por projetosab.areandbe.pt/t
 const TRACK = "https://projetosab.areandbe.pt/t";
 const decAmp = (s: string) => s.replace(/&amp;/g, "&");
+// link de destino em base64url, no caminho (sem "?", para o Netlify não lhe acrescentar nada)
+const b64u = (s: string) => { let b = ""; for (const x of new TextEncoder().encode(s)) b += String.fromCharCode(x); return btoa(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 // sig: HTML da assinatura do Zoho Mail de quem envia; sem ela, usa nome + Are&Be
 // track: código do destinatário (só nos envios a sério; o teste não é medido)
 function render(c: any, r: any, senderName: string, sig?: string | null, track?: string | null) {
@@ -50,11 +52,11 @@ function render(c: any, r: any, senderName: string, sig?: string | null, track?:
   let body = fill(c.body || "", vars);
   let html = htmlOfMd(body);
   // só os links do texto (a assinatura entra depois e fica como está)
-  if (track) html = html.replace(/href="(https?:\/\/[^"]+)"/g, (_m, u) => `href="${TRACK}?k=c&amp;t=${track}&amp;u=${encodeURIComponent(decAmp(u))}"`);
+  if (track) html = html.replace(/href="(https?:\/\/[^"]+)"/g, (_m, u) => `href="${TRACK}/c/${track}/${b64u(decAmp(u))}"`);
   if (sig) html = html.replace(new RegExp(`<span[^>]*>${SIG}</span>`, "g"), `</div><div class="arebe-sig">${sig}</div><div class="arebe-mail" style="${MAIL_TXT}">`).split(SIG).join(sig);
   // frase para sair: depois da assinatura, pequena e a cinza (legível, sem parecer escondida)
   const optout = c.include_optout ? `<div style="margin-top:18px;font-family:Arial,Helvetica,sans-serif;font-size:8pt;line-height:1.4;color:#8c8c8c">${esc(OPTOUT_LINE)}</div>` : "";
-  const pixel = track ? `<img src="${TRACK}?k=o&amp;t=${track}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0">` : "";
+  const pixel = track ? `<img src="${TRACK}/o/${track}.gif" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;opacity:0">` : "";
   return { subject: fill(c.subject || "", vars).trim(), html: `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${html}</div>${optout}${pixel}` };
 }
 
