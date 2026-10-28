@@ -403,11 +403,14 @@ async function tick() {
         log.push(`${c.name}: enviado para ${r.email}`);
       } catch (e) {
         const m = String((e as Error).message || e).slice(0, 400);
-        await admin.from("outreach_recipients").update({ status: e instanceof AuthErr ? "pendente" : "erro", error: e instanceof AuthErr ? null : m, claimed_at: null }).eq("id", r.id);
+        // falha de ligação ao Zoho (o pedido nem chegou): volta a pendente e tenta no próximo intervalo
+        const transient = /error sending request|connection (reset|refused|closed)|timed? ?out|os error/i.test(m);
+        const retry = e instanceof AuthErr || transient;
+        await admin.from("outreach_recipients").update({ status: retry ? "pendente" : "erro", error: retry ? null : m, claimed_at: null }).eq("id", r.id);
         await admin.from("outreach_campaigns").update({ last_sent_at: new Date().toISOString(), last_error: m }).eq("id", c.id);
-        // sessão do Zoho em baixo, ou 3 erros seguidos: pausa e avisa
-        const { data: lastRows } = await admin.from("outreach_recipients").select("status").eq("campaign_id", c.id).in("status", ["enviado", "erro"]).order("updated_at", { ascending: false }).limit(3);
-        if (e instanceof AuthErr || ((lastRows || []).length === 3 && lastRows!.every((x: any) => x.status === "erro"))) {
+        // sessão do Zoho em baixo, ou 3 erros de envio seguidos (as devoluções não contam): pausa e avisa
+        const { data: lastRows } = await admin.from("outreach_recipients").select("status,error").eq("campaign_id", c.id).in("status", ["enviado", "erro"]).or("error.is.null,error.not.like.Email devolvido*").order("updated_at", { ascending: false }).limit(3);
+        if (e instanceof AuthErr || (!transient && (lastRows || []).length === 3 && lastRows!.every((x: any) => x.status === "erro"))) {
           await admin.from("outreach_campaigns").update({ status: "pausado" }).eq("id", c.id);
           await notify(owner, `Envio "${c.name}" em pausa`, m, `#/envio/${c.id}`);
         }
