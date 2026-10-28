@@ -24,14 +24,17 @@ const CPV_NAMES: Record<string, string> = {
 // palavras-chave (apanham concursos com CPV genérico, ex. "serviços recreativos")
 const KW = /(espet[aá]culo|concerto|festival|festas? (de|do|da|populares|concelhias|da cidade)|\bevento|anima[cç][aã]o (musical|cultural|de rua)|artistas?\b|\bm[uú]sicos?\b|som e (luz|ilumina)|sonoriza[cç][aã]o|ilumina[cç][aã]o c[eé]nica|\bpalco|r[eé]veillon|passagem de ano|streaming|transmiss[aã]o em direto|stand.?up|com[eé]dia|\bdj\b|programa[cç][aã]o cultural|marchas populares|feira medieval|natal (na|em)|arraial)/i;
 // coisas que não são da área mesmo com palavras parecidas
-const NOT = /(empreitada|constru[cç][aã]o|requalifica|repara[cç][aã]o|pavimenta|seguro|combust[ií]vel|refei[cç][oõ]es|limpeza urbana|res[ií]duos|casino|jogos de fortuna|ilumina[cç][aã]o p[uú]blica)/i;
+const NOT = /(empreitada|constru[cç][aã]o|requalifica|repara[cç][aã]o|pavimenta|seguro|combust[ií]vel|refei[cç][oõ]es|res[ií]duos|casino|jogos de fortuna|ilumina[cç][aã]o p[uú]blica|merchandising|impress[aã]o)/i;
+// fora da área mesmo com CPV de eventos (ex.: limpeza, vigilância ou sanitários "de eventos")
+const NEVER = /(limpeza|higieniza|vigil[aâ]ncia|seguran[cç]a (humana|privada|e vigil)|sanit[aá]rios|alojamento|relva|compostagem|conserva[cç][aã]o e restauro|restauro|eletricista|ilumina[cç][oõ]es (festivas|de natal)|concess[aã]o de uso privado|transporte de passageiros|refei[cç][oõ]es|catering)/i;
 
 const cpvMatch = (codes: string[]) => codes.some((c) => CPV_PREFIX.some((p) => String(c).replace(/\D/g, "").startsWith(p)));
 const cpvLabel = (codes: string[]) => { for (const c of codes) { const d = String(c).replace(/\D/g, ""); const p = CPV_PREFIX.find((x) => d.startsWith(x)); if (p) return CPV_NAMES[p]; } return null; };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const dmy = (s: string) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(s || "")); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
 const tdate = (s: unknown) => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(s || "")); return m ? m[1] : null; };
-const por = (v: any) => (v ? (Array.isArray(v) ? v[0] : (v.por?.[0] ?? v.por ?? v.eng?.[0] ?? Object.values(v)[0])) : null);
+// campos multilíngua do TED: { por: "texto" } ou { por: ["texto"] }
+const por = (v: any) => { if (!v) return null; if (Array.isArray(v)) return v[0] ?? null; if (typeof v !== "object") return v; const x = v.por ?? v.eng ?? Object.values(v)[0]; return Array.isArray(x) ? (x[0] ?? null) : (x ?? null); };
 const first = (v: any) => (Array.isArray(v) ? v[0] : v) ?? null;
 const UNIT: Record<string, string> = { MONTH: "meses", DAY: "dias", YEAR: "anos", WEEK: "semanas" };
 
@@ -82,7 +85,7 @@ async function ted(since: string, log: string[]) {
         notice_url: `https://ted.europa.eu/pt/notice/-/detail/${n["publication-number"]}`,
       };
       t.match = cpvLabel(t.cpvs) || "Palavra-chave";
-      if (NOT.test(t.title) && !cpvMatch(t.cpvs)) continue;
+      if ((NOT.test(t.title) && !cpvMatch(t.cpvs)) || NEVER.test(t.title)) continue;
       t.summary = summarize(t);
       rows.push(t);
     }
@@ -135,7 +138,7 @@ async function dr(prev: string | null, log: string[], force = false) {
     const txt = `${a.descricaoAnuncio || ""} ${(a.Lotes || []).join(" ")}`;
     const tipos = (a.tiposContrato || []).join(", ");
     const byCpv = cpvMatch(cpvs), byKw = KW.test(txt) && !NOT.test(txt) && !/empreitada/i.test(tipos);
-    if (!byCpv && !byKw) continue;
+    if ((!byCpv && !byKw) || NEVER.test(String(a.descricaoAnuncio || ""))) continue;
     const t: any = {
       source: "dr", ext_id: String(a.IdIncm || a.nAnuncio), kind: /altera/i.test(acto) ? "alteracao" : "aberto",
       title: String(a.descricaoAnuncio || "").slice(0, 500), buyer_name: a.designacaoEntidade || null, buyer_nif: a.nifEntidade || null,

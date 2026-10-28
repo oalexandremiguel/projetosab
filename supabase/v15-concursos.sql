@@ -70,3 +70,7 @@ create policy tenders_member on public.tenders for all using (public.is_member()
 drop policy if exists tender_contacts_member on public.tender_contacts;
 create policy tender_contacts_member on public.tender_contacts for all using (public.is_member()) with check (public.is_member());
 -- tender_sync: sem políticas (só a função, com a chave de serviço)
+
+-- recolha diária (pg_cron, criada a 28/10/2026): todos os dias às 06:17 UTC
+-- select cron.schedule('tenders-daily', '17 6 * * *', $$ select net.http_post(url := 'https://frnpnrfmcifsicvggkoz.supabase.co/functions/v1/tenders', body := '{}'::jsonb,
+--   headers := jsonb_build_object('Content-Type','application/json','x-tenders-secret',(select hook_secret::text from public.tender_sync where id=1)), timeout_milliseconds := 150000) $$);
