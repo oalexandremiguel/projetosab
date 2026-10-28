@@ -165,11 +165,42 @@ async function upsert(rows: any[]) {
     added += ids.filter((k) => !known.has(k)).length;
     // não apaga o estado, as notas nem o resumo editado por quem trabalha o concurso
     const fresh = chunk.filter((r) => !known.has(`${r.source}:${r.ext_id}`));
-    const old = chunk.filter((r) => known.has(`${r.source}:${r.ext_id}`)).map(({ summary: _s, ...r }) => ({ ...r, updated_at: new Date().toISOString() }));
+    const old = chunk.filter((r) => known.has(`${r.source}:${r.ext_id}`)).map(({ summary: _s, ...r }) => ({ ...Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== undefined)), updated_at: new Date().toISOString() }));
     if (fresh.length) { const { error } = await admin.from("tenders").insert(fresh); if (error) throw new Error(error.message); }
     for (const r of old) await admin.from("tenders").update(r).eq("source", r.source).eq("ext_id", r.ext_id);
   }
   return added;
+}
+
+/* ---------- o mesmo concurso no TED e no Diário da República: fica um só ---------- */
+const STOP = new Set(["de", "da", "do", "das", "dos", "e", "a", "o", "para", "em", "no", "na", "com", "por", "aquisicao", "servicos", "servico", "prestacao", "contratacao", "procedimento", "concurso", "publico", "municipio", "lote", "lotes"]);
+const words = (s: string) => new Set(String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 2 && !STOP.has(w)));
+const sim = (a: string, b: string) => { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let n = 0; A.forEach((w) => { if (B.has(w)) n++; }); return n / Math.min(A.size, B.size); };
+const near = (a: string | null, b: string | null) => !!a && !!b && Math.abs(Date.parse(a) - Date.parse(b)) <= 2 * 864e5;
+async function dedupe(log: string[]) {
+  const since = `${new Date().getFullYear()}-01-01`;
+  const { data: all } = await admin.from("tenders").select("*").is("dup_of", null).in("kind", ["aberto", "alteracao"]).gte("published_on", since).limit(5000);
+  const ted = (all || []).filter((t: any) => t.source === "ted"), drs = (all || []).filter((t: any) => t.source === "dr");
+  let n = 0;
+  for (const t of ted) {
+    const cands = drs.filter((d: any) => !d.dup_of && near(d.deadline, t.deadline) && sim(d.buyer_name, t.buyer_name) >= 0.6 && sim(d.title, `${t.title} ${t.description || ""}`) >= 0.45);
+    if (!cands.length) continue;
+    const d = cands.sort((x: any, y: any) => sim(y.title, t.title) - sim(x.title, t.title))[0];
+    // fica o do Diário da República (tem NIF e o link direto para as peças); completa-se com o que só o TED traz
+    const patch: any = {};
+    for (const k of ["description", "duration", "award_criteria", "buyer_email", "buyer_city", "base_price", "docs_url", "submit_url"]) if (!d[k] && t[k]) patch[k] = t[k];
+    if (d.status === "novo" && t.status !== "novo") { patch.status = t.status; patch.owner_id = t.owner_id; }
+    if (t.notes && !String(d.notes || "").includes(t.notes)) patch.notes = [d.notes, t.notes].filter(Boolean).join("\n");
+    patch.match = d.match === "Palavra-chave" && t.match ? t.match : d.match;
+    const merged = { ...d, ...patch };
+    if (d.status === "novo" && !d.notes) patch.summary = summarize(merged) + `\nTambém publicado no Jornal Oficial da UE (TED): ${t.notice_url}`;
+    patch.updated_at = new Date().toISOString();
+    await admin.from("tenders").update(patch).eq("id", d.id);
+    await admin.from("tenders").update({ dup_of: d.id, updated_at: new Date().toISOString() }).eq("id", t.id);
+    d.dup_of = null; t.dup_of = d.id; n++;
+    drs.splice(drs.indexOf(d), 1);
+  }
+  if (n) log.push(`${n} concurso${n === 1 ? "" : "s"} em duplicado juntado${n === 1 ? "" : "s"}`);
 }
 
 async function sync(force = false) {
@@ -179,11 +210,12 @@ async function sync(force = false) {
   let added = 0, err: string | null = null, modified = s?.dr_modified || null;
   try { added += await upsert(await ted(iso(since), log)); } catch (e) { err = `TED: ${(e as Error).message}`; log.push(err); }
   try { const d = await dr(s?.dr_modified || null, log, force); added += await upsert(d.rows); modified = d.modified; } catch (e) { err = `${err ? err + " · " : ""}DR: ${(e as Error).message}`; log.push(`DR: ${(e as Error).message}`); }
+  try { await dedupe(log); } catch (e) { log.push(`Duplicados: ${(e as Error).message}`); }
   await admin.from("tender_sync").update({ last_run_at: new Date().toISOString(), ted_since: iso(new Date()), dr_modified: modified, last_log: log.join(" · "), last_error: err }).eq("id", 1);
   // aviso: concursos novos ainda abertos
   if (added) {
     const today = iso(new Date());
-    const { count } = await admin.from("tenders").select("id", { count: "exact", head: true }).eq("status", "novo").in("kind", ["aberto", "alteracao"]).gte("deadline", today);
+    const { count } = await admin.from("tenders").select("id", { count: "exact", head: true }).is("dup_of", null).eq("status", "novo").in("kind", ["aberto", "alteracao"]).gte("deadline", today);
     const { data: ppl } = await admin.from("profiles").select("id").eq("status", "ativo");
     if (count) for (const p of ppl || []) await admin.from("notifications").insert({ user_id: p.id, kind: "concurso", title: `${count} concurso${count === 1 ? "" : "s"} aberto${count === 1 ? "" : "s"} por analisar`, body: "Concursos públicos da vossa área (TED e Diário da República).", url: "#/concursos" }).then(() => {}, () => {});
   }

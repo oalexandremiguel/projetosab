@@ -6161,7 +6161,7 @@ async function tdLoad(){
   td.loading = true;
   try{
     const [a, b, s] = await Promise.all([
-      fetchAllRows(() => sb.from('tenders').select('*').order('published_on', { ascending: false }).order('id')),
+      fetchAllRows(() => sb.from('tenders').select('*').is('dup_of', null).order('published_on', { ascending: false }).order('id')),
       sb.from('tender_contacts').select('*'),
       sb.functions.invoke('tenders', { body: { action: 'status' } }).catch(() => ({ data: null })),
     ]);
