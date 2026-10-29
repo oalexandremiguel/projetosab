@@ -9339,6 +9339,7 @@ function viewCatalogo(id){
   if(st !== 'todos') list = list.filter(x => x.status === st);
   if(k) list = list.filter(x => x.kind === k);
   if(q) list = list.filter(x => norm(`${x.name} ${x.tagline || ''} ${x.city || ''} ${(x.tags || []).join(' ')} ${(x.socials || []).map(s => s.handle).join(' ')}`).includes(q));
+  list = list.filter(x => !isCatPage(x)); // catálogos de campanha (filmes, board) ficam em "Catálogos para partilhar"
   list.sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name, 'pt'));
   const pend = state.catalog_media.filter(m => m.status === 'pendente');
   const card = it => { const m = catMedia(it.id), np = m.filter(x => x.status === 'pendente').length, cover = it.cover_path || it.avatar_path || m.find(x => x.kind === 'foto' && x.status === 'aprovada')?.file_path;
@@ -9362,10 +9363,18 @@ function colItems(c){
   return ids.length ? ids.map(id => byId('catalog_items', id)).filter(x => x && x.status === 'ativo')
     : state.catalog_items.filter(x => x.status === 'ativo' && (c.kinds || []).includes(x.kind)).sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name, 'pt'));
 }
+// páginas de campanha que funcionam como catálogo (Cinema ao Ar Livre, Board de Criadores)
+const isCatPage = it => !!it && (isFilmCat(it) || (it.sections || []).some(x => x && x.type === 'board'));
 function collectionsCard(){
   const cols = state.catalog_collections || [];
+  const pages = state.catalog_items.filter(x => isCatPage(x) && x.status === 'ativo').sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name, 'pt'));
+  const pageRow = it => { const nf = filmsOf(it.id).filter(f => f.active).length, nc = state.catalog_items.filter(x => x.kind === 'criador' && x.status === 'ativo').length;
+    return `<div class="row"><div class="t"><a class="link" href="#/catalogo/${it.id}"><b>${esc(it.name)}</b></a><div class="s">${isFilmCat(it) ? `${nf} filme${nf === 1 ? '' : 's'}` : `${nc} criador${nc === 1 ? '' : 'es'}`} · com seleção e pedido de proposta${it.share_enabled ? '' : ' · <span class="faint">link desativado</span>'}</div></div>
+      ${it.share_enabled ? `<button class="btn sm" data-act="copy" data-text="${esc(catLink(it))}">${icon('copy')}Link</button><a class="btn sm ghost" href="${esc(catLink(it))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a>` : ''}
+      <a class="icon-btn" href="#/catalogo/${it.id}" title="Gerir">${icon('edit')}</a></div>`; };
   return `<div class="card" style="margin-top:22px"><h3>${icon('send')}Catálogos para partilhar <button class="btn sm" data-act="col-new" style="margin-left:auto">${icon('plus')}Catálogo</button></h3>
     <p class="muted" style="font-size:13.5px;margin:0 0 10px">Páginas geradas a partir das fichas ativas, com o design da Are&amp;Be. Cada catálogo tem o seu link e PDF; escolhem se mostra valores e condições. Quando atualizam uma ficha, o catálogo atualiza-se sozinho.</p>
+    ${pages.length ? `<div class="rows" style="margin-bottom:${cols.length ? '8px' : '0'}">${pages.map(pageRow).join('')}</div>` : ''}
     ${cols.length ? `<div class="rows">${cols.map(c => { const n = colItems(c).length;
       return `<div class="row"><div class="t"><b>${esc(c.name)}</b><div class="s">${n} ${n === 1 ? 'ficha' : 'fichas'} · ${(c.item_ids || []).length ? 'seleção' : (c.kinds || []).map(k => (CAT_KINDS.find(x => x[0] === k) || [])[1] || k).join(', ').toLowerCase()} · ${c.show_prices ? '<b>com valores</b>' : 'sem valores'}${c.show_conditions ? ' · com condições' : ''}${c.share_enabled ? '' : ' · <span class="faint">link desativado</span>'}</div></div>
         ${c.share_enabled ? `<button class="btn sm" data-act="copy" data-text="${esc(colLink(c))}">${icon('copy')}Link</button><a class="btn sm ghost" href="${esc(colLink(c))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a><a class="btn sm ghost" href="${esc(colLink(c))}&pdf=1" target="_blank" rel="noopener">${icon('download')}PDF</a>` : ''}
@@ -9505,7 +9514,7 @@ function viewCatItem(id){
       <div class="t"><b>${x.kind === 'foto' ? 'Fotografia' : `Estatísticas · ${NETS[x.network] || ''} ${FMTS[x.format] || ''}`}</b>
         <div class="s">${esc([x.brand, x.post_date ? fmtShort(x.post_date) : '', x.kind === 'estatistica' ? ['views', 'reach', 'likes', 'comments'].filter(k => x[k] != null).map(k => `${MET_LBL[k]} ${num(x[k]).toLocaleString('pt-PT')}`).join(' · ') : x.caption].filter(Boolean).join(' · '))}${x.extra_paths?.length ? ` · +${x.extra_paths.length} captura${x.extra_paths.length > 1 ? 's' : ''}` : ''} · enviado ${esc(relTime(x.created_at))}</div></div>
       <button class="btn sm primary" data-act="cat-ok" data-id="${x.id}">${icon('check')}Aprovar</button><button class="btn sm ghost danger" data-act="cat-no" data-id="${x.id}">Recusar</button></div>`;
-  return `<a class="crumb" href="#/catalogo">${icon('back')}Catálogo</a>
+  return `<a class="crumb" href="#/catalogo">${icon('back')}Catálogo${isCatPage(it) ? ' · Catálogos para partilhar' : ''}</a>
     <div class="top cat-top"><div class="cat-av">${avatar ? `<img src="${esc(catImg(avatar))}" alt="">` : `<span>${esc(initials(it.name))}</span>`}</div>
       <div><div class="eyebrow">${esc(catKindLbl(it.kind))}${it.city ? ' · ' + esc(it.city) : ''}</div><h1>${esc(it.name)}</h1><div class="sub">${esc(it.tagline || '')}</div></div><span class="sp"></span>
       <button class="btn" data-act="cat-status" data-id="${it.id}">${it.status === 'ativo' ? 'Passar a inativo' : 'Reativar'}</button>

@@ -514,7 +514,7 @@ body.is-cp{background:#08080a}
 .bd-facts{list-style:none;margin:0;padding:0;font-size:13.5px;color:var(--body);display:flex;flex-direction:column;gap:4px}
 .bd-facts b{color:var(--text)}
 .bd-br{margin:0;font-size:13.5px;color:var(--text);line-height:1.5}.bd-br span{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-family:var(--mono)}
-.bd-card .fl-acts{margin-top:auto}
+.bd-card .fl-acts{margin-top:auto}.bd-card .fl-acts .cp-btn{flex:1 1 auto}
 .fl-thumbs img.bd-av{width:38px;height:38px;aspect-ratio:auto;border-radius:50%}
 @media (max-width:900px){.bd-hero .cp-in{grid-template-columns:1fr}.bd-mosaic{max-width:520px}}
 @media (max-width:620px){.bd .fl-chips{flex:1 1 100%!important}.bd-mosaic figcaption{display:none}.fl-thumbs img.bd-av{display:none}}
@@ -1057,7 +1057,7 @@ function bdCard(c){
       <div class="bd-soc">${(c.socials || []).map(s => `<a href="${esc(s.url || '#')}" target="_blank" rel="noopener"><span>${esc(NETS[s.network] || s.network || '')}</span><b>${esc(s.handle || '')}</b>${n(s.followers) ? `<i>${compact(s.followers)}</i>` : ''}</a>`).join('')}</div>
       ${facts ? `<ul class="bd-facts">${facts}</ul>` : ''}
       ${brands.length ? `<p class="bd-br"><span>Já trabalhou com</span> ${brands.slice(0, 4).map(esc).join(' · ')}${brands.length > 4 ? ` <small>+${brands.length - 4}</small>` : ''}</p>` : ''}
-      <div class="fl-acts">${c.kit ? `<a class="cp-btn ghost sm" href="kit.html?t=${esc(c.kit)}" target="_blank" rel="noopener">Ver media kit</a>` : ''}<button type="button" class="cp-btn ghost sm fl-pick" data-bdpick="${esc(c.id)}" aria-pressed="${on}">${on ? '✓ Escolhido' : '+ Quero este'}</button></div>
+      <div class="fl-acts">${c.kit ? `<a class="cp-btn ghost sm" href="kit.html?t=${esc(c.kit)}" target="_blank" rel="noopener">Ver media kit</a>` : ''}<button type="button" class="cp-btn ghost sm fl-pick" data-bdpick="${esc(c.id)}" aria-pressed="${on}">${on ? '✓ Perfil selecionado' : 'Quero colaborar com este perfil'}</button></div>
     </div></article>`;
 }
 function bdList(){
@@ -1077,8 +1077,8 @@ function bdTray(){
   const t = document.getElementById('flTray'); if(!t) return;
   const sel = BD.all.filter(c => BD.sel.has(c.id));
   t.classList.toggle('show', sel.length > 0);
-  t.querySelector('.fl-thumbs').innerHTML = `${sel.slice(0, 6).map(c => c.photo ? `<img class="bd-av" src="${esc(img(c.photo))}" alt="${esc(c.name)}" title="${esc(c.name)}">` : '').join('')}<b>${sel.length} ${sel.length === 1 ? 'criador escolhido' : 'criadores escolhidos'}</b><button type="button" data-bdsel-clear>limpar</button>`;
-  document.querySelectorAll('.bd-card').forEach(c => { const on = BD.sel.has(c.dataset.film); c.classList.toggle('on', on); const b = c.querySelector('[data-bdpick]'); if(b){ b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '✓ Escolhido' : '+ Quero este'; } });
+  t.querySelector('.fl-thumbs').innerHTML = `${sel.slice(0, 6).map(c => c.photo ? `<img class="bd-av" src="${esc(img(c.photo))}" alt="${esc(c.name)}" title="${esc(c.name)}">` : '').join('')}<b>${sel.length} ${sel.length === 1 ? 'perfil selecionado' : 'perfis selecionados'}</b><button type="button" data-bdsel-clear>limpar</button>`;
+  document.querySelectorAll('.bd-card').forEach(c => { const on = BD.sel.has(c.dataset.film); c.classList.toggle('on', on); const b = c.querySelector('[data-bdpick]'); if(b){ b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '✓ Perfil selecionado' : 'Quero colaborar com este perfil'; } });
 }
 function bdRequest(){
   const sel = BD.all.filter(c => BD.sel.has(c.id));
@@ -1159,15 +1159,15 @@ function boardHTML(d){
         <p class="fl-note">Seguidores e audiências segundo os dados das próprias plataformas, atualizados pelos criadores no media kit.</p></div>
     </section>
     <section class="fl-sec"><div class="cp-in"><h2 class="cp-h">Como trabalhamos</h2>
-      <ol class="fl-steps"><li><b>Escolham os criadores</b><p>Carreguem em “Quero este” nos perfis que encaixam na vossa marca. Podem escolher vários.</p></li>
+      <ol class="fl-steps"><li><b>Escolham os perfis</b><p>Carreguem em “Quero colaborar com este perfil” nos criadores que encaixam na vossa marca. Podem escolher vários.</p></li>
         <li><b>Recebem a proposta</b><p>Formatos, calendário e valores à medida do objetivo da campanha.</p></li>
         <li><b>Nós tratamos do resto</b><p>Acompanhamos a campanha do início ao fim e entregamos o report com os resultados.</p></li></ol></div></section>
     <section class="cp-end" style="margin-top:80px"><div class="cp-in"><h2>Vamos pôr a vossa marca a falar?</h2>
-      <p>Escolham um ou vários criadores e peçam-nos uma proposta. Se preferirem, falamos primeiro.</p>
+      <p>Selecionem um ou vários perfis e peçam-nos uma proposta de colaboração. Se preferirem, falamos primeiro.</p>
       <div class="cp-acts"><button type="button" class="cp-btn ink" data-bdreq>Pedir proposta</button>${cta2}</div>
       <div class="cp-contact">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join('<br>')}</div></div></section>
     <footer class="cp-foot"><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
-    <div class="fl-tray noprint" id="flTray" role="region" aria-label="Criadores escolhidos"><div class="fl-thumbs"></div><button type="button" class="cp-btn y sm" data-bdreq>Pedir proposta com estes criadores</button></div>
+    <div class="fl-tray noprint" id="flTray" role="region" aria-label="Criadores escolhidos"><div class="fl-thumbs"></div><button type="button" class="cp-btn y sm" data-bdreq>Pedir proposta de colaboração</button></div>
   </div>`;
 }
 function bdBind(){
