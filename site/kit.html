@@ -487,6 +487,7 @@ body.is-cp{background:#08080a}
 .bd-mosaic{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .bd-mosaic figure{margin:0;position:relative;aspect-ratio:4/5;border-radius:18px;overflow:hidden;background:var(--card);animation:cpIn .9s calc(var(--k) * .08s + .2s) cubic-bezier(.2,.8,.2,1) both}
 .bd-mosaic figure:nth-child(3n+2){transform:translateY(22px)}
+.bd-mosaic.c4{grid-template-columns:repeat(4,1fr);gap:10px}.bd-mosaic.c4 figure{transform:none}.bd-mosaic.c4 figure:nth-child(even){transform:translateY(18px)}.bd-mosaic.c4 figcaption{font-size:11px}
 .bd-mosaic img{width:100%;height:100%;object-fit:cover;display:block}
 .bd-mosaic figcaption{position:absolute;left:10px;bottom:8px;font-size:12px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.8)}
 .bd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:22px}
@@ -515,7 +516,7 @@ body.is-cp{background:#08080a}
 .bd-card .fl-acts{margin-top:auto}
 .fl-thumbs img.bd-av{width:38px;height:38px;aspect-ratio:auto;border-radius:50%}
 @media (max-width:900px){.bd-hero .cp-in{grid-template-columns:1fr}.bd-mosaic{max-width:520px}}
-@media (max-width:620px){.bd .fl-chips{flex:1 1 100%!important}.bd-mosaic figure:nth-child(n+4){display:none}.fl-thumbs img.bd-av{display:none}}
+@media (max-width:620px){.bd .fl-chips{flex:1 1 100%!important}.bd-mosaic figcaption{display:none}.fl-thumbs img.bd-av{display:none}}
 </style>
 </head>
 <body>
@@ -1126,11 +1127,11 @@ function bdRequest(){
 }
 function boardHTML(d){
   const all = (d.board || []).filter(c => c && c.name), co = d.company || {};
-  BD = { d, all, sel: new Set(bdLoadSel(all)), cat: '', net: '', sort: 'seguidores' };
+  BD = { d, all, sel: new Set(bdLoadSel(all)), cat: '', net: '', sort: 'az' };
   const total = all.reduce((s, c) => s + n(c.followers), 0);
   const cats = [...new Set(all.map(c => c.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
   const nets = [...new Set(all.flatMap(c => (c.socials || []).map(s => s.network)).filter(Boolean))];
-  const pics = all.filter(c => c.photo).sort((a, b) => n(b.followers) - n(a.followers)).slice(0, 6);
+  const pics = all.filter(c => c.photo).sort((a, b) => a.name.localeCompare(b.name, 'pt')); // todos, por ordem alfabética: sem destaques nem preferências
   const words = String(d.name || '').split(/\s+/);
   const sec = (d.sections || []).find(s => s && s.type === 'board') || {};
   const cta2 = d.cta_url ? `<a class="cp-btn line" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || 'Marcar uma conversa')}</a>` : '';
@@ -1144,14 +1145,14 @@ function boardHTML(d){
         <div class="fl-stats"><div><b>${all.length}</b><span>criadores</span></div>${total ? `<div><b>${compact(total)}</b><span>seguidores no total</span></div>` : ''}<div><b>${nets.length}</b><span>${nets.map(x => NETS[x] || x).join(' e ') || 'redes'}</span></div></div>
         <div class="cp-acts noprint"><a class="cp-btn y" href="#criadores">Conhecer os criadores</a>${cta2.replace('cp-btn line', 'cp-btn ghost')}</div>
       </div>
-      <div class="bd-mosaic" aria-hidden="true">${pics.map((c, k) => `<figure style="--k:${k}"><img src="${esc(img(c.photo))}" alt=""${c.hero_pos ? ` style="object-position:${esc(c.hero_pos)}"` : ''}><figcaption>${esc(c.name)}</figcaption></figure>`).join('')}</div>
+      <div class="bd-mosaic${pics.length > 6 ? ' c4' : ''}" aria-hidden="true">${pics.map((c, k) => `<figure style="--k:${k}"><img src="${esc(img(c.photo))}" alt=""${c.hero_pos ? ` style="object-position:${esc(c.hero_pos)}"` : ''}><figcaption>${esc(c.name)}</figcaption></figure>`).join('')}</div>
     </div></section>
     ${d.bio ? `<section class="fl-sec"><div class="cp-in cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div></section>` : ''}
     <section class="fl-sec" id="criadores"><div class="cp-in"><h2 class="cp-h">${esc(sec.title || 'Os nossos criadores')}</h2><p class="fl-sub">Vejam as comunidades de cada um, abram o media kit completo e escolham com quem querem trabalhar.</p></div>
       <div class="fl-filters noprint"><div class="cp-in"><div class="fl-frow">
         <div class="fl-chips" role="group" aria-label="Áreas" style="flex:1;padding:0"><button type="button" class="fl-chip" data-bdcat="" aria-pressed="true">Todos</button>${cats.map(c => `<button type="button" class="fl-chip" data-bdcat="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join('')}</div>
         ${nets.length > 1 ? nets.map(x => `<button type="button" class="fl-tog" data-bdnet="${esc(x)}" aria-pressed="false">${esc(NETS[x] || x)}</button>`).join('') : ''}
-        <select class="fl-sel" id="bdSort" aria-label="Ordenar"><option value="seguidores">Mais seguidores</option><option value="az">De A a Z</option></select></div></div></div>
+        <select class="fl-sel" id="bdSort" aria-label="Ordenar"><option value="az">De A a Z</option><option value="seguidores">Mais seguidores</option></select></div></div></div>
       <div class="cp-in"><p class="fl-count" id="bdCount" aria-live="polite"></p><div class="bd-grid" id="bdGrid"></div>
         <div class="fl-empty" id="bdEmpty" hidden>Nenhum criador com estes filtros.</div>
         <p class="fl-note">Seguidores e audiências segundo os dados das próprias plataformas, atualizados pelos criadores no media kit.</p></div>
