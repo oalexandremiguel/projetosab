@@ -490,6 +490,7 @@ body.is-cp{background:#08080a}
 .bd-mosaic.c4{grid-template-columns:repeat(4,1fr);gap:10px}.bd-mosaic.c4 figure{transform:none}.bd-mosaic.c4 figure:nth-child(even){transform:translateY(18px)}.bd-mosaic.c4 figcaption{font-size:11px}
 .bd-mosaic img{width:100%;height:100%;object-fit:cover;display:block}
 .bd-mosaic figcaption{position:absolute;left:10px;bottom:8px;font-size:12px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.bd-intro{margin:0;max-width:62ch;font-size:17px;line-height:1.6;color:var(--body)}
 .bd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:22px}
 .bd-card{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden;display:flex;flex-direction:column;transition:transform .25s,border-color .25s,box-shadow .25s}
 .bd-card:hover{transform:translateY(-4px);border-color:rgba(252,203,0,.45);box-shadow:0 18px 40px rgba(0,0,0,.4)}
@@ -1147,8 +1148,8 @@ function boardHTML(d){
       </div>
       <div class="bd-mosaic${pics.length > 6 ? ' c4' : ''}" aria-hidden="true">${pics.map((c, k) => `<figure style="--k:${k}"><img src="${esc(img(c.photo))}" alt=""${c.hero_pos ? ` style="object-position:${esc(c.hero_pos)}"` : ''}><figcaption>${esc(c.name)}</figcaption></figure>`).join('')}</div>
     </div></section>
-    ${d.bio ? `<section class="fl-sec"><div class="cp-in cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div></section>` : ''}
-    <section class="fl-sec" id="criadores"><div class="cp-in"><h2 class="cp-h">${esc(sec.title || 'Os nossos criadores')}</h2><p class="fl-sub">Vejam as comunidades de cada um, abram o media kit completo e escolham com quem querem trabalhar.</p></div>
+    ${d.bio ? `<section class="fl-sec" style="padding-top:40px"><div class="cp-in"><p class="bd-intro">${esc(d.bio)}</p></div></section>` : ''}
+    <section class="fl-sec" id="criadores"><div class="cp-in"><h2 class="cp-h">${esc(sec.title || 'Os nossos criadores')}</h2><p class="fl-sub">Vejam as comunidades de cada um e, quando disponível, o media kit completo.</p></div>
       <div class="fl-filters noprint"><div class="cp-in"><div class="fl-frow">
         <div class="fl-chips" role="group" aria-label="Áreas" style="flex:1;padding:0"><button type="button" class="fl-chip" data-bdcat="" aria-pressed="true">Todos</button>${cats.map(c => `<button type="button" class="fl-chip" data-bdcat="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join('')}</div>
         ${nets.length > 1 ? nets.map(x => `<button type="button" class="fl-tog" data-bdnet="${esc(x)}" aria-pressed="false">${esc(NETS[x] || x)}</button>`).join('') : ''}
@@ -1160,7 +1161,7 @@ function boardHTML(d){
     <section class="fl-sec"><div class="cp-in"><h2 class="cp-h">Como trabalhamos</h2>
       <ol class="fl-steps"><li><b>Escolham os criadores</b><p>Carreguem em “Quero este” nos perfis que encaixam na vossa marca. Podem escolher vários.</p></li>
         <li><b>Recebem a proposta</b><p>Formatos, calendário e valores à medida do objetivo da campanha.</p></li>
-        <li><b>Nós tratamos do resto</b><p>Briefing, contratos, aprovação dos conteúdos e acompanhamento até ao fim da campanha.</p></li></ol></div></section>
+        <li><b>Nós tratamos do resto</b><p>Acompanhamos a campanha do início ao fim e entregamos o report com os resultados.</p></li></ol></div></section>
     <section class="cp-end" style="margin-top:80px"><div class="cp-in"><h2>Vamos pôr a vossa marca a falar?</h2>
       <p>Escolham um ou vários criadores e peçam-nos uma proposta. Se preferirem, falamos primeiro.</p>
       <div class="cp-acts"><button type="button" class="cp-btn ink" data-bdreq>Pedir proposta</button>${cta2}</div>
