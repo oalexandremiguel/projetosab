@@ -1659,14 +1659,16 @@ function agendaBox(){
 const cl = { day: null, list: null, loading: false };
 const clDigits = p => String(p || '').replace(/[^\d+]/g, '');
 function clLoad(force){
-  const t = todayISO();
+  // atualiza de hora a hora (as aberturas vão chegando ao longo do dia)
+  const t = todayISO() + '·' + new Date().getHours();
   if(cl.loading || (!force && cl.day === t)) return;
   cl.loading = true; cl.day = t;
   (async () => {
-    const { data: camps } = await sb.from('outreach_campaigns').select('id,name').or(`owner_id.eq.${me.id},created_by.eq.${me.id}`);
+    // só os envios de quem os assina (o remetente); sem remetente definido, os de quem os criou
+    const { data: camps } = await sb.from('outreach_campaigns').select('id,name,owner_id,created_by').or(`owner_id.eq.${me.id},and(owner_id.is.null,created_by.eq.${me.id})`);
     const ids = (camps || []).map(x => x.id); if(!ids.length){ cl.list = []; return; }
     const { data, error } = await sb.from('outreach_recipients').select('id,campaign_id,client_id,contact_id,name,email,company,sent_at,open_count,click_count,clicked_at,opened_at')
-      .in('campaign_id', ids).eq('status', 'enviado').is('outcome', null).is('called_at', null).or('click_count.gt.0,open_count.gte.2').lte('sent_at', new Date(Date.now() - 864e5).toISOString()).limit(500);
+      .in('campaign_id', ids).eq('status', 'enviado').is('outcome', null).is('called_at', null).or('click_count.gt.0,open_count.gte.2').lt('sent_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).limit(500);
     if(error) throw error;
     const cname = Object.fromEntries((camps || []).map(x => [x.id, x.name]));
     const seen = new Set();
