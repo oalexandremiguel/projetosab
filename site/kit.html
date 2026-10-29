@@ -383,6 +383,104 @@ body.is-cp{background:#08080a}
 .cp-out p{margin:6px 0 0;font-size:14px;line-height:1.45}.cp-out .cp-btn{margin-top:18px;align-self:flex-start}
 @media (max-width:760px){.cp-calc{grid-template-columns:1fr}}
 @media print{.cp-calc form{display:none}.cp-calc{grid-template-columns:1fr}}
+/* ---------- catálogo de filmes (Cinema ao Ar Livre) ---------- */
+.fl-hero{position:relative;margin-top:0;min-height:min(86vh,760px);display:flex;align-items:flex-end;overflow:hidden;padding:0 0 64px}
+.fl-wall{position:absolute;inset:-60px 0 0;display:flex;flex-direction:column;gap:14px;transform:rotate(-4deg) scale(1.12);opacity:.55}
+.fl-row{display:flex;gap:14px;width:max-content;animation:flSlide 90s linear infinite}
+.fl-row:nth-child(2){animation-direction:reverse;animation-duration:110s}
+.fl-row:nth-child(3){animation-duration:130s}
+.fl-row img{width:300px;aspect-ratio:16/9;object-fit:cover;border-radius:14px;background:var(--card);flex:none}
+@keyframes flSlide{to{transform:translateX(-50%)}}
+.fl-hero::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 20% 80%,rgba(8,8,10,.94) 30%,rgba(8,8,10,.55) 70%),linear-gradient(180deg,rgba(8,8,10,.3),rgba(8,8,10,.95) 92%)}
+.fl-hero .cp-in{position:relative;z-index:1;width:100%}
+.fl-hero .cp-title{font-size:clamp(46px,8vw,118px);margin:22px 0 18px}
+.fl-stats{display:flex;gap:28px;flex-wrap:wrap;margin:6px 0 30px}
+.fl-stats div{min-width:110px}.fl-stats b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(28px,3.6vw,44px);line-height:1;color:var(--y);letter-spacing:-.03em}
+.fl-stats span{font-size:14px;color:var(--body)}
+.fl-sec{padding:72px 0 0}
+.fl-sec .cp-h{margin-bottom:8px}
+.fl-sub{color:var(--body);margin:0 0 28px;max-width:62ch;font-size:17px}
+.fl-feat{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.fl-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;counter-reset:fl}
+.fl-steps li{list-style:none;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px;counter-increment:fl}
+.fl-steps li::before{content:counter(fl);display:inline-flex;width:38px;height:38px;border-radius:50%;background:var(--y);color:var(--ink);font-family:var(--display);font-weight:800;align-items:center;justify-content:center;margin-bottom:14px}
+.fl-steps b{display:block;font-family:var(--display);font-size:17px;margin-bottom:6px}.fl-steps p{margin:0;color:var(--body);font-size:15px}
+/* barra de filtros */
+.fl-filters{position:sticky;top:68px;z-index:15;background:rgba(8,8,10,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:14px 0;margin-top:28px}
+.fl-frow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.fl-search{flex:1 1 240px;display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:0 16px}
+.fl-search input{flex:1;background:none;border:0;color:var(--text);font:inherit;font-size:15px;padding:11px 0;outline:none;min-width:0}
+.fl-search:focus-within{border-color:var(--y)}
+.fl-sel{background:var(--card);border:1px solid var(--line);color:var(--text);border-radius:99px;padding:10px 14px;font:inherit;font-size:14px}
+.fl-tog{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:99px;padding:9px 16px;font-size:14px;cursor:pointer;background:none;color:var(--text);font-family:inherit}
+.fl-tog[aria-pressed="true"]{background:var(--y);color:var(--ink);border-color:var(--y);font-weight:600}
+.fl-chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px;scrollbar-width:none}.fl-chips::-webkit-scrollbar{display:none}
+.fl-chip{flex:none;border:1px solid var(--line);background:none;color:var(--body);border-radius:99px;padding:7px 14px;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap}
+.fl-chip small{opacity:.6;margin-left:4px}
+.fl-chip:hover{border-color:rgba(252,203,0,.6);color:var(--text)}
+.fl-chip[aria-pressed="true"]{background:var(--text);color:var(--ink);border-color:var(--text);font-weight:600}
+.fl-count{font-size:14px;color:var(--muted);margin:22px 0 14px}
+.fl-count button{background:none;border:0;color:var(--y);font:inherit;cursor:pointer;text-decoration:underline;padding:0 0 0 6px}
+/* cartões */
+.fl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:22px}
+.fl-card{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;display:flex;flex-direction:column;transition:transform .25s,border-color .25s,box-shadow .25s}
+.fl-card:hover{transform:translateY(-4px);border-color:rgba(252,203,0,.45);box-shadow:0 18px 40px rgba(0,0,0,.4)}
+.fl-card.on{border-color:var(--y);box-shadow:0 0 0 2px var(--y)}
+.fl-img{position:relative;aspect-ratio:16/9;background:var(--card2);overflow:hidden}
+.fl-img img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s}
+.fl-card:hover .fl-img img{transform:scale(1.05)}
+.fl-img::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,8,10,0) 55%,rgba(8,8,10,.7));pointer-events:none}
+.fl-play{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;border:0;background:rgba(252,203,0,.92);color:var(--ink);font-size:20px;cursor:pointer;z-index:2;opacity:0;transform:scale(.85);transition:.25s}
+.fl-card:hover .fl-play,.fl-play:focus-visible{opacity:1;transform:none}
+.fl-badges{position:absolute;left:12px;top:12px;display:flex;gap:6px;z-index:2}
+.fl-age,.fl-hot{font-family:var(--mono);font-size:11.5px;font-weight:600;border-radius:8px;padding:3px 8px;background:rgba(8,8,10,.78);color:var(--text);border:1px solid var(--line)}
+.fl-hot{background:var(--y);color:var(--ink);border-color:var(--y)}
+.fl-rate{position:absolute;right:12px;top:12px;z-index:2;font-family:var(--display);font-weight:700;font-size:14px;background:rgba(8,8,10,.8);color:var(--y);border-radius:10px;padding:4px 9px;cursor:help}
+.fl-rate small{font-size:11px;color:var(--body);font-weight:500;margin-left:1px}
+.fl-chk{position:absolute;right:12px;bottom:12px;z-index:2;width:30px;height:30px;border-radius:50%;background:var(--y);color:var(--ink);display:none;align-items:center;justify-content:center;font-weight:800}
+.fl-card.on .fl-chk{display:flex}
+.fl-body{padding:16px 18px 18px;display:flex;flex-direction:column;flex:1}
+.fl-body h3{font-family:var(--display);font-size:18px;line-height:1.2;margin:0 0 4px;font-weight:700;letter-spacing:-.01em}
+.fl-meta{margin:0 0 10px;font-size:13.5px;color:var(--muted)}
+.fl-gen{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.fl-gen span{font-size:12px;border-radius:99px;padding:2px 10px;background:var(--card2);color:var(--body)}
+.fl-syn{margin:0 0 10px;font-size:14.5px;line-height:1.5;color:var(--body);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.fl-aw{margin:0 0 12px;font-size:13px;color:#e8d79a;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.fl-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.fl-acts .cp-btn{padding:9px 15px;font-size:12.5px}
+.fl-pick{border-color:var(--y)!important;color:var(--y)!important}
+.fl-card.on .fl-pick{background:var(--y);color:var(--ink)!important}
+.fl-card.big .fl-body h3{font-size:21px}
+.fl-empty{text-align:center;color:var(--muted);padding:50px 10px;border:1px dashed var(--line);border-radius:20px}
+.fl-more{display:flex;justify-content:center;margin-top:28px}
+.fl-note{font-size:13px;color:var(--muted);margin:26px 0 0}
+/* seleção */
+.fl-tray{position:fixed;left:50%;bottom:18px;z-index:40;transform:translate(-50%,140%);transition:transform .35s cubic-bezier(.2,.8,.2,1);background:#16161a;border:1px solid rgba(252,203,0,.5);border-radius:22px;box-shadow:0 22px 60px rgba(0,0,0,.6);padding:12px 12px 12px 18px;display:flex;align-items:center;gap:14px;width:min(760px,calc(100vw - 24px))}
+.fl-tray.show{transform:translate(-50%,0)}
+.fl-thumbs{display:flex;flex:1;min-width:0;align-items:center;gap:8px;overflow:hidden}
+.fl-thumbs img{width:58px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;flex:none}
+.fl-thumbs b{font-family:var(--display);font-size:15px;white-space:nowrap}
+.fl-thumbs button{background:none;border:0;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;text-decoration:underline;white-space:nowrap}
+/* diálogos */
+.fl-dlg{--y:#FCCB00;color-scheme:dark;border:0;padding:0;background:transparent;max-width:min(980px,94vw);width:100%;color:var(--text)}
+.fl-dlg::backdrop{background:rgba(0,0,0,.82)}
+.fl-dlg .fl-x{position:absolute;right:10px;top:10px;z-index:3;width:40px;height:40px;border-radius:50%;border:0;background:rgba(8,8,10,.85);color:#fff;font-size:18px;cursor:pointer}
+.fl-vid{position:relative;aspect-ratio:16/9;background:#000;border-radius:18px;overflow:hidden}
+.fl-vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.fl-vcap{padding:12px 4px 0;font-size:14px;color:var(--body)}
+.fl-form{position:relative;background:#121215;border:1px solid var(--line);border-radius:22px;padding:28px;max-width:640px;margin:0 auto}
+.fl-form h2{font-family:var(--display);font-size:24px;margin:0 0 6px}
+.fl-form .fl-list{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 18px}.fl-form .fl-list span{font-size:13px;background:var(--card2);border-radius:99px;padding:4px 11px}
+.fl-form label{display:block;font-size:13.5px;color:var(--body);margin-bottom:12px}
+.fl-form input:not([type=checkbox]),.fl-form textarea{display:block;width:100%;margin-top:5px;background:var(--bg);border:1px solid var(--line);border-radius:12px;color:var(--text);font:inherit;font-size:15px;padding:11px 13px}
+.fl-form input:focus,.fl-form textarea:focus{outline:none;border-color:var(--y)}
+.fl-form .fl-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fl-form .fl-ck{display:flex;gap:10px;align-items:flex-start;font-size:13.5px}.fl-form .fl-ck input{margin-top:3px;width:18px;height:18px;accent-color:#FCCB00}
+.fl-form .fl-err{color:#ff8a7a;font-size:14px;min-height:20px;margin:4px 0 8px}
+.fl-ok{text-align:center;padding:20px 0}.fl-ok b{display:block;font-family:var(--display);font-size:24px;margin-bottom:8px;color:var(--y)}
+@media (max-width:900px){.fl-feat{grid-template-columns:1fr 1fr}.fl-steps{grid-template-columns:1fr}}
+@media (max-width:620px){.fl-feat{grid-template-columns:1fr}.fl-row img{width:200px}.fl-filters{top:60px}.fl-form .fl-2{grid-template-columns:1fr}.fl-hero{min-height:auto;padding-top:60px}.fl-play{opacity:1;transform:none}.fl-tray{border-radius:18px}.fl-thumbs img{display:none}}
+@media (prefers-reduced-motion:reduce){.fl-row{animation:none}.fl-card,.fl-img img{transition:none}}
+@media print{.fl-wall,.fl-filters,.fl-tray,.fl-acts,.fl-play{display:none!important}}
 </style>
 </head>
 <body>
@@ -721,9 +819,187 @@ function printHTML(d){
     <section class="pk-end"><div><h2>${cta}</h2><p>${ctaSub}</p></div><div class="pk-ct">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join('<br>')}</div></section>
     <div class="pk-foot"><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></div>`;
 }
+/* ---------- catálogo de filmes (Cinema ao Ar Livre) ---------- */
+const flNorm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const flFam = f => ['M/3', 'M/4', 'M/6'].includes(f.age_rating) || (f.genres || []).some(g => ['Animação', 'Família'].includes(g));
+const flRate = r => Number(r).toFixed(1).replace('.', ',');
+const flKey = () => 'arebe-filmes-' + token;
+let FL = null;
+function flLoadSel(all){ try{ const ids = JSON.parse(localStorage.getItem(flKey()) || '[]'); return ids.filter(id => all.some(f => f.id === id)); }catch(e){ return []; } }
+function flSaveSel(){ try{ localStorage.setItem(flKey(), JSON.stringify([...FL.sel])); }catch(e){} }
+function flCard(f, big){
+  const on = FL.sel.has(f.id), meta = [f.year, f.duration_min ? f.duration_min + ' min' : '', f.director].filter(Boolean);
+  return `<article class="fl-card${big ? ' big' : ''}${on ? ' on' : ''}" data-film="${esc(f.id)}">
+    <div class="fl-img">${f.image ? `<img src="${esc(f.image)}" alt="" loading="lazy" onerror="this.remove()">` : ''}
+      ${f.trailer ? `<button type="button" class="fl-play" data-trailer="${esc(f.id)}" aria-label="Ver o trailer de ${esc(f.title)}">▶</button>` : ''}
+      <div class="fl-badges">${big ? '<span class="fl-hot">Mais pedido</span>' : ''}${f.age_rating ? `<span class="fl-age" title="Classificação etária">${esc(f.age_rating)}</span>` : ''}</div>
+      ${f.rating && f.rating_count >= 50 ? `<span class="fl-rate" title="Média de ${Number(f.rating_count).toLocaleString('pt-PT')} avaliações do público no ${esc(f.rating_source || 'Letterboxd')} (0 a 5)">★ ${flRate(f.rating)}<small>/5</small></span>` : ''}
+      <span class="fl-chk" aria-hidden="true">✓</span></div>
+    <div class="fl-body">
+      <h3>${esc(f.title)}</h3>
+      <p class="fl-meta">${meta.map(esc).join(' · ')}</p>
+      ${(f.genres || []).length ? `<div class="fl-gen">${f.genres.map(g => `<span>${esc(g)}</span>`).join('')}</div>` : ''}
+      ${f.synopsis ? `<p class="fl-syn">${esc(f.synopsis)}</p>` : ''}
+      ${f.awards ? `<p class="fl-aw">✦ ${esc(f.awards)}</p>` : ''}
+      <div class="fl-acts">${f.trailer ? `<button type="button" class="cp-btn ghost sm" data-trailer="${esc(f.id)}">▶ Ver trailer</button>` : ''}<button type="button" class="cp-btn ghost sm fl-pick" data-pick="${esc(f.id)}" aria-pressed="${on}">${on ? '✓ Escolhido' : '+ Quero este'}</button></div>
+    </div></article>`;
+}
+function flList(){
+  const q = flNorm(FL.q);
+  const L = FL.all.filter(f => (!FL.g.size || (f.genres || []).some(g => FL.g.has(g))) && (!FL.fam || flFam(f))
+    && (!q || flNorm([f.title, f.original_title, f.director, (f.genres || []).join(' '), f.year].join(' ')).includes(q)));
+  if(FL.sort === 'nota') L.sort((a, b) => ((b.rating_count >= 50 ? b.rating : 0) - (a.rating_count >= 50 ? a.rating : 0)) || a.title.localeCompare(b.title, 'pt'));
+  else if(FL.sort === 'az') L.sort((a, b) => a.title.localeCompare(b.title, 'pt'));
+  else L.sort((a, b) => ((b.year || 0) - (a.year || 0)) || a.title.localeCompare(b.title, 'pt'));
+  return L;
+}
+function flDrawGrid(){
+  const L = flList(), shown = L.slice(0, FL.limit), grid = document.getElementById('flGrid');
+  if(!grid) return;
+  const filt = FL.g.size || FL.fam || FL.q;
+  document.getElementById('flCount').innerHTML = `${L.length} ${L.length === 1 ? 'filme' : 'filmes'}${filt ? '<button type="button" data-flclear>limpar filtros</button>' : ''}`;
+  grid.innerHTML = shown.length ? shown.map(f => flCard(f)).join('') : '';
+  document.getElementById('flEmpty').hidden = !!L.length;
+  const more = document.getElementById('flMore');
+  more.hidden = L.length <= shown.length;
+  more.querySelector('button').textContent = `Ver mais filmes (${L.length - shown.length})`;
+  document.querySelectorAll('.fl-chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.genre === '' ? String(!FL.g.size) : String(FL.g.has(b.dataset.genre))));
+  document.querySelector('[data-flfam]')?.setAttribute('aria-pressed', String(FL.fam));
+}
+function flDrawTray(){
+  const t = document.getElementById('flTray'); if(!t) return;
+  const sel = FL.all.filter(f => FL.sel.has(f.id));
+  t.classList.toggle('show', sel.length > 0);
+  t.querySelector('.fl-thumbs').innerHTML = `${sel.slice(0, 5).map(f => f.image ? `<img src="${esc(f.image)}" alt="${esc(f.title)}" title="${esc(f.title)}">` : '').join('')}<b>${sel.length} ${sel.length === 1 ? 'filme escolhido' : 'filmes escolhidos'}</b><button type="button" data-flsel-clear>limpar</button>`;
+  document.querySelectorAll('[data-film]').forEach(c => { const on = FL.sel.has(c.dataset.film); c.classList.toggle('on', on); const b = c.querySelector('[data-pick]'); if(b){ b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '✓ Escolhido' : '+ Quero este'; } });
+}
+function flTrailer(f){
+  const yt = ytId(f.trailer), vm = (String(f.trailer).match(/vimeo[.]com[/](?:video[/])?(\d{6,})/) || [])[1];
+  if(!yt && !vm){ window.open(f.trailer, '_blank', 'noopener'); return; }
+  const src = yt ? `https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&rel=0&playsinline=1` : `https://player.vimeo.com/video/${vm}?autoplay=1`;
+  const d = document.createElement('dialog'); d.className = 'fl-dlg';
+  d.innerHTML = `<div style="position:relative"><button type="button" class="fl-x" aria-label="Fechar">✕</button><div class="fl-vid"><iframe src="${src}" title="Trailer de ${esc(f.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+    <div class="fl-vcap"><b>${esc(f.title)}</b>${f.year ? ' · ' + f.year : ''} — <a href="${esc(f.trailer)}" target="_blank" rel="noopener">abrir noutra janela ↗</a></div></div>`;
+  document.body.append(d);
+  const close = () => { d.close(); d.remove(); };
+  d.querySelector('.fl-x').addEventListener('click', close);
+  d.addEventListener('click', e => { if(e.target === d) close(); });
+  d.addEventListener('close', () => d.remove());
+  d.showModal();
+}
+function flRequest(){
+  const sel = FL.all.filter(f => FL.sel.has(f.id));
+  if(!sel.length){ document.getElementById('filmes')?.scrollIntoView({ behavior: 'smooth' }); return; }
+  const co = FL.d.company || {};
+  const mailBody = `Olá, Are&Be.\n\nTemos interesse numa sessão de cinema ao ar livre com estes filmes:\n${sel.map(f => `• ${f.title}${f.year ? ` (${f.year})` : ''}`).join('\n')}\n\nData prevista: [data]\nLocal: [local]\nPúblico estimado: [n.º de pessoas]\n\nPodem enviar-nos uma proposta?\n\nCumprimentos,\n[nome, entidade e telefone]`;
+  const mail = co.email ? `mailto:${co.email}?subject=${encodeURIComponent('Pedido de proposta · ' + FL.d.name)}&body=${encodeURIComponent(mailBody)}` : '';
+  const d = document.createElement('dialog'); d.className = 'fl-dlg';
+  d.innerHTML = `<form class="fl-form" novalidate><button type="button" class="fl-x" aria-label="Fechar">✕</button>
+    <h2>Pedir proposta</h2><p style="margin:0;color:var(--body)">Com ${sel.length === 1 ? 'este filme' : `estes ${sel.length} filmes`}. Respondemos com uma proposta à medida.</p>
+    <div class="fl-list">${sel.map(f => `<span>${esc(f.title)}</span>`).join('')}</div>
+    <div class="fl-2"><label>Nome *<input name="name" autocomplete="name" required></label><label>Entidade / empresa<input name="company" autocomplete="organization"></label></div>
+    <div class="fl-2"><label>Email *<input name="email" type="email" autocomplete="email" required></label><label>Telefone<input name="phone" type="tel" autocomplete="tel"></label></div>
+    <div class="fl-2"><label>Data prevista<input name="date" type="date"></label><label>Local<input name="location" placeholder="Ex.: Jardim Municipal, Leiria"></label></div>
+    <label>Mais detalhes<textarea name="message" rows="3" placeholder="Público estimado, tipo de evento, se já têm ecrã e som…"></textarea></label>
+    <label class="fl-ck"><input type="checkbox" name="consent"> <span>Autorizo a Are&amp;Be a contactar-me sobre este pedido.</span></label>
+    <div class="fl-err" data-err></div>
+    <div class="cp-acts"><button type="submit" class="cp-btn y">Enviar pedido</button>${mail ? `<a class="cp-btn ghost" href="${esc(mail)}">Prefiro enviar por email</a>` : ''}</div></form>`;
+  document.body.append(d);
+  const form = d.querySelector('form'), err = d.querySelector('[data-err]');
+  const close = () => { d.close(); d.remove(); };
+  d.querySelector('.fl-x').addEventListener('click', close);
+  d.addEventListener('click', e => { if(e.target === d) close(); });
+  d.addEventListener('close', () => d.remove());
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); err.textContent = '';
+    const v = Object.fromEntries(new FormData(form));
+    if(String(v.name || '').trim().length < 2) return err.textContent = 'Indiquem o vosso nome.';
+    if(!/^[^@\s]+@[^@\s]+[.][^@\s]+$/.test(String(v.email || '').trim())) return err.textContent = 'Indiquem um email válido.';
+    if(!form.elements.consent.checked) return err.textContent = 'Falta autorizar o contacto.';
+    const btn = form.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'A enviar…';
+    const body = { p_token: token, p_film_ids: sel.map(f => f.id), p_name: v.name.trim(), p_email: v.email.trim(), p_phone: v.phone || null, p_company: v.company || null,
+      p_event_date: v.date || null, p_location: v.location || null, p_message: v.message || null, p_consent: true, p_utm: (() => { try{ const u = new URLSearchParams(location.search), o = {}; ['utm_source', 'utm_medium', 'utm_campaign', 'origem'].forEach(k => { if(u.get(k)) o[k] = u.get(k); }); return Object.keys(o).length ? o : null; }catch(e){ return null; } })() };
+    try{
+      if(window.__FILM_REQ) await window.__FILM_REQ(body);
+      else {
+        const r = await fetch(CFG.SUPABASE_URL.replace(/[/]$/, '') + '/rest/v1/rpc/submit_film_request', { method: 'POST', headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if(!r.ok){ let m = ''; try{ m = (await r.json()).message; }catch(x){} throw new Error(m || 'Não foi possível enviar. Tentem de novo ou enviem por email.'); }
+      }
+      FL.sel.clear(); flSaveSel(); flDrawTray();
+      form.innerHTML = `<button type="button" class="fl-x" aria-label="Fechar">✕</button><div class="fl-ok"><b>Pedido enviado. Obrigado!</b><p style="color:var(--body);margin:0 0 20px">Vamos preparar a proposta e entramos em contacto muito em breve.</p><button type="button" class="cp-btn y" data-close>Voltar ao catálogo</button></div>`;
+      form.querySelectorAll('.fl-x,[data-close]').forEach(b => b.addEventListener('click', close));
+    }catch(x){ err.textContent = x.message || 'Não foi possível enviar.'; btn.disabled = false; btn.textContent = 'Enviar pedido'; }
+  });
+  d.showModal(); form.elements.name.focus();
+}
+function filmsHTML(d){
+  const all = (d.films || []).filter(f => f && f.title), co = d.company || {};
+  FL = { d, all, sel: new Set(flLoadSel(all)), g: new Set(), fam: false, q: '', sort: 'recentes', limit: 24 };
+  const feat = all.filter(f => f.featured);
+  const gc = {}; all.forEach(f => (f.genres || []).forEach(g => { gc[g] = (gc[g] || 0) + 1; }));
+  const genres = Object.entries(gc).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt'));
+  const pics = [...feat, ...all.filter(f => !f.featured && f.rating_count >= 1000), ...all.filter(f => !f.featured)].filter((f, k, arr) => f.image && arr.indexOf(f) === k).map(f => f.image);
+  const rows = [0, 1, 2].map(r => { const p = pics.filter((x, k) => k % 3 === r).slice(0, 10); return p.length ? `<div class="fl-row">${[...p, ...p].map(src => `<img src="${esc(src)}" alt="" loading="lazy">`).join('')}</div>` : ''; }).join('');
+  const nFam = all.filter(flFam).length, nNew = all.filter(f => f.year >= new Date().getFullYear() - 1).length;
+  const words = String(d.name || 'Cinema ao Ar Livre').split(/\s+/);
+  const cta2 = d.cta_url ? `<a class="cp-btn line" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || 'Marcar uma conversa')}</a>` : '';
+  return `<div class="cp fl">
+    <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span><button type="button" class="cp-btn y sm noprint" data-flreq>Pedir proposta</button></header>
+    <section class="fl-hero"><div class="fl-wall" aria-hidden="true">${rows}</div><div class="cp-in">
+      <span class="cp-live"><i></i>${esc(d.category || 'Catálogo de filmes')}</span>
+      <h1 class="cp-title">${words.map((w, k) => `<span style="--d:${k}"><span>${esc(w)}</span></span>`).join(' ')}</h1>
+      ${d.tagline ? `<p class="cp-lede">${esc(d.tagline)}</p>` : ''}
+      <div class="fl-stats"><div><b>${all.length}</b><span>filmes à escolha</span></div>${nFam ? `<div><b>${nFam}</b><span>para famílias</span></div>` : ''}${nNew ? `<div><b>${nNew}</b><span>estreias recentes</span></div>` : ''}<div><b>${genres.length}</b><span>géneros</span></div></div>
+      <div class="cp-acts noprint">${feat.length ? `<a class="cp-btn y" href="#preferidos">Os mais pedidos</a>` : ''}<a class="cp-btn ghost" href="#filmes">Ver todos os filmes</a></div>
+    </div></section>
+    ${d.bio ? `<section class="fl-sec"><div class="cp-in cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div></section>` : ''}
+    ${feat.length ? `<section class="fl-sec" id="preferidos"><div class="cp-in"><h2 class="cp-h">Os mais pedidos</h2><p class="fl-sub">Os filmes que mais saem nas sessões ao ar livre. Uma aposta segura para encher a plateia.</p>
+      <div class="fl-feat">${feat.map(f => flCard(f, true)).join('')}</div></div></section>` : ''}
+    <section class="fl-sec"><div class="cp-in"><h2 class="cp-h">Como funciona</h2>
+      <ol class="fl-steps"><li><b>Escolham os filmes</b><p>Vejam os trailers e carreguem em “Quero este” nos que vos interessam. Podem escolher vários.</p></li>
+        <li><b>Peçam a proposta</b><p>Digam-nos a data, o local e o público. Respondemos com uma proposta à medida.</p></li>
+        <li><b>Nós tratamos do resto</b><p>Da licença de exibição ao ecrã e ao som, preparamos a sessão para que só tenham de escolher a manta.</p></li></ol></div></section>
+    <section class="fl-sec" id="filmes" style="padding-top:64px"><div class="cp-in"><h2 class="cp-h">Todos os filmes</h2><p class="fl-sub">Filtrem por género, procurem pelo título ou vejam só os filmes para famílias.</p></div>
+      <div class="fl-filters noprint"><div class="cp-in">
+        <div class="fl-frow"><label class="fl-search"><span aria-hidden="true">⌕</span><input type="search" id="flQ" placeholder="Procurar título, realizador ou género" aria-label="Procurar filmes"></label>
+          <button type="button" class="fl-tog" data-flfam aria-pressed="false">Para famílias</button>
+          <select class="fl-sel" id="flSort" aria-label="Ordenar"><option value="recentes">Mais recentes</option><option value="nota">Mais bem avaliados</option><option value="az">De A a Z</option></select></div>
+        <div class="fl-chips" role="group" aria-label="Géneros"><button type="button" class="fl-chip" data-genre="" aria-pressed="true">Todos</button>${genres.map(([g, n]) => `<button type="button" class="fl-chip" data-genre="${esc(g)}" aria-pressed="false">${esc(g)}<small>${n}</small></button>`).join('')}</div>
+      </div></div>
+      <div class="cp-in"><p class="fl-count" id="flCount" aria-live="polite"></p><div class="fl-grid" id="flGrid"></div>
+        <div class="fl-empty" id="flEmpty" hidden>Nenhum filme com estes filtros. <button type="button" class="cp-btn ghost sm" data-flclear style="margin-left:8px">Limpar filtros</button></div>
+        <div class="fl-more" id="flMore" hidden><button type="button" class="cp-btn ghost">Ver mais filmes</button></div>
+        <p class="fl-note">★ Avaliação média do público no Letterboxd (escala de 0 a 5), quando há avaliações suficientes. M/6, M/12… é a classificação etária em Portugal.</p></div>
+    </section>
+    <section class="cp-end" style="margin-top:80px"><div class="cp-in"><h2>Já sabem que filme querem ver ao ar livre?</h2>
+      <p>Escolham um ou vários filmes e peçam-nos uma proposta. Se preferirem, falamos primeiro.</p>
+      <div class="cp-acts"><button type="button" class="cp-btn ink" data-flreq>Pedir proposta</button>${cta2}</div>
+      <div class="cp-contact">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join('<br>')}</div></div></section>
+    <footer class="cp-foot"><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
+    <div class="fl-tray noprint" id="flTray" role="region" aria-label="Filmes escolhidos"><div class="fl-thumbs"></div><button type="button" class="cp-btn y sm" data-flreq>Pedir proposta com estes filmes</button></div>
+  </div>`;
+}
+function flBind(){
+  flDrawGrid(); flDrawTray();
+  let tq;
+  document.getElementById('flQ')?.addEventListener('input', e => { clearTimeout(tq); tq = setTimeout(() => { FL.q = e.target.value; FL.limit = 24; flDrawGrid(); }, 150); });
+  document.getElementById('flSort')?.addEventListener('change', e => { FL.sort = e.target.value; FL.limit = 24; flDrawGrid(); });
+  document.addEventListener('click', e => {
+    const t = e.target.closest('button,a'); if(!t || !FL) return;
+    if(t.dataset.trailer){ const f = FL.all.find(x => x.id === t.dataset.trailer); if(f) flTrailer(f); return; }
+    if(t.dataset.pick){ const id = t.dataset.pick; FL.sel.has(id) ? FL.sel.delete(id) : FL.sel.add(id); flSaveSel(); flDrawTray(); return; }
+    if(t.hasAttribute('data-flreq')){ flRequest(); return; }
+    if(t.hasAttribute('data-flsel-clear')){ FL.sel.clear(); flSaveSel(); flDrawTray(); return; }
+    if(t.hasAttribute('data-flfam')){ FL.fam = !FL.fam; FL.limit = 24; flDrawGrid(); return; }
+    if(t.hasAttribute('data-flclear')){ FL.g.clear(); FL.fam = false; FL.q = ''; const q = document.getElementById('flQ'); if(q) q.value = ''; flDrawGrid(); return; }
+    if(t.classList.contains('fl-chip')){ const g = t.dataset.genre; if(!g) FL.g.clear(); else FL.g.has(g) ? FL.g.delete(g) : FL.g.add(g); FL.limit = 24; flDrawGrid(); return; }
+    if(t.closest('#flMore')){ FL.limit += 24; flDrawGrid(); return; }
+  });
+}
 function render(d){
   document.body.classList.add('is-cp');
   try{ document.getElementById('print').innerHTML = printHTML(d); }catch(e){ console.error(e); }
+  if((d.films || []).length){ document.title = `${d.name} · Are&Be`; app.innerHTML = filmsHTML(d); afterRender(); return flBind(); }
   if(['campanha', 'servico'].includes(d.kind)){ document.title = `${d.name} · Are&Be`; app.innerHTML = campaignHTML(d); return afterRender(); }
   document.title = `${d.name} · ${d.kind === 'criador' ? 'Media kit' : 'Artista'} · Are&Be`;
   app.innerHTML = talentHTML(d);

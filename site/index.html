@@ -98,6 +98,7 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .catgal img{width:100%;aspect-ratio:1;object-fit:cover;display:block;cursor:zoom-in}
 .catgal figcaption{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:flex-end;gap:2px;padding:4px;background:linear-gradient(transparent,rgba(0,0,0,.7))}
 .catgal figcaption .icon-btn{color:#fff}
+.film-row{align-items:center}.film-row.off{opacity:.55}.film-th{width:84px;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:var(--card-2);flex:none}.film-th img{width:100%;height:100%;object-fit:cover;display:block}.film-row .t .s{display:flex;gap:8px;flex-wrap:wrap}
 .catpend{align-items:center}.cp-img{width:56px;height:56px;border-radius:8px;overflow:hidden;background:var(--card-2);flex:none}.cp-img img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
 .pchip{cursor:pointer;margin-top:4px;border:0;font:inherit;font-size:11.5px}.pchip:hover{filter:brightness(.95)}
 .shots{display:flex;flex-direction:column;gap:12px;align-items:center}.shots img{max-width:100%;max-height:75vh;border-radius:8px}
@@ -1008,7 +1009,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ budView:'lado', crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1258,6 +1259,7 @@ async function loadAll(){
   }
   { const [di, tl, br, ci] = await Promise.all([sb.from('dup_ignores').select('*'), sb.from('tracking_links').select('*').order('created_at', { ascending: false }), sb.from('billing_requests').select('*').order('created_at', { ascending: false }), sb.from('campaign_items').select('*').order('item_date', { ascending: true, nullsFirst: false })]); state.dup_ignores = di.data || []; state.tracking_links = tl.data || []; state.billing_requests = br.data || []; state.campaign_items = ci.data || []; }
   { const { data } = await sb.from('tickets').select('*').order('created_at', { ascending: false }); state.tickets = data || []; }
+  { const { data } = await sb.from('catalog_films').select('*').order('position').order('title'); state.catalog_films = data || []; }
   try{ await bkReload(); }catch(e){ state.booking_requests = state.booking_requests || []; }
   DATA_REV++;
   if(!isAdmin()){
@@ -9376,13 +9378,77 @@ function collectionForm(c){
 }
 const initials = s => String(s || '?').split(/ +/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
+/* ---------- Catálogo de filmes (Cinema ao Ar Livre) ---------- */
+const FILM_AGES = [['', '—'], ['M/3', 'M/3'], ['M/6', 'M/6'], ['M/12', 'M/12'], ['M/14', 'M/14'], ['M/16', 'M/16'], ['M/18', 'M/18']];
+const filmsOf = id => (state.catalog_films || []).filter(f => f.item_id === id);
+const isFilmCat = it => !!it && (filmsOf(it.id).length > 0 || /filme/i.test(it.category || ''));
+function filmsCard(it){
+  if(!isFilmCat(it)) return '';
+  if(!state.ui.filmD) state.ui.filmD = 'todas';
+  const all = filmsOf(it.id).sort((a, b) => (b.featured - a.featured) || (a.position - b.position) || a.title.localeCompare(b.title, 'pt'));
+  const dists = [...new Set(all.map(f => f.distributor).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const fd = state.ui.filmD, q = norm(state.ui.filmQ || '');
+  const list = all.filter(f => (fd === 'todas' ? true : fd === 'escondidos' ? !f.active : fd === 'pedidos' ? f.featured : f.distributor === fd)
+    && (!q || norm(`${f.title} ${f.original_title || ''} ${f.director || ''} ${(f.genres || []).join(' ')} ${f.year || ''}`).includes(q)));
+  const shown = state.ui.filmAll ? list : list.slice(0, 30);
+  const row = f => `<div class="row film-row ${f.active ? '' : 'off'}">
+      <div class="film-th">${f.image_url ? `<img src="${esc(f.image_url)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>
+      <div class="t"><button class="link" data-act="film-edit" data-id="${f.id}"><b>${esc(f.title)}</b>${f.year ? ` <span class="faint">${f.year}</span>` : ''}</button>
+        <div class="s"><span>${esc((f.genres || []).join(', ') || 'sem género')}</span>${f.age_rating ? `<span>${esc(f.age_rating)}</span>` : ''}${f.rating ? `<span>★ ${String(f.rating).replace('.', ',')}</span>` : ''}${f.trailer_url ? `<a class="u" href="${esc(f.trailer_url)}" target="_blank" rel="noopener">trailer</a>` : '<span class="neg">sem trailer</span>'}${f.active ? '' : '<span class="chip">escondido</span>'}</div></div>
+      <span class="chip">${esc(f.distributor || '—')}</span>
+      <button class="icon-btn" data-act="film-feat" data-id="${f.id}" title="${f.featured ? 'Tirar de “Os mais pedidos”' : 'Pôr em “Os mais pedidos”'}" aria-pressed="${f.featured}">${f.featured ? '★' : '☆'}</button>
+      <button class="icon-btn" data-act="film-active" data-id="${f.id}" title="${f.active ? 'Esconder do catálogo' : 'Voltar a mostrar no catálogo'}">${f.active ? icon('check') : '✕'}</button></div>`;
+  return `<div class="card" style="margin-bottom:16px"><h3>${icon('star')}Filmes <span class="faint" style="font-weight:500">${all.filter(f => f.active).length} no catálogo · ${all.filter(f => f.featured && f.active).length} em “Os mais pedidos”</span><button class="btn sm" data-act="film-new" data-id="${it.id}" style="margin-left:auto">${icon('plus')}Filme</button></h3>
+    <div class="bar" style="margin:0 0 10px;flex-wrap:wrap">${seg('filmD', [['todas', `Todos · ${all.length}`], ['pedidos', `Mais pedidos · ${all.filter(f => f.featured).length}`], ...dists.map(d => [d, `${d} · ${all.filter(f => f.distributor === d).length}`]), ['escondidos', `Escondidos · ${all.filter(f => !f.active).length}`]])}<span class="sp"></span>
+      <label class="search">${icon('search')}<input id="filmQ" data-ui="filmQ" placeholder="Título, realizador, género" value="${esc(state.ui.filmQ || '')}"></label></div>
+    <div class="rows">${shown.map(row).join('') || '<div class="empty">Nada encontrado.</div>'}</div>
+    ${list.length > shown.length ? `<button class="btn sm ghost" data-act="film-all" style="margin-top:8px">Ver todos (${list.length})</button>` : ''}
+    <div class="faint" style="font-size:12px;margin-top:10px">A distribuidora é só para vocês: nunca aparece no link, mas vem indicada em cada pedido de proposta. ☆ põe o filme em “Os mais pedidos”. ${icon('check')} / ✕ mostra ou esconde o filme no catálogo. A avaliação é a média do público no Letterboxd (0 a 5).</div></div>`;
+}
+function filmForm(f, itemId){
+  const dists = [...new Set((state.catalog_films || []).map(x => x.distributor).filter(Boolean))];
+  openForm({
+    title: f ? f.title : 'Novo filme', submitLabel: f ? 'Guardar' : 'Acrescentar filme',
+    intro: 'A distribuidora fica só para uso interno. A imagem e o trailer podem ser links (ex.: a fotografia da página da distribuidora e o link do YouTube ou Vimeo).',
+    values: f ? { ...f, genres_txt: (f.genres || []).join(', ') } : { active: true, featured: false, distributor: dists[0] || '' },
+    fields: [
+      { name: 'title', label: 'Título', required: true },
+      { name: 'original_title', label: 'Título original', half: true },
+      { name: 'distributor', label: 'Distribuidora (interno)', half: true, placeholder: dists.join(' / ') },
+      { name: 'year', label: 'Ano', type: 'number', half: true },
+      { name: 'duration_min', label: 'Duração (min)', type: 'number', half: true },
+      { name: 'age_rating', label: 'Classificação etária', type: 'select', options: FILM_AGES, half: true },
+      { name: 'genres_txt', label: 'Géneros (separados por vírgula)', half: true, placeholder: 'Comédia, Drama' },
+      { name: 'director', label: 'Realização', half: true },
+      { name: 'country', label: 'País', half: true },
+      { name: 'synopsis', label: 'Sinopse (curta)', type: 'textarea', rows: 3 },
+      { name: 'image_url', label: 'Imagem (link)' },
+      { name: 'trailer_url', label: 'Trailer (YouTube ou Vimeo)' },
+      { name: 'awards', label: 'Prémios e festivais' },
+      { name: 'rating', label: 'Avaliação do público (0 a 5)', type: 'number', half: true },
+      { name: 'rating_count', label: 'N.º de avaliações', type: 'number', half: true },
+      { name: 'featured', label: 'Mostrar em “Os mais pedidos”', type: 'checkbox', half: true },
+      { name: 'active', label: 'Visível no catálogo', type: 'checkbox', half: true },
+    ],
+    onSubmit: async v => {
+      const row = { title: v.title, original_title: v.original_title, distributor: v.distributor, year: v.year ? Math.round(v.year) : null, duration_min: v.duration_min ? Math.round(v.duration_min) : null,
+        age_rating: v.age_rating || null, genres: String(v.genres_txt || '').split(',').map(s => s.trim()).filter(Boolean), director: v.director, country: v.country, synopsis: v.synopsis,
+        image_url: v.image_url, trailer_url: v.trailer_url, awards: v.awards, rating: v.rating != null ? Math.min(5, Math.max(0, v.rating)) : null, rating_count: v.rating_count != null ? Math.round(v.rating_count) : null,
+        featured: !!v.featured, active: !!v.active, updated_at: new Date().toISOString() };
+      if(!f){ row.item_id = itemId; row.position = Math.max(0, ...filmsOf(itemId).map(x => x.position || 0)) + 1; }
+      await save('catalog_films', row, f?.id);
+    },
+    onDelete: f ? async () => { await remove('catalog_films', f.id); } : null, deleteConfirm: 'Carrega de novo para eliminar o filme. Para o tirar só do link, basta escondê-lo (✕ na lista).',
+    okMsg: f ? 'Filme guardado.' : 'Filme acrescentado.',
+  });
+}
 function viewCatItem(id){
   const it = byId('catalog_items', id);
   if(!it) return `<a class="crumb" href="#/catalogo">${icon('back')}Catálogo</a><div class="card">Item não encontrado.</div>`;
   const m = catMedia(id), pend = m.filter(x => x.status === 'pendente').sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
   const photos = m.filter(x => x.kind === 'foto' && x.status === 'aprovada').sort((a, b) => (b.featured - a.featured) || (a.position - b.position) || String(b.created_at).localeCompare(String(a.created_at)));
   const stats = m.filter(x => x.kind === 'estatistica' && x.status === 'aprovada');
-  const isCr = it.kind === 'criador', canUpload = ['criador', 'artista'].includes(it.kind), isShow = isShowKind(it.kind);
+  const isCr = it.kind === 'criador', canUpload = ['criador', 'artista'].includes(it.kind), isShow = isShowKind(it.kind) && !isFilmCat(it);
   const fms = (it.formats || []).filter(f => f && f.name), vids = (it.videos || []).filter(v => v && v.url);
   const visChip = (k, on, lbl) => `<button class="chip ${on ? 'ok' : ''} pchip" data-act="cat-vis" data-id="${it.id}" data-k="${k}" title="Carregar para ${on ? 'esconder' : 'mostrar'}">${lbl}: ${on ? 'visível no kit' : 'oculto no kit'}</button>`;
   const insCard = isCr ? `<div class="card" style="margin-bottom:16px"><h3>${icon('chart')}Visão geral da conta <span class="faint" style="font-weight:500">dados das plataformas</span><button class="btn sm" data-act="cat-insights" data-id="${it.id}" style="margin-left:auto">${icon('edit')}Atualizar</button></h3>
@@ -9450,7 +9516,7 @@ function viewCatItem(id){
     ${(it.sections || []).length ? `<div class="card" style="margin-bottom:16px"><h3>${icon('doc')}Conteúdo da página <button class="btn sm" data-act="cat-edit" data-id="${it.id}" style="margin-left:auto">${icon('edit')}Editar</button></h3>
       ${it.sections.map(x => `<div class="sec-title">${esc(x.title || '')}</div>${x.text ? `<p style="white-space:pre-wrap;margin:0 0 6px">${esc(x.text)}</p>` : ''}${(x.items || []).length ? `<ol style="margin:0 0 6px;padding-left:20px">${x.items.map(i => `<li><b>${esc(i.t)}</b>${i.d ? ` — ${esc(i.d)}` : ''}</li>`).join('')}</ol>` : ''}`).join('')}
       ${it.cta_url ? `<div class="faint" style="font-size:12.5px;margin-top:8px">Botão: <a class="u" href="${esc(it.cta_url)}" target="_blank" rel="noopener">${esc(it.cta_label || 'Saber mais')}</a></div>` : ''}</div>` : ''}
-    ${showCard}${insCard}
+    ${filmsCard(it)}${showCard}${insCard}
     ${isCr ? `<div class="card" style="margin-bottom:16px"><h3>${icon('chart')}Estatísticas por publicação <button class="btn sm" data-act="cat-stat-new" data-id="${it.id}" style="margin-left:auto">${icon('plus')}Estatística</button></h3>
       ${stats.length ? statTables : '<div class="empty">Ainda sem estatísticas aprovadas. O criador envia-as pelo link, ou acrescentem aqui.</div>'}
       <div class="faint" style="font-size:12px;margin-top:10px">Envolvimento = (gostos + comentários + partilhas + guardados) ÷ alcance (ou visualizações, se não houver alcance).</div></div>` : ''}
@@ -10476,6 +10542,11 @@ const ACTIONS = {
   'cat-insights': d => { const it = byId('catalog_items', d.id); if(it) catInsightsForm(it); },
   'cat-rider-off': d => { const it = byId('catalog_items', d.id); if(it && confirm('Retirar o rider desta ficha?')) act(() => save('catalog_items', { rider_path: null, rider_name: null }, it.id), 'Rider retirado.'); },
   'cat-edit': d => catItemForm(byId('catalog_items', d.id)),
+  'film-new': d => filmForm(null, d.id),
+  'film-edit': d => { const f = byId('catalog_films', d.id); if(f) filmForm(f, f.item_id); },
+  'film-feat': d => { const f = byId('catalog_films', d.id); if(f) act(() => save('catalog_films', { featured: !f.featured, updated_at: new Date().toISOString() }, f.id), f.featured ? 'Saiu de “Os mais pedidos”.' : 'Está em “Os mais pedidos”.'); },
+  'film-active': d => { const f = byId('catalog_films', d.id); if(f) act(() => save('catalog_films', { active: !f.active, updated_at: new Date().toISOString() }, f.id), f.active ? 'Filme escondido do catálogo.' : 'Filme visível no catálogo.'); },
+  'film-all': () => { state.ui.filmAll = 1; render(); },
   'cat-status': d => { const it = byId('catalog_items', d.id); if(it) act(() => save('catalog_items', { status: it.status === 'ativo' ? 'inativo' : 'ativo' }, it.id), it.status === 'ativo' ? 'Passou a inativo.' : 'Reativado.'); },
   'cat-uplink': d => { const it = byId('catalog_items', d.id); if(it) catLinkDialog(it, 'upload'); },
   'cat-share': d => { const it = byId('catalog_items', d.id); if(it) catLinkDialog(it, 'share'); },
