@@ -42,6 +42,7 @@ td.n{width:28px;color:#999;font-family:"JetBrains Mono",monospace;font-size:11px
 .tot div{display:flex;justify-content:space-between;padding:6px 0}
 .tot .g{border-top:2px solid #141414;margin-top:4px;padding-top:10px;font-family:Unbounded,Arial,sans-serif;font-size:17px;font-weight:700}
 .tot .g span:last-child{background:#FCCB00;padding:2px 8px;border-radius:4px}
+.tot .dsc{color:#a33a1f;font-weight:600}.tot .dsc span:first-child{max-width:210px}
 .sec{margin-top:26px}
 .sec h3{font-family:Unbounded,Arial,sans-serif;font-size:13px;margin:0 0 6px;font-weight:600}
 .sec p{margin:0;white-space:pre-wrap;color:#333}
@@ -132,7 +133,9 @@ function acceptBox(d){
 }
 function render(d){
   const co = d.company || {}, cl = d.client_block || {}, items = (d.items || []).filter(it => (it.desc || '').trim());
-  const net = d.show_line_prices ? items.reduce((s, it) => s + (Number(it.price) || 0), 0) : Number(d.net) || 0;
+  const base = d.show_line_prices ? items.reduce((s, it) => s + (Number(it.price) || 0), 0) : Number(d.gross ?? d.net) || 0;
+  const dv = Number(d.discount_value) || 0, disc = d.discount_type && dv > 0 && base > 0 ? Math.round(Math.min(base, d.discount_type === 'pct' ? base * Math.min(dv, 100) / 100 : dv) * 100) / 100 : 0;
+  const net = Math.round((base - disc) * 100) / 100;
   const vat = Math.round(net * (Number(d.vat_rate) || 0)) / 100, total = Math.round((net + vat) * 100) / 100;
   document.title = `${d.number} · ${d.title || 'Proposta'} · Are&Be`;
   app.innerHTML = `<div class="page">
@@ -145,7 +148,7 @@ function render(d){
     <table><thead><tr><th>#</th><th>Descrição</th>${d.show_line_prices ? '<th class="r">Valor</th>' : ''}</tr></thead><tbody>
       ${items.map((it, i) => `<tr><td class="n">${String(i + 1).padStart(2, '0')}</td><td>${esc(it.desc)}${it.detail ? `<div style="color:#666;font-size:12.5px">${esc(it.detail)}</div>` : ''}</td>${d.show_line_prices ? `<td class="r">${Number(it.price) ? eur(it.price) : 'incluído'}</td>` : ''}</tr>`).join('')}
     </tbody></table>
-    <div class="tot"><div><span>Subtotal (sem IVA)</span><span>${eur(net)}</span></div><div><span>IVA ${Number(d.vat_rate) ? Number(d.vat_rate) + '%' : '(isento)'}</span><span>${eur(vat)}</span></div><div class="g"><span>Total</span><span>${eur(total)}</span></div></div>
+    <div class="tot">${disc ? `<div><span>Valor dos serviços (sem IVA)</span><span>${eur(base)}</span></div><div class="dsc"><span>${esc(d.discount_label || 'Desconto')}${d.discount_type === 'pct' ? ` (${String(dv).replace('.', ',')}%)` : ''}</span><span>− ${eur(disc)}</span></div>` : ''}<div><span>Subtotal (sem IVA)</span><span>${eur(net)}</span></div><div><span>IVA ${Number(d.vat_rate) ? Number(d.vat_rate) + '%' : '(isento)'}</span><span>${eur(vat)}</span></div><div class="g"><span>Total</span><span>${eur(total)}</span></div></div>
     ${d.payment_terms ? `<div class="sec"><h3>Condições de pagamento</h3><p>${esc(d.payment_terms)}</p>${co.iban ? `<p style="margin-top:4px">IBAN: ${esc(co.iban)}</p>` : ''}</div>` : ''}
     ${d.notes ? `<div class="sec"><h3>Observações</h3><p>${esc(d.notes)}</p></div>` : ''}
     <div class="foot"><span>${esc(co.footer_note || '')}</span><span>${esc(d.number)}</span></div>

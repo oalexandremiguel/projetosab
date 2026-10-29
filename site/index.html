@@ -1358,7 +1358,7 @@ function projFin(pid){
   const cp = state.client_payments.filter(x => x.project_id === pid);
   const bi = state.budget_items.filter(x => x.project_id === pid);
   const pr = project(pid), legacyPrice = sum(bi,'price_total');
-  const bCost = sum(bi.filter(x => !x.excluded),'cost_total'), bPrice = pr?.budget_client_price != null ? num(pr.budget_client_price) : legacyPrice;
+  const bCost = sum(bi.filter(x => !x.excluded),'cost_total'), bPrice = pr?.budget_client_price != null ? budFinal(pr) : legacyPrice;
   const lv = state.fin_entries.filter(e => e.kind === 'venda' && entryProjId(e) === pid), ld = state.fin_entries.filter(e => e.kind === 'despesa' && e.project_id === pid);
   const repl = new Set(ld.map(e => e.supplier_payment_id).filter(Boolean));
   const rev = lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net'), cost = sum(sp.filter(x => !repl.has(x.id)),'amount_net') + sum(ld,'amount_net');
@@ -1369,7 +1369,7 @@ function projFin(pid){
 }
 function dealFin(did){
   const d = byId('deals', did) || {}, bi = state.budget_items.filter(x => x.deal_id === did);
-  const bCost = sum(bi.filter(x => !x.excluded), 'cost_total'), bPrice = d.budget_client_price != null ? num(d.budget_client_price) : num(d.value_estimate);
+  const bCost = sum(bi.filter(x => !x.excluded), 'cost_total'), bPrice = d.budget_client_price != null ? budFinal(d) : num(d.value_estimate);
   return { sp: [], cp: [], bi, bPrice, bCost, rev: 0, payable: 0 };
 }
 function viewOportunidade(id){
@@ -1895,7 +1895,10 @@ function budgetCard(p, f, mode){
       <div class="bc-row cr"><label for="bud-m">Margem de negócio</label><span class="bc-in"><select class="fin-in md" data-tbl="${T}" data-bud="budget_margin_mode" data-id="${p.id}" aria-label="Como aplicar a margem"><option value="venda" ${p.budget_margin_mode !== 'custo' ? 'selected' : ''}>sobre o preço de venda</option><option value="custo" ${p.budget_margin_mode === 'custo' ? 'selected' : ''}>acréscimo sobre o custo</option></select><input id="bud-m" class="fin-in pc" inputmode="decimal" data-tbl="${T}" data-bud="budget_margin_pct" data-id="${p.id}" value="${numv(bc.m)}" placeholder="${numv(mPlace)}" aria-label="Margem de negócio em %"><i>%</i></span><b class="money faint">${bc.rec != null ? '+ ' + eur(bc.rec - bc.base) : '—'}</b></div>
       <div class="bc-row"><label for="bud-v">IVA a aplicar ao cliente</label><span class="bc-in"><select id="bud-v" class="fin-in md" data-tbl="${T}" data-bud="budget_vat_rate" data-id="${p.id}">${[23,13,6,0].map(r => `<option value="${r}" ${num(p.budget_vat_rate ?? 23) === r ? 'selected' : ''}>${r ? r + '%' : 'Isento'}</option>`).join('')}</select></span></div>
       <div class="bc-row rec"><span>Preço recomendado</span><span class="bc-two">${bc.rec != null ? `<span><small>sem IVA</small><b class="money">${eur(bc.rec)}</b></span><span><small>com IVA</small><b class="money">${eur(bc.rec * (1 + vat / 100))}</b></span>` : '<span class="faint" style="font-size:13px">define a margem de negócio</span>'}</span></div>
-      <div class="bc-row cli"><label for="bud-c">Valor apresentado ao cliente <small>sem IVA</small></label><span class="bc-in">${bc.rec != null ? `<button type="button" class="btn sm ghost" data-act="bud-use-rec" data-tbl="${T}" data-id="${p.id}" data-v="${Math.round(bc.rec * 100) / 100}">Usar recomendado</button>` : ''}<input id="bud-c" class="fin-in big" inputmode="decimal" data-tbl="${T}" data-bud="budget_client_price" data-id="${p.id}" value="${bc.client == null ? '' : bc.client.toFixed(2).replace('.', ',')}" placeholder="0,00" aria-label="Valor apresentado ao cliente"><i>€</i></span></div>
+      <div class="bc-row cli"><label for="bud-c">Valor apresentado ao cliente <small>sem IVA</small></label><span class="bc-in">${bc.rec != null ? `<button type="button" class="btn sm ghost" data-act="bud-use-rec" data-tbl="${T}" data-id="${p.id}" data-v="${Math.round(bc.rec * 100) / 100}">Usar recomendado</button>` : ''}<input id="bud-c" class="fin-in big" inputmode="decimal" data-tbl="${T}" data-bud="budget_client_price" data-id="${p.id}" value="${bc.listed == null ? '' : bc.listed.toFixed(2).replace('.', ',')}" placeholder="0,00" aria-label="Valor apresentado ao cliente"><i>€</i></span></div>
+      <div class="bc-row cli disc"><label for="bud-dt">Desconto ao cliente <small>opcional</small></label><span class="bc-in"><select id="bud-dt" class="fin-in md" data-tbl="${T}" data-bud="budget_discount_type" data-id="${p.id}" aria-label="Tipo de desconto"><option value="">Sem desconto</option><option value="pct" ${p.budget_discount_type === 'pct' ? 'selected' : ''}>Em %</option><option value="eur" ${p.budget_discount_type === 'eur' ? 'selected' : ''}>Em €</option></select>${p.budget_discount_type ? `<input class="fin-in pc" inputmode="decimal" data-tbl="${T}" data-bud="budget_discount_value" data-id="${p.id}" value="${numv(p.budget_discount_value)}" placeholder="0" aria-label="Valor do desconto"><i>${p.budget_discount_type === 'pct' ? '%' : '€'}</i>` : ''}</span><b class="money ${bc.disc ? 'neg' : 'faint'}">${bc.disc ? '− ' + eur(bc.disc) : '—'}</b></div>
+      ${p.budget_discount_type ? `<div class="bc-row disc"><label for="bud-dl">Motivo <small>aparece na proposta</small></label><input id="bud-dl" class="fin-in" style="flex:2 1 240px;text-align:left" data-tbl="${T}" data-bud="budget_discount_label" data-id="${p.id}" value="${esc(p.budget_discount_label || '')}" placeholder="Ex.: Desconto por evento no mesmo dia" aria-label="Motivo do desconto"></div>
+      ${bc.listed != null ? `<div class="bc-row rec"><span>Valor final ao cliente</span><span class="bc-two"><span><small>sem IVA</small><b class="money">${eur(bc.client)}</b></span><span><small>com IVA</small><b class="money">${eur(bc.client * (1 + vat / 100))}</b></span></span></div>` : ''}` : ''}
       ${bc.client != null ? `<div class="bc-res ${bc.gm < 0 ? 'bad' : ''}">
         <div class="cr"><span>Margem bruta</span><strong>${eur(bc.gm)}</strong></div>
         <div class="cr"><span>Margem bruta %</span><strong>${bc.gmPct == null ? '—' : pct(bc.gmPct)}</strong></div>
@@ -2933,14 +2936,20 @@ const calcBudget = v => { const q = v.quantity ?? 1, uc = lineUnitCost(v);
   if(v.cost_mode === 'comissao'){ const g = num(v.gross_unit) * q; return `Cobrado ao cliente: <strong>${eur(g)}</strong> · comissão Are&amp;Be (${num(v.commission_pct)}%): <strong>${eur(g - uc * q)}</strong><br>Custo desta linha (o que pagamos): <strong>${eur(uc * q)}</strong> = ${q} × ${eur(uc)} (sem IVA)`; }
   return `Custo desta linha: <strong>${eur(q*uc)}</strong> (sem IVA)`; };
 // Preço recomendado a partir dos custos, da margem de segurança e da margem de negócio
+// Desconto ao cliente (opcional): em % ou em €, sobre o valor apresentado (sem IVA)
+const discOf = (base, type, value) => { const b = num(base), v = num(value); if(!type || !(v > 0) || !(b > 0)) return 0; return Math.round(Math.min(b, type === 'pct' ? b * Math.min(v, 100) / 100 : v) * 100) / 100; };
+const budFinal = x => x.budget_client_price == null ? null : Math.round((num(x.budget_client_price) - discOf(x.budget_client_price, x.budget_discount_type, x.budget_discount_value)) * 100) / 100;
+const discPctTxt = (type, value) => type === 'pct' ? ` (${String(num(value)).replace('.', ',')}%)` : '';
 function budgetCalc(p, cost){
   const safety = num(p.budget_safety_pct), m = p.budget_margin_pct == null ? null : num(p.budget_margin_pct);
   const base = cost * (1 + safety / 100);
   let rec = null;
   if(m != null){ rec = p.budget_margin_mode === 'custo' ? base * (1 + m / 100) : (m < 100 ? base / (1 - m / 100) : null); }
-  const client = p.budget_client_price == null ? null : num(p.budget_client_price);
+  const listed = p.budget_client_price == null ? null : num(p.budget_client_price);
+  const disc = listed == null ? 0 : discOf(listed, p.budget_discount_type, p.budget_discount_value);
+  const client = listed == null ? null : Math.round((listed - disc) * 100) / 100;
   const gm = client == null ? null : client - cost;
-  return { safety, m, safetyVal: base - cost, base, rec, client, gm, gmPct: client ? gm / client * 100 : null, diff: client != null && rec != null ? client - rec : null };
+  return { safety, m, safetyVal: base - cost, base, rec, listed, disc, client, gm, gmPct: client ? gm / client * 100 : null, diff: client != null && rec != null ? client - rec : null };
 }
 const p_margin_bad = v => v >= 100 && document.querySelector('[data-bud="budget_margin_mode"]')?.value !== 'custo';
 const lastMargin = () => { const xs = state.projects.filter(x => x.budget_margin_pct != null).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at))); return xs.length ? num(xs[0].budget_margin_pct) : 30; };
@@ -3939,7 +3948,7 @@ const invoicedProjects = () => new Set(state.fin_entries.filter(e => e.kind === 
 const invoicedDeals = () => new Set(state.fin_entries.filter(e => e.kind === 'venda').map(entryDealId).filter(Boolean));
 const replacedPays = () => new Set(state.fin_entries.filter(e => e.supplier_payment_id).map(e => e.supplier_payment_id));
 const projDeal = pid => state.deals.find(d => d.project_id === pid);
-const projValue = p => { const d = projDeal(p.id); return d && d.value_estimate != null ? num(d.value_estimate) : p.budget_client_price != null ? num(p.budget_client_price) : 0; };
+const projValue = p => { const d = projDeal(p.id); return d && d.value_estimate != null ? num(d.value_estimate) : p.budget_client_price != null ? budFinal(p) : 0; };
 const projDate = p => { const d = projDeal(p.id); return p.event_date || (d && dOf(d.won_at)) || dOf(p.created_at); };
 const spDateOf = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0, 10);
 const entryNif = e => (String(e.notes || '').match(/NIF ([A-Z]*\d+)/) || [])[1] || null;
@@ -5344,7 +5353,8 @@ function spreadPrice(lines, total){
 function proposalHTML(d, co, inPreview){
   const e = esc, money = n => eur(n);
   const items = d.items.filter(it => (it.desc || '').trim());
-  const net = d.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : num(d.net);
+  const base = d.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : num(d.gross ?? d.net);
+  const disc = discOf(base, d.discount_type, d.discount_value), net = r2c(base - disc);
   const vat = r2c(net * num(d.vat_rate) / 100), total = r2c(net + vat);
   const cl = d.client_block || {};
   return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><title>${e(d.number)} · ${e(d.title || 'Proposta')}</title>
@@ -5377,6 +5387,7 @@ td.n{width:28px;color:#999;font-family:"JetBrains Mono",monospace;font-size:11px
 .tot div{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
 .tot .g{border-top:2px solid #141414;margin-top:4px;padding-top:10px;font-family:Unbounded,Arial,sans-serif;font-size:17px;font-weight:700}
 .tot .g span:last-child{background:#FCCB00;padding:2px 8px;border-radius:4px}
+.tot .dsc{color:#a33a1f;font-weight:600}.tot .dsc span:first-child{max-width:200px}
 .sec{margin-top:26px}
 .sec h3{font-family:Unbounded,Arial,sans-serif;font-size:13px;margin:0 0 6px;font-weight:600}
 .sec p{margin:0;white-space:pre-wrap;color:#333}
@@ -5400,7 +5411,7 @@ ${inPreview ? '' : `<div class="bar noprint"><span>Proposta ${e(d.number)}</span
   <table><thead><tr><th>#</th><th>Descrição</th>${d.show_line_prices ? '<th class="r">Valor</th>' : ''}</tr></thead><tbody>
     ${items.map((it, i) => `<tr><td class="n">${String(i + 1).padStart(2, '0')}</td><td>${e(it.desc)}${it.detail ? `<div style="color:#666;font-size:12px">${e(it.detail)}</div>` : ''}</td>${d.show_line_prices ? `<td class="r">${num(it.price) ? money(it.price) : '<span style="color:#888">incluído</span>'}</td>` : ''}</tr>`).join('')}
   </tbody></table>
-  <div class="tot"><div><span>Subtotal (sem IVA)</span><span>${money(net)}</span></div><div><span>IVA ${num(d.vat_rate) ? num(d.vat_rate) + '%' : '(isento)'}</span><span>${money(vat)}</span></div><div class="g"><span>Total</span><span>${money(total)}</span></div></div>
+  <div class="tot">${disc ? `<div><span>Valor dos serviços (sem IVA)</span><span>${money(base)}</span></div><div class="dsc"><span>${e(d.discount_label || 'Desconto')}${discPctTxt(d.discount_type, d.discount_value)}</span><span>− ${money(disc)}</span></div>` : ''}<div><span>Subtotal (sem IVA)</span><span>${money(net)}</span></div><div><span>IVA ${num(d.vat_rate) ? num(d.vat_rate) + '%' : '(isento)'}</span><span>${money(vat)}</span></div><div class="g"><span>Total</span><span>${money(total)}</span></div></div>
   ${d.payment_terms ? `<div class="sec"><h3>Condições de pagamento</h3><p>${e(d.payment_terms)}</p>${co.iban ? `<p style="margin-top:4px">IBAN: ${e(co.iban)}</p>` : ''}</div>` : ''}
   ${d.notes ? `<div class="sec"><h3>Observações</h3><p>${e(d.notes)}</p></div>` : ''}
   <div class="sign"><div>Pela ${e(co.name || 'Are&Be, LDA')}</div><div>Aceitação do cliente (data e assinatura)</div></div>
@@ -5547,12 +5558,14 @@ function proposalDialog(p, existing, deal){
     client_block: { name: cl.name || p.client_name || '', nif: cl.nif || '', address: cl.address || '', contact: p.client_contact || ct.name || '', email: p.client_email || ct.email || cl.email || '', phone: p.client_phone || ct.phone || cl.phone || '' },
     intro: `Na sequência do vosso contacto, apresentamos a nossa proposta para ${p.name}${p.event_date ? `, a realizar a ${fmtDate(p.event_date)}` : ''}${p.location ? `, em ${p.location}` : ''}.`,
     items: (() => { const src = deal && !p.id ? deal : p, cl = clLines(src); if(!cl.length) return [{ desc: p.name, detail: '', price: clientPrice }]; const pr = spreadPrice(cl.map(() => ({ cost_total: 0 })), clientPrice); return cl.map((x, i) => ({ desc: x.desc, detail: x.detail || '', price: pr[i] })); })(),
-    show_line_prices: false, vat_rate: num(p.budget_vat_rate ?? 23), net: clientPrice,
+    show_line_prices: false, vat_rate: num(p.budget_vat_rate ?? 23), net: clientPrice, gross: clientPrice,
+    discount_type: p.budget_discount_type || '', discount_value: p.budget_discount_value ?? null, discount_label: p.budget_discount_label || '',
     payment_terms: co.payment_terms || '', notes: '',
   };
   const dlg = document.createElement('dialog'); dlg.className = 'modal mailed propd';
   document.body.append(dlg);
   const CO = { ...co };
+  if(existing && D.gross == null) D.gross = D.net;
   const field = (k, lbl, v, type = 'text', cls = '') => `<div class="f ${cls}"><label>${lbl}</label><input type="${type}" data-k="${k}" value="${esc(v ?? '')}"></div>`;
   const draw = () => {
     const sumLines = D.items.reduce((s, it) => s + num(it.price), 0);
@@ -5578,7 +5591,9 @@ function proposalDialog(p, existing, deal){
           <div class="fields" style="margin-top:8px">
             <div class="f half"><label>Valores na proposta</label><select data-k="show_line_prices"><option value="0" ${D.show_line_prices ? '' : 'selected'}>Só o valor total</option><option value="1" ${D.show_line_prices ? 'selected' : ''}>Mostrar valor por linha</option></select></div>
             <div class="f half"><label>IVA</label><select data-k="vat_rate">${[23, 13, 6, 0].map(r => `<option value="${r}" ${num(D.vat_rate) === r ? 'selected' : ''}>${r ? r + '%' : 'Isento'}</option>`).join('')}</select></div>
-            ${D.show_line_prices ? `<div class="f"><span class="hint">Soma das linhas: <b>${eur(sumLines)}</b>${Math.abs(sumLines - clientPrice) > 0.01 ? ` · valor ao cliente no orçamento: ${eur(clientPrice)}` : ''}</span></div>` : field('net', 'Valor total sem IVA (€)', String(r2c(D.net)).replace('.', ','), 'text', '')}
+            ${D.show_line_prices ? `<div class="f"><span class="hint">Soma das linhas: <b>${eur(sumLines)}</b>${Math.abs(sumLines - clientPrice) > 0.01 ? ` · valor ao cliente no orçamento: ${eur(clientPrice)}` : ''}</span></div>` : field('net', D.discount_type ? 'Valor antes do desconto, sem IVA (€)' : 'Valor total sem IVA (€)', String(r2c(D.gross)).replace('.', ','), 'text', '')}
+            <div class="f half"><label>Desconto ao cliente</label><select data-k="discount_type"><option value="">Sem desconto</option><option value="pct" ${D.discount_type === 'pct' ? 'selected' : ''}>Em %</option><option value="eur" ${D.discount_type === 'eur' ? 'selected' : ''}>Em €</option></select></div>
+            ${D.discount_type ? field('discount_value', D.discount_type === 'pct' ? 'Desconto (%)' : 'Desconto (€)', D.discount_value == null ? '' : String(D.discount_value).replace('.', ','), 'text', 'half') + field('discount_label', 'Motivo (aparece na proposta)', D.discount_label, 'text', '') + `<div class="f"><span class="hint" data-dhint></span></div>` : ''}
           </div>
           <div class="sec-title">Condições e observações</div>
           <div class="f"><label>Condições de pagamento</label><textarea data-k="payment_terms" rows="2">${esc(D.payment_terms || '')}</textarea></div>
@@ -5601,7 +5616,9 @@ function proposalDialog(p, existing, deal){
       else if(k.startsWith('co.')) CO[k.slice(3)] = v;
       else if(k === 'show_line_prices'){ D.show_line_prices = v === '1'; draw(); return; }
       else if(k === 'vat_rate') D.vat_rate = +v;
-      else if(k === 'net') D.net = parseNum(v);
+      else if(k === 'net') D.gross = parseNum(v);
+      else if(k === 'discount_type'){ D.discount_type = v; if(v === 'pct' && num(D.discount_value) > 100) D.discount_value = null; draw(); return; }
+      else if(k === 'discount_value') D.discount_value = v.trim() === '' ? null : parseNum(v);
       else D[k] = v;
       preview();
     }));
@@ -5616,20 +5633,26 @@ function proposalDialog(p, existing, deal){
     dlg.querySelector('[data-mailp]')?.addEventListener('click', () => doSave('mail'));
   };
   let pt = 0;
-  const preview = () => { clearTimeout(pt); pt = setTimeout(() => { const fr = dlg.querySelector('[data-prev]'); if(fr) fr.srcdoc = proposalHTML(D, CO, true); }, 150); };
+  const propBase = () => D.show_line_prices ? D.items.filter(it => (it.desc || '').trim()).reduce((s, it) => s + num(it.price), 0) : num(D.gross);
+  const preview = () => { clearTimeout(pt); pt = setTimeout(() => { const fr = dlg.querySelector('[data-prev]'); if(fr) fr.srcdoc = proposalHTML(D, CO, true);
+    const h = dlg.querySelector('[data-dhint]'); if(h){ const b = propBase(), dd = discOf(b, D.discount_type, D.discount_value); h.innerHTML = dd ? `${eur(b)} − ${eur(dd)} = <b>${eur(b - dd)}</b> sem IVA` : 'Indica o valor do desconto.'; } }, 150); };
   const doSave = async print => {
     const err = dlg.querySelector('[data-err]'); err.textContent = '';
     const items = D.items.filter(it => (it.desc || '').trim());
     if(!items.length){ err.textContent = 'Acrescenta pelo menos um serviço.'; return; }
-    const net = r2c(D.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : D.net);
-    if(!(net > 0)){ err.textContent = 'Indica o valor da proposta.'; return; }
+    const gross = r2c(D.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : D.gross);
+    const dType = D.discount_type && num(D.discount_value) > 0 ? D.discount_type : null, disc = dType ? discOf(gross, dType, D.discount_value) : 0;
+    const net = r2c(gross - disc);
+    if(!(gross > 0)){ err.textContent = 'Indica o valor da proposta.'; return; }
+    if(dType && !(net > 0)){ err.textContent = 'O desconto não pode ser igual ou superior ao valor da proposta.'; return; }
     const w = print === true && !inApp() ? window.open('', '_blank') : null;
     try{
       const changedCo = canApprove() && ['name','nif','address','email','phone','website','iban','footer_note'].some(k => (CO[k] || '') !== (co[k] || ''));
       if(changedCo){ const { data, error } = await sb.from('company_settings').update({ name: CO.name, nif: CO.nif || null, address: CO.address, email: CO.email, phone: CO.phone || null, website: CO.website, iban: CO.iban || null, footer_note: CO.footer_note }).eq('id', 1).select().single(); if(error) throw error; state.company = data; }
       const row = { project_id: p.id || existing?.project_id || null, deal_id: deal?.id || existing?.deal_id || null, number: D.number, issue_date: D.issue_date, valid_until: D.valid_until || null, title: D.title, client_block: D.client_block, intro: D.intro,
         items: items.map(it => ({ desc: it.desc, detail: it.detail || '', price: r2c(it.price) })), show_line_prices: D.show_line_prices, vat_rate: num(D.vat_rate),
-        net, vat: r2c(net * num(D.vat_rate) / 100), total: r2c(net * (1 + num(D.vat_rate) / 100)), payment_terms: D.payment_terms, notes: D.notes };
+        net, vat: r2c(net * num(D.vat_rate) / 100), total: r2c(net * (1 + num(D.vat_rate) / 100)), payment_terms: D.payment_terms, notes: D.notes,
+        gross, discount_type: dType, discount_value: dType ? num(D.discount_value) : null, discount_label: dType ? (D.discount_label || '').trim() || null : null, discount_amount: dType ? disc : null };
       if(!canApprove()) row.draft = print === 'draft';
       else if(print === 'draft') Object.assign(row, { approval_status: 'pendente', draft: true });
       else if(print === 'submit') Object.assign(row, { approval_status: 'pendente', draft: false });
@@ -7853,7 +7876,8 @@ function reviewDialog(mode){
 
 /* ---------- 2 · propostas a partir da oportunidade ---------- */
 const dealAsProject = d => ({ id: null, name: d.name, client_id: d.client_id, contact_id: d.contact_id, client_name: d.client_name, client_contact: d.client_contact,
-  client_email: d.client_email, client_phone: d.client_phone, event_date: d.event_date, location: d.location, budget_client_price: d.budget_client_price != null ? num(d.budget_client_price) : d.value_estimate != null ? num(d.value_estimate) : null, budget_vat_rate: d.budget_vat_rate ?? 23 });
+  client_email: d.client_email, client_phone: d.client_phone, event_date: d.event_date, location: d.location, budget_client_price: d.budget_client_price != null ? num(d.budget_client_price) : d.value_estimate != null ? num(d.value_estimate) : null, budget_vat_rate: d.budget_vat_rate ?? 23,
+  budget_discount_type: d.budget_client_price != null ? d.budget_discount_type : null, budget_discount_value: d.budget_discount_value, budget_discount_label: d.budget_discount_label });
 
 /* =====================================================================
    DOCUMENTAÇÃO · manual de procedimentos, scripts comerciais e ficheiros
@@ -8033,7 +8057,7 @@ async function afterDealProposal(deal, saved){
   if(stageIdx(deal.stage) < stageIdx('proposta')) Object.assign(patch, { stage: 'proposta' });
   if(deal.cadence !== 'proposta' && stageIdx(deal.stage) <= stageIdx('proposta')) Object.assign(patch, { cadence: 'proposta', cadence_step: 0, next_step: CADENCES.proposta.steps[0].t, next_step_date: addDays(saved.issue_date || todayISO(), 3) });
   if(num(deal.value_estimate) !== num(saved.net)) patch.value_estimate = saved.net;
-  if(deal.budget_client_price == null) patch.budget_client_price = saved.net;
+  if(deal.budget_client_price == null) Object.assign(patch, { budget_client_price: saved.gross ?? saved.net, budget_discount_type: saved.discount_type || null, budget_discount_value: saved.discount_value ?? null, budget_discount_label: saved.discount_label || null });
   if(Object.keys(patch).length) await save('deals', patch, deal.id);
 }
 const dealProposals = id => state.proposals.filter(x => x.deal_id === id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -9073,14 +9097,14 @@ function clientWorks(withImp = true){
     const date = dOf(d.won_at || d.stage_changed_at || d.updated_at); if(!date) return;
     const pj = d.project_id && project(d.project_id);
     const lv = state.fin_entries.filter(e => e.kind === 'venda' && (entryDealId(e) === d.id || (pj && entryProjId(e) === pj.id)));
-    const val = lv.length ? lv.reduce((t, e) => t + num(e.amount_net), 0) : num(d.value_estimate) || (pj && pj.budget_client_price != null ? num(pj.budget_client_price) : 0);
+    const val = lv.length ? lv.reduce((t, e) => t + num(e.amount_net), 0) : num(d.value_estimate) || (pj && pj.budget_client_price != null ? budFinal(pj) : 0);
     const dt = lv.length ? lv.map(e => e.entry_date).sort()[0] : date;
     out.push({ client: d.client_id || ('n:' + String(d.client_name || d.name).toLowerCase()), name: d.client_name || d.name, date: dt, val, line: d.business_line || pj?.business_line || null, deal: d.id, imported: isImported(d) });
   });
   state.projects.filter(p => p.status !== 'cancelado' && !state.deals.some(d => d.project_id === p.id)).forEach(p => {
     const lv = state.fin_entries.filter(e => e.kind === 'venda' && entryProjId(e) === p.id);
     const date = lv.length ? lv.map(e => e.entry_date).sort()[0] : p.event_date || dOf(p.created_at); if(!date) return;
-    out.push({ client: p.client_id || ('n:' + String(p.client_name || p.name).toLowerCase()), name: p.client_name || p.name, date, val: lv.length ? lv.reduce((t, e) => t + num(e.amount_net), 0) : p.budget_client_price != null ? num(p.budget_client_price) : 0, line: p.business_line || null, project: p.id });
+    out.push({ client: p.client_id || ('n:' + String(p.client_name || p.name).toLowerCase()), name: p.client_name || p.name, date, val: lv.length ? lv.reduce((t, e) => t + num(e.amount_net), 0) : p.budget_client_price != null ? budFinal(p) : 0, line: p.business_line || null, project: p.id });
   });
   return out;
 }
@@ -10767,7 +10791,7 @@ const ACTIONS = {
   'print-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x && !propGate(x)) return; const pj = (x && project(x.project_id)) || (x && byId('deals', x.deal_id)); if(x) openProposalPrint({ ...x, event_date: pj?.event_date, location: pj?.location }); },
   'del-proposal': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Apagar?'; return; } act(() => remove('proposals', d.id), 'Proposta apagada.'); },
   'bud-safety': d => act(() => save(d.tbl === 'deals' ? 'deals' : 'projects', { budget_safety_pct: +d.v }, d.id)),
-  'bud-use-rec': d => { const v = Math.round(num(d.v) * 100) / 100, dl = d.tbl === 'deals'; act(() => save(dl ? 'deals' : 'projects', { budget_client_price: v, ...(dl ? { value_estimate: v } : {}) }, d.id), 'Valor ao cliente atualizado.'); },
+  'bud-use-rec': d => { const v = Math.round(num(d.v) * 100) / 100, dl = d.tbl === 'deals'; act(() => save(dl ? 'deals' : 'projects', { budget_client_price: v, ...(dl ? { value_estimate: budFinal({ ...byId('deals', d.id), budget_client_price: v }) } : {}) }, d.id), 'Valor ao cliente atualizado.'); },
   'new-tour': () => tourForm(null),
   'edit-tour': d => tourForm(tourOf(d.id)),
   'new-tour-entry': d => tourEntryForm(d.id, null),
@@ -10913,10 +10937,13 @@ document.addEventListener('change', e => {
     act(() => nlUpdate([id], r => f === 'status' ? nlStatusPatch(r, el.value) : { [f]: el.value || null }));
   } else if(el.dataset.bud){
     const k = el.dataset.bud, raw = el.value.trim();
-    const v = k === 'budget_margin_mode' ? el.value : raw === '' ? (k === 'budget_safety_pct' ? 0 : null) : parseNum(raw);
+    const v = ['budget_margin_mode', 'budget_discount_type', 'budget_discount_label'].includes(k) ? (raw || null) : raw === '' ? (k === 'budget_safety_pct' ? 0 : null) : parseNum(raw);
     if(k === 'budget_margin_pct' && v != null && p_margin_bad(v)){ toast('A margem sobre o preço de venda tem de ser inferior a 100%.', 'error'); el.value = ''; return; }
     const tbl = el.dataset.tbl === 'deals' ? 'deals' : 'projects';
-    act(() => save(tbl, { [k]: v, ...(tbl === 'deals' && k === 'budget_client_price' && v != null ? { value_estimate: v } : {}) }, el.dataset.id));
+    const patch = { [k]: v };
+    if(k === 'budget_discount_type' && v === 'pct' && num(byId(tbl, el.dataset.id)?.budget_discount_value) > 100) patch.budget_discount_value = null;
+    if(tbl === 'deals' && ['budget_client_price', 'budget_discount_type', 'budget_discount_value'].includes(k)){ const fv = budFinal({ ...byId(tbl, el.dataset.id), ...patch }); if(fv != null) patch.value_estimate = fv; }
+    act(() => save(tbl, patch, el.dataset.id));
   } else if(el.dataset.finb){
     const [line, month] = el.dataset.finb.split('|'), y = +state.ui.finYear || new Date().getFullYear();
     act(() => finSet([{ year:y, month:+month, line, amount:parseNum(el.value) }]));
