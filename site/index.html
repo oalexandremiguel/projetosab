@@ -1755,6 +1755,7 @@ function viewHoje(){
   return `
   <div class="top"><div><div class="eyebrow">${esc(dateTxt.charAt(0).toUpperCase()+dateTxt.slice(1))}</div><h1>${greet}, ${esc(firstName(me.full_name)||'')}</h1></div>
     <span class="sp"></span>
+    <button class="btn" data-act="copy-book" title="Copia o link para os clientes marcarem reunião: ${BOOK_PAGE.replace('https://', '')}">${icon('copy')}Link de reuniões</button>
     <button class="btn" data-act="new-task">${icon('plus')}Tarefa</button>
     <button class="btn primary" data-act="new-deal">${icon('plus')}Nova oportunidade</button></div>
   ${approvalsBox()}
@@ -10509,6 +10510,7 @@ const ACTIONS = {
   'texp-no': d => { const x = byId('tour_expense_submissions', d.id); if(x) texpRejectForm(x); },
   'texp-file': d => { const x = byId('tour_expense_submissions', d.id); if(x?.file_path) openStorageFile(x.file_path, x.file_name); else toast('Sem ficheiro anexado.'); },
   'tentry-file': d => { const e = state.tour_entries.find(y => y.id === d.id); if(e?.file_path) openStorageFile(e.file_path, e.file_name); },
+  'copy-book': () => copyText(BOOK_PAGE, `Link copiado: ${BOOK_PAGE.replace('https://', '')} · cola-o no email ou no WhatsApp.`),
   'tk-new': () => ticketForm(null),
   'tk-edit': d => { const x = byId('tickets', d.id); if(x) ticketForm(x); },
   'ci-new': d => ciForm(null, { project: d.project, kind: d.kind }),
