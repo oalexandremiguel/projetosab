@@ -6167,7 +6167,12 @@ function ocClicksBox(id){
   const L = (oc.clicks && oc.clicks[id]) || [];
   if(!L.length) return '';
   const by = new Map(); L.forEach(e => { const k = OC_LINKNAME(e.url || ''); const o = by.get(k) || { n: 0, who: new Set() }; o.n++; o.who.add(e.recipient_id); by.set(k, o); });
-  return `<div class="kpi" style="grid-column:span 2"><span>Cliques por link</span><div style="font-size:13px;margin-top:4px;line-height:1.6">${[...by].sort((a, b) => b[1].who.size - a[1].who.size).map(([k, o]) => `<div><b>${esc(k)}</b> · ${o.who.size} pessoa${o.who.size === 1 ? '' : 's'}${o.n > o.who.size ? ` (${o.n} cliques)` : ''}</div>`).join('')}</div></div>`;
+  // quem clicou: nome e empresa de cada pessoa, com o n.º de cliques
+  const R = new Map(((oc.recips && oc.recips[id]) || []).map(r => [r.id, r]));
+  const who = (k) => { const cnt = new Map(); L.filter(e => OC_LINKNAME(e.url || '') === k).forEach(e => cnt.set(e.recipient_id, (cnt.get(e.recipient_id) || 0) + 1));
+    return [...cnt].sort((a, b) => b[1] - a[1]).map(([rid, n]) => { const r = R.get(rid); const nm = r ? (r.name || r.email) : 'Destinatário';
+      return `<span style="display:inline-block;margin:2px 8px 0 0">${r?.email ? `<a class="u" href="mailto:${esc(r.email)}" title="${esc(r.email)}">${esc(nm)}</a>` : esc(nm)}${r?.company ? ` <span class="faint">· ${esc(r.company)}</span>` : ''}${n > 1 ? ` <span class="faint">(${n}×)</span>` : ''}</span>`; }).join(''); };
+  return `<div class="kpi" style="grid-column:span 2"><span>Cliques por link</span><div style="font-size:13px;margin-top:4px;line-height:1.6">${[...by].sort((a, b) => b[1].who.size - a[1].who.size).map(([k, o]) => `<div style="margin-bottom:6px"><b>${esc(k)}</b> · ${o.who.size} pessoa${o.who.size === 1 ? '' : 's'}${o.n > o.who.size ? ` (${o.n} cliques)` : ''}<div>${who(k)}</div></div>`).join('')}</div></div>`;
 }
 function ocBar(st, h = 8){
   if(!st.total) return '';
