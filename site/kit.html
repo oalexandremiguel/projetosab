@@ -481,6 +481,41 @@ body.is-cp{background:#08080a}
 @media (max-width:620px){.fl-feat{grid-template-columns:1fr}.fl-row img{width:200px}.fl-filters{top:60px}.fl-form .fl-2{grid-template-columns:1fr}.fl-hero{min-height:auto;padding-top:60px}.fl-play{opacity:1;transform:none}.fl-tray{border-radius:18px}.fl-thumbs img{display:none}}
 @media (prefers-reduced-motion:reduce){.fl-row{animation:none}.fl-card,.fl-img img{transition:none}}
 @media print{.fl-wall,.fl-filters,.fl-tray,.fl-acts,.fl-play{display:none!important}}
+/* ---------- board de criadores ---------- */
+.bd-hero{margin-top:0;padding:56px 0 40px}
+.bd-hero .cp-in{display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:center}
+.bd-mosaic{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.bd-mosaic figure{margin:0;position:relative;aspect-ratio:4/5;border-radius:18px;overflow:hidden;background:var(--card);animation:cpIn .9s calc(var(--k) * .08s + .2s) cubic-bezier(.2,.8,.2,1) both}
+.bd-mosaic figure:nth-child(3n+2){transform:translateY(22px)}
+.bd-mosaic img{width:100%;height:100%;object-fit:cover;display:block}
+.bd-mosaic figcaption{position:absolute;left:10px;bottom:8px;font-size:12px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.bd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:22px}
+.bd-card{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden;display:flex;flex-direction:column;transition:transform .25s,border-color .25s,box-shadow .25s}
+.bd-card:hover{transform:translateY(-4px);border-color:rgba(252,203,0,.45);box-shadow:0 18px 40px rgba(0,0,0,.4)}
+.bd-card.on{border-color:var(--y);box-shadow:0 0 0 2px var(--y)}
+.bd-img{position:relative;aspect-ratio:1/1;background:var(--card2);overflow:hidden}
+.bd-img img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s}
+.bd-card:hover .bd-img img{transform:scale(1.04)}
+.bd-img::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,8,10,0) 50%,rgba(8,8,10,.92));pointer-events:none}
+.bd-ini{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--display);font-size:56px;color:var(--y)}
+.bd-fol{position:absolute;right:12px;top:12px;z-index:2;background:rgba(8,8,10,.8);border-radius:10px;padding:5px 10px;font-size:12.5px;color:var(--body)}.bd-fol b{color:var(--y);font-family:var(--display);font-size:15px;margin-right:2px}
+.bd-card .fl-chk{top:12px;left:12px;right:auto;bottom:auto}.bd-card.on .fl-chk{display:flex}
+.bd-name{position:absolute;left:18px;right:18px;bottom:14px;z-index:2}
+.bd-name h3{font-family:var(--display);font-size:22px;line-height:1.1;margin:0;letter-spacing:-.02em}
+.bd-name p{margin:4px 0 0;color:var(--y);font-size:14px;font-weight:600}
+.bd-body{padding:16px 18px 18px;display:flex;flex-direction:column;flex:1;gap:12px}
+.bd-tag{margin:0;font-size:14.5px;color:var(--body);line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.bd-soc{display:flex;flex-direction:column;gap:6px}
+.bd-soc a{display:flex;align-items:center;gap:8px;text-decoration:none;font-size:14px;background:var(--card2);border-radius:10px;padding:7px 11px}
+.bd-soc a span{color:var(--muted);font-size:12.5px;min-width:64px}.bd-soc a b{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bd-soc a i{font-style:normal;color:var(--y);font-weight:700}
+.bd-soc a:hover{outline:1px solid rgba(252,203,0,.5)}
+.bd-facts{list-style:none;margin:0;padding:0;font-size:13.5px;color:var(--body);display:flex;flex-direction:column;gap:4px}
+.bd-facts b{color:var(--text)}
+.bd-br{margin:0;font-size:13.5px;color:var(--text);line-height:1.5}.bd-br span{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-family:var(--mono)}
+.bd-card .fl-acts{margin-top:auto}
+.fl-thumbs img.bd-av{width:38px;height:38px;aspect-ratio:auto;border-radius:50%}
+@media (max-width:900px){.bd-hero .cp-in{grid-template-columns:1fr}.bd-mosaic{max-width:520px}}
+@media (max-width:620px){.bd .fl-chips{flex:1 1 100%!important}.bd-mosaic figure:nth-child(n+4){display:none}.fl-thumbs img.bd-av{display:none}}
 </style>
 </head>
 <body>
@@ -996,9 +1031,160 @@ function flBind(){
     if(t.closest('#flMore')){ FL.limit += 24; flDrawGrid(); return; }
   });
 }
+/* ---------- board de criadores (campanha) ---------- */
+let BD = null;
+const bdKey = () => 'arebe-board-' + token;
+const bdMetric = c => { // destaque: a maior métrica de visualizações/alcance dos insights
+  let best = null;
+  (c.insights || []).forEach(x => (x.metrics || []).forEach(m => { if(/visualiz|alcan/i.test(m.label || '') && !/perfil/i.test(m.label || '') && n(m.value) > (best ? n(best.value) : 0)) best = { ...m, period: x.period, network: x.network }; }));
+  return best;
+};
+const bdAge = c => { for(const x of c.insights || []) for(const g of x.groups || []) if(/faixa|idade/i.test(g.title || '')){ const r = [...(g.rows || [])].sort((a, b) => n(b.pct) - n(a.pct))[0]; if(r) return `${r.label} (${String(Math.round(n(r.pct)))}%)`; } return ''; };
+const bdWomen = c => { for(const x of c.insights || []) for(const g of x.groups || []) if(/género|genero/i.test(g.title || '')){ const r = (g.rows || []).find(r => /mulher|femin/i.test(r.label || '')); if(r) return Math.round(n(r.pct)); } return null; };
+function bdLoadSel(all){ try{ return JSON.parse(localStorage.getItem(bdKey()) || '[]').filter(id => all.some(c => c.id === id)); }catch(e){ return []; } }
+function bdSaveSel(){ try{ localStorage.setItem(bdKey(), JSON.stringify([...BD.sel])); }catch(e){} }
+function bdCard(c){
+  const on = BD.sel.has(c.id), m = bdMetric(c), age = bdAge(c), w = bdWomen(c), brands = (c.brands || []).filter(Boolean);
+  const facts = [m ? `<li><b>${compact(m.value)}</b> ${esc(String(m.label).toLowerCase())}${m.period ? ` · ${esc(m.period)}` : ''}</li>` : '', age ? `<li>Público principal: <b>${esc(age)}</b></li>` : '', w != null ? `<li><b>${w}%</b> do público são mulheres</li>` : ''].join('');
+  return `<article class="bd-card${on ? ' on' : ''}" data-film="${esc(c.id)}">
+    <div class="bd-img">${c.photo ? `<img src="${esc(img(c.photo))}" alt="${esc(c.name)}" loading="lazy"${c.hero_pos ? ` style="object-position:${esc(c.hero_pos)}"` : ''}>` : `<span class="bd-ini">${esc(String(c.name || '?').split(/\s+/).map(x => x[0]).slice(0, 2).join(''))}</span>`}
+      ${c.followers ? `<span class="bd-fol"><b>${compact(c.followers)}</b> seguidores</span>` : ''}<span class="fl-chk" aria-hidden="true">✓</span>
+      <div class="bd-name"><h3>${esc(c.name)}</h3>${c.category ? `<p>${esc(c.category)}</p>` : ''}</div></div>
+    <div class="bd-body">
+      ${c.tagline ? `<p class="bd-tag">${esc(c.tagline)}</p>` : ''}
+      <div class="bd-soc">${(c.socials || []).map(s => `<a href="${esc(s.url || '#')}" target="_blank" rel="noopener"><span>${esc(NETS[s.network] || s.network || '')}</span><b>${esc(s.handle || '')}</b>${n(s.followers) ? `<i>${compact(s.followers)}</i>` : ''}</a>`).join('')}</div>
+      ${facts ? `<ul class="bd-facts">${facts}</ul>` : ''}
+      ${brands.length ? `<p class="bd-br"><span>Já trabalhou com</span> ${brands.slice(0, 4).map(esc).join(' · ')}${brands.length > 4 ? ` <small>+${brands.length - 4}</small>` : ''}</p>` : ''}
+      <div class="fl-acts">${c.kit ? `<a class="cp-btn ghost sm" href="kit.html?t=${esc(c.kit)}" target="_blank" rel="noopener">Ver media kit</a>` : ''}<button type="button" class="cp-btn ghost sm fl-pick" data-bdpick="${esc(c.id)}" aria-pressed="${on}">${on ? '✓ Escolhido' : '+ Quero este'}</button></div>
+    </div></article>`;
+}
+function bdList(){
+  const L = BD.all.filter(c => (!BD.cat || c.category === BD.cat) && (!BD.net || (c.socials || []).some(s => s.network === BD.net)));
+  if(BD.sort === 'az') L.sort((a, b) => a.name.localeCompare(b.name, 'pt')); else L.sort((a, b) => n(b.followers) - n(a.followers));
+  return L;
+}
+function bdDraw(){
+  const L = bdList(), g = document.getElementById('bdGrid'); if(!g) return;
+  g.innerHTML = L.map(bdCard).join('');
+  document.getElementById('bdCount').innerHTML = `${L.length} ${L.length === 1 ? 'criador' : 'criadores'}${BD.cat || BD.net ? '<button type="button" data-bdclear>ver todos</button>' : ''}`;
+  document.getElementById('bdEmpty').hidden = !!L.length;
+  document.querySelectorAll('[data-bdcat]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.bdcat || '') === (BD.cat || ''))));
+  document.querySelectorAll('[data-bdnet]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bdnet === BD.net)));
+}
+function bdTray(){
+  const t = document.getElementById('flTray'); if(!t) return;
+  const sel = BD.all.filter(c => BD.sel.has(c.id));
+  t.classList.toggle('show', sel.length > 0);
+  t.querySelector('.fl-thumbs').innerHTML = `${sel.slice(0, 6).map(c => c.photo ? `<img class="bd-av" src="${esc(img(c.photo))}" alt="${esc(c.name)}" title="${esc(c.name)}">` : '').join('')}<b>${sel.length} ${sel.length === 1 ? 'criador escolhido' : 'criadores escolhidos'}</b><button type="button" data-bdsel-clear>limpar</button>`;
+  document.querySelectorAll('.bd-card').forEach(c => { const on = BD.sel.has(c.dataset.film); c.classList.toggle('on', on); const b = c.querySelector('[data-bdpick]'); if(b){ b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '✓ Escolhido' : '+ Quero este'; } });
+}
+function bdRequest(){
+  const sel = BD.all.filter(c => BD.sel.has(c.id));
+  if(!sel.length){ document.getElementById('criadores')?.scrollIntoView({ behavior: 'smooth' }); return; }
+  const co = BD.d.company || {};
+  const mailBody = `Olá, Are&Be.\n\nTemos interesse numa campanha com:\n${sel.map(c => `• ${c.name}`).join('\n')}\n\nMarca: [marca]\nObjetivo e datas: [objetivo, datas]\nOrçamento indicativo: [valor]\n\nPodem enviar-nos uma proposta?\n\nCumprimentos,\n[nome, empresa e telefone]`;
+  const mail = co.email ? `mailto:${co.email}?subject=${encodeURIComponent('Pedido de proposta · ' + BD.d.name)}&body=${encodeURIComponent(mailBody)}` : '';
+  const d = document.createElement('dialog'); d.className = 'fl-dlg';
+  d.innerHTML = `<form class="fl-form" novalidate><button type="button" class="fl-x" aria-label="Fechar">✕</button>
+    <h2>Pedir proposta</h2><p style="margin:0;color:var(--body)">Com ${sel.length === 1 ? 'este criador' : `estes ${sel.length} criadores`}. Respondemos com formatos e valores à medida.</p>
+    <div class="fl-list">${sel.map(c => `<span>${esc(c.name)}</span>`).join('')}</div>
+    <div class="fl-2"><label>Nome *<input name="name" autocomplete="name" required></label><label>Marca / empresa<input name="company" autocomplete="organization"></label></div>
+    <div class="fl-2"><label>Email *<input name="email" type="email" autocomplete="email" required></label><label>Telefone<input name="phone" type="tel" autocomplete="tel"></label></div>
+    <div class="fl-2"><label>Quando querem lançar<input name="date" type="date"></label><label>Redes preferidas<input name="location" placeholder="Ex.: Instagram e TikTok"></label></div>
+    <label>Objetivo da campanha<textarea name="message" rows="3" placeholder="O que querem comunicar, formatos (reels, stories, presença em evento) e orçamento indicativo."></textarea></label>
+    <label class="fl-ck"><input type="checkbox" name="consent"> <span>Autorizo a Are&amp;Be a contactar-me sobre este pedido.</span></label>
+    <div class="fl-err" data-err></div>
+    <div class="cp-acts"><button type="submit" class="cp-btn y">Enviar pedido</button>${mail ? `<a class="cp-btn ghost" href="${esc(mail)}">Prefiro enviar por email</a>` : ''}</div></form>`;
+  document.body.append(d);
+  const form = d.querySelector('form'), err = d.querySelector('[data-err]');
+  const close = () => { d.close(); d.remove(); };
+  d.querySelector('.fl-x').addEventListener('click', close);
+  d.addEventListener('click', e => { if(e.target === d) close(); });
+  d.addEventListener('close', () => d.remove());
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); err.textContent = '';
+    const v = Object.fromEntries(new FormData(form));
+    if(String(v.name || '').trim().length < 2) return err.textContent = 'Indiquem o vosso nome.';
+    if(!/^[^@\s]+@[^@\s]+[.][^@\s]+$/.test(String(v.email || '').trim())) return err.textContent = 'Indiquem um email válido.';
+    if(!form.elements.consent.checked) return err.textContent = 'Falta autorizar o contacto.';
+    const btn = form.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'A enviar…';
+    const msg = [v.location ? `Redes preferidas: ${v.location}` : '', v.message || ''].filter(Boolean).join('\n');
+    const body = { p_token: token, p_item_ids: sel.map(c => c.id), p_name: v.name.trim(), p_email: v.email.trim(), p_phone: v.phone || null, p_company: v.company || null,
+      p_event_date: v.date || null, p_location: null, p_message: msg || null, p_consent: true, p_utm: (() => { try{ const u = new URLSearchParams(location.search), o = {}; ['utm_source', 'utm_medium', 'utm_campaign', 'origem'].forEach(k => { if(u.get(k)) o[k] = u.get(k); }); return Object.keys(o).length ? o : null; }catch(x){ return null; } })() };
+    try{
+      if(window.__BOARD_REQ) await window.__BOARD_REQ(body);
+      else {
+        const r = await fetch(CFG.SUPABASE_URL.replace(/[/]$/, '') + '/rest/v1/rpc/submit_board_request', { method: 'POST', headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if(!r.ok){ let m = ''; try{ m = (await r.json()).message; }catch(x){} throw new Error(m || 'Não foi possível enviar. Tentem de novo ou enviem por email.'); }
+      }
+      BD.sel.clear(); bdSaveSel(); bdTray();
+      form.innerHTML = `<button type="button" class="fl-x" aria-label="Fechar">✕</button><div class="fl-ok"><b>Pedido enviado. Obrigado!</b><p style="color:var(--body);margin:0 0 20px">Vamos preparar a proposta e entramos em contacto muito em breve.</p><button type="button" class="cp-btn y" data-close>Voltar ao board</button></div>`;
+      form.querySelectorAll('.fl-x,[data-close]').forEach(b => b.addEventListener('click', close));
+    }catch(x){ err.textContent = x.message || 'Não foi possível enviar.'; btn.disabled = false; btn.textContent = 'Enviar pedido'; }
+  });
+  d.showModal(); form.elements.name.focus();
+}
+function boardHTML(d){
+  const all = (d.board || []).filter(c => c && c.name), co = d.company || {};
+  BD = { d, all, sel: new Set(bdLoadSel(all)), cat: '', net: '', sort: 'seguidores' };
+  const total = all.reduce((s, c) => s + n(c.followers), 0);
+  const cats = [...new Set(all.map(c => c.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const nets = [...new Set(all.flatMap(c => (c.socials || []).map(s => s.network)).filter(Boolean))];
+  const pics = all.filter(c => c.photo).sort((a, b) => n(b.followers) - n(a.followers)).slice(0, 6);
+  const words = String(d.name || '').split(/\s+/);
+  const sec = (d.sections || []).find(s => s && s.type === 'board') || {};
+  const cta2 = d.cta_url ? `<a class="cp-btn line" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || 'Marcar uma conversa')}</a>` : '';
+  return `<div class="cp fl bd">
+    <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span><button type="button" class="cp-btn y sm noprint" data-bdreq>Pedir proposta</button></header>
+    <section class="bd-hero"><div class="cp-in">
+      <div class="cp-hcopy">
+        <span class="cp-live"><i></i>${esc(d.category || 'Criadores de conteúdo')}</span>
+        <h1 class="cp-title">${words.map((w, k) => `<span style="--d:${k}"><span>${esc(w)}</span></span>`).join(' ')}</h1>
+        ${d.tagline ? `<p class="cp-lede">${esc(d.tagline)}</p>` : ''}
+        <div class="fl-stats"><div><b>${all.length}</b><span>criadores</span></div>${total ? `<div><b>${compact(total)}</b><span>seguidores no total</span></div>` : ''}<div><b>${nets.length}</b><span>${nets.map(x => NETS[x] || x).join(' e ') || 'redes'}</span></div></div>
+        <div class="cp-acts noprint"><a class="cp-btn y" href="#criadores">Conhecer os criadores</a>${cta2.replace('cp-btn line', 'cp-btn ghost')}</div>
+      </div>
+      <div class="bd-mosaic" aria-hidden="true">${pics.map((c, k) => `<figure style="--k:${k}"><img src="${esc(img(c.photo))}" alt=""${c.hero_pos ? ` style="object-position:${esc(c.hero_pos)}"` : ''}><figcaption>${esc(c.name)}</figcaption></figure>`).join('')}</div>
+    </div></section>
+    ${d.bio ? `<section class="fl-sec"><div class="cp-in cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div></section>` : ''}
+    <section class="fl-sec" id="criadores"><div class="cp-in"><h2 class="cp-h">${esc(sec.title || 'Os nossos criadores')}</h2><p class="fl-sub">Vejam as comunidades de cada um, abram o media kit completo e escolham com quem querem trabalhar.</p></div>
+      <div class="fl-filters noprint"><div class="cp-in"><div class="fl-frow">
+        <div class="fl-chips" role="group" aria-label="Áreas" style="flex:1;padding:0"><button type="button" class="fl-chip" data-bdcat="" aria-pressed="true">Todos</button>${cats.map(c => `<button type="button" class="fl-chip" data-bdcat="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join('')}</div>
+        ${nets.length > 1 ? nets.map(x => `<button type="button" class="fl-tog" data-bdnet="${esc(x)}" aria-pressed="false">${esc(NETS[x] || x)}</button>`).join('') : ''}
+        <select class="fl-sel" id="bdSort" aria-label="Ordenar"><option value="seguidores">Mais seguidores</option><option value="az">De A a Z</option></select></div></div></div>
+      <div class="cp-in"><p class="fl-count" id="bdCount" aria-live="polite"></p><div class="bd-grid" id="bdGrid"></div>
+        <div class="fl-empty" id="bdEmpty" hidden>Nenhum criador com estes filtros.</div>
+        <p class="fl-note">Seguidores e audiências segundo os dados das próprias plataformas, atualizados pelos criadores no media kit.</p></div>
+    </section>
+    <section class="fl-sec"><div class="cp-in"><h2 class="cp-h">Como trabalhamos</h2>
+      <ol class="fl-steps"><li><b>Escolham os criadores</b><p>Carreguem em “Quero este” nos perfis que encaixam na vossa marca. Podem escolher vários.</p></li>
+        <li><b>Recebem a proposta</b><p>Formatos, calendário e valores à medida do objetivo da campanha.</p></li>
+        <li><b>Nós tratamos do resto</b><p>Briefing, contratos, aprovação dos conteúdos e acompanhamento até ao fim da campanha.</p></li></ol></div></section>
+    <section class="cp-end" style="margin-top:80px"><div class="cp-in"><h2>Vamos pôr a vossa marca a falar?</h2>
+      <p>Escolham um ou vários criadores e peçam-nos uma proposta. Se preferirem, falamos primeiro.</p>
+      <div class="cp-acts"><button type="button" class="cp-btn ink" data-bdreq>Pedir proposta</button>${cta2}</div>
+      <div class="cp-contact">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join('<br>')}</div></div></section>
+    <footer class="cp-foot"><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
+    <div class="fl-tray noprint" id="flTray" role="region" aria-label="Criadores escolhidos"><div class="fl-thumbs"></div><button type="button" class="cp-btn y sm" data-bdreq>Pedir proposta com estes criadores</button></div>
+  </div>`;
+}
+function bdBind(){
+  bdDraw(); bdTray();
+  document.getElementById('bdSort')?.addEventListener('change', e => { BD.sort = e.target.value; bdDraw(); });
+  document.addEventListener('click', e => {
+    const t = e.target.closest('button'); if(!t || !BD) return;
+    if(t.dataset.bdpick){ const id = t.dataset.bdpick; BD.sel.has(id) ? BD.sel.delete(id) : BD.sel.add(id); bdSaveSel(); bdTray(); return; }
+    if(t.hasAttribute('data-bdreq')){ bdRequest(); return; }
+    if(t.hasAttribute('data-bdsel-clear')){ BD.sel.clear(); bdSaveSel(); bdTray(); return; }
+    if(t.hasAttribute('data-bdclear')){ BD.cat = ''; BD.net = ''; bdDraw(); return; }
+    if(t.dataset.bdcat !== undefined){ BD.cat = t.dataset.bdcat; bdDraw(); return; }
+    if(t.dataset.bdnet){ BD.net = BD.net === t.dataset.bdnet ? '' : t.dataset.bdnet; bdDraw(); return; }
+  });
+}
 function render(d){
   document.body.classList.add('is-cp');
   try{ document.getElementById('print').innerHTML = printHTML(d); }catch(e){ console.error(e); }
+  if(Array.isArray(d.board)){ document.title = `${d.name} · Are&Be`; app.innerHTML = boardHTML(d); afterRender(); return bdBind(); }
   if((d.films || []).length){ document.title = `${d.name} · Are&Be`; app.innerHTML = filmsHTML(d); afterRender(); return flBind(); }
   if(['campanha', 'servico'].includes(d.kind)){ document.title = `${d.name} · Are&Be`; app.innerHTML = campaignHTML(d); return afterRender(); }
   document.title = `${d.name} · ${d.kind === 'criador' ? 'Media kit' : 'Artista'} · Are&Be`;

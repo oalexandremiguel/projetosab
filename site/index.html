@@ -9273,7 +9273,7 @@ const eur0 = v => v == null || v === '' ? '' : String(Math.round(num(v))).replac
 const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/])([A-Za-z0-9_-]{11})/) || [])[1];
 // blocos de conteúdo (campanhas e serviços) ⇄ texto editável
 // blocos especiais: "# Título {numeros}", "{resultados}" ou "{calculadora}" (páginas para salas)
-const SEC_TYPES = ['numeros', 'resultados', 'calculadora'];
+const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board'];
 const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}${x.type ? ` {${x.type}}` : ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`)].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
 function textToSections(t){
   const out = []; let cur = null;
