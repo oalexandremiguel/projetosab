@@ -1,4 +1,4 @@
--- v13 · Sincronização automática das caixas Zoho Mail (aplicado diretamente no Supabase em 30 out. 2026)
+-- v21 · Sincronização automática das caixas Zoho Mail (aplicado diretamente no Supabase em 30 out. 2026)
 alter table public.mail_index add column if not exists is_read boolean;
 create index if not exists mail_index_box_received_idx on public.mail_index (mailbox, received_at desc);
 create index if not exists mail_index_from_idx on public.mail_index (lower(from_addr));

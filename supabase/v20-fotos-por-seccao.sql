@@ -1,4 +1,4 @@
--- v12 · Catálogo: fotografias por secção e ordem (aplicado diretamente no Supabase em 30 out. 2026)
+-- v20 · Catálogo: fotografias por secção e ordem (aplicado diretamente no Supabase em 30 out. 2026)
 alter table public.catalog_media
   add column if not exists section text,
   add column if not exists hidden boolean not null default false;
