@@ -219,6 +219,7 @@ body.is-cp{background:#08080a}
 .cp-flag{position:absolute;top:-14px;right:28px;background:var(--ink);color:var(--y);font-size:13px;font-weight:600;border-radius:99px;padding:6px 14px}
 .cp-price{font-family:var(--display);font-size:28px;font-weight:800;margin:-6px 0 14px}.cp-price small{font-size:13px;font-weight:500}
 .cp-note{margin:26px 0 0;color:var(--body);font-size:16px;max-width:62ch}
+.cp-legal{margin:14px 0 0;color:var(--muted);font-size:11.5px;letter-spacing:.01em;max-width:62ch}
 .cp-clients{display:flex;flex-wrap:wrap;gap:14px;margin-top:20px}
 .cp-clients span{font-family:var(--display);font-weight:800;font-size:clamp(20px,2.6vw,30px);letter-spacing:-.03em;color:var(--text);padding:14px 28px;border:1px solid var(--line);border-radius:18px}
 .cp-strip{display:flex;gap:16px;overflow-x:auto;padding:10px 24px 30px;scroll-snap-type:x mandatory}
@@ -337,6 +338,7 @@ body.is-cp{background:#08080a}
   .pk-card li,.pk-ul li{margin:0 0 .6mm}
   .pk-price{font-family:var(--display);font-weight:800;font-size:12pt;margin:0 0 1.5mm}
   .pk-note{font-size:9pt;color:#4a4943;margin:2mm 0 0}
+  .pk-legal{font-size:7pt;color:#6b6a63;margin:1.5mm 0 0}
   .pk-chips{display:flex;flex-wrap:wrap;gap:1.5mm}
   .pk-chips span{border:.8pt solid #c9c5b8;border-radius:99px;padding:.8mm 3mm;font-size:9pt;font-weight:600}
   .pk-best{display:grid;grid-template-columns:repeat(2,1fr);gap:2.5mm}
@@ -567,6 +569,10 @@ function photoPlan(d){
 }
 const stripHTML = ps => ps.length ? `<div class="cp-strip">${ps.map(p => `<img src="${esc(img(p))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}">`).join('')}</div>` : '';
 const pkPhotos = (ps, max = 3) => ps.length ? `<div class="pk-ph">${ps.slice(0, max).map(p => `<img src="${esc(img(p))}" alt="">`).join('')}</div>` : '';
+// nota legal (letra pequena) sempre que o documento mostra preços
+const hasPrices = d => d.show_prices && (d.formats || []).some(f => f && f.name && f.price != null && f.price !== '');
+const IVA_TXT = 'Aos valores apresentados acresce IVA à taxa legal em vigor.';
+const legalHTML = d => hasPrices(d) ? `<p class="cp-legal">${IVA_TXT}</p>` : '';
 function showHTML(d){
   const fm = (d.formats || []).filter(f => f && f.name), vids = (d.videos || []).filter(v => v && v.url);
   let h = '';
@@ -697,7 +703,7 @@ function campaignHTML(d){
       <div class="cp-opts">${fm.map((f, k) => `<article class="${!venue && k === fm.length - 1 && fm.length > 1 ? 'top' : ''}">${!venue && k === fm.length - 1 && fm.length > 1 ? '<span class="cp-flag">A mais completa</span>' : ''}<h3>${esc(f.name)}</h3>
         ${d.show_prices && (f.price != null && f.price !== '') ? `<div class="cp-price">${eurf(f.price)} <small>+ IVA</small></div>` : ''}
         <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ul></article>`).join('')}</div>
-      ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}</div></section>` : '';
+      ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}${legalHTML(d)}</div></section>` : '';
   return `<div class="cp">
     <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span>${cta ? cta.replace('cp-btn y', 'cp-btn y noprint sm') : ''}</header>
     <section class="cp-hero"><div class="cp-in">
@@ -765,7 +771,7 @@ function talentHTML(d){
       <div class="cp-opts">${fm.map((f, k) => `<article class="${k === 0 ? 'top' : ''}"><h3>${esc(f.name)}</h3>
         ${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="cp-price">${eurf(f.price)} <small>+ IVA</small></div>` : `<div class="cp-price" style="font-size:20px">${esc(f.note || 'Sob consulta')}</div>`) : ''}
         <ul>${[f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('') || `<li>${esc(d.category || 'Espetáculo ao vivo')}</li>`}</ul></article>`).join('')}</div>
-      ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}
+      ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}${legalHTML(d)}
       ${d.rider_path ? `<div class="cp-acts" style="margin-top:20px"><a class="cp-btn ghost" href="${esc(img(d.rider_path))}" target="_blank" rel="noopener">Descarregar rider técnico</a></div>` : ''}</div></section>`
     : d.conditions ? `<section class="cp-sec"><div class="cp-in"><p class="cp-note">${esc(d.conditions)}</p></div></section>` : '';
   const vidsHTML = vids.length ? `<section class="cp-sec cp-dark" id="ouvir"><div class="cp-in"><h2 class="cp-h">${vid0 ? 'Ouçam antes de decidir' : 'Vejam em ação'}</h2>
@@ -837,7 +843,7 @@ function printHTML(d){
   // formatos / opções
   const fmH = fm.length ? `<div class="pk-grid">${fm.map((f, k) => { const top = isCp ? k === fm.length - 1 && fm.length > 1 : k === 0 && fm.length > 1;
     const items = [f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean);
-    return `<div class="pk-card${top ? ' top' : ''}"><h3>${esc(f.name)}</h3>${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="pk-price">${eurf(f.price)} <small style="font-size:8pt;font-weight:500">+ IVA</small></div>` : f.note ? `<div class="pk-price" style="font-size:10pt">${esc(f.note)}</div>` : '') : ''}${items.length ? `<ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}</div>${d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : ''}` : (d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : '');
+    return `<div class="pk-card${top ? ' top' : ''}"><h3>${esc(f.name)}</h3>${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="pk-price">${eurf(f.price)} <small style="font-size:8pt;font-weight:500">+ IVA</small></div>` : f.note ? `<div class="pk-price" style="font-size:10pt">${esc(f.note)}</div>` : '') : ''}${items.length ? `<ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}</div>${d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : ''}${hasPrices(d) ? `<p class="pk-legal">${IVA_TXT}</p>` : ''}` : (d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : '');
   // secções das campanhas
   const secsH = (d.sections || []).map((x, k) => x && x.type !== 'calculadora' && (x.title || x.text || (x.items || []).length) ? x : null).map((x, k) => { if(!x) return ''; const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
     return sec(esc(x.title || ''), `${x.text ? `<div class="pk-txt">${paras(x.text)}</div>` : ''}${its.length ? (steps ? `<ol class="pk-steps">${its.map(i => `<li><b>${esc(i.t)}</b>${esc(i.d || '')}</li>`).join('')}</ol>` : `<ul class="pk-ul">${its.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul>`) : ''}${pkPhotos(by(secKey(x, k)))}`); }).join('');
