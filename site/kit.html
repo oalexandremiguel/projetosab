@@ -218,6 +218,11 @@ body.is-cp{background:#08080a}
 .cp-opts .top li::before{background:var(--ink)}
 .cp-flag{position:absolute;top:-14px;right:28px;background:var(--ink);color:var(--y);font-size:13px;font-weight:600;border-radius:99px;padding:6px 14px}
 .cp-price{font-family:var(--display);font-size:28px;font-weight:800;margin:-6px 0 14px}.cp-price small{font-size:13px;font-weight:500}
+.cp-opts article{display:flex;flex-direction:column}
+.cp-tag{align-self:flex-start;margin-top:auto;display:inline-flex;align-items:baseline;gap:10px;padding:8px 16px;border:1px solid var(--line);border-radius:99px;font-size:15px;font-weight:600;letter-spacing:.01em}
+.cp-opts ul:has(+ .cp-tag){margin-bottom:24px}
+.cp-tag small{font-family:var(--mono);font-size:10.5px;font-weight:500;text-transform:uppercase;letter-spacing:.12em;opacity:.65}
+.cp-opts article.top .cp-tag{border-color:rgba(8,8,10,.35)}
 .cp-note{margin:26px 0 0;color:var(--body);font-size:16px;max-width:62ch}
 .cp-opts + .cp-note{max-width:none;margin:20px 0 0;padding:20px 28px;border:1px solid var(--line);border-radius:26px;background:var(--card);color:var(--text);font-size:16.5px;line-height:1.5;text-align:center}
 .cp-legal{margin:14px 0 0;color:var(--muted);font-size:11.5px;letter-spacing:.01em;max-width:62ch}
@@ -339,6 +344,7 @@ body.is-cp{background:#08080a}
   .pk-card ul,.pk-ul{margin:0;padding-left:4.2mm;font-size:9pt}
   .pk-card li,.pk-ul li{margin:0 0 .6mm}
   .pk-price{font-family:var(--display);font-weight:800;font-size:12pt;margin:0 0 1.5mm}
+  .pk-tag{display:inline-block;margin-top:2.5mm;padding:1mm 3mm;border:.8pt solid #c9c5b8;border-radius:99px;font-size:9pt;font-weight:600}.pk-tag small{font-size:6.5pt;text-transform:uppercase;letter-spacing:.1em;color:#6b6a63;margin-right:1.5mm;font-weight:500}
   .pk-note{font-size:9pt;color:#4a4943;margin:2mm 0 0}
   .pk-legal{font-size:7pt;color:#6b6a63;margin:1.5mm 0 0}
   .pk-chips{display:flex;flex-wrap:wrap;gap:1.5mm}
@@ -574,6 +580,7 @@ const pkPhotos = (ps, max = 3) => ps.length ? `<div class="pk-ph">${ps.slice(0, 
 // nota legal (letra pequena) sempre que o documento mostra preços
 const hasPrices = d => d.show_prices && (d.formats || []).some(f => f && f.name && f.price != null && f.price !== '');
 const IVA_TXT = 'Aos valores apresentados acresce IVA à taxa legal em vigor.';
+const priceTag = (d, f, fallback) => !d.show_prices ? '' : f.price != null && f.price !== '' ? `<div class="cp-tag"><small>Valor</small>${eurf(f.price)}</div>` : fallback ? `<div class="cp-tag"><small>Valor</small>${esc(f.note || 'Sob consulta')}</div>` : '';
 const legalHTML = d => hasPrices(d) ? `<p class="cp-legal">${IVA_TXT}</p>` : '';
 function showHTML(d){
   const fm = (d.formats || []).filter(f => f && f.name), vids = (d.videos || []).filter(v => v && v.url);
@@ -703,8 +710,7 @@ function campaignHTML(d){
       ${vids.filter(v => v !== vid0).length ? `<div class="cp-acts" style="margin-top:18px">${vids.filter(v => v !== vid0).map(v => `<a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(vtitle(v) || 'Ver o vídeo')}</a>`).join('')}</div>` : ''}</div></section>` : '';
   const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${d.kind === 'servico' ? 'Formatos' : venue ? 'Como trabalhamos' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>
       <div class="cp-opts">${fm.map((f, k) => `<article class="${!venue && k === fm.length - 1 && fm.length > 1 ? 'top' : ''}">${!venue && k === fm.length - 1 && fm.length > 1 ? '<span class="cp-flag">A mais completa</span>' : ''}<h3>${esc(f.name)}</h3>
-        ${d.show_prices && (f.price != null && f.price !== '') ? `<div class="cp-price">${eurf(f.price)}</div>` : ''}
-        <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ul></article>`).join('')}</div>
+        <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${priceTag(d, f)}</article>`).join('')}</div>
       ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}${legalHTML(d)}</div></section>` : '';
   return `<div class="cp">
     <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span>${cta ? cta.replace('cp-btn y', 'cp-btn y noprint sm') : ''}</header>
@@ -771,8 +777,7 @@ function talentHTML(d){
   const bestHTML = best.length ? `<section><h2>Os conteúdos que mais renderam</h2><div class="best">${best.map(s => `<div class="bc">${s.path ? `<img src="${esc(img(s.path))}" alt="">` : ''}<div><b>${compact(s.views || s.reach)} ${s.views != null ? 'visualizações' : 'de alcance'}</b><span>${[s.brand, `${NETS[s.network]} · ${({ publicacao: 'Publicação', reel: 'Reel', story: 'Story', mencao: 'Menção' })[s.format] || ''}`, fmtD(s.post_date)].filter(Boolean).map(esc).join(' · ')}</span></div></div>`).join('')}</div></section>` : '';
   const optsHTML = fm.length ? `<section class="cp-sec" id="formatos"><div class="cp-in"><h2 class="cp-h">${fm.length > 1 ? 'Escolham o formato' : 'Em palco'}</h2>
       <div class="cp-opts">${fm.map((f, k) => `<article class="${k === 0 ? 'top' : ''}"><h3>${esc(f.name)}</h3>
-        ${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="cp-price">${eurf(f.price)}</div>` : `<div class="cp-price" style="font-size:20px">${esc(f.note || 'Sob consulta')}</div>`) : ''}
-        <ul>${[f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('') || `<li>${esc(d.category || 'Espetáculo ao vivo')}</li>`}</ul></article>`).join('')}</div>
+        <ul>${[f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('') || `<li>${esc(d.category || 'Espetáculo ao vivo')}</li>`}</ul>${priceTag(d, f, true)}</article>`).join('')}</div>
       ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}${legalHTML(d)}
       ${d.rider_path ? `<div class="cp-acts" style="margin-top:20px"><a class="cp-btn ghost" href="${esc(img(d.rider_path))}" target="_blank" rel="noopener">Descarregar rider técnico</a></div>` : ''}</div></section>`
     : d.conditions ? `<section class="cp-sec"><div class="cp-in"><p class="cp-note">${esc(d.conditions)}</p></div></section>` : '';
@@ -845,7 +850,7 @@ function printHTML(d){
   // formatos / opções
   const fmH = fm.length ? `<div class="pk-grid">${fm.map((f, k) => { const top = isCp ? k === fm.length - 1 && fm.length > 1 : k === 0 && fm.length > 1;
     const items = [f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean);
-    return `<div class="pk-card${top ? ' top' : ''}"><h3>${esc(f.name)}</h3>${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="pk-price">${eurf(f.price)}</div>` : f.note ? `<div class="pk-price" style="font-size:10pt">${esc(f.note)}</div>` : '') : ''}${items.length ? `<ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}</div>${d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : ''}${hasPrices(d) ? `<p class="pk-legal">${IVA_TXT}</p>` : ''}` : (d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : '');
+    return `<div class="pk-card${top ? ' top' : ''}"><h3>${esc(f.name)}</h3>${items.length ? `<ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="pk-tag"><small>Valor</small>${eurf(f.price)}</div>` : f.note ? `<div class="pk-tag"><small>Valor</small>${esc(f.note)}</div>` : '') : ''}</div>`; }).join('')}</div>${d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : ''}${hasPrices(d) ? `<p class="pk-legal">${IVA_TXT}</p>` : ''}` : (d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : '');
   // secções das campanhas
   const secsH = (d.sections || []).map((x, k) => x && x.type !== 'calculadora' && (x.title || x.text || (x.items || []).length) ? x : null).map((x, k) => { if(!x) return ''; const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
     return sec(esc(x.title || ''), `${x.text ? `<div class="pk-txt">${paras(x.text)}</div>` : ''}${its.length ? (steps ? `<ol class="pk-steps">${its.map(i => `<li><b>${esc(i.t)}</b>${esc(i.d || '')}</li>`).join('')}</ol>` : `<ul class="pk-ul">${its.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul>`) : ''}${pkPhotos(by(secKey(x, k)))}`); }).join('');
