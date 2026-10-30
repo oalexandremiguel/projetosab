@@ -340,6 +340,7 @@ body.is-cp{background:#08080a}
   .pk-chips{display:flex;flex-wrap:wrap;gap:1.5mm}
   .pk-chips span{border:.8pt solid #c9c5b8;border-radius:99px;padding:.8mm 3mm;font-size:9pt;font-weight:600}
   .pk-best{display:grid;grid-template-columns:repeat(2,1fr);gap:2.5mm}
+  .pk-ph{display:grid;grid-template-columns:repeat(3,1fr);gap:2.5mm;margin-top:3mm;break-inside:avoid}.pk-ph img{width:100%;height:46mm;object-fit:cover;border-radius:2.5mm;display:block}
   .pk-best div{display:flex;gap:2.5mm;align-items:center;border:.8pt solid #d9d6cc;border-radius:2.5mm;padding:2mm;break-inside:avoid;font-size:8.5pt}
   .pk-best img{width:13mm;height:13mm;object-fit:cover;border-radius:1.5mm;flex:none}
   .pk-best b{display:block;font-size:9.5pt}
@@ -554,6 +555,18 @@ function sectionsHTML(d){
       ${its.length ? (num ? `<div class="steps">${its.map((i, k) => `<div class="stp"><span>${String(k + 1).padStart(2, '0')}</span><b>${esc(i.t)}</b><p>${esc(i.d)}</p></div>`).join('')}</div>`
         : `<div class="chk">${its.map((i, k) => `<div><span>${String(k + 1).padStart(2, '0')}</span>${esc(i.t)}</div>`).join('')}</div>`) : ''}</section>`; }).join('');
 }
+/* ---------- fotografias por secção (escolhidas pela equipa na plataforma) ----------
+   Sem nenhuma foto com secção, as páginas mantêm a distribuição automática de sempre. */
+const secKey = (x, k) => { const t = String((x && x.title) || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); return t ? 's:' + t : 's:#' + k; };
+function photoPlan(d){
+  const ph = (d.media || []).filter(m => m.kind === 'foto');
+  const cover = d.cover_path || ph[0]?.path;
+  const rest = ph.filter(m => m.path !== cover);
+  const manual = rest.some(m => m.section);
+  return { cover, rest: rest.map(m => m.path), manual, by: k => rest.filter(m => m.section === k).map(m => m.path), loose: rest.filter(m => !m.section).map(m => m.path) };
+}
+const stripHTML = ps => ps.length ? `<div class="cp-strip">${ps.map(p => `<img src="${esc(img(p))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}">`).join('')}</div>` : '';
+const pkPhotos = (ps, max = 3) => ps.length ? `<div class="pk-ph">${ps.slice(0, max).map(p => `<img src="${esc(img(p))}" alt="">`).join('')}</div>` : '';
 function showHTML(d){
   const fm = (d.formats || []).filter(f => f && f.name), vids = (d.videos || []).filter(v => v && v.url);
   let h = '';
@@ -637,9 +650,7 @@ function calcHTML(x){ const c = kv(x), occ = n(c.ocupacao) || 70, cap = n(c.lota
       <div class="cp-out" aria-live="polite"><span>Receita estimada de bilheteira</span><b data-out>—</b><p data-det></p>${c.nota ? `<p style="opacity:.8">${esc(c.nota)}</p>` : ''}<a class="cp-btn ink noprint" data-calc-mail href="#">Pedir proposta com estes números</a></div></div></div></section>`; }
 /* ---------- campanhas e serviços: página de apresentação ---------- */
 function campaignHTML(d){
-  const photos = (d.media || []).filter(m => m.kind === 'foto').map(m => m.path);
-  const cover = d.cover_path || photos[0];
-  const rest = photos.filter(p => p !== cover);
+  const PP = photoPlan(d), cover = PP.cover, rest = PP.manual ? [] : PP.rest, by = PP.manual ? PP.by : () => [];
   const co = d.company || {};
   // página para salas e municípios (tem calculadora de bilheteira): textos e botões próprios
   const venue = (d.sections || []).some(x => x && x.type === 'calculadora');
@@ -654,24 +665,26 @@ function campaignHTML(d){
   const band = [...(d.tags || []), ...(clients.length ? clients.map(c => `✦ ${c}`) : [])];
   let photoIx = 0, listsSeen = 0, wideUsed = false;
   const words = String(d.name || '').split(/\s+/);
-  const secs = (d.sections || []).filter(x => x && (x.title || x.text || (x.items || []).length)).map(x => {
-    if(x.type === 'numeros') return numbersHTML(x);
-    if(x.type === 'resultados') return resultsHTML(x);
-    if(x.type === 'calculadora') return calcHTML(x);
+  const secs = (d.sections || []).map((x, k) => x && (x.title || x.text || (x.items || []).length) ? secHTML(x, by(secKey(x, k))) : '').join('');
+  function secHTML(x, own){
+    if(x.type === 'numeros') return numbersHTML(x) + stripHTML(own);
+    if(x.type === 'resultados') return resultsHTML(x) + stripHTML(own);
+    if(x.type === 'calculadora') return calcHTML(x) + stripHTML(own);
     const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
     const para = t => String(t || '').split(/\n{2,}/).map(p => pLink(p)).join('');
     // página para salas: o primeiro bloco de passos leva uma foto larga do espetáculo (ex.: o ecrã com o nome da cidade)
-    const wide = steps && venue && !wideUsed ? rest[photoIx] : null; if(wide){ wideUsed = true; photoIx++; }
+    const wide = PP.manual ? (steps ? own[0] : null) : steps && venue && !wideUsed ? rest[photoIx] : null; if(wide && !PP.manual){ wideUsed = true; photoIx++; }
+    const more = stripHTML(own.slice(steps ? 1 : 0));
     if(steps) return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}
       <ol class="cp-steps" style="--n:${its.length}">${its.map(i => `<li><b>${esc(i.t)}</b><p>${esc(i.d)}</p></li>`).join('')}</ol>
-      ${wide ? `<figure class="cp-wide"><img src="${esc(img(wide))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}</div></section>`;
+      ${wide ? `<figure class="cp-wide"><img src="${esc(img(wide))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}</div></section>${more}`;
     if(its.length){ listsSeen++;
       if(listsSeen === 1) return `<section class="cp-sec"><div class="cp-in cp-split"><div><h2 class="cp-h big">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}</div>
-        <ul class="cp-ticket">${its.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul></div></section>`;
-      return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}<div class="cp-pills">${its.map(i => `<span>${esc(i.t)}</span>`).join('')}</div></div></section>`; }
-    const ph = rest[photoIx++];
-    return `<section class="cp-sec cp-dark"><div class="cp-in ${ph ? 'cp-person' : ''}">${ph ? `<figure><img src="${esc(img(ph))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}<div><h2 class="cp-h">${esc(x.title)}</h2><div class="cp-body">${para(x.text)}</div></div></div></section>`;
-  }).join('');
+        <ul class="cp-ticket">${its.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul></div></section>${more}`;
+      return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}<div class="cp-pills">${its.map(i => `<span>${esc(i.t)}</span>`).join('')}</div></div></section>${more}`; }
+    const ph = PP.manual ? own[0] : rest[photoIx++];
+    return `<section class="cp-sec cp-dark"><div class="cp-in ${ph ? 'cp-person' : ''}">${ph ? `<figure><img src="${esc(img(ph))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}<div><h2 class="cp-h">${esc(x.title)}</h2><div class="cp-body">${para(x.text)}</div></div></div></section>${PP.manual ? stripHTML(own.slice(1)) : ''}`;
+  }
   const fm = (d.formats || []).filter(f => f && f.name);
   // vídeo da campanha (ex.: uma Vistoria já feita): logo a seguir ao título, é a melhor prova
   const vids = (d.videos || []).filter(v => v && v.url), vid0 = vids.find(v => ytId(v.url));
@@ -697,12 +710,12 @@ function campaignHTML(d){
       ${cover ? `<figure class="cp-hphoto"><img src="${esc(img(cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${(d.tags || [])[0] ? `<span class="cp-stamp">${esc(d.tags[0])}</span>` : ''}</figure>` : ''}
     </div></section>
     ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1, 2, 3].map(() => band.map(t => `<span>${esc(t)}</span>`).join('')).join('')}</div></div>` : ''}
-    ${vidsHTML}
-    ${d.bio ? `<section class="cp-sec"><div class="cp-in cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div></section>` : ''}
+    ${vidsHTML}${stripHTML(by('video'))}
+    ${d.bio ? `<section class="cp-sec"><div class="cp-in cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div></section>` : ''}${stripHTML(by('sobre'))}
     ${secs}
-    ${opts}
-    ${clients.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${venue ? 'Já passou por' : 'Já trabalhámos com'}</h2><div class="cp-clients">${clients.map(c => `<span>${esc(c)}</span>`).join('')}</div></div></section>` : ''}
-    ${rest.slice(photoIx).length ? `<div class="cp-strip">${rest.slice(photoIx).map(p => `<img src="${esc(img(p))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}">`).join('')}</div>` : ''}
+    ${opts}${stripHTML(by('opcoes'))}
+    ${clients.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${venue ? 'Já passou por' : 'Já trabalhámos com'}</h2><div class="cp-clients">${clients.map(c => `<span>${esc(c)}</span>`).join('')}</div></div></section>` : ''}${stripHTML(by('clientes'))}
+    ${stripHTML(PP.manual ? PP.loose : rest.slice(photoIx))}
     ${servicesHTML(venue ? 'artista' : d.kind)}
     <section class="cp-end"><div class="cp-in"><h2>${venue ? `Vamos levar ${esc(d.name)} à vossa sala?` : d.kind === 'servico' ? 'Vamos pôr isto no vosso evento?' : 'Vamos falar do vosso evento?'}</h2>
       <p>${venue ? 'Digam-nos a sala, a lotação e o mês que preferem. Respondemos com uma proposta à medida.' : 'Contem-nos como é a equipa e o que têm em mente. Tratamos do resto.'}</p>
@@ -712,9 +725,9 @@ function campaignHTML(d){
   </div>`;
 }
 function talentHTML(d){
-  const media = d.media || [], photos = media.filter(m => m.kind === 'foto').map(m => m.path), stats = media.filter(m => m.kind === 'estatistica');
+  const media = d.media || [], stats = media.filter(m => m.kind === 'estatistica');
   const isCr = d.kind === 'criador';
-  const cover = d.cover_path || photos[0], rest = photos.filter(p => p !== cover);
+  const PP = photoPlan(d), cover = PP.cover, rest = PP.rest, by = PP.manual ? PP.by : () => [];
   const socials = (d.socials || []).filter(s => s.handle || s.followers), total = socials.reduce((a, s) => a + n(s.followers), 0);
   const first = String(d.name || '').split(' ')[0], who = isCr ? first : d.name;
   const co = d.company || {};
@@ -742,7 +755,7 @@ function talentHTML(d){
   const stamp = isCr ? (total ? `${compact(total)} seguidores` : (d.tags || [])[0]) : (fm[0]?.name || d.category);
   const words = String(d.name || '').split(/\s+/);
   const para = t => String(t || '').split(/\n{2,}/).map((p, k) => k === 0 ? `<p class="cp-quote">${esc(p)}</p>` : `<p>${esc(p)}</p>`).join('');
-  const aboutPhoto = rest[0];
+  const aboutPhoto = PP.manual ? by('sobre')[0] : rest[0];
   const vid0 = vids.find(v => ytId(v.url));
   const numsHTML = nets.length ? `<section><h2>Resultados por conteúdo <small>média das publicações</small></h2><div class="nets">${nets.map(x => `<div class="net"><h3>${NETS[x.net]}</h3><div class="fmts">${x.fmts.map(({ f, rows }) => { const v = avg(rows, 'views'), r = avg(rows, 'reach'), er = rows.map(eng).filter(e => e != null);
       return `<div class="fmt"><div class="t"><span>${FMTS[f]}</span><span>${rows.length} conteúdo${rows.length === 1 ? '' : 's'}</span></div><div class="big">${v != null ? compact(v) : r != null ? compact(r) : '—'}</div><div class="lb">${v != null ? 'visualizações' : 'contas alcançadas'}</div>
@@ -771,14 +784,14 @@ function talentHTML(d){
       ${cover ? `<figure class="cp-hphoto"><img src="${esc(img(cover))}" alt="${esc(d.name)}"${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${stamp ? `<span class="cp-stamp">${esc(stamp)}</span>` : ''}</figure>` : ''}
     </div></section>
     ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1, 2, 3].map(() => band.map(t => `<span>${esc(t)}</span>`).join('')).join('')}</div></div>` : ''}
-    ${big.length ? `<section class="cp-sec" id="numeros"><div class="cp-in"><h2 class="cp-h">${esc(first)} em números</h2><div class="cp-big">${big.slice(0, 5).map(b => `<div><b data-count="${b.v}">${esc(compact(b.v))}</b><span>${esc(b.l)}${b.dl ? ` <i>${esc(b.dl)}</i>` : ''}</span></div>`).join('')}</div></div></section>` : ''}
+    ${big.length ? `<section class="cp-sec" id="numeros"><div class="cp-in"><h2 class="cp-h">${esc(first)} em números</h2><div class="cp-big">${big.slice(0, 5).map(b => `<div><b data-count="${b.v}">${esc(compact(b.v))}</b><span>${esc(b.l)}${b.dl ? ` <i>${esc(b.dl)}</i>` : ''}</span></div>`).join('')}</div></div></section>` : ''}${stripHTML(by('numeros'))}
     ${d.bio ? `<section class="cp-sec"><div class="cp-in ${aboutPhoto ? 'cp-person' : ''}">${aboutPhoto ? `<figure><img src="${esc(img(aboutPhoto))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}<div class="cp-intro"><h2 class="cp-h">Quem é ${esc(who)}</h2>${para(d.bio)}
-      ${d.audience ? `<div class="cp-aud"><b>Quem ${isCr ? 'segue' : 'ouve'}</b>${esc(d.audience)}</div>` : ''}</div></div></section>` : ''}
-    ${vidsHTML}${optsHTML}
-    ${(d.insights || []).length || nets.length || best.length ? `<section class="cp-sec cp-data"><div class="cp-in">${insightsHTML(d)}${numsHTML}${bestHTML}</div></section>` : ''}
-    ${brands.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${isCr ? 'Marcas que já confiaram' : 'Já passou por'}</h2><div class="cp-clients">${brands.map(b => `<span title="${esc(b.desc || '')}">${esc(b.brand)}${b.desc ? `<small>${esc(b.desc)}</small>` : ''}</span>`).join('')}</div></div></section>` : ''}
+      ${d.audience ? `<div class="cp-aud"><b>Quem ${isCr ? 'segue' : 'ouve'}</b>${esc(d.audience)}</div>` : ''}</div></div></section>` : ''}${PP.manual ? stripHTML(by('sobre').slice(d.bio ? 1 : 0)) : ''}
+    ${vidsHTML}${stripHTML(by('ouvir'))}${optsHTML}${stripHTML(by('formatos'))}
+    ${(d.insights || []).length || nets.length || best.length ? `<section class="cp-sec cp-data"><div class="cp-in">${insightsHTML(d)}${numsHTML}${bestHTML}</div></section>` : ''}${stripHTML(by('dados'))}
+    ${brands.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${isCr ? 'Marcas que já confiaram' : 'Já passou por'}</h2><div class="cp-clients">${brands.map(b => `<span title="${esc(b.desc || '')}">${esc(b.brand)}${b.desc ? `<small>${esc(b.desc)}</small>` : ''}</span>`).join('')}</div></div></section>` : ''}${stripHTML(by('marcas'))}
     ${priceList}
-    ${rest.slice(aboutPhoto ? 1 : 0).length ? `<div class="cp-strip">${rest.slice(aboutPhoto ? 1 : 0).map(p => `<img src="${esc(img(p))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}">`).join('')}</div>` : ''}
+    ${stripHTML(PP.manual ? PP.loose : rest.slice(aboutPhoto ? 1 : 0))}
     ${othersHTML(d)}${isCr ? '' : servicesHTML('artista')}
     <section class="cp-end"><div class="cp-in"><h2>${isCr ? `Vamos pôr ${esc(first)} na vossa próxima campanha?` : `Levem ${esc(d.name)} ao vosso palco.`}</h2>
       <p>${isCr ? 'Contem-nos a marca, o objetivo e as datas. Respondemos com uma proposta à medida.' : 'Digam-nos a data e o local. Tratamos da disponibilidade, da produção técnica e do resto.'}</p>
@@ -791,8 +804,8 @@ function talentHTML(d){
 /* ---------- versão compacta para PDF ---------- */
 function printHTML(d){
   const isCr = d.kind === 'criador', isCp = ['campanha', 'servico'].includes(d.kind);
-  const media = d.media || [], photos = media.filter(m => m.kind === 'foto').map(m => m.path), stats = media.filter(m => m.kind === 'estatistica');
-  const cover = d.cover_path || photos[0];
+  const media = d.media || [], stats = media.filter(m => m.kind === 'estatistica');
+  const PP = photoPlan(d), cover = PP.cover, by = PP.manual ? PP.by : () => [];
   const co = d.company || {};
   const socials = (d.socials || []).filter(s => s.handle || s.followers), total = socials.reduce((a, s) => a + n(s.followers), 0);
   const first = String(d.name || '').split(' ')[0];
@@ -826,15 +839,15 @@ function printHTML(d){
     const items = [f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean);
     return `<div class="pk-card${top ? ' top' : ''}"><h3>${esc(f.name)}</h3>${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="pk-price">${eurf(f.price)} <small style="font-size:8pt;font-weight:500">+ IVA</small></div>` : f.note ? `<div class="pk-price" style="font-size:10pt">${esc(f.note)}</div>` : '') : ''}${items.length ? `<ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}</div>${d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : ''}` : (d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : '');
   // secções das campanhas
-  const secsH = (d.sections || []).filter(x => x && x.type !== 'calculadora' && (x.title || x.text || (x.items || []).length)).map(x => { const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
-    return sec(esc(x.title || ''), `${x.text ? `<div class="pk-txt">${paras(x.text)}</div>` : ''}${its.length ? (steps ? `<ol class="pk-steps">${its.map(i => `<li><b>${esc(i.t)}</b>${esc(i.d || '')}</li>`).join('')}</ol>` : `<ul class="pk-ul">${its.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul>`) : ''}`); }).join('');
+  const secsH = (d.sections || []).map((x, k) => x && x.type !== 'calculadora' && (x.title || x.text || (x.items || []).length) ? x : null).map((x, k) => { if(!x) return ''; const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
+    return sec(esc(x.title || ''), `${x.text ? `<div class="pk-txt">${paras(x.text)}</div>` : ''}${its.length ? (steps ? `<ol class="pk-steps">${its.map(i => `<li><b>${esc(i.t)}</b>${esc(i.d || '')}</li>`).join('')}</ol>` : `<ul class="pk-ul">${its.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul>`) : ''}${pkPhotos(by(secKey(x, k)))}`); }).join('');
   const prices = isCr && d.show_prices && (d.prices || []).length ? `<div class="pk-kv" style="max-width:120mm">${d.prices.map(x => `<span>${esc(x.label)}</span><b>${esc(x.value)}</b>`).join('')}</div>` : '';
   const linksH = vids.length || d.rider_path ? `<div class="pk-links">${vids.map(v => `<div>▶ ${esc(v.title || 'Vídeo')}: <a href="${esc(v.url)}">${esc(v.url)}</a></div>`).join('')}${d.rider_path ? `<div>Rider técnico: <a href="${esc(img(d.rider_path))}">descarregar</a></div>` : ''}</div>` : '';
   const os = (d.others || []).filter(o => o && o.name);
   const othersH = os.length ? `<div class="pk-others">${os.slice(0, 12).map(o => `<div>${o.photo ? `<img src="${esc(img(o.photo))}" alt="">` : ''}<span><b>${esc(o.name)}</b>${isCr ? (o.followers ? `${compact(o.followers)} seguidores` : '') : esc(o.category || '')}</span></div>`).join('')}</div>` : '';
   const svcList = SERVICES.filter(([k]) => k !== 'digital' || isCp).map(x => x[1]);
   const lede = d.tagline || (String(d.bio || '').match(/^[^.!?]+[.!?]/) || [''])[0];
-  const about = d.bio ? `<div class="pk-txt">${paras(d.bio)}</div>${d.audience ? `<div class="pk-box" style="margin-top:2mm"><h3>Quem ${isCr ? 'segue' : 'ouve'}</h3>${esc(d.audience)}</div>` : ''}` : '';
+  const about = d.bio ? `<div class="pk-txt">${paras(d.bio)}</div>${d.audience ? `<div class="pk-box" style="margin-top:2mm"><h3>Quem ${isCr ? 'segue' : 'ouve'}</h3>${esc(d.audience)}</div>` : ''}${pkPhotos(by('sobre'))}` : '';
   const cta = isCr ? `Vamos pôr ${esc(first)} na vossa próxima campanha?` : isCp ? (d.kind === 'servico' ? 'Vamos pôr isto no vosso evento?' : 'Vamos falar do vosso evento?') : `Levem ${esc(d.name)} ao vosso palco.`;
   const ctaSub = isCr ? 'Contem-nos a marca, o objetivo e as datas. Respondemos com uma proposta à medida.' : isCp ? 'Contem-nos como é a equipa e o que têm em mente. Tratamos do resto.' : 'Digam-nos a data e o local. Tratamos da disponibilidade, da produção técnica e do resto.';
   return `<header class="pk-head"><div><img class="pk-logo" src="${LOGO}" alt="Are&amp;Be">
@@ -842,15 +855,16 @@ function printHTML(d){
       <h1>${esc(d.name)}</h1>${lede ? `<p class="pk-lede">${esc(lede)}</p>` : ''}
       ${socials.length ? `<p class="pk-social">${socials.map(s => `${NETS[s.network] || s.network} ${esc(s.handle || '')}${s.followers ? ` · ${compact(s.followers)}` : ''}`).join(' &nbsp;|&nbsp; ')}</p>` : ''}</div>
       ${cover ? `<img class="pk-photo" src="${esc(img(cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>` : '<span></span>'}</header>
-    ${numsH}
+    ${numsH}${PP.manual && by('numeros').length ? `<section class="pk-sec">${pkPhotos(by('numeros'))}</section>` : ''}
     ${isCr && insH ? `<div class="pk-2"><div>${sec('Quem é ' + esc(first), about)}</div><div>${sec('Visão geral', insH)}</div></div>` : sec(isCp ? 'Sobre' : 'Quem é ' + esc(isCr ? first : d.name), about)}
     ${secsH}
-    ${sec(isCp ? 'Opções' : fm.length > 1 ? 'Formatos' : 'Em palco', fmH)}
-    ${sec('Resultados por conteúdo', resH)}
+    ${sec(isCp ? 'Opções' : fm.length > 1 ? 'Formatos' : 'Em palco', fmH && fmH + pkPhotos(by(isCp ? 'opcoes' : 'formatos')))}
+    ${sec('Resultados por conteúdo', resH && resH + pkPhotos(by('dados')))}
     ${sec('Os conteúdos que mais renderam', bestH)}
-    ${sec(isCr ? 'Marcas que já confiaram' : isCp ? 'Já trabalhámos com' : 'Já passou por', brands.length ? `<div class="pk-chips">${brands.map(b => `<span>${esc(b)}</span>`).join('')}</div>` : '')}
+    ${sec(isCr ? 'Marcas que já confiaram' : isCp ? 'Já trabalhámos com' : 'Já passou por', brands.length ? `<div class="pk-chips">${brands.map(b => `<span>${esc(b)}</span>`).join('')}</div>${pkPhotos(by(isCp ? 'clientes' : 'marcas'))}` : '')}
     ${sec('Formatos e valores', prices)}
-    ${sec('Ouvir, ver e rider', linksH)}
+    ${sec('Ouvir, ver e rider', linksH && linksH + pkPhotos([...by('ouvir'), ...by('video')]))}
+    ${PP.manual ? sec('Galeria', pkPhotos(PP.loose, 6)) : ''}
     ${!isCr ? sec('Também tratamos de', `<div class="pk-chips">${svcList.map(t => `<span>${esc(t)}</span>`).join('')}</div>`) : ''}
     ${sec(isCr ? 'Mais talentos Are&amp;Be' : isCp ? '' : 'Mais artistas Are&amp;Be', isCp ? '' : othersH)}
     <section class="pk-end"><div><h2>${cta}</h2><p>${ctaSub}</p></div><div class="pk-ct">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join('<br>')}</div></section>

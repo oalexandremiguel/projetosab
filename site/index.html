@@ -95,6 +95,13 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .catgal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .catgal figure{margin:0;position:relative;border-radius:10px;overflow:hidden;background:var(--card-2);border:2px solid transparent}
 .catgal figure.feat{border-color:var(--accent)}
+.catgal figure.off img{opacity:.35}
+.catgal .cat-off{position:absolute;top:6px;left:6px;font-size:11px;font-weight:600;background:rgba(0,0,0,.7);color:#fff;border-radius:99px;padding:2px 8px}
+.catgal .catsec{width:100%;border:0;border-top:1px solid var(--line);border-radius:0;font-size:12px;padding:5px 6px;background:var(--card);color:inherit}
+.catgal figure .sp{flex:1}
+.catgal .ci{position:relative}
+.catgal figcaption .icon-btn[disabled]{opacity:.3;pointer-events:none}
+.cat-cover-row{display:flex;gap:12px;align-items:center;margin-top:4px}.cat-cover-row img{width:72px;height:72px;object-fit:cover;border-radius:10px;cursor:zoom-in}
 .catgal img{width:100%;aspect-ratio:1;object-fit:cover;display:block;cursor:zoom-in}
 .catgal figcaption{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:flex-end;gap:2px;padding:4px;background:linear-gradient(transparent,rgba(0,0,0,.7))}
 .catgal figcaption .icon-btn{color:#fff}
@@ -9310,6 +9317,47 @@ function textToInsights(net, t){
   });
   return out.metrics.length || out.groups.length ? out : null;
 }
+/* ---------- fotografias por secção: a equipa escolhe onde e por que ordem aparecem no media kit / página ----------
+   (o kit.html usa a mesma chave de secção; sem nenhuma foto com secção, a distribuição continua automática) */
+const catSecKey = (x, k) => { const t = String((x && x.title) || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); return t ? 's:' + t : 's:#' + k; };
+function catPhotoSecs(it){
+  const fms = (it.formats || []).some(f => f && f.name), vids = (it.videos || []).some(v => v && v.url), works = (it.works || []).some(w => w && w.brand);
+  if(['campanha', 'servico'].includes(it.kind)) return [['sobre', 'Apresentação'], ...(vids ? [['video', 'Vídeo']] : []),
+    ...(it.sections || []).map((x, k) => x && x.type !== 'board' && (x.title || x.text || (x.items || []).length) ? [catSecKey(x, k), x.title || `Secção ${k + 1}`] : null).filter(Boolean),
+    ...(fms ? [['opcoes', 'Opções']] : []), ...(works ? [['clientes', 'Já trabalhámos com']] : [])];
+  const isCr = it.kind === 'criador';
+  return [['sobre', isCr ? 'Quem é' : 'Apresentação'], ...(isCr ? [['numeros', 'Em números']] : []), ...(vids ? [['ouvir', 'Ouvir e ver']] : []), ...(fms ? [['formatos', 'Formatos']] : []), ...(isCr ? [['dados', 'Resultados e estatísticas']] : []), ['marcas', isCr ? 'Marcas' : 'Já passou por']];
+}
+// mesma ordem do media kit: destaque antigo, depois ordem, depois mais recentes
+const catPhotoSort = (a, b) => (b.featured - a.featured) || (a.position - b.position) || String(b.created_at).localeCompare(String(a.created_at));
+const catPhotosOf = id => catMedia(id).filter(x => x.kind === 'foto' && x.status === 'aprovada').sort(catPhotoSort);
+// foto principal tal como o media kit a mostra: a escolhida, ou a primeira visível
+const catCoverOf = (it, photos) => photos.find(p => p.file_path === it?.cover_path) || (!it?.cover_path ? photos.find(p => !p.hidden) : null);
+async function catSaveMany(rows){ // [{id, ...campos}] só os que mudam
+  for(const r of rows){ const { id, ...v } = r; const { data, error } = await sb.from('catalog_media').update(v).eq('id', id).select().single(); if(error) throw error;
+    const i = state.catalog_media.findIndex(m => m.id === id); if(i >= 0) state.catalog_media[i] = data; }
+  DATA_REV++; render();
+}
+// grava a ordem atual (1, 2, 3…) e tira o destaque antigo, para a ordem passar a ser só a que a equipa define
+function catNormRows(itemId){ return catPhotosOf(itemId).map((p, k) => ({ p, pos: k + 1 })).filter(({ p, pos }) => p.position !== pos || p.featured).map(({ p, pos }) => ({ id: p.id, position: pos, featured: false })); }
+const catNextPos = itemId => Math.max(0, ...catMedia(itemId).filter(x => x.kind === 'foto').map(x => num(x.position))) + 1;
+async function catPhotoMove(id, dir){
+  const x = byId('catalog_media', id); if(!x) return;
+  const rows = catNormRows(x.item_id), pos = new Map(catPhotosOf(x.item_id).map((p, k) => [p.id, k + 1]));
+  const cover = catCoverOf(byId('catalog_items', x.item_id), catPhotosOf(x.item_id));
+  const group = catPhotosOf(x.item_id).filter(p => p !== cover && (p.section || null) === (x.section || null));
+  const k = group.findIndex(p => p.id === id), o = group[k + dir]; if(k < 0 || !o) return;
+  const a = pos.get(x.id), b = pos.get(o.id);
+  const set = (pid, v) => { const r = rows.find(r => r.id === pid); if(r) r.position = v; else rows.push({ id: pid, position: v, featured: false }); };
+  set(x.id, b); set(o.id, a);
+  await catSaveMany(rows);
+}
+async function catPhotoSection(id, sec){
+  const x = byId('catalog_media', id); if(!x) return;
+  const rows = catNormRows(x.item_id).filter(r => r.id !== id);
+  rows.push({ id, section: sec || null, position: catPhotosOf(x.item_id).length + 1, featured: false });
+  await catSaveMany(rows);
+}
 const catUploadLink = it => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}criador.html?t=${it.upload_token}`;
 // reduz fotografias grandes antes de enviar (mantém o original se o browser não o conseguir ler)
 async function shrinkImage(file, max = 2400){
@@ -9553,10 +9601,28 @@ function viewCatItem(id){
     ${isCr ? `<div class="card" style="margin-bottom:16px"><h3>${icon('chart')}Estatísticas por publicação <button class="btn sm" data-act="cat-stat-new" data-id="${it.id}" style="margin-left:auto">${icon('plus')}Estatística</button></h3>
       ${stats.length ? statTables : '<div class="empty">Ainda sem estatísticas aprovadas. O criador envia-as pelo link, ou acrescentem aqui.</div>'}
       <div class="faint" style="font-size:12px;margin-top:10px">Envolvimento = (gostos + comentários + partilhas + guardados) ÷ alcance (ou visualizações, se não houver alcance).</div></div>` : ''}
-    <div class="card"><h3>${icon('folder')}Fotografias <span class="faint" style="font-weight:500">${photos.length}</span><label class="btn sm" style="margin-left:auto;cursor:pointer">${icon('plus')}Carregar<input type="file" accept="image/*" multiple hidden data-catphotos="${it.id}"></label></h3>
-      ${photos.length ? `<div class="catgal">${photos.map(p => `<figure class="${p.featured ? 'feat' : ''}"><img src="${esc(catImg(p.file_path))}" alt="" loading="lazy" data-act="cat-shot" data-id="${p.id}">
-        <figcaption><button class="icon-btn" data-act="cat-feat" data-id="${p.id}" title="${p.featured ? 'Tirar do destaque' : 'Destacar no media kit'}">${p.featured ? '★' : '☆'}</button><button class="icon-btn" data-act="cat-cover" data-id="${p.id}" title="Usar como foto principal">${it.cover_path === p.file_path ? icon('check') : icon('user')}</button><button class="icon-btn" data-act="cat-hide" data-id="${p.id}" title="Tirar do media kit">✕</button></figcaption></figure>`).join('')}</div>
-        <div class="faint" style="font-size:12px;margin-top:8px">☆ destaca a fotografia no media kit · ${icon('user')} usa-a como foto principal · ✕ tira-a do media kit.</div>` : '<div class="empty">Ainda sem fotografias aprovadas.</div>'}</div>`;
+    ${catPhotosCard(it, photos)}`;
+}
+
+function catPhotosCard(it, photos){
+  const head = `<h3>${icon('folder')}Fotografias <span class="faint" style="font-weight:500">${photos.length}</span><label class="btn sm" style="margin-left:auto;cursor:pointer">${icon('plus')}Carregar<input type="file" accept="image/*" multiple hidden data-catphotos="${it.id}"></label></h3>`;
+  if(!photos.length) return `<div class="card">${head}<div class="empty">Ainda sem fotografias aprovadas.</div></div>`;
+  const secs = catPhotoSecs(it), ids = new Set(secs.map(x => x[0]));
+  const cover = catCoverOf(it, photos);
+  const placed = photos.filter(p => p !== cover), manual = placed.some(p => p.section);
+  const opts = p => `<select class="catsec" data-catsec="${p.id}" title="Onde aparece no ${it.kind === 'criador' ? 'media kit' : 'documento'}"><option value="">Galeria final</option>${secs.map(([k, l]) => `<option value="${esc(k)}"${p.section === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}${p.section && !ids.has(p.section) ? `<option value="${esc(p.section)}" selected>Secção que já não existe</option>` : ''}</select>`;
+  const fig = (p, k, n) => `<figure class="${p.hidden ? 'off' : ''}"><div class="ci"><img src="${esc(catImg(p.file_path))}" alt="" loading="lazy" data-act="cat-shot" data-id="${p.id}">${p.hidden ? '<span class="cat-off">Escondida</span>' : ''}
+      <figcaption><button class="icon-btn" data-act="cat-move" data-id="${p.id}" data-dir="-1" title="Mais cedo"${k === 0 ? ' disabled' : ''}>◀</button><button class="icon-btn" data-act="cat-move" data-id="${p.id}" data-dir="1" title="Mais tarde"${k === n - 1 ? ' disabled' : ''}>▶</button><span class="sp"></span>
+        <button class="icon-btn" data-act="cat-cover" data-id="${p.id}" title="Usar como foto principal">${icon('user')}</button><button class="icon-btn" data-act="cat-vis-photo" data-id="${p.id}" title="${p.hidden ? 'Mostrar no documento' : 'Esconder do documento (não apaga)'}">${p.hidden ? '◌' : '◉'}</button><button class="icon-btn" data-act="cat-hide" data-id="${p.id}" title="Remover">✕</button></figcaption></div>${opts(p)}</figure>`;
+  const group = (lbl, list, hint) => `<div class="subhead" style="margin-top:14px">${esc(lbl)} <span class="faint">${list.length || ''}</span></div>${list.length ? `<div class="catgal">${list.map((p, k) => fig(p, k, list.length)).join('')}</div>` : `<div class="faint" style="font-size:12.5px">${hint || 'Sem fotografias nesta secção.'}</div>`}`;
+  const lost = placed.filter(p => p.section && !ids.has(p.section));
+  return `<div class="card">${head}
+    ${cover ? `<div class="cat-cover-row"><img src="${esc(catImg(cover.file_path))}" alt="" data-act="cat-shot" data-id="${cover.id}"><div><b>Foto principal</b><div class="faint" style="font-size:12.5px">Abre o ${it.kind === 'criador' ? 'media kit' : 'documento'} e o PDF. Para trocar, carreguem em ${icon('user')} noutra fotografia.</div></div></div>` : ''}
+    ${manual ? '' : `<div class="note" style="margin-top:12px">As fotografias ainda estão em distribuição automática. Escolham a secção de cada uma (em baixo de cada foto) e a ordem com ◀ ▶: a partir da primeira escolha, o ${it.kind === 'criador' ? 'media kit' : 'documento'} mostra cada foto no sítio e pela ordem que definirem, também no PDF.</div>`}
+    ${secs.map(([k, l]) => group(l, placed.filter(p => p.section === k))).join('')}
+    ${lost.length ? group('Secção que já não existe (mudaram o título?)', lost) : ''}
+    ${group('Galeria final', placed.filter(p => !p.section), 'Sem fotografias na galeria final.')}
+    <div class="faint" style="font-size:12px;margin-top:12px">◀ ▶ mudam a ordem dentro da secção · ${icon('user')} foto principal · ◉ esconde do documento sem apagar · ✕ remove. Os criadores e artistas não escolhem secção nem ordem: isso fica com a equipa.</div></div>`;
 }
 
 function catItemForm(it, kind){
@@ -9730,7 +9796,7 @@ async function catPhotosUpload(itemId, files){
   toast(`A carregar ${list.length} fotografia${list.length > 1 ? 's' : ''}…`);
   for(const f of list){
     const up = await catUpload(itemId, 'foto', f);
-    const { data, error } = await sb.from('catalog_media').insert({ item_id: itemId, kind: 'foto', file_path: up.path, file_name: up.name, mime: up.mime, size: up.size, source: 'interno', status: 'aprovada', reviewed_by: me.id, reviewed_at: new Date().toISOString() }).select().single();
+    const { data, error } = await sb.from('catalog_media').insert({ item_id: itemId, kind: 'foto', file_path: up.path, file_name: up.name, mime: up.mime, size: up.size, source: 'interno', status: 'aprovada', position: catNextPos(itemId), reviewed_by: me.id, reviewed_at: new Date().toISOString() }).select().single();
     if(error) throw error; state.catalog_media.push(data);
   }
   render();
@@ -10583,14 +10649,18 @@ const ACTIONS = {
   'cat-status': d => { const it = byId('catalog_items', d.id); if(it) act(() => save('catalog_items', { status: it.status === 'ativo' ? 'inativo' : 'ativo' }, it.id), it.status === 'ativo' ? 'Passou a inativo.' : 'Reativado.'); },
   'cat-uplink': d => { const it = byId('catalog_items', d.id); if(it) catLinkDialog(it, 'upload'); },
   'cat-share': d => { const it = byId('catalog_items', d.id); if(it) catLinkDialog(it, 'share'); },
-  'cat-ok': d => { const x = byId('catalog_media', d.id); if(!x) return; if(x.kind === 'estatistica') catStatForm(byId('catalog_items', x.item_id), x, true); else act(() => save('catalog_media', { status: 'aprovada', reviewed_by: me.id, reviewed_at: new Date().toISOString() }, x.id), 'Fotografia aprovada.'); },
-  'cat-ok-photos': d => act(async () => { for(const x of state.catalog_media.filter(m => m.item_id === d.id && m.kind === 'foto' && m.status === 'pendente')) await save('catalog_media', { status: 'aprovada', reviewed_by: me.id, reviewed_at: new Date().toISOString() }, x.id); }, 'Fotografias aprovadas.'),
+  'cat-ok': d => { const x = byId('catalog_media', d.id); if(!x) return; if(x.kind === 'estatistica') catStatForm(byId('catalog_items', x.item_id), x, true); else act(() => save('catalog_media', { status: 'aprovada', position: catNextPos(x.item_id), reviewed_by: me.id, reviewed_at: new Date().toISOString() }, x.id), 'Fotografia aprovada.'); },
+  'cat-ok-photos': d => act(async () => { for(const x of state.catalog_media.filter(m => m.item_id === d.id && m.kind === 'foto' && m.status === 'pendente')) await save('catalog_media', { status: 'aprovada', position: catNextPos(d.id), reviewed_by: me.id, reviewed_at: new Date().toISOString() }, x.id); }, 'Fotografias aprovadas.'),
   'cat-no': d => { const x = byId('catalog_media', d.id); if(x) openForm({ title: 'Recusar', submitLabel: 'Recusar', values: {}, fields: [{ name:'reject_reason', label:'Motivo (o criador vê-o no link)', placeholder:'Ex.: foto desfocada; números não batem com a captura' }], onSubmit: async v => { await save('catalog_media', { status: 'recusada', reject_reason: v.reject_reason || null, reviewed_by: me.id, reviewed_at: new Date().toISOString() }, x.id); }, okMsg: 'Recusado.' }); },
   'cat-stat-new': d => catStatForm(byId('catalog_items', d.id), null, false),
   'cat-stat-edit': d => { const x = byId('catalog_media', d.id); if(x) catStatForm(byId('catalog_items', x.item_id), x, false); },
   'cat-shot': d => { const x = byId('catalog_media', d.id); if(x) catShot(x); },
+  'cat-move': d => act(() => catPhotoMove(d.id, Number(d.dir))),
+  'cat-vis-photo': d => { const x = byId('catalog_media', d.id); if(!x) return; const it = byId('catalog_items', x.item_id);
+    if(!x.hidden && it && it.cover_path === x.file_path) return toast('Esta é a foto principal. Escolham outra como principal antes de a esconder.', 'error');
+    act(() => save('catalog_media', { hidden: !x.hidden }, x.id), x.hidden ? 'Fotografia visível no documento.' : 'Fotografia escondida (continua guardada).'); },
   'cat-feat': d => { const x = byId('catalog_media', d.id); if(x) act(() => save('catalog_media', { featured: !x.featured }, x.id)); },
-  'cat-cover': d => { const x = byId('catalog_media', d.id); if(x) act(() => save('catalog_items', { cover_path: x.file_path }, x.item_id), 'Foto principal escolhida.'); },
+  'cat-cover': d => { const x = byId('catalog_media', d.id); if(x) act(async () => { if(x.hidden) await save('catalog_media', { hidden: false }, x.id); await save('catalog_items', { cover_path: x.file_path }, x.item_id); }, 'Foto principal escolhida.'); },
   'cat-hide': d => { const x = byId('catalog_media', d.id); if(x && confirm('Tirar esta fotografia do media kit?')) act(async () => { await save('catalog_media', { status: 'recusada', reject_reason: 'Retirada do media kit' }, x.id); state.catalog_media = state.catalog_media.filter(m => m.id !== x.id); }, 'Fotografia retirada.'); },
   kjump: (d, el) => { const k = el?.closest('.kjump')?.nextElementSibling, col = k?.children[+d.i]; if(col) k.scrollTo({ left: col.offsetLeft - k.offsetLeft, behavior: 'smooth' }); },
   'tsale-new': d => { const t = tourOf(d.id); if(t) ticketSalesGrid(t); },
@@ -10904,6 +10974,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if(el.dataset.catrider){ const f = el.files[0]; act(() => catRiderUpload(el.dataset.catrider, f)); el.value = ''; return; }
+  if(el.dataset.catsec){ act(() => catPhotoSection(el.dataset.catsec, el.value), 'Secção da fotografia atualizada.'); return; }
   if(el.dataset.catphotos){ const files = el.files; act(() => catPhotosUpload(el.dataset.catphotos, files), 'Fotografias carregadas.'); el.value = ''; return; }
   if(el.dataset.docupload !== undefined){ const f = el.files[0]; el.value = ''; if(f) act(() => docUpload(f), 'Documento carregado.'); return; }
   if(el.dataset.tdStatus){
