@@ -1,0 +1,8 @@
+-- v22 · Chamadas: passar a outra pessoa e "não faz sentido ligar" com motivo (aplicado diretamente no Supabase em 2 nov. 2026)
+-- Em outreach_recipients e newsletter_contacts:
+--   call_owner_id, call_assigned_by, call_assigned_at  → a quem foi passada a chamada
+--   call_skip_reason, call_skip_note, call_skipped_at, call_skipped_by → porque não fazia sentido ligar
+-- newsletter_contacts.call_note (nota da chamada, como já existia nos envios comerciais)
+-- Motivos (site/index.html, CALL_SKIP): ja_falamos, contactou_nos, cliente_ativo, sem_interesse, contacto_errado, outro
+-- Trigger call_assigned_notify (security definer): quem recebe a chamada recebe um alerta 'call' → #/hoje
+-- Ver a migração 'calls_transfer_and_skip' no Supabase para o SQL completo.

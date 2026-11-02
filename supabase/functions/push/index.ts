@@ -1,5 +1,7 @@
 // Are&Be · Plataforma interna — notificações push (Web Push, VAPID, encriptação aes128gcm / RFC 8291)
 // Ações: public_key (qualquer pessoa) · test (utilizador autenticado) · flush e digest (só chamadas internas com segredo)
+// Dias úteis: ao sábado e ao domingo não se envia nada. Os avisos do fim de semana ficam na plataforma (sino) e
+// seguem num só alerta na segunda-feira às 9h, com o resumo do dia.
 // As chaves VAPID são geradas na primeira utilização e guardadas na tabela privada push_config.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -62,6 +64,14 @@ export async function vapidAuth(endpoint: string, publicKey: string, privateJwk:
 export async function newVapidKeys() {
   const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   return { publicKey: b64u(await crypto.subtle.exportKey("raw", kp.publicKey)), privateJwk: await crypto.subtle.exportKey("jwk", kp.privateKey) };
+}
+
+// hora de Lisboa: data, hora e dia da semana (1 = segunda … 7 = domingo)
+export function lisbonNow(now = new Date()) {
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23", weekday: "short" })
+    .formatToParts(now).reduce((o: any, x) => (o[x.type] = x.value, o), {});
+  const dow = ({ Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 } as any)[p.weekday];
+  return { today: `${p.year}-${p.month}-${p.day}`, hour: +p.hour, dow, weekend: dow > 5 };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -131,21 +141,23 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
     if (req.headers.get("x-push-secret") !== cfg.hook_secret) return json({ error: "Sem acesso." }, 401);
 
     if (action === "flush") {
-      const { data: pend } = await admin.from("notifications").select("*").is("sent_at", null).order("created_at").limit(200);
+      if (lisbonNow().weekend && !body.force) return json({ ok: true, skipped: "fim de semana" });
+      // só os avisos recentes; os que esperaram pelo fim de semana seguem no resumo das 9h (ação digest)
+      const { data: pend } = await admin.from("notifications").select("*").is("sent_at", null).gte("created_at", new Date(Date.now() - 2 * 3600e3).toISOString()).order("created_at").limit(200);
       if (!pend?.length) return json({ ok: true, sent: 0 });
       await admin.from("notifications").update({ sent_at: new Date().toISOString() }).in("id", pend.map((n: any) => n.id));
       return json({ ok: true, ...(await sendTo(null, pend)) });
     }
 
     if (action === "digest") {
-      const now = new Date();
-      const lis = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
-        .formatToParts(now).reduce((o: any, p) => (o[p.type] = p.value, o), {});
-      const today = `${lis.year}-${lis.month}-${lis.day}`, hour = +lis.hour;
+      const { today, hour, dow, weekend } = lisbonNow();
+      if (weekend && !body.force) return json({ ok: true, skipped: "fim de semana" });
       if (hour !== 9 && !body.force) return json({ ok: true, skipped: `hora ${hour}` });
       if (cfg.last_digest_date === today && !body.force) return json({ ok: true, skipped: "já enviado hoje" });
       await admin.from("push_config").update({ last_digest_date: today }).eq("id", 1);
-      const tomorrow = new Date(Date.parse(today + "T12:00:00Z") + 864e5).toISOString().slice(0, 10);
+      // à sexta-feira, o "próximo dia" é segunda (as tarefas do fim de semana também entram)
+      const nextDays = dow === 5 ? 3 : 1, nextLbl = dow === 5 ? "para segunda" : "para amanhã";
+      const tomorrow = new Date(Date.parse(today + "T12:00:00Z") + nextDays * 864e5).toISOString().slice(0, 10);
       const { data: people } = await admin.from("profiles").select("id,status").eq("status", "ativo");
       const { data: tasks } = await admin.from("tasks").select("id,title,due_date,assignee_id,assign_all,status").neq("status", "feito").not("due_date", "is", null).lte("due_date", tomorrow);
       const { data: deals } = await admin.from("deals").select("id,name,next_step,next_step_date,owner_id,owner_all,stage").not("next_step_date", "is", null).lte("next_step_date", today)
@@ -153,15 +165,24 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
       const rows: any[] = [];
       for (const p of people || []) {
         const mine = (tasks || []).filter((t: any) => t.assign_all || t.assignee_id === p.id);
-        const late = mine.filter((t: any) => t.due_date < today).length, tod = mine.filter((t: any) => t.due_date === today).length, tom = mine.filter((t: any) => t.due_date === tomorrow).length;
+        const late = mine.filter((t: any) => t.due_date < today).length, tod = mine.filter((t: any) => t.due_date === today).length, tom = mine.filter((t: any) => t.due_date > today && t.due_date <= tomorrow).length;
         const myDeals = (deals || []).filter((d: any) => d.owner_all || d.owner_id === p.id);
         const parts: string[] = [];
         const tw = (n: number) => `${n} tarefa${n > 1 ? "s" : ""}`;
         if (late) parts.push(`${tw(late)} em atraso`);
         if (tod) parts.push(`${parts.length ? tod : tw(tod)} para hoje`);
-        if (tom) parts.push(`${parts.length ? tom : tw(tom)} para amanhã`);
+        if (tom) parts.push(`${parts.length ? tom : tw(tom)} ${nextLbl}`);
         if (parts.length) rows.push({ user_id: p.id, kind: "digest", title: "Bom dia! As tuas tarefas", body: parts.join(" · ") + (mine[0] ? ` — ${mine.sort((a: any, b: any) => a.due_date.localeCompare(b.due_date))[0].title}` : ""), url: "#/tarefas" });
         if (myDeals.length) rows.push({ user_id: p.id, kind: "crm", title: "CRM · próximos passos", body: `${myDeals.length} oportunidade${myDeals.length > 1 ? "s" : ""} com próximo passo para hoje — ${myDeals[0].name}`, url: "#/crm" });
+      }
+      // avisos que ficaram por enviar no fim de semana: marcados como enviados e resumidos num só alerta por pessoa
+      const { data: held } = await admin.from("notifications").select("id,user_id,title").is("sent_at", null).lt("created_at", new Date(Date.now() - 3600e3).toISOString()).order("created_at").limit(500);
+      if (held?.length) {
+        await admin.from("notifications").update({ sent_at: new Date().toISOString() }).in("id", held.map((n: any) => n.id));
+        for (const uid of [...new Set(held.map((n: any) => n.user_id))]) {
+          const list = held.filter((n: any) => n.user_id === uid), titles = [...new Set(list.map((n: any) => n.title))];
+          rows.push({ user_id: uid, kind: "digest", title: `${dow === 1 ? "Do fim de semana" : "Avisos por ver"}: ${list.length} aviso${list.length > 1 ? "s" : ""}`, body: titles.slice(0, 3).join(" · ") + (titles.length > 3 ? ` · e mais ${titles.length - 3}` : ""), url: "#/hoje" });
+        }
       }
       if (rows.length) await admin.from("notifications").insert(rows); // o trigger da tabela trata do envio
       return json({ ok: true, digests: rows.length });

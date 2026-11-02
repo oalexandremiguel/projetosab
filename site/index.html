@@ -1219,7 +1219,7 @@ async function loadAll(){
     sb.from('catalog_collections').select('*').order('created_at'),
     sb.from('deal_touches').select('*').gte('done_at', addDays(todayISO(), -120)).order('done_at'),
     sb.from('cadence_weeks').select('*').order('week_start'),
-    sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,category_id,status,opened_at,meeting_at,called_at').eq('status', 'lido').gte('opened_at', addDays(todayISO(), -21)).order('opened_at', { ascending:false }).limit(500),
+    sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,category_id,status,opened_at,meeting_at,called_at,call_note,call_owner_id,call_assigned_by,call_skip_reason,call_skip_note,call_skipped_at').eq('status', 'lido').gte('opened_at', addDays(todayISO(), -21)).order('opened_at', { ascending:false }).limit(500),
     sb.from('catalog_goals').select('*').order('position').order('created_at'),
     sb.from('catalog_meetings').select('*').order('meeting_date', { ascending:false }),
   ];
@@ -1664,44 +1664,82 @@ function agendaBox(){
     return `<div class="ag-day"><div class="ag-lbl">${lbl}</div>${list.length ? list.map(e => `<div class="ag-ev"><span class="ag-t">${e.allday ? 'Dia todo' : esc(e.s.t) + (e.e2.t ? '–' + esc(e.e2.t) : '')}</span><span class="ag-n">${e.url ? `<a class="u" href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.title)}</a>` : esc(e.title)}${e.location ? ` <span class="faint">· ${esc(e.location)}</span>` : ''}</span></div>`).join('') : '<div class="faint" style="font-size:13px">Sem eventos.</div>'}</div>`; };
   return head + `<div class="ag-days">${day(t, 'Hoje')}${day(tm, 'Amanhã')}</div></div>`;
 }
-/* ---------- Ligar hoje: quem abriu várias vezes ou clicou nos meus envios e ainda não respondeu (só com telefone) ---------- */
+/* ---------- Ligar hoje: quem abriu várias vezes ou clicou nos meus envios e ainda não respondeu (só com telefone),
+   mais as chamadas que outra pessoa me passou (envios comerciais ou newsletter) ---------- */
 const cl = { day: null, list: null, loading: false };
 const clDigits = p => String(p || '').replace(/[^\d+]/g, '');
+// motivos para não ligar (ficam registados para se perceber depois porque é que a chamada não se fez)
+const CALL_SKIP = [['ja_falamos', 'Já falámos com esta pessoa noutro âmbito'], ['contactou_nos', 'Já nos contactou ou ligou'], ['cliente_ativo', 'Já é cliente ou temos trabalho em curso'],
+  ['sem_interesse', 'Já disse que não tem interesse'], ['contacto_errado', 'Não é a pessoa certa ou o contacto está errado'], ['outro', 'Outro motivo']];
+const callSkipLbl = k => (CALL_SKIP.find(x => x[0] === k) || [, k])[1];
+// quem decidiu que não fazia sentido ligar: esse email fica fora das listas durante 4 meses
+async function callSkippedEmails(){
+  const since = addDays(todayISO(), -120), out = new Set();
+  for(const t of ['outreach_recipients', 'newsletter_contacts']){
+    const { data } = await sb.from(t).select('email').not('call_skipped_at', 'is', null).gte('call_skipped_at', since).limit(2000);
+    (data || []).forEach(x => x.email && out.add(norm(x.email)));
+  }
+  return out;
+}
 function clLoad(force){
   // atualiza de hora a hora (as aberturas vão chegando ao longo do dia)
   const t = todayISO() + '·' + new Date().getHours();
   if(cl.loading || (!force && cl.day === t)) return;
   cl.loading = true; cl.day = t;
   (async () => {
+    const sel = 'id,campaign_id,client_id,contact_id,name,email,company,sent_at,open_count,click_count,clicked_at,opened_at,call_owner_id,call_assigned_by,call_note';
     // só os envios de quem os assina (o remetente); sem remetente definido, os de quem os criou
-    const { data: camps } = await sb.from('outreach_campaigns').select('id,name,owner_id,created_by').or(`owner_id.eq.${me.id},and(owner_id.is.null,created_by.eq.${me.id})`);
-    const ids = (camps || []).map(x => x.id); if(!ids.length){ cl.list = []; return; }
-    const { data, error } = await sb.from('outreach_recipients').select('id,campaign_id,client_id,contact_id,name,email,company,sent_at,open_count,click_count,clicked_at,opened_at')
-      .in('campaign_id', ids).eq('status', 'enviado').is('outcome', null).is('called_at', null).or('click_count.gt.0,open_count.gte.2').lt('sent_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).limit(500);
-    if(error) throw error;
+    const { data: camps } = await sb.from('outreach_campaigns').select('id,name,owner_id,created_by');
+    const mineIds = (camps || []).filter(x => x.owner_id === me.id || (!x.owner_id && x.created_by === me.id)).map(x => x.id);
+    const [auto, passed, nlPassed, skipped] = await Promise.all([
+      mineIds.length ? sb.from('outreach_recipients').select(sel).in('campaign_id', mineIds).eq('status', 'enviado').is('outcome', null).is('called_at', null).is('call_skipped_at', null)
+        .or('click_count.gt.0,open_count.gte.2').lt('sent_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).limit(500) : { data: [] },
+      sb.from('outreach_recipients').select(sel).eq('call_owner_id', me.id).is('outcome', null).is('called_at', null).is('call_skipped_at', null).limit(200),
+      sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,opened_at,call_owner_id,call_assigned_by,call_note').eq('call_owner_id', me.id).is('called_at', null).is('meeting_at', null).is('call_skipped_at', null).limit(200),
+      callSkippedEmails()]);
+    for(const r of [auto, passed, nlPassed]) if(r.error) throw r.error;
     const cname = Object.fromEntries((camps || []).map(x => [x.id, x.name]));
-    const seen = new Set();
-    cl.list = (data || []).map(r => {
-      const ct = r.contact_id ? state.client_contacts.find(x => x.id === r.contact_id) : state.client_contacts.find(x => norm(x.email) === norm(r.email));
-      const c = client(r.client_id || ct?.client_id);
-      const phone = ct?.phone || c?.phone || null;
-      return { ...r, phone, client: c, camp: cname[r.campaign_id], score: (r.click_count || 0) * 3 + (r.open_count || 0) };
-    }).filter(r => r.phone && clDigits(r.phone).length >= 9 && !seen.has(norm(r.email)) && seen.add(norm(r.email)))
-      .filter(r => !(r.client && state.deals.some(d => d.client_id === r.client.id && ['em_conversa','reuniao_agendada','proposta','negociacao'].includes(d.stage))))
-      .sort((a, b) => b.score - a.score);
+    const ctOf = r => r.contact_id ? state.client_contacts.find(x => x.id === r.contact_id) : state.client_contacts.find(x => norm(x.email) === norm(r.email));
+    const openDeal = c => c && state.deals.some(d => d.client_id === c.id && ['em_conversa','reuniao_agendada','proposta','negociacao'].includes(d.stage));
+    const seen = new Set(), keep = r => !skipped.has(norm(r.email)) && !seen.has(norm(r.email)) && seen.add(norm(r.email));
+    const toMe = r => r.call_owner_id === me.id;
+    // 1.º as que me passaram (mesmo sem telefone: quem passou pode ter deixado nota)
+    const given = [...(passed.data || []).map(r => { const ct = ctOf(r), c = client(r.client_id || ct?.client_id); return { ...r, src: 'out', phone: ct?.phone || c?.phone || null, client: c, camp: cname[r.campaign_id] }; }),
+      ...(nlPassed.data || []).map(r => { const ct = state.client_contacts.find(x => norm(x.email) === norm(r.email)), c = client(ct?.client_id); return { ...r, src: 'nl', phone: r.phone || ct?.phone || c?.phone || null, client: c, camp: state.newsletters.find(n => n.id === r.newsletter_id)?.name || 'Newsletter' }; })]
+      .filter(keep).map(r => ({ ...r, score: 1e6 }));
+    // 2.º as minhas (quem mostrou interesse e tem telefone), menos as que passei a outra pessoa
+    const mine = (auto.data || []).filter(r => !r.call_owner_id || toMe(r)).map(r => {
+      const ct = ctOf(r), c = client(r.client_id || ct?.client_id);
+      return { ...r, src: 'out', phone: ct?.phone || c?.phone || null, client: c, camp: cname[r.campaign_id], score: (r.click_count || 0) * 3 + (r.open_count || 0) };
+    }).filter(r => r.phone && clDigits(r.phone).length >= 9 && !openDeal(r.client)).filter(keep);
+    cl.list = [...given, ...mine].sort((a, b) => b.score - a.score);
   })().catch(() => { cl.list = []; }).finally(() => { cl.loading = false; if(route().page === 'hoje') render(); });
 }
+// uma chamada pode vir dos envios comerciais (src 'out') ou da newsletter (src 'nl')
+const callTable = d => d.src === 'nl' ? 'newsletter_contacts' : 'outreach_recipients';
+const callItem = d => (cl.list || []).find(x => (x.src || 'out') === (d.src || 'out') && String(x.id) === String(d.id))
+  || (d.src === 'nl' ? (state.nl_openers || []).find(x => String(x.id) === String(d.id)) : null);
+// depois de ligar, passar ou pôr de parte: atualiza as listas sem recarregar
+function callDone(d, patch){
+  const nlRow = d.src === 'nl' && (state.nl_openers || []).find(x => String(x.id) === String(d.id)); if(nlRow) Object.assign(nlRow, patch);
+  if(cl.list) cl.list = cl.list.filter(x => !((x.src || 'out') === (d.src || 'out') && String(x.id) === String(d.id)));
+  render();
+}
+// botões comuns a todas as listas de chamadas
+const callBtns = (src, id) => `<button class="btn sm ghost" data-act="call-pass" data-src="${src}" data-id="${id}" title="Passar esta chamada a outra pessoa">Passar</button><button class="btn sm ghost" data-act="call-skip" data-src="${src}" data-id="${id}" title="Não faz sentido ligar (com motivo)">Não ligar</button>`;
 function callBox(){
   clLoad();
   const list = cl.list || [];
   if(!list.length) return '';
   const show = list.slice(0, state.ui.clAll === '1' ? 40 : 5);
-  return `<div class="card"><h3>${icon('phone')}Ligar hoje <span class="faint" style="font-weight:500">${list.length} pessoa${list.length === 1 ? '' : 's'} com interesse e telefone</span></h3>
-    <p class="muted" style="font-size:12.5px;margin:-4px 0 8px">Abriram o teu email várias vezes ou clicaram num link, mas ainda não responderam. Uma chamada curta agora costuma converter mais do que outro email.</p>
-    <div class="rows">${show.map(r => `<div class="row"><div class="t"><strong>${esc(r.name || r.email)}</strong>${r.client ? ` · <a class="u" href="#/cliente/${r.client.id}">${esc(r.client.name)}</a>` : r.company ? ` · ${esc(r.company)}` : ''}
-      <div class="s">${[r.click_count ? `clicou ${r.click_count}×` : '', r.open_count ? `abriu ${r.open_count}×` : '', r.camp || '', r.sent_at ? 'enviado a ' + fmtShort(String(r.sent_at).slice(0, 10)) : ''].filter(Boolean).map(esc).join(' · ')}</div></div>
-      <a class="btn sm" href="tel:${esc(clDigits(r.phone))}">${icon('phone')}${esc(r.phone)}</a>
-      <button class="btn sm primary" data-act="call-done" data-id="${r.id}">Liguei</button></div>`).join('')}</div>
+  const nGiven = list.filter(r => r.call_owner_id === me.id && r.call_assigned_by && r.call_assigned_by !== me.id).length;
+  return `<div class="card"><h3>${icon('phone')}Ligar hoje <span class="faint" style="font-weight:500">${list.length} chamada${list.length === 1 ? '' : 's'}${nGiven ? ` · ${nGiven} passada${nGiven === 1 ? '' : 's'} a ti` : ''}</span></h3>
+    <p class="muted" style="font-size:12.5px;margin:-4px 0 8px">Quem abriu o teu email várias vezes ou clicou num link e ainda não respondeu, mais as chamadas que te passaram. Uma chamada curta costuma converter mais do que outro email. Se a chamada não fizer sentido, carrega em “Não ligar” e indica o motivo.</p>
+    <div class="rows">${show.map(r => { const given = r.call_owner_id === me.id && r.call_assigned_by && r.call_assigned_by !== me.id;
+      return `<div class="row" style="flex-wrap:wrap;row-gap:6px"><div class="t" style="min-width:200px"><strong>${esc(r.name || r.email)}</strong>${r.client ? ` · <a class="u" href="#/cliente/${r.client.id}">${esc(r.client.name)}</a>` : r.company ? ` · ${esc(r.company)}` : ''}${given ? ` <span class="chip warn">passada por ${esc(firstName(pname(r.call_assigned_by)))}</span>` : ''}
+      <div class="s">${[r.click_count ? `clicou ${r.click_count}×` : '', r.open_count ? `abriu ${r.open_count}×` : '', r.src === 'nl' && r.opened_at ? 'abriu a newsletter' : '', r.camp || '', r.sent_at ? 'enviado a ' + fmtShort(String(r.sent_at).slice(0, 10)) : ''].filter(Boolean).map(esc).join(' · ')}${given && r.call_note ? `<br>Nota: ${esc(r.call_note)}` : ''}</div></div>
+      ${r.phone ? `<a class="btn sm" href="tel:${esc(clDigits(r.phone))}">${icon('phone')}${esc(r.phone)}</a>` : `<a class="btn sm ghost" href="mailto:${esc(r.email)}" title="Sem telefone registado">${esc(r.email)}</a>`}
+      <button class="btn sm primary" data-act="call-done" data-src="${r.src}" data-id="${r.id}">Liguei</button>${callBtns(r.src, r.id)}</div>`; }).join('')}</div>
     ${list.length > 5 && state.ui.clAll !== '1' ? `<button class="btn sm ghost" data-act="ui" data-k="clAll" data-v="1" style="margin-top:8px">Ver mais (${list.length - 5})</button>` : ''}</div>`;
 }
 function viewHoje(){
@@ -5131,6 +5169,7 @@ function tourShareDialog(t){
    ===================================================================== */
 const NOTIF_KINDS = [
   ['task', 'Nova tarefa atribuída a mim (ou a "Todos")'],
+  ['call', 'Chamada que outra pessoa me passou'],
   ['project', 'Novo projeto criado ou atribuído a mim'],
   ['digest', 'Resumo diário às 9h: tarefas em atraso, de hoje e de amanhã'],
   ['crm', 'Resumo diário às 9h: próximos passos do CRM para hoje'],
@@ -9827,7 +9866,7 @@ function comCadence(){
   const byIcp = k => seqNew.filter(d => icpOf(d) === k).length;
   // ligar agora: abriram a newsletter nos últimos 21 dias e ainda ninguém ligou
   const nls = id => state.newsletters.find(n => n.id === id);
-  const toCall = (state.nl_openers || []).filter(x => !x.called_at && !x.meeting_at).sort((a, b) => String(b.opened_at).localeCompare(String(a.opened_at)));
+  const toCall = (state.nl_openers || []).filter(x => !x.called_at && !x.meeting_at && !x.call_skipped_at).sort((a, b) => String(b.opened_at).localeCompare(String(a.opened_at)));
   const due = state.deals.filter(d => d.cadence && d.cadence !== 'proposta' && DEAL_OPEN.includes(d.stage) && d.next_step_date && d.next_step_date <= today).sort((a, b) => a.next_step_date.localeCompare(b.next_step_date));
   const next4 = [1, 2, 3, 4].map(i => cadWeek(addDays(ws, 7 * i)));
   const tasksW = state.tasks.filter(t => String(t.title).startsWith('Cadência ·') && t.due_date >= ws && t.due_date <= we);
@@ -9848,8 +9887,10 @@ function comCadence(){
     <div class="grid g2" style="margin-bottom:16px">
       <div class="card"><h3>${icon('phone')}Ligar agora <span class="faint" style="font-weight:500">abriram a newsletter · ${toCall.length}</span></h3>
         ${toCall.length ? `<div class="rows">${toCall.slice(0, 30).map(x => { const n = nls(x.newsletter_id); return `<div class="row"><div class="t"><b>${esc(x.company || x.name || x.email)}</b><div class="s">${esc([x.name && x.company ? x.name : '', x.phone || x.email, n ? n.name : '', x.opened_at ? 'abriu ' + fmtShort(x.opened_at) : ''].filter(Boolean).join(' · '))}</div></div>
-          ${x.phone ? `<a class="icon-btn" href="tel:${esc(String(x.phone).replace(/[^+0-9]/g, ''))}" title="Ligar">${icon('phone')}</a>` : ''}<button class="btn sm" data-act="nl-called" data-id="${x.id}">Liguei</button><button class="btn sm ghost" data-act="nl-called" data-id="${x.id}" data-meet="1" title="Marcou reunião">Reunião</button></div>`; }).join('')}</div>${toCall.length > 30 ? `<div class="faint" style="font-size:12px;margin-top:8px">+${toCall.length - 30} na newsletter.</div>` : ''}`
-          : '<div class="empty">Ninguém por ligar. Depois de cada newsletter, quem abrir aparece aqui (últimos 21 dias).</div>'}</div>
+          ${x.phone ? `<a class="icon-btn" href="tel:${esc(String(x.phone).replace(/[^+0-9]/g, ''))}" title="Ligar">${icon('phone')}</a>` : ''}${x.call_owner_id && x.call_owner_id !== me.id ? `<span class="chip" title="Passada por ${esc(pname(x.call_assigned_by))}">→ ${esc(firstName(pname(x.call_owner_id)))}</span>` : x.call_owner_id === me.id && x.call_assigned_by && x.call_assigned_by !== me.id ? `<span class="chip warn">para ti</span>` : ''}<button class="btn sm" data-act="call-done" data-src="nl" data-id="${x.id}">Liguei</button><button class="btn sm ghost" data-act="nl-called" data-id="${x.id}" data-meet="1" title="Marcou reunião">Reunião</button>${callBtns('nl', x.id)}</div>`; }).join('')}</div>${toCall.length > 30 ? `<div class="faint" style="font-size:12px;margin-top:8px">+${toCall.length - 30} na newsletter.</div>` : ''}`
+          : '<div class="empty">Ninguém por ligar. Depois de cada newsletter, quem abrir aparece aqui (últimos 21 dias).</div>'}
+        ${(() => { const sk = (state.nl_openers || []).filter(x => inW(x.call_skipped_at)); if(!sk.length) return ''; const by = {}; sk.forEach(x => by[x.call_skip_reason] = (by[x.call_skip_reason] || 0) + 1);
+          return `<div class="faint" style="font-size:12px;margin-top:10px">Não fez sentido ligar esta semana: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(callSkipLbl(k))} (${n})`).join(' · ')}</div>`; })()}</div>
       <div class="card"><h3>${icon('list')}Toques de hoje <span class="faint" style="font-weight:500">sequências · ${due.length}</span></h3>
         ${due.length ? `<div class="rows">${due.slice(0, 30).map(d => `<div class="row"><div class="t"><a class="u" href="#/oportunidade/${d.id}"><b>${esc(d.client_name || d.name)}</b></a><div class="s">${esc(d.next_step || '')} · ${esc(cadLabel(d))}${icpOf(d) ? ' · ' + esc(icpShort(icpOf(d))) : ''}${d.next_step_date < today ? ` · <span style="color:var(--danger)">desde ${esc(fmtShort(d.next_step_date))}</span>` : ''}</div></div><button class="btn sm primary" data-act="deal-done" data-id="${d.id}">${icon('check')}Feito</button></div>`).join('')}</div>`
           : '<div class="empty">Sem toques para hoje. Iniciem sequências nas oportunidades novas (Editar → Sequência de contactos).</div>'}</div>
@@ -10670,13 +10711,38 @@ const ACTIONS = {
   'geo-fill': () => act(async () => { const r = await sb.functions.invoke('geo', { body: { action: 'fill', limit: 40 } }); if(r.error) throw r.error; if(r.data?.error) throw new Error(r.data.error);
     const { data } = await sb.from('clients').select('id,lat,lon,geo_at,geo_label').eq('icp', 'icp4'); (data || []).forEach(x => { const c = client(x.id); if(c) Object.assign(c, x); });
     const { data: sh } = await sb.from('tour_shows').select('id,lat,lon'); (sh || []).forEach(x => { const s = byId('tour_shows', x.id); if(s) Object.assign(s, x); }); }, 'Localizações atualizadas.'),
-  'call-done': d => { const r = (cl.list || []).find(x => String(x.id) === String(d.id)); if(!r) return;
-    openForm({ title: 'Chamada para ' + (r.name || r.email), values: {}, submitLabel: 'Guardar',
-      fields: [{ name: 'call_note', label: 'Como correu?', type: 'textarea', placeholder: 'Ex.: pediu para reenviar o catálogo; ligar de novo em janeiro' }, { name: 'deal', label: 'Criar oportunidade “Em conversa” para este cliente', type: 'checkbox' }],
+  'call-done': d => { const r = callItem(d); if(!r) return; const nl = d.src === 'nl', c = r.client || (nl ? client(state.client_contacts.find(x => norm(x.email) === norm(r.email))?.client_id) : null);
+    openForm({ title: 'Chamada para ' + (r.company || r.name || r.email), values: {}, submitLabel: 'Guardar',
+      fields: [{ name: 'call_note', label: 'Como correu?', type: 'textarea', placeholder: 'Ex.: pediu para reenviar o catálogo; ligar de novo em janeiro' }, ...(c ? [{ name: 'deal', label: 'Criar oportunidade “Em conversa” para este cliente', type: 'checkbox' }] : [])],
       onSubmit: async v => {
-        const { error } = await sb.from('outreach_recipients').update({ called_at: new Date().toISOString(), call_note: v.call_note || null }).eq('id', r.id); if(error) throw error;
-        if(v.deal && r.client) await save('deals', { name: `${r.camp || 'Envio comercial'} — ${r.client.name}`, client_id: r.client.id, client_name: r.client.name, stage: 'em_conversa', source: 'Envio comercial', owner_id: me.id, next_step: v.call_note || 'Seguimento da chamada', next_step_date: addDays(todayISO(), 3) });
-        cl.list = cl.list.filter(x => x.id !== r.id); toast('Chamada registada.'); render();
+        const patch = { called_at: nl ? todayISO() : new Date().toISOString(), call_note: v.call_note || r.call_note || null };
+        const { error } = await sb.from(callTable(d)).update(patch).eq('id', r.id); if(error) throw error;
+        if(v.deal && c) await save('deals', { name: `${r.camp || (nl ? 'Newsletter' : 'Envio comercial')} — ${c.name}`, client_id: c.id, client_name: c.name, stage: 'em_conversa', source: nl ? 'Newsletter' : 'Envio comercial', owner_id: me.id, next_step: v.call_note || 'Seguimento da chamada', next_step_date: addDays(todayISO(), 3) });
+        callDone(d, patch); toast('Chamada registada.');
+      } }); },
+  'call-pass': d => { const r = callItem(d); if(!r) return;
+    const others = activePeople().filter(p => p.id !== me.id);
+    if(!others.length) return toast('Ainda não há mais ninguém na plataforma a quem passar a chamada.', 'error');
+    openForm({ title: 'Passar chamada · ' + (r.company || r.name || r.email), submitLabel: 'Passar chamada',
+      intro: 'A pessoa escolhida recebe um alerta e a chamada passa a aparecer no “Ligar hoje” dela.',
+      values: { who: others.find(p => p.id !== r.call_owner_id)?.id || others[0].id, note: r.call_note || '' },
+      fields: [{ name: 'who', label: 'Quem liga', type: 'select', required: true, options: others.map(p => [p.id, p.full_name || p.email]) },
+        { name: 'note', label: 'Nota para quem vai ligar', type: 'textarea', placeholder: 'Ex.: conhece-te do evento de setembro; falar do pacote de horas' }],
+      onSubmit: async v => {
+        const patch = { call_owner_id: v.who, call_assigned_by: me.id, call_assigned_at: new Date().toISOString(), call_note: v.note || null };
+        const { error } = await sb.from(callTable(d)).update(patch).eq('id', r.id); if(error) throw error;
+        callDone(d, patch); toast(`Chamada passada a ${firstName(pname(v.who))}.`);
+      } }); },
+  'call-skip': d => { const r = callItem(d); if(!r) return;
+    openForm({ title: 'Não faz sentido ligar · ' + (r.company || r.name || r.email), submitLabel: 'Guardar',
+      intro: 'Sai das listas de chamadas e o email fica de fora durante 4 meses. O motivo fica registado.',
+      values: {}, fields: [{ name: 'reason', label: 'Motivo', type: 'select', required: true, empty: '— escolher —', options: CALL_SKIP },
+        { name: 'note', label: 'Explica em poucas palavras', type: 'textarea', placeholder: 'Ex.: ligou-nos em outubro por causa do Natal; já está com o Alexandre' }],
+      validate: v => v.reason === 'outro' && !v.note ? 'Em “Outro motivo”, explica porquê.' : null,
+      onSubmit: async v => {
+        const patch = { call_skip_reason: v.reason, call_skip_note: v.note || null, call_skipped_at: new Date().toISOString(), call_skipped_by: me.id };
+        const { error } = await sb.from(callTable(d)).update(patch).eq('id', r.id); if(error) throw error;
+        callDone(d, patch); toast('Registado: não faz sentido ligar.');
       } }); },
   'texp-link': d => act(() => save('tours', { upload_enabled: d.v === '1' }, d.id), d.v === '1' ? 'Link ativo. Copia-o e envia ao artista.' : 'Link desativado.'),
   'texp-new': d => texpInternalForm(d.id),
