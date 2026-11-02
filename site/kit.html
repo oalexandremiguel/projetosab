@@ -137,7 +137,9 @@ a.ot:focus-visible{outline:3px solid var(--y);outline-offset:4px;border-radius:2
 .cp-video img{width:100%;height:100%;object-fit:cover;opacity:.75;transition:opacity .3s,transform .6s}
 .cp-video:hover img{opacity:.9;transform:scale(1.02)}
 .cp-video iframe{width:100%;height:100%;border:0;display:block}
-.cp-video.soc{aspect-ratio:auto;height:min(760px,calc(100vh - 120px));max-width:400px;margin-left:auto;margin-right:auto;background:#fff;cursor:default}
+.cp-video.soc{max-width:400px;margin-left:auto;margin-right:auto;cursor:default}
+.cp-video.soc.ig{aspect-ratio:auto;height:min(760px,calc(100vh - 120px));background:#fff}
+.cp-video.soc.tt{aspect-ratio:9/16;max-width:min(400px,calc((100vh - 140px) * 9 / 16))}
 .cp-video.vert{aspect-ratio:9/16;max-width:360px;margin-left:auto;margin-right:auto}
 .cp-play{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px 0 0 -46px;border-radius:50%;background:var(--y);color:var(--ink);font-size:32px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 14px rgba(252,203,0,.25)}
 .cp-vt{position:absolute;left:24px;bottom:20px;font-family:var(--display);font-weight:700;font-size:18px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6)}
@@ -567,7 +569,7 @@ const FMTS = { publicacao: 'Publicações', reel: 'Reels', story: 'Stories', men
 const KIND = { criador: 'Criador de conteúdo', artista: 'Artista', espetaculo: 'Artista', campanha: 'Campanha', projeto: 'Projeto', servico: 'Serviço' };
 const eurf = v => String(Math.round(Number(v))).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €';
 const socEmbed = u => { const s = String(u || ''); let m = s.match(/instagram\.com\/(?:[^/?#]+\/)?(reels?|p|tv)\/([A-Za-z0-9_-]+)/i); if(m) return { src: `https://www.instagram.com/${m[1].toLowerCase() === 'p' ? 'p' : 'reel'}/${m[2]}/embed/`, net: 'Instagram' };
-  m = s.match(/tiktok\.com\/(?:@[^/?#]+\/video|embed(?:\/v2)?)\/(\d+)/i); if(m) return { src: `https://www.tiktok.com/embed/v2/${m[1]}`, net: 'TikTok' }; return null; };
+  m = s.match(/tiktok\.com\/(?:@[^/?#]+\/video|embed(?:\/v2)?)\/(\d+)/i); if(m) return { src: `https://www.tiktok.com/player/v1/${m[1]}?description=1&music_info=1&rel=0`, net: 'TikTok' }; return null; };
 const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/])([A-Za-z0-9_-]{11})/) || [])[1];
 const nfull = v => String(Math.round(Number(v))).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 function insightsHTML(d){
@@ -731,7 +733,7 @@ function campaignHTML(d){
   const vids = (d.videos || []).filter(v => v && v.url), vid0 = vids.find(v => ytId(v.url)), soc0 = vid0 ? null : vids.find(v => socEmbed(v.url)), soc = soc0 && socEmbed(soc0.url);
   const vtitle = v => v.title && !['Ouvir', 'Ver'].includes(v.title) ? v.title : '';
   const vidsHTML = vids.length ? `<section class="cp-sec cp-dark" id="video"><div class="cp-in"><h2 class="cp-h">${esc((vid0 && vtitle(vid0)) || (soc0 && vtitle(soc0)) || 'Vejam em ação')}</h2>
-       ${soc ? `<div class="cp-video soc"><iframe src="${esc(soc.src)}" title="${esc(vtitle(soc0) || 'Vídeo')}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen scrolling="no"></iframe></div>
+       ${soc ? `<div class="cp-video soc ${soc.net === 'TikTok' ? 'tt' : 'ig'}"><iframe src="${esc(soc.src)}" referrerpolicy="strict-origin-when-cross-origin" title="${esc(vtitle(soc0) || 'Vídeo')}" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen scrolling="no"></iframe></div>
        <p style="text-align:center;margin:12px 0 0;font-size:14px"><a href="${esc(soc0.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.8">Não abre? Ver no ${soc.net} ↗</a></p>` : ''}
       ${vid0 ? `<button type="button" class="cp-video${/[/]shorts[/]/.test(vid0.url) ? ' vert' : ''}" data-yt="${esc(ytId(vid0.url))}" aria-label="Ver o vídeo"><img src="https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/hqdefault.jpg'" alt=""><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
       <p style="text-align:center;margin:12px 0 0;font-size:14px"><a href="${esc(vid0.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.8">Não abre? Ver no YouTube ↗</a></p>` : ''}
