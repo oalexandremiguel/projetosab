@@ -586,6 +586,9 @@ function sectionsHTML(d){
 /* ---------- fotografias por secção (escolhidas pela equipa na plataforma) ----------
    Sem nenhuma foto com secção, as páginas mantêm a distribuição automática de sempre. */
 const secKey = (x, k) => { const t = String((x && x.title) || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); return t ? 's:' + t : 's:#' + k; };
+// blocos de texto próprios da página (não aparecem como secção): {fecho} = título e texto do bloco final; {marcas} = título do bloco de marcas
+const SEC_META = ['fecho', 'marcas'];
+const metaSec = (d, ty) => (d.sections || []).find(x => x && x.type === ty) || null;
 function photoPlan(d){
   const ph = (d.media || []).filter(m => m.kind === 'foto');
   const cover = d.cover_path || ph[0]?.path;
@@ -688,6 +691,7 @@ function campaignHTML(d){
   // página para salas e municípios (tem calculadora de bilheteira): textos e botões próprios
   const venue = (d.sections || []).some(x => x && x.type === 'calculadora');
   const mailBody = venue ? `Olá, Are&Be.\n\nTemos interesse em receber ${d.name} na nossa sala, [nome da sala], em [localidade].\nA sala tem [n.º] lugares e o mês que preferimos é [março / abril / maio].\n\nPodem enviar-nos uma proposta?\n\nCumprimentos,\n[nome, entidade e telefone]`
+    : metaSec(d, 'fecho') ? `Olá, Are&Be.\n\nGostávamos de saber mais sobre ${d.name}.\n\nPodem sugerir uma reunião?\n\nCumprimentos,\n[nome, empresa e telefone]`
     : `Olá, Are&Be.\n\nTemos interesse em ${d.name} para a nossa empresa. O evento está previsto para [data], em [local], para cerca de [n.º de pessoas] pessoas.\n\nPodem enviar-nos uma proposta ou sugerir uma reunião?\n\nCumprimentos,\n[nome, empresa e telefone]`;
   const mail = co.email ? `mailto:${co.email}?subject=${encodeURIComponent('Pedido de proposta · ' + d.name)}&body=${encodeURIComponent(mailBody)}` : '';
   window.__cpMail = { to: co.email || '', subject: 'Pedido de proposta · ' + d.name, name: d.name };
@@ -698,7 +702,8 @@ function campaignHTML(d){
   const band = [...(d.tags || []), ...(clients.length ? clients.map(c => `✦ ${c}`) : [])];
   let photoIx = 0, listsSeen = 0, wideUsed = false;
   const words = String(d.name || '').split(/\s+/);
-  const secs = (d.sections || []).map((x, k) => x && (x.title || x.text || (x.items || []).length) ? secHTML(x, by(secKey(x, k))) : '').join('');
+  const fecho = metaSec(d, 'fecho'), marcas = metaSec(d, 'marcas');
+  const secs = (d.sections || []).map((x, k) => x && !SEC_META.includes(x.type) && (x.title || x.text || (x.items || []).length) ? secHTML(x, by(secKey(x, k))) : '').join('');
   function secHTML(x, own){
     if(x.type === 'numeros') return numbersHTML(x) + stripHTML(own);
     if(x.type === 'resultados') return resultsHTML(x) + stripHTML(own);
@@ -726,7 +731,7 @@ function campaignHTML(d){
       ${vid0 ? `<button type="button" class="cp-video${/[/]shorts[/]/.test(vid0.url) ? ' vert' : ''}" data-yt="${esc(ytId(vid0.url))}" aria-label="Ver o vídeo"><img src="https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/hqdefault.jpg'" alt=""><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
       <p style="text-align:center;margin:12px 0 0;font-size:14px"><a href="${esc(vid0.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.8">Não abre? Ver no YouTube ↗</a></p>` : ''}
       ${vids.filter(v => v !== vid0).length ? `<div class="cp-acts" style="margin-top:18px">${vids.filter(v => v !== vid0).map(v => `<a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(vtitle(v) || 'Ver o vídeo')}</a>`).join('')}</div>` : ''}</div></section>` : '';
-  const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${d.kind === 'servico' ? 'Formatos' : venue ? 'Como trabalhamos' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>
+  const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${d.kind === 'servico' ? 'Formatos' : venue ? 'Como trabalhamos' : fm.length === 1 ? 'O que inclui' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>
       <div class="cp-opts">${fm.map((f, k) => `<article class="${!venue && k === fm.length - 1 && fm.length > 1 ? 'top' : ''}">${!venue && k === fm.length - 1 && fm.length > 1 ? '<span class="cp-flag">A mais completa</span>' : ''}<h3>${esc(f.name)}</h3>
         <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${priceTag(d, f)}</article>`).join('')}</div>
       ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}${legalHTML(d)}</div></section>` : '';
@@ -746,11 +751,11 @@ function campaignHTML(d){
     ${d.bio ? `<section class="cp-sec"><div class="cp-in cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div></section>` : ''}${stripHTML(by('sobre'))}
     ${secs}
     ${opts}${stripHTML(by('opcoes'))}
-    ${clients.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${venue ? 'Já passou por' : 'Já trabalhámos com'}</h2><div class="cp-clients">${clients.map(c => `<span>${esc(c)}</span>`).join('')}</div></div></section>` : ''}${stripHTML(by('clientes'))}
+    ${clients.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${marcas && marcas.title ? esc(marcas.title) : venue ? 'Já passou por' : 'Já trabalhámos com'}</h2>${marcas && marcas.text ? `<div class="cp-sub"><p>${esc(marcas.text)}</p></div>` : ''}<div class="cp-clients">${clients.map(c => `<span>${esc(c)}</span>`).join('')}</div></div></section>` : ''}${stripHTML(by('clientes'))}
     ${stripHTML(PP.manual ? PP.loose : rest.slice(photoIx))}
     ${servicesHTML(venue ? 'artista' : d.kind)}
-    <section class="cp-end"><div class="cp-in"><h2>${venue ? `Vamos levar ${esc(d.name)} à vossa sala?` : d.kind === 'servico' ? 'Vamos pôr isto no vosso evento?' : 'Vamos falar do vosso evento?'}</h2>
-      <p>${venue ? 'Digam-nos a sala, a lotação e o mês que preferem. Respondemos com uma proposta à medida.' : 'Contem-nos como é a equipa e o que têm em mente. Tratamos do resto.'}</p>
+    <section class="cp-end"><div class="cp-in"><h2>${fecho && fecho.title ? esc(fecho.title) : venue ? `Vamos levar ${esc(d.name)} à vossa sala?` : d.kind === 'servico' ? 'Vamos pôr isto no vosso evento?' : 'Vamos falar do vosso evento?'}</h2>
+      <p>${fecho && fecho.text ? esc(fecho.text) : venue ? 'Digam-nos a sala, a lotação e o mês que preferem. Respondemos com uma proposta à medida.' : 'Contem-nos como é a equipa e o que têm em mente. Tratamos do resto.'}</p>
       <div class="cp-acts">${cta.replace('cp-btn y', 'cp-btn ink')}${venue ? cta2.replace('cp-btn ghost', 'cp-btn line') : mail && d.cta_url ? `<a class="cp-btn line" href="${esc(mail)}">Enviar email</a>` : ''}</div>
       <div class="cp-contact">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join('<br>')}</div></div></section>
     <footer class="cp-foot"><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
@@ -870,7 +875,7 @@ function printHTML(d){
     const items = [f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean);
     return `<div class="pk-card${top ? ' top' : ''}"><h3>${esc(f.name)}</h3>${items.length ? `<ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="pk-tag"><small>Valor</small>${eurf(f.price)}</div>` : f.note ? `<div class="pk-tag"><small>Valor</small>${esc(f.note)}</div>` : '') : ''}</div>`; }).join('')}</div>${d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : ''}${hasPrices(d) ? `<p class="pk-legal">${IVA_TXT}</p>` : ''}` : (d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : '');
   // secções das campanhas
-  const secsH = (d.sections || []).map((x, k) => x && x.type !== 'calculadora' && (x.title || x.text || (x.items || []).length) ? x : null).map((x, k) => { if(!x) return ''; const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
+  const secsH = (d.sections || []).map((x, k) => x && x.type !== 'calculadora' && !SEC_META.includes(x.type) && (x.title || x.text || (x.items || []).length) ? x : null).map((x, k) => { if(!x) return ''; const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
     return sec(esc(x.title || ''), `${x.text ? `<div class="pk-txt">${paras(x.text)}</div>` : ''}${its.length ? (steps ? `<ol class="pk-steps">${its.map(i => `<li><b>${esc(i.t)}</b>${esc(i.d || '')}</li>`).join('')}</ol>` : `<ul class="pk-ul">${its.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul>`) : ''}${pkPhotos(by(secKey(x, k)))}`); }).join('');
   const prices = isCr && d.show_prices && (d.prices || []).length ? `<div class="pk-kv" style="max-width:120mm">${d.prices.map(x => `<span>${esc(x.label)}</span><b>${esc(x.value)}</b>`).join('')}</div>` : '';
   const linksH = vids.length || d.rider_path ? `<div class="pk-links">${vids.map(v => `<div>▶ ${esc(v.title || 'Vídeo')}: <a href="${esc(v.url)}">${esc(v.url)}</a></div>`).join('')}${d.rider_path ? `<div>Rider técnico: <a href="${esc(img(d.rider_path))}">descarregar</a></div>` : ''}</div>` : '';
@@ -879,8 +884,9 @@ function printHTML(d){
   const svcList = SERVICES.filter(([k]) => k !== 'digital' || isCp).map(x => x[1]);
   const lede = d.tagline || (String(d.bio || '').match(/^[^.!?]+[.!?]/) || [''])[0];
   const about = d.bio ? `<div class="pk-txt">${paras(d.bio)}</div>${d.audience ? `<div class="pk-box" style="margin-top:2mm"><h3>Quem ${isCr ? 'segue' : 'ouve'}</h3>${esc(d.audience)}</div>` : ''}${pkPhotos(by('sobre'))}` : '';
-  const cta = isCr ? `Vamos pôr ${esc(first)} na vossa próxima campanha?` : isCp ? (d.kind === 'servico' ? 'Vamos pôr isto no vosso evento?' : 'Vamos falar do vosso evento?') : `Levem ${esc(d.name)} ao vosso palco.`;
-  const ctaSub = isCr ? 'Contem-nos a marca, o objetivo e as datas. Respondemos com uma proposta à medida.' : isCp ? 'Contem-nos como é a equipa e o que têm em mente. Tratamos do resto.' : 'Digam-nos a data e o local. Tratamos da disponibilidade, da produção técnica e do resto.';
+  const pkF = isCp ? metaSec(d, 'fecho') : null, pkM = isCp ? metaSec(d, 'marcas') : null;
+  const cta = pkF && pkF.title ? esc(pkF.title) : isCr ? `Vamos pôr ${esc(first)} na vossa próxima campanha?` : isCp ? (d.kind === 'servico' ? 'Vamos pôr isto no vosso evento?' : 'Vamos falar do vosso evento?') : `Levem ${esc(d.name)} ao vosso palco.`;
+  const ctaSub = pkF && pkF.text ? esc(pkF.text) : isCr ? 'Contem-nos a marca, o objetivo e as datas. Respondemos com uma proposta à medida.' : isCp ? 'Contem-nos como é a equipa e o que têm em mente. Tratamos do resto.' : 'Digam-nos a data e o local. Tratamos da disponibilidade, da produção técnica e do resto.';
   return `<header class="pk-head"><div><img class="pk-logo" src="${LOGO}" alt="Are&amp;Be">
       <p class="pk-kind">${esc(KIND[d.kind] || '')}${d.category ? ' · ' + esc(d.category) : ''}${d.city ? ' · ' + esc(d.city) : ''}</p>
       <h1>${esc(d.name)}</h1>${lede ? `<p class="pk-lede">${esc(lede)}</p>` : ''}
@@ -892,7 +898,7 @@ function printHTML(d){
     ${sec(isCp ? 'Opções' : fm.length > 1 ? 'Formatos' : 'Em palco', fmH && fmH + pkPhotos(by(isCp ? 'opcoes' : 'formatos')))}
     ${sec('Resultados por conteúdo', resH && resH + pkPhotos(by('dados')))}
     ${sec('Os conteúdos que mais renderam', bestH)}
-    ${sec(isCr ? 'Marcas que já confiaram' : isCp ? 'Já trabalhámos com' : 'Já passou por', brands.length ? `<div class="pk-chips">${brands.map(b => `<span>${esc(b)}</span>`).join('')}</div>${pkPhotos(by(isCp ? 'clientes' : 'marcas'))}` : '')}
+    ${sec(pkM && pkM.title ? esc(pkM.title) : isCr ? 'Marcas que já confiaram' : isCp ? 'Já trabalhámos com' : 'Já passou por', brands.length ? `<div class="pk-chips">${brands.map(b => `<span>${esc(b)}</span>`).join('')}</div>${pkPhotos(by(isCp ? 'clientes' : 'marcas'))}` : '')}
     ${sec('Formatos e valores', prices)}
     ${sec('Ouvir, ver e rider', linksH && linksH + pkPhotos([...by('ouvir'), ...by('video')]))}
     ${PP.manual ? sec('Galeria', pkPhotos(PP.loose, 6)) : ''}

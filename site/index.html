@@ -9318,8 +9318,9 @@ const isShowKind = k => ['artista', 'espetaculo', 'servico', 'campanha'].include
 const eur0 = v => v == null || v === '' ? '' : String(Math.round(num(v))).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €';
 const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/])([A-Za-z0-9_-]{11})/) || [])[1];
 // blocos de conteúdo (campanhas e serviços) ⇄ texto editável
-// blocos especiais: "# Título {numeros}", "{resultados}" ou "{calculadora}" (páginas para salas)
-const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board'];
+// blocos especiais: "# Título {numeros}", "{resultados}" ou "{calculadora}" (páginas para salas);
+// "# Título {fecho}" muda o título e o texto do bloco final, "# Título {marcas}" o título do bloco de marcas
+const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas'];
 const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}${x.type ? ` {${x.type}}` : ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`)].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
 function textToSections(t){
   const out = []; let cur = null;
@@ -9362,7 +9363,7 @@ const catSecKey = (x, k) => { const t = String((x && x.title) || '').toLowerCase
 function catPhotoSecs(it){
   const fms = (it.formats || []).some(f => f && f.name), vids = (it.videos || []).some(v => v && v.url), works = (it.works || []).some(w => w && w.brand);
   if(['campanha', 'servico'].includes(it.kind)) return [['sobre', 'Apresentação'], ...(vids ? [['video', 'Vídeo']] : []),
-    ...(it.sections || []).map((x, k) => x && x.type !== 'board' && (x.title || x.text || (x.items || []).length) ? [catSecKey(x, k), x.title || `Secção ${k + 1}`] : null).filter(Boolean),
+    ...(it.sections || []).map((x, k) => x && !['board', 'fecho', 'marcas'].includes(x.type) && (x.title || x.text || (x.items || []).length) ? [catSecKey(x, k), x.title || `Secção ${k + 1}`] : null).filter(Boolean),
     ...(fms ? [['opcoes', 'Opções']] : []), ...(works ? [['clientes', 'Já trabalhámos com']] : [])];
   const isCr = it.kind === 'criador';
   return [['sobre', isCr ? 'Quem é' : 'Apresentação'], ...(isCr ? [['numeros', 'Em números']] : []), ...(vids ? [['ouvir', 'Ouvir e ver']] : []), ...(fms ? [['formatos', 'Formatos']] : []), ...(isCr ? [['dados', 'Resultados e estatísticas']] : []), ['marcas', isCr ? 'Marcas' : 'Já passou por']];
@@ -9693,7 +9694,7 @@ function catItemForm(it, kind){
       { name:'hero_pos', label:'Enquadramento da foto principal', type:'select', options:[['', 'Centro'], ['center top', 'Topo (rostos)'], ['center 30%', 'Um pouco acima'], ['center bottom', 'Base']], half:true },
       { name:'formats_txt', label:'Formatos e preços', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Formato | pessoas na comitiva | preço sem IVA | descrição\nQuinteto | 7 | 5500\nDJ Set | | Sob consulta', hint:'Um formato por linha, separado por “|”. O preço só aparece no kit se escolherem mostrar.' },
       { name:'videos_txt', label:'Ouvir / ver (links)', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Um link por linha (YouTube, Spotify, Instagram…). Opcional: Título — link' },
-      { name:'sections_txt', label:'Blocos da página', type:'textarea', showIf: x => ['campanha', 'servico'].includes(x.kind), placeholder:'# Como funciona\nDo questionário ao palco.\n- Questionário — A empresa preenche um questionário simples\n- O evento — 30 a 45 minutos de comédia', hint:'Cada bloco começa com “# Título”. Linhas com “-” viram lista; com “—” ficam passos numerados (título — texto). Um parágrafo só com [Texto do botão](https://…) vira botão. Para salas: “# Título {numeros}” (- 70% — legenda), “{resultados}” (- Cidade — 240 lugares · 98%) e “{calculadora}” (- lotacao — 200, - bilhete — 12, - ocupacao — 70).' },
+      { name:'sections_txt', label:'Blocos da página', type:'textarea', showIf: x => ['campanha', 'servico'].includes(x.kind), placeholder:'# Como funciona\nDo questionário ao palco.\n- Questionário — A empresa preenche um questionário simples\n- O evento — 30 a 45 minutos de comédia', hint:'Cada bloco começa com “# Título”. Linhas com “-” viram lista; com “—” ficam passos numerados (título — texto). Um parágrafo só com [Texto do botão](https://…) vira botão. Para salas: “# Título {numeros}” (- 70% — legenda), “{resultados}” (- Cidade — 240 lugares · 98%) e “{calculadora}” (- lotacao — 200, - bilhete — 12, - ocupacao — 70). Para mudar o fecho da página: “# Título final {fecho}” com o texto por baixo; para o título das marcas: “# Título {marcas}”.' },
       { name:'cta_label', label:'Botão principal (texto)', half:true, placeholder:'Ex.: Agendar reunião', showIf: x => isShowKind(x.kind) },
       { name:'cta_url', label:'Botão principal (link)', half:true, placeholder:'https://…', showIf: x => isShowKind(x.kind) },
       { name:'conditions', label:'Condições de venda', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Ex.: Estadia e alimentação de toda a comitiva a cargo do promotor. 50% na adjudicação.' },
