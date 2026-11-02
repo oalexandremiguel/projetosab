@@ -563,7 +563,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const q = new URLSearchParams(location.search), token = q.get('t') || '', autoPdf = q.get('pdf') === '1';
 const NETS = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube' };
 const FMTS = { publicacao: 'Publicações', reel: 'Reels', story: 'Stories', mencao: 'Menções' };
-const KIND = { criador: 'Criador de conteúdo', artista: 'Artista', espetaculo: 'Artista', campanha: 'Campanha', servico: 'Serviço' };
+const KIND = { criador: 'Criador de conteúdo', artista: 'Artista', espetaculo: 'Artista', campanha: 'Campanha', projeto: 'Projeto', servico: 'Serviço' };
 const eurf = v => String(Math.round(Number(v))).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €';
 const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/])([A-Za-z0-9_-]{11})/) || [])[1];
 const nfull = v => String(Math.round(Number(v))).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
