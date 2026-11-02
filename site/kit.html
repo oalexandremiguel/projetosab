@@ -245,6 +245,24 @@ body.is-cp{background:#08080a}
   .cp-sec{padding:44px 0}.cp-strip img{height:260px}.cp-bar img{height:34px}.cp-bar .cp-btn.y.sm{display:none}
   .cp-in{padding:0 18px}.cp-bar{padding:12px 18px}
 }
+/* páginas de campanha: escala de texto um pouco mais contida (só no ecrã; a impressão/PDF tem regras próprias) */
+@media screen{
+  .cp-camp .cp-title{font-size:clamp(38px,6vw,86px)}
+  .cp-camp .cp-title.long{font-size:clamp(34px,4.6vw,66px);line-height:.92}
+  .cp-camp .cp-lede{font-size:clamp(17px,1.8vw,20px)}
+  .cp-camp .cp-quote{font-size:clamp(19px,2.1vw,25px)}
+  .cp-camp .cp-h{font-size:clamp(22px,2.5vw,30px)}
+  .cp-camp .cp-h.big{font-size:clamp(25px,3vw,36px)}
+  .cp-camp .cp-big b{font-size:min(38px,max(22px,14cqi))}
+  .cp-camp .cp-sub p,.cp-camp .cp-intro p:not(.cp-quote),.cp-camp .cp-body p{font-size:16.5px}
+  .cp-camp .cp-body p:last-child{font-size:17px}
+  .cp-camp .cp-ticket li{font-size:16.5px}
+  .cp-camp .cp-steps b{font-size:19px}.cp-camp .cp-steps p{font-size:15px}
+  .cp-camp .cp-pills span{font-size:15.5px;padding:12px 20px}
+  .cp-camp .cp-clients span{font-size:clamp(18px,2.2vw,25px)}
+  .cp-camp .cp-end h2{font-size:clamp(30px,4.4vw,56px)}
+  .cp-camp .cp-end p{font-size:17.5px}
+}
 @media (prefers-reduced-motion:reduce){.cp-title>span>span,.cp-hphoto,.cp-track,.cp-live i{animation:none!important}}
 @media print{
   .cp-bar{position:static;background:none}.cp-title>span>span,.cp-hphoto,.cp-track{animation:none!important}
@@ -712,12 +730,12 @@ function campaignHTML(d){
       <div class="cp-opts">${fm.map((f, k) => `<article class="${!venue && k === fm.length - 1 && fm.length > 1 ? 'top' : ''}">${!venue && k === fm.length - 1 && fm.length > 1 ? '<span class="cp-flag">A mais completa</span>' : ''}<h3>${esc(f.name)}</h3>
         <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${priceTag(d, f)}</article>`).join('')}</div>
       ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}${legalHTML(d)}</div></section>` : '';
-  return `<div class="cp">
+  return `<div class="cp cp-camp">
     <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span>${cta ? cta.replace('cp-btn y', 'cp-btn y noprint sm') : ''}</header>
     <section class="cp-hero"><div class="cp-in">
       <div class="cp-hcopy">
         ${d.category ? `<span class="cp-live"><i></i>${esc(d.category)}</span>` : ''}
-        <h1 class="cp-title">${words.map((w, k) => `<span style="--d:${k}"><span>${esc(w)}</span></span>`).join(' ')}</h1>
+        <h1 class="cp-title${String(d.name || '').length > 22 ? ' long' : ''}">${words.map((w, k) => `<span style="--d:${k}"><span>${esc(w)}</span></span>`).join(' ')}</h1>
         ${d.tagline ? `<p class="cp-lede">${esc(d.tagline)}</p>` : ''}
         <div class="cp-acts noprint">${cta}${vids.length ? `<a class="cp-btn ghost" href="#video">▶ Ver o vídeo</a>` : venue ? `<a class="cp-btn ghost" href="#calculadora">Fazer as contas</a>` : fm.length ? `<a class="cp-btn ghost" href="#opcoes">Ver as opções</a>` : ''}</div>
       </div>
