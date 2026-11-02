@@ -1443,6 +1443,15 @@ function route(){
   return { page: parts[0] || 'hoje', id: parts[1] };
 }
 window.addEventListener('hashchange', () => { setMenu(false); if(me){ render(); window.scrollTo(0,0); } });
+// Logótipo: abre sempre "O meu dia", mesmo quando o endereço já é #/hoje (aí o hashchange não dispara)
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('.side a.brand');
+  if(!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return;
+  e.preventDefault();
+  setMenu(false);
+  if(location.hash !== '#/hoje') location.hash = '#/hoje';
+  else if(me){ render(); window.scrollTo(0,0); }
+});
 /* ---------- pesquisa geral ---------- */
 const STAGE_LBL = s => (DEAL_STAGES.find(x => x[0] === s) || [])[1] || s;
 function searchIndex(){
