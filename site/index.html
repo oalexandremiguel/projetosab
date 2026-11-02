@@ -380,6 +380,14 @@ dialog .toasts-dlg{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom,
 .toast{background:var(--card-2);border:1px solid var(--line);border-left:3px solid var(--accent);padding:11px 14px;max-width:360px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:tin .2s ease}
 .toast.error{border-left-color:var(--danger)}
 @keyframes tin{from{transform:translateY(8px);opacity:0}}
+/* aviso de versão nova da plataforma */
+#upd{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));translate:-50% 0;z-index:120;display:flex;align-items:center;gap:12px;
+  background:var(--card-2);border:1px solid var(--accent-line);border-left:3px solid var(--accent);border-radius:14px;padding:10px 10px 10px 16px;box-shadow:0 14px 40px rgba(0,0,0,.45);
+  font-size:14px;max-width:calc(100vw - 32px);animation:tin .25s ease}
+#upd[hidden]{display:none}
+#upd b{font-weight:600}
+#upd .sp{flex:1}
+@media (max-width:560px){#upd{left:16px;right:16px;translate:none;flex-wrap:wrap}#upd .ic{display:none}#upd .sp{flex-basis:100%;height:0}#upd .btn.primary{flex:1}}
 
 /* ---------- telemóvel ---------- */
 @media (max-width:1100px){.pd{grid-template-columns:1fr}.prow{grid-template-columns:minmax(0,2fr) minmax(0,1fr) 110px 90px}.prow .hide-md{display:none}}
@@ -1173,7 +1181,7 @@ async function boot(){
     if(/access_token|type=/.test(location.hash) || !location.hash || location.hash === '#') history.replaceState(null,'',location.pathname+'#/hoje');
     root.innerHTML = '';
     render();
-    setupSW(); loadUnread();
+    setupSW(); setupUpdateCheck(); loadUnread();
   }catch(e){
     booted = false;
     gateBox(`<div class="msg err">${esc(errMsg(e))}</div><p></p><button class="btn" data-gate="retry">Tentar de novo</button>`);
@@ -5195,6 +5203,35 @@ let swReg = null;
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+/* ---------- versão nova da plataforma: aviso com "Atualizar" ----------
+   Cada publicação no Netlify grava build.json com o identificador da versão (netlify.toml). A app guarda a versão com que
+   abriu e volta a perguntar a cada 5 minutos e quando se regressa à app; se mudou, mostra o aviso. */
+const upd = { v: null, seen: null, timer: null };
+async function updFetch(){
+  try{ const r = await fetch('build.json?x=' + Date.now(), { cache: 'no-store' }); if(!r.ok) return null; const j = await r.json(); return j && j.v ? String(j.v) : null; }catch(e){ return null; }
+}
+function updShow(v){
+  let el = document.getElementById('upd');
+  if(!el){ el = document.createElement('div'); el.id = 'upd'; el.setAttribute('role', 'status'); document.body.append(el); }
+  el.innerHTML = `<span class="ic">${icon('bell')}</span><span><b>Há uma versão nova da plataforma.</b> Atualiza para veres as últimas alterações.</span><span class="sp"></span>
+    <button class="btn sm ghost" type="button" data-upd="later">Depois</button><button class="btn sm primary" type="button" data-upd="now">Atualizar</button>`;
+  el.hidden = false;
+  el.onclick = e => { const b = e.target.closest('[data-upd]'); if(!b) return;
+    if(b.dataset.upd === 'now'){ b.disabled = true; b.textContent = 'A atualizar…'; location.reload(); }
+    else { el.hidden = true; upd.seen = v; } };
+}
+async function updCheck(){
+  const v = await updFetch(); if(!v) return;
+  if(!upd.v){ upd.v = v; return; }                       // versão com que a app abriu
+  if(v !== upd.v && v !== upd.seen) updShow(v);           // há versão nova (e ainda não foi adiada)
+}
+function setupUpdateCheck(){
+  if(location.protocol === 'file:' || upd.timer) return;
+  updCheck();
+  upd.timer = setInterval(updCheck, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') updCheck(); });
+  window.addEventListener('focus', updCheck);
+}
 function setupSW(){
   if(!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});

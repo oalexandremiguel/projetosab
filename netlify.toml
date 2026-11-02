@@ -1,7 +1,8 @@
-# Netlify publica só a pasta "site". Sem build: são ficheiros estáticos.
+# Netlify publica só a pasta "site" (ficheiros estáticos). O único passo de build grava a versão publicada em
+# site/build.json; a plataforma compara-a com a versão com que abriu e mostra o aviso "Atualizar" quando muda.
 [build]
   publish = "site"
-  command = ""
+  command = "printf '{\"v\":\"%s\"}' \"${COMMIT_REF:-local}\" > site/build.json"
 
 # Miniaturas dos links do Catálogo: as fotos de capa vêm do armazenamento do Supabase
 # e são recortadas em 1200×630 pelo Netlify Image CDN (ver netlify/edge-functions/kit-og.ts).

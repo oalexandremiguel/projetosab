@@ -11,3 +11,5 @@
 /versao.txt
   Access-Control-Allow-Origin: *
   Cache-Control: no-cache
+/build.json
+  Cache-Control: no-cache
