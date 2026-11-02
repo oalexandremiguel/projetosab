@@ -7,7 +7,7 @@ import type { Config, Context } from "https://edge.netlify.com";
 const SUPABASE_URL = "https://frnpnrfmcifsicvggkoz.supabase.co";
 const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZybnBucmZtY2lmc2ljdmdna296Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE1NDk3NzMsImV4cCI6MjEwNzEyNTc3M30.oO5hhLtW35HohJhX1mZLLoAnKrAYoqDGhzacDnMAcFI";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const KIND: Record<string, string> = { criador: "Media kit", artista: "Artista", espetaculo: "Artista", campanha: "", servico: "" };
+const KIND: Record<string, string> = { criador: "Media kit", artista: "Artista", espetaculo: "Artista", campanha: "", projeto: "", servico: "" };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s);

@@ -606,7 +606,7 @@ const legalHTML = d => hasPrices(d) ? `<p class="cp-legal">${IVA_TXT}</p>` : '';
 function showHTML(d){
   const fm = (d.formats || []).filter(f => f && f.name), vids = (d.videos || []).filter(v => v && v.url);
   let h = '';
-  if(fm.length) h += `<section><h2>${d.kind === 'servico' ? 'Formatos' : d.kind === 'campanha' ? 'Opções' : 'Formatos do espetáculo'}</h2><div class="fmtc">${fm.map(f => `<div class="fc"><div class="nm">${esc(f.name)}</div>
+  if(fm.length) h += `<section><h2>${d.kind === 'servico' ? 'Formatos' : ['campanha', 'projeto'].includes(d.kind) ? 'Opções' : 'Formatos do espetáculo'}</h2><div class="fmtc">${fm.map(f => `<div class="fc"><div class="nm">${esc(f.name)}</div>
       ${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="pr">${eurf(f.price)}<small>+ IVA</small></div>` : `<div class="pr" style="font-size:20px">${esc(f.note || 'Sob consulta')}</div>`) : ''}
       ${f.crew ? `<div class="cr">${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva</div>` : ''}${f.desc ? (String(f.desc).includes(';') ? `<ul class="fl2">${String(f.desc).split(';').map(x => x.trim()).filter(Boolean).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p>${esc(f.desc)}</p>`) : ''}</div>`).join('')}</div></section>`;
   if(vids.length || d.rider_path) h += `<section><h2>${vids.some(v => ytId(v.url)) ? 'Ouvir e ver' : 'Links'}</h2>${vids.length ? `<div class="vids">${vids.map(v => { const id = ytId(v.url);
@@ -650,7 +650,7 @@ const SERVICES = [['streaming', 'Streaming', 'O vosso evento em direto, para tod
   ['drone', 'Drone', 'Imagens aéreas que mostram a dimensão do momento'], ['video', 'Vídeo', 'Do aftermovie à cobertura completa'], ['foto', 'Fotografia', 'Cada momento registado do início ao fim'],
   ['digital', 'Comunicação e marketing digital', 'Campanhas, redes sociais e divulgação que enchem a sala']];
 function servicesHTML(kind){
-  const list = SERVICES.filter(([k]) => k !== 'digital' || kind === 'campanha' || kind === 'servico');
+  const list = SERVICES.filter(([k]) => k !== 'digital' || kind === 'campanha' || kind === 'projeto' || kind === 'servico');
   const t = kind === 'artista' ? 'Do palco à produção, tratamos de tudo' : 'Tudo o que o vosso evento precisa';
   const sub = kind === 'artista' ? 'Além do artista, a Are&Be leva a produção técnica e a cobertura do espetáculo.' : 'Juntem à campanha a produção técnica, a cobertura e a comunicação, com uma só equipa.';
   return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${t}</h2><div class="cp-sub"><p>${sub}</p></div>
@@ -839,7 +839,7 @@ function talentHTML(d){
 
 /* ---------- versão compacta para PDF ---------- */
 function printHTML(d){
-  const isCr = d.kind === 'criador', isCp = ['campanha', 'servico'].includes(d.kind);
+  const isCr = d.kind === 'criador', isCp = ['campanha', 'projeto', 'servico'].includes(d.kind);
   const media = d.media || [], stats = media.filter(m => m.kind === 'estatistica');
   const PP = photoPlan(d), cover = PP.cover, by = PP.manual ? PP.by : () => [];
   const co = d.company || {};
@@ -1239,7 +1239,7 @@ function render(d){
   try{ document.getElementById('print').innerHTML = printHTML(d); }catch(e){ console.error(e); }
   if(Array.isArray(d.board)){ document.title = `${d.name} · Are&Be`; app.innerHTML = boardHTML(d); afterRender(); return bdBind(); }
   if((d.films || []).length){ document.title = `${d.name} · Are&Be`; app.innerHTML = filmsHTML(d); afterRender(); return flBind(); }
-  if(['campanha', 'servico'].includes(d.kind)){ document.title = `${d.name} · Are&Be`; app.innerHTML = campaignHTML(d); return afterRender(); }
+  if(['campanha', 'projeto', 'servico'].includes(d.kind)){ document.title = `${d.name} · Are&Be`; app.innerHTML = campaignHTML(d); return afterRender(); }
   document.title = `${d.name} · ${d.kind === 'criador' ? 'Media kit' : 'Artista'} · Are&Be`;
   app.innerHTML = talentHTML(d);
   afterRender();
