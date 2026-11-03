@@ -1,6 +1,8 @@
 // Are&Be · Página de marcação de reuniões (reuniao.html)
 // Públicas (sem sessão): config · slots · request · view · client_accept · client_cancel
-// Equipa (sessão de membro ativo): staff_slots · accept · set_link · decline · propose · cancel · test_email
+// Equipa (sessão de membro ativo): staff_slots · accept (internal: só para a equipa) · confirm · event_link · set_link · decline · propose · cancel · test_email
+// Aceitar em dois passos: "interno" = já no Zoho Calendar (para criar o link da videochamada), sem nada ao cliente;
+// "confirm" envia depois a confirmação ao cliente, já com o link.
 // Interna (x-zoho-secret): probe
 // A disponibilidade = horário semanal + horários extra − bloqueios − eventos do Zoho Calendar (o da empresa e a agenda pessoal
 // de cada pessoa que ligou o seu Zoho na plataforma) − outros pedidos em aberto.
@@ -194,7 +196,7 @@ async function computeSlots(cfg: any, duration: number, opts: { ignoreId?: strin
   const fromMs = localMs(from, "00:00"), toMs = localMs(addDays(to, 1), "00:00");
   const [{ data: blocks }, { data: reqs }] = await Promise.all([
     admin.from("booking_blocks").select("*").lt("starts_at", new Date(toMs).toISOString()).gt("ends_at", new Date(fromMs).toISOString()),
-    admin.from("booking_requests").select("id,status,starts_at,ends_at,proposed_starts_at,proposed_ends_at").in("status", ["pendente", "aceite", "proposto"]).gte("ends_at", new Date(fromMs - 86400000).toISOString()),
+    admin.from("booking_requests").select("id,status,starts_at,ends_at,proposed_starts_at,proposed_ends_at").in("status", ["pendente", "interno", "aceite", "proposto"]).gte("ends_at", new Date(fromMs - 86400000).toISOString()),
   ]);
   let zErr = "";
   let zb: { s: number; e: number; allday: boolean }[] = [];
@@ -322,7 +324,7 @@ async function logPush(id: string, entry: Record<string, unknown>) {
 }
 
 /* ---------------- aceitar: Zoho + CRM + email ---------------- */
-async function doAccept(r: any, cfg: any, by: string | null, mail: "aceite" | "link" | null = "aceite") {
+async function doAccept(r: any, cfg: any, by: string | null, mail: "aceite" | "link" | null = "aceite", status: "aceite" | "interno" = "aceite") {
   const c = await zcfg();
   let zoho_uid: string | null = r.zoho_uid, zoho_etag: string | null = r.zoho_etag, zoho_error: string | null = null, zoho_cal: string | null = null;
   let dealId: string | null = null;
@@ -351,7 +353,7 @@ async function doAccept(r: any, cfg: any, by: string | null, mail: "aceite" | "l
       busyCache = null;
     } catch (e) { zoho_error = String((e as Error).message || e).slice(0, 400); }
   } else zoho_error = "Zoho Calendar não está ligado.";
-  await admin.from("booking_requests").update({ status: "aceite", handled_by: by, handled_at: new Date().toISOString(), zoho_uid, zoho_etag, zoho_error, zoho_calendar_uid: zoho_cal, proposed_starts_at: null, proposed_ends_at: null }).eq("id", r.id);
+  await admin.from("booking_requests").update({ status, handled_by: by, handled_at: new Date().toISOString(), zoho_uid, zoho_etag, zoho_error, zoho_calendar_uid: zoho_cal, proposed_starts_at: null, proposed_ends_at: null }).eq("id", r.id);
   const { data: fresh } = await admin.from("booking_requests").select("*").eq("id", r.id).single();
   const mailErr = mail ? await safeMail(() => mailClient(mail, fresh, cfg), r.id) : null;
   return { zoho_error, email_error: mailErr, deal_id: dealId };
@@ -372,9 +374,40 @@ async function removeZoho(r: any) {
   await admin.from("booking_requests").update({ zoho_uid: null, zoho_etag: null }).eq("id", r.id);
 }
 
+// link de videochamada que já esteja no evento do Zoho (ex.: Zoho Meeting criado no próprio evento)
+const MEET_RE = /https:\/\/(?:[a-z0-9-]+\.)*(?:meeting\.zoho\.(?:eu|com|in)|zoho\.(?:eu|com)\/meeting|meet\.google\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|whereby\.com|meet\.jit\.si)[^\s"'<>\\)\]]*/i;
+async function zohoEvent(r: any) {
+  if (!r.zoho_uid) return null;
+  const c = await zcfg(); if (!c.refresh_token) return null;
+  const cal = encodeURIComponent(r.zoho_calendar_uid || c.calendar_uid);
+  const g = await zoho(c, "GET", `/calendars/${cal}/events/${zuid(r.zoho_uid)}`);
+  return { c, cal, ev: Array.isArray(g.body?.events) ? g.body.events[0] : null };
+}
+async function zohoEventLink(r: any) {
+  try { const x = await zohoEvent(r); const m = x?.ev ? JSON.stringify(x.ev).replace(/\\\//g, "/").match(MEET_RE) : null; return m ? m[0] : null; } catch { return null; }
+}
+// põe o link no evento que já existe (sem o apagar: mantém o que a equipa lá acrescentou, como o Zoho Meeting)
+async function zohoPutLink(r: any, link: string) {
+  try {
+    const x = await zohoEvent(r);
+    if (!x?.ev) return "Não encontrei o evento no Zoho Calendar.";
+    if (JSON.stringify(x.ev).replace(/\\\//g, "/").includes(link)) return null;
+    const ev = x.ev, desc = String(ev.description || "");
+    const data: any = { title: ev.title, dateandtime: { start: ymdUtc(Date.parse(r.starts_at)), end: ymdUtc(Date.parse(r.ends_at)), timezone: TZ }, etag: ev.etag,
+      location: link, description: desc.includes(link) ? desc : `${desc}${desc ? NL : ""}Videochamada: ${link}` };
+    if (Array.isArray(ev.attendees) && ev.attendees.length) data.attendees = ev.attendees.map((a: any) => ({ email: a.email, permission: a.permission ?? 1, attendance: a.attendance ?? 1 }));
+    const z = await zoho(x.c, "PUT", `/calendars/${x.cal}/events/${zuid(r.zoho_uid)}`, data);
+    const nv = Array.isArray(z.body?.events) ? z.body.events[0] : null;
+    if (!z.ok) return `Zoho (${z.status}): ${JSON.stringify(z.body).slice(0, 200)}`;
+    if (nv?.etag) await admin.from("booking_requests").update({ zoho_etag: String(nv.etag) }).eq("id", r.id);
+    busyCache = null;
+    return null;
+  } catch (e) { return String((e as Error).message || e).slice(0, 300); }
+}
+
 /* ---------------- pedidos ---------------- */
 const clean = (v: unknown, n: number) => { const s = String(v ?? "").trim().slice(0, n); return s || null; };
-const publicView = (r: any) => ({ status: r.status, name: r.name, email: r.email, company: r.company, topic: r.topic, format: r.format, video_link: r.status === "aceite" && r.format === "Videochamada" ? r.video_link || null : null, starts_at: r.starts_at, ends_at: r.ends_at, proposed_starts_at: r.proposed_starts_at, proposed_ends_at: r.proposed_ends_at, response_note: r.response_note, duration: Math.round((Date.parse(r.ends_at) - Date.parse(r.starts_at)) / 60000) });
+const publicView = (r: any) => ({ status: r.status === "interno" ? "pendente" : r.status, name: r.name, email: r.email, company: r.company, topic: r.topic, format: r.format, video_link: r.status === "aceite" && r.format === "Videochamada" ? r.video_link || null : null, starts_at: r.starts_at, ends_at: r.ends_at, proposed_starts_at: r.proposed_starts_at, proposed_ends_at: r.proposed_ends_at, response_note: r.response_note, duration: Math.round((Date.parse(r.ends_at) - Date.parse(r.starts_at)) / 60000) });
 async function byToken(t: string) {
   if (!/^[0-9a-f-]{36}$/i.test(String(t || ""))) throw new HttpError(404, "Pedido não encontrado.");
   const { data } = await admin.from("booking_requests").select("*").eq("token", t).maybeSingle();
@@ -428,7 +461,7 @@ Deno.serve(async (req) => {
       };
       const { data: r, error } = await admin.from("booking_requests").insert(row).select().single();
       if (error) throw error;
-      if (old && ["pendente", "proposto", "aceite", "recusado"].includes(old.status)) {
+      if (old && ["pendente", "interno", "proposto", "aceite", "recusado"].includes(old.status)) {
         await removeZoho(old);
         await admin.from("booking_requests").update({ status: "cancelado", response_note: "Substituído por um novo pedido do cliente." }).eq("id", old.id);
       }
@@ -443,14 +476,16 @@ Deno.serve(async (req) => {
     if (action === "view") { const r = await byToken(body.token); return json(publicView(r)); }
     if (action === "client_accept") {
       const r = await byToken(body.token);
-      if (r.status === "aceite") return json({ ok: true, ...publicView(r) });
+      if (r.status === "aceite" || r.status === "interno") return json({ ok: true, ...publicView(r) });
       if (r.status !== "proposto" || !r.proposed_starts_at) throw new HttpError(400, "Este pedido já não tem um horário por confirmar.");
       if (Date.parse(r.proposed_starts_at) < Date.now()) throw new HttpError(400, "Este horário já passou. Escolha outro, por favor.");
       await admin.from("booking_requests").update({ starts_at: r.proposed_starts_at, ends_at: r.proposed_ends_at }).eq("id", r.id);
       const fresh = { ...r, starts_at: r.proposed_starts_at, ends_at: r.proposed_ends_at };
-      await doAccept(fresh, cfg, null);
+      // videochamada ainda sem link: fica só para a equipa até alguém pôr o link e confirmar
+      const needLink = fresh.format === "Videochamada" && !linkOf(fresh, cfg);
+      await doAccept(fresh, cfg, null, needLink ? null : "aceite", needLink ? "interno" : "aceite");
       await logPush(r.id, { what: "cliente confirmou o horário proposto", by: "cliente" });
-      await notifyTeam("Reunião confirmada pelo cliente", `${r.name}${r.company ? ` (${r.company})` : ""} aceitou ${longDate(Date.parse(fresh.starts_at))}. Já está no Zoho Calendar.`, cfg);
+      await notifyTeam(needLink ? "Cliente aceitou o horário: falta o link" : "Reunião confirmada pelo cliente", `${r.name}${r.company ? ` (${r.company})` : ""} aceitou ${longDate(Date.parse(fresh.starts_at))}. ${needLink ? "Já está no Zoho Calendar: cria o link da videochamada e confirma ao cliente." : "Já está no Zoho Calendar."}`, cfg);
       const { data: f2 } = await admin.from("booking_requests").select("*").eq("id", r.id).single();
       return json({ ok: true, ...publicView(f2) });
     }
@@ -520,11 +555,36 @@ Deno.serve(async (req) => {
     const note = clean(body.note, 1000);
 
     if (action === "accept") {
-      if (r.status === "aceite") return json({ ok: true });
+      if (r.status === "aceite" || r.status === "interno") return json({ ok: true });
       const video_link = body.video_link === undefined ? r.video_link : okLink(body.video_link);
       await admin.from("booking_requests").update({ ...(note ? { response_note: note } : {}), video_link }).eq("id", r.id);
-      const res = await doAccept({ ...r, response_note: note, video_link }, cfg, u.user.id);
-      await logPush(r.id, { what: "aceite", by: who });
+      // internal: fica aceite só para a equipa (vai para o Zoho Calendar, o cliente ainda não recebe nada)
+      const internal = !!body.internal;
+      const res = await doAccept({ ...r, response_note: note, video_link }, cfg, u.user.id, internal ? null : "aceite", internal ? "interno" : "aceite");
+      await logPush(r.id, { what: internal ? "aceite pela equipa (falta confirmar ao cliente)" : "aceite", by: who });
+      return json({ ok: true, internal, ...res });
+    }
+    if (action === "event_link") {
+      return json({ video_link: r.video_link || (await zohoEventLink(r)) || null });
+    }
+    if (action === "confirm") {
+      if (r.status !== "interno") throw new HttpError(400, "Esta reunião já não está à espera de confirmação.");
+      if (Date.parse(r.ends_at) < Date.now()) throw new HttpError(400, "Esta reunião já passou.");
+      let video_link = body.video_link === undefined ? r.video_link : okLink(body.video_link);
+      if (r.format === "Videochamada" && !video_link && !cfg.video_link) video_link = await zohoEventLink(r);
+      if (r.format === "Videochamada" && !linkOf({ video_link }, cfg)) throw new HttpError(400, "Falta o link da videochamada.");
+      const response_note = note || r.response_note || null;
+      await admin.from("booking_requests").update({ video_link, response_note }).eq("id", r.id);
+      const fresh = { ...r, video_link, response_note };
+      let res: any;
+      if (r.zoho_uid) {
+        // o evento já existe (e pode ter o Zoho Meeting que a equipa criou): atualiza-o em vez de o recriar
+        const zoho_error = r.format === "Videochamada" ? await zohoPutLink(fresh, linkOf(fresh, cfg)) : null;
+        await admin.from("booking_requests").update({ status: "aceite", handled_at: new Date().toISOString(), ...(zoho_error ? { zoho_error } : {}) }).eq("id", r.id);
+        const { data: f2 } = await admin.from("booking_requests").select("*").eq("id", r.id).single();
+        res = { zoho_error, email_error: await safeMail(() => mailClient("aceite", f2, cfg), r.id) };
+      } else res = await doAccept(fresh, cfg, r.handled_by || u.user.id, "aceite", "aceite");
+      await logPush(r.id, { what: "confirmado ao cliente", by: who });
       return json({ ok: true, ...res });
     }
     if (action === "set_link") {
@@ -532,6 +592,10 @@ Deno.serve(async (req) => {
       await admin.from("booking_requests").update({ video_link }).eq("id", r.id);
       await logPush(r.id, { what: video_link ? "link da videochamada atualizado" : "link da videochamada retirado", by: who });
       // reunião já aceite: atualiza o evento no Zoho Calendar e (se pedido) envia o link ao cliente
+      if (r.status === "interno" && video_link) {
+        const zoho_error = await zohoPutLink({ ...r, video_link }, video_link);
+        return json({ ok: true, zoho_error });
+      }
       if (r.status === "aceite" && Date.parse(r.ends_at) > Date.now()) {
         const res = await doAccept({ ...r, video_link }, cfg, r.handled_by || u.user.id, body.notify === false || !video_link ? null : "link");
         return json({ ok: true, ...res });
