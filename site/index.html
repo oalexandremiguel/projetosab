@@ -6613,7 +6613,8 @@ function viewEnvio(id){
         ${isPr && r.status === 'enviado' ? `<div>${prStageSel(r)}</div>` : ''}
         ${r.deal_id && state.deals.some(d => d.id === r.deal_id) ? ` <a class="u" href="#/oportunidade/${r.deal_id}" style="font-size:12.5px">ver no CRM</a>` : ''}
         ${r.reply_snippet ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:340px">“${esc(r.reply_snippet.slice(0, 160))}${r.reply_snippet.length > 160 ? '…' : ''}”</div>` : ''}
-        ${r.error ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:320px">${esc(r.error)}</div>` : ''}</td>
+        ${r.error ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:320px">${esc(r.error)}</div>` : ''}
+        ${r.followup_skip && !r.followup_sent_at ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:340px" title="O follow-up automático não é enviado a este contacto">Sem follow-up: ${esc(r.followup_skip)}</div>` : ''}</td>
       <td data-label="Enviado em">${r.sent_at ? esc(new Date(r.sent_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })) : '<span class="faint">—</span>'}${r.followup_sent_at ? `<div class="faint" style="font-size:11.5px">follow-up a ${esc(new Date(r.followup_sent_at).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }))}</div>` : ''}${r.replied_at ? `<div class="faint" style="font-size:11.5px">respondeu a ${esc(new Date(r.replied_at).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }))}</div>` : ''}</td>
       <td class="c-edit">${rowAct(r)}</td>
     </tr>`).join('') || `<tr><td colspan="5"><div class="empty">Nenhum destinatário com estes filtros.</div></td></tr>`}</tbody>

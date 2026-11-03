@@ -137,7 +137,7 @@ const ACC = "https://accounts.zoho.eu";
 const DAY = 864e5;
 const AUTO_RE = /(fora do escrit[oó]rio|aus[eê]ncia|ausente|out of (the )?office|automatic reply|resposta autom[aá]tica|auto.?reply|autoresponder|f[eé]rias|vacation|risposta automatica|respuesta autom[aá]tica|r[eé]ponse automatique|automatische antwort|abwesenheit|fuera de la oficina)/i;
 // respostas automáticas pelo conteúdo (ex.: "O seu e-mail foi rececionado… vai ser objeto do devido tratamento")
-const AUTO_BODY = /(mensagem (gerada )?autom[aá]tica|resposta autom[aá]tica|email autom[aá]tico|n[aã]o responda a (este|esta)|do not reply|this is an automated|foi rece[cp]ionad[oa]|objeto do devido tratamento|automatically generated|estarei ausente|encontro-me ausente|i am (currently )?out of|(maternity|paternity|parental) leave|licen[cç]a (de )?(maternidade|parentalidade|paternidade)|won(&#39;|'|’)?t be checking|n[aã]o estarei a (consultar|ver)|currently away|limited access to (my )?e-?mail)/i;
+const AUTO_BODY = /(mensagem (gerada )?autom[aá]tica|resposta autom[aá]tica|email autom[aá]tico|n[aã]o responda a (este|esta)|do not reply|this is an automated|foi rece[cp]ionad[oa]|objeto do devido tratamento|automatically generated|estarei ausente|encontro-me ausente|i am (currently )?out of|(maternity|paternity|parental) leave|licen[cç]a (de )?(maternidade|parentalidade|paternidade)|won(&#39;|'|’)?t be checking|n[aã]o estarei a (consultar|ver)|currently away|limited access to (my )?e-?mail|registad[oa] (sob|com) (o |a )?(n\.?\s?º|n[uú]mero|refer[eê]ncia)|sistema de gest[aã]o documental|confirmamos a rece[cç][aã]o do seu e-?mail)/i;
 // recibos de leitura ("Lida:", "Not read:", "foi eliminada sem ser lida"): não são respostas
 const RECEIPT = /^\s*(not read|read|lida|lido|n[aã]o lida|n[aã]o lido|le[ií]do|lu|gelesen)\s*:/i;
 const RECEIPT_BODY = /(eliminada sem ser lida|foi lida em|was deleted without being read|was read on)/i;
@@ -169,6 +169,46 @@ function sameperson(from: string, list: any[]) {
   return hits.length === 1 ? hits[0] : null;
 }
 const emailsIn = (s: string) => (String(s || "").toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || []);
+// pedido para sair com um assunto próprio ("Remover", "Unsubscribe"), mesmo sem ser o assunto do envio
+const OPTOUT_SUBJ = /^\s*((re|res|aw)\s*:\s*)*(remover|remove|remova|unsubscribe|sair da lista|cancelar subscri[cç][aã]o)\b/i;
+// domínios de email pessoais/gerais: não identificam uma entidade
+const GENERIC_DOMAINS = new Set(["gmail.com", "googlemail.com", "hotmail.com", "hotmail.pt", "outlook.com", "outlook.pt", "live.com", "live.com.pt", "msn.com", "sapo.pt", "yahoo.com", "yahoo.com.br", "icloud.com", "me.com", "netcabo.pt", "clix.pt", "iol.pt", "mail.telepac.pt", "gmx.com", "gmx.net", "protonmail.com", "proton.me", "aol.com", "zoho.com", "zohomail.eu"]);
+// endereços genéricos (não dizem quem é a pessoa)
+const GENERIC_LOCAL = new Set(["info", "geral", "general", "mail", "email", "contact", "contacto", "contato", "contactos", "office", "secretaria", "admin", "comercial", "reservas", "cultura"]);
+// "chave" da entidade a partir do domínio: cm-ourique.pt e cmourique.pt → "cmourique"; ozadihotels.com → "ozadihotels"
+function orgOf(email: string) {
+  const d = String(email || "").toLowerCase().trim().split("@")[1] || "";
+  if (!d || GENERIC_DOMAINS.has(d)) return null;
+  const parts = d.split(".");
+  if (parts.length > 1) parts.pop();
+  if (parts.length > 1 && ["com", "co", "org", "gov", "net", "edu", "pt"].includes(parts[parts.length - 1])) parts.pop();
+  const k = parts.slice(-1)[0].replace(/[^a-z0-9]/g, "");
+  return k.length >= 3 ? k : null;
+}
+const domainOf = (email: string) => String(email || "").toLowerCase().trim().split("@")[1] || "";
+const norm = (s: string) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+// quem respondeu não é o destinatário: descobre a que destinatário(s) do envio a resposta pertence
+// (só quando o assunto é o do envio). Devolve [destinatários, de onde veio]
+function matchOther(from: string, subj: string, watch: any[], cById: Map<any, any>) {
+  const [lp, dom] = from.split("@"); if (!lp || !dom) return [] as any[];
+  const open = watch.filter((r: any) => !r.outcome && aboutCampaign(subj, cById.get(r.campaign_id)));
+  if (!open.length) return [];
+  // 1) a mesma pessoa noutro domínio (ex.: paulo.domingos@eurotel-portugal.com → paulo.domingos@ozadihotels.com)
+  if (lp.includes(".") && lp.length >= 6) {
+    const same = open.filter((r: any) => String(r.email).toLowerCase().split("@")[0] === lp);
+    if (same.length === 1) return same;
+  }
+  // 2) um colega da mesma entidade (mesmo domínio, ou cm-ourique.pt ≈ cmourique.pt): conta para os destinatários dessa entidade
+  const org = orgOf(from);
+  if (org) return open.filter((r: any) => orgOf(r.email) === org);
+  // 3) resposta de um Gmail/Hotmail da entidade (ex.: auditorio.ccop@gmail.com → info@auditorio-ccop.pt; bilheteira.fmlt@gmail.com → fmlt@…)
+  const L = norm(lp);
+  const hits = open.filter((r: any) => {
+    const [l2] = String(r.email).toLowerCase().split("@"); const o2 = orgOf(r.email);
+    return (o2 && o2.length >= 5 && (L === o2 || L.includes(o2))) || (!GENERIC_LOCAL.has(l2) && norm(l2).length >= 4 && L.includes(norm(l2)));
+  });
+  return hits.length === 1 ? hits : [];
+}
 async function readerFor(owner: string) {
   const [{ data: t }, { data: p }, { data: rows }] = await Promise.all([
     admin.from("zoho_mail_tokens").select("email").eq("user_id", owner).maybeSingle(),
@@ -229,83 +269,124 @@ async function checkReplies(owner: string, force = false) {
   const now = new Date().toISOString();
   if (!watch?.length) { await admin.from("outreach_sync").upsert({ owner_id: owner, last_checked_at: now, last_error: null }); return log; }
   const byEmail = new Map<string, any>(); watch.forEach((r: any) => byEmail.set(String(r.email).toLowerCase(), r));
+  // uma mensagem recebida: devolução, resposta automática, pedido para sair ou resposta ao envio
+  async function handleMessage(m: any, t: number) {
+    const from = String(m.fromAddress || "").toLowerCase().trim(), subj = String(m.subject || ""), sum = String(m.summary || "");
+    if (BOUNCE_FROM.test(from) || BOUNCE_SUBJ.test(subj)) {
+      const full = /(cheia|mailbox (is )?full|quota)/i.test(sum) ? "Email devolvido: a caixa de correio do destinatário está cheia." : "Email devolvido: o endereço não existe ou recusou a mensagem.";
+      for (const e of emailsIn(sum + " " + subj)) {
+        const r = byEmail.get(e);
+        if (r && !r.outcome && t > new Date(r.sent_at).getTime()) {
+          await admin.from("outreach_recipients").update({ status: "erro", error: full }).eq("id", r.id);
+          byEmail.delete(e); r.status = "erro"; r.outcome = r.outcome || null; log.push(`devolvido: ${e}`);
+        }
+      }
+      return;
+    }
+    if (RECEIPT.test(subj) || RECEIPT_BODY.test(sum.slice(0, 400))) return;
+    if (from.endsWith("@areandbe.pt")) return; // emails da própria equipa (cópias, testes)
+    // a própria pessoa (o mesmo endereço, ou nome.apelido noutro domínio da mesma empresa)
+    const own = byEmail.get(from) || sameperson(from, watch || []);
+    if (own && !own.outcome && own.status === "enviado" && t > new Date(own.sent_at).getTime()) {
+      // "Remover" num email com assunto próprio também conta como pedido para sair
+      if (OPTOUT_SUBJ.test(subj)) {
+        const c: any = cById.get(own.campaign_id);
+        for (const e of new Set([from, String(own.email).toLowerCase().trim()]))
+          await admin.from("mail_optouts").upsert({ email: e, reason: `Respondeu a pedir para sair · envio "${c?.name || ""}"` }, { onConflict: "email", ignoreDuplicates: true });
+        await admin.from("outreach_recipients").update({ outcome: "saiu", replied_at: new Date(t).toISOString(), reply_subject: subj.slice(0, 300), reply_snippet: sum.slice(0, 400) }).eq("id", own.id);
+        own.outcome = "saiu"; log.push(`saiu: ${from}`); return;
+      }
+      // respostas automáticas (ausente, férias, "o seu email foi rececionado"): contam à parte e não param o follow-up
+      if (AUTO_RE.test(subj) || AUTO_BODY.test(sum.slice(0, 400))) {
+        if (!own.auto_reply_at) { await admin.from("outreach_recipients").update({ auto_reply_at: new Date(t).toISOString(), auto_reply_subject: subj.slice(0, 300) }).eq("id", own.id); own.auto_reply_at = new Date(t).toISOString(); log.push(`automática: ${from}`); }
+        return;
+      }
+      // outra conversa com a mesma pessoa (assunto diferente do envio): não é resposta ao envio
+      if (aboutCampaign(subj, cById.get(own.campaign_id))) await replied(own, from, subj, sum, t, true);
+      return;
+    }
+    // outra pessoa respondeu ao envio (um colega, outro endereço da entidade, um Gmail da entidade)
+    if (AUTO_RE.test(subj) || AUTO_BODY.test(sum.slice(0, 400))) return;
+    const hits = matchOther(from, subj, watch || [], cById).filter((r: any) => r.status === "enviado" && t > new Date(r.sent_at).getTime());
+    let dealId: string | null = null;
+    for (const r of hits) dealId = await replied(r, from, subj, sum, t, false, dealId);
+  }
+  // regista uma resposta ao envio (e cria a oportunidade no CRM, nos envios comerciais)
+  async function replied(r: any, from: string, subj: string, sum: string, t: number, own: boolean, dealHint: string | null = null) {
+    const c: any = cById.get(r.campaign_id);
+    const snippet = `${own ? "" : `[Respondeu de ${from}] `}${sum}`.slice(0, 400);
+    const base = { replied_at: new Date(t).toISOString(), reply_subject: subj.slice(0, 300), reply_snippet: snippet };
+    if (OPTOUT_RE.test(subj + " " + sum.slice(0, 300))) {
+      if (own) for (const e of new Set([from, String(r.email).toLowerCase().trim()]))
+        await admin.from("mail_optouts").upsert({ email: e, reason: `Respondeu a pedir para sair · envio "${c?.name || ""}"` }, { onConflict: "email", ignoreDuplicates: true });
+      else await admin.from("mail_optouts").upsert({ email: String(r.email).toLowerCase().trim(), reason: `${from} pediu para sair · envio "${c?.name || ""}"` }, { onConflict: "email", ignoreDuplicates: true });
+      await admin.from("outreach_recipients").update({ outcome: "saiu", ...base }).eq("id", r.id);
+      r.outcome = "saiu"; log.push(`saiu: ${r.email}${own ? "" : " (por " + from + ")"}`); return dealHint;
+    }
+    if (c?.kind === "recrutamento") {
+      // recrutamento: sem CRM; a resposta "a sério" é dada na página do link, mas um email também conta
+      await admin.from("outreach_recipients").update({ outcome: "respondeu", ...base }).eq("id", r.id);
+      r.outcome = "respondeu"; log.push(`recrutamento respondeu: ${from}`);
+      await notify(owner, `${r.name || r.email} respondeu por email`, `Ao pedido "${c?.name || ""}". Vê a resposta e regista-a no pedido.`, `#/envio/${r.campaign_id}`);
+      return dealHint;
+    }
+    if (c?.kind === "imprensa") {
+      // imprensa: sem CRM; passa a "Respondeu" no pipeline (se ainda não estava mais à frente)
+      const stage = ["interessado", "publicado"].includes(r.press_stage) ? r.press_stage : "respondeu";
+      await admin.from("outreach_recipients").update({ outcome: "respondeu", press_stage: stage, ...base }).eq("id", r.id);
+      r.outcome = "respondeu"; log.push(`imprensa respondeu: ${from}`);
+      await notify(owner, `${r.name || r.email}${r.company ? " (" + r.company + ")" : ""} respondeu`, `Ao comunicado "${c?.name || ""}". Responde hoje e atualiza o pipeline.`, `#/envio/${r.campaign_id}`);
+      return dealHint;
+    }
+    // vários destinatários da mesma entidade: uma só oportunidade
+    const dealId = dealHint || await ensureDeal(r, c, owner, snippet).catch(() => null);
+    await admin.from("outreach_recipients").update({ outcome: "respondeu", ...base, deal_id: dealId }).eq("id", r.id);
+    r.outcome = "respondeu"; log.push(`respondeu: ${r.email}${own ? "" : " (por " + from + ")"}`);
+    if (!dealHint) await notify(owner, `${own ? (r.name || r.email) : from}${r.company ? " (" + r.company + ")" : ""} respondeu`, `Ao envio "${c?.name || ""}". Já está no CRM em "Em conversa": responde hoje.`, dealId ? `#/oportunidade/${dealId}` : `#/envio/${r.campaign_id}`);
+    return dealId;
+  }
   try {
     // reuniões marcadas pelo link de marcação
     const { data: books } = await admin.from("booking_requests").select("email,deal_id,created_at").gt("created_at", since);
     for (const b of books || []) {
-      const r = byEmail.get(String(b.email || "").toLowerCase().trim());
-      if (!r || r.outcome === "reuniao" || new Date(b.created_at) < new Date(r.sent_at)) continue;
-      await admin.from("outreach_recipients").update({ outcome: "reuniao", replied_at: r.replied_at || b.created_at, deal_id: r.deal_id || b.deal_id || null }).eq("id", r.id);
-      r.outcome = "reuniao"; log.push(`reunião: ${r.email}`);
+      const be = String(b.email || "").toLowerCase().trim();
+      // a própria pessoa, ou um colega da mesma entidade (mesmo domínio), marcou reunião depois do email
+      const own = byEmail.get(be), org = orgOf(be);
+      const hits = own ? [own] : org ? (watch || []).filter((x: any) => orgOf(x.email) === org) : [];
+      for (const r of hits) {
+        if (r.outcome === "reuniao" || r.outcome === "saiu" || new Date(b.created_at) < new Date(r.sent_at)) continue;
+        await admin.from("outreach_recipients").update({ outcome: "reuniao", replied_at: r.replied_at || b.created_at, deal_id: r.deal_id || b.deal_id || null }).eq("id", r.id);
+        r.outcome = "reuniao"; log.push(`reunião: ${r.email}${own ? "" : " (marcada por " + be + ")"}`);
+      }
     }
-    // respostas e devoluções na caixa de entrada
+    // respostas e devoluções: em todas as pastas de entrada (há quem tenha filtros que movem as respostas
+    // para pastas próprias, ex. "Campanhas/RTCP 2027"); fora ficam os Enviados, Rascunhos, Spam, Lixo, etc.
     const rd = await readerFor(owner);
     if (!rd) throw new Error("A leitura da caixa Zoho desta pessoa ainda não está ligada: as respostas não são detetadas.");
     const tok = await readerToken(rd.row);
     const fol = await zget(tok, `/accounts/${rd.accountId}/folders`);
-    const inbox = (fol?.data || []).find((f: any) => String(f.folderType || "").toLowerCase() === "inbox" || f.folderName === "Inbox");
-    if (!inbox) throw new Error("Não encontrei a caixa de entrada no Zoho.");
+    const SKIP_FOLDERS = /^(sent|drafts|templates|outbox|trash|spam)$/i;
+    const folders = (fol?.data || []).filter((f: any) => f.folderId && !SKIP_FOLDERS.test(String(f.folderType || "")) && !SKIP_FOLDERS.test(String(f.folderName || ""))).slice(0, 40);
+    if (!folders.length) throw new Error("Não encontrei a caixa de entrada no Zoho.");
     const minSent = Math.min(...watch.map((r: any) => new Date(r.sent_at).getTime()));
     const floor = Math.max(minSent, sy?.last_seen_at ? new Date(sy.last_seen_at).getTime() - 5 * 60000 : 0);
-    let start = 1, seen = sy?.last_seen_at ? new Date(sy.last_seen_at).getTime() : 0;
-    for (let page = 0; page < 5; page++) {
-      const res = await zget(tok, `/accounts/${rd.accountId}/messages/view?folderId=${inbox.folderId}&start=${start}&limit=200&sortBy=date&sortorder=false&includeto=true`);
-      const list = Array.isArray(res?.data) ? res.data : [];
-      if (!list.length) break;
-      for (const m of list) {
-        const t = Number(m.receivedTime) || 0; if (t < floor) continue;
-        seen = Math.max(seen, t);
-        const from = String(m.fromAddress || "").toLowerCase(), subj = String(m.subject || ""), sum = String(m.summary || "");
-        if (BOUNCE_FROM.test(from) || BOUNCE_SUBJ.test(subj)) {
-          for (const e of emailsIn(sum + " " + subj)) {
-            const r = byEmail.get(e);
-            if (r && !r.outcome && t > new Date(r.sent_at).getTime()) {
-              await admin.from("outreach_recipients").update({ status: "erro", error: "Email devolvido: o endereço não existe ou recusou a mensagem." }).eq("id", r.id);
-              byEmail.delete(e); log.push(`devolvido: ${e}`);
-            }
-          }
-          continue;
+    let seen = sy?.last_seen_at ? new Date(sy.last_seen_at).getTime() : 0;
+    const done = new Set<string>();
+    for (const folder of folders) {
+      let start = 1;
+      for (let page = 0; page < 5; page++) {
+        const res = await zget(tok, `/accounts/${rd.accountId}/messages/view?folderId=${folder.folderId}&start=${start}&limit=200&sortBy=date&sortorder=false&includeto=true`);
+        const list = Array.isArray(res?.data) ? res.data : [];
+        if (!list.length) break;
+        for (const m of list) {
+          const t = Number(m.receivedTime) || 0; if (t < floor) continue;
+          const key = String(m.messageId || ""); if (key && done.has(key)) continue; if (key) done.add(key);
+          seen = Math.max(seen, t);
+          await handleMessage(m, t);
         }
-        // a pessoa pode responder de outro endereço da mesma empresa (ex.: enviado para @adecco.com, resposta de @adeccogroup.com)
-        const r = byEmail.get(from) || sameperson(from, watch);
-        if (!r || r.outcome || t <= new Date(r.sent_at).getTime()) continue;
-        if (RECEIPT.test(subj) || RECEIPT_BODY.test(sum.slice(0, 400))) continue;
-        // respostas automáticas (ausente, férias, "o seu email foi rececionado"): contam à parte e não param o follow-up
-        if (AUTO_RE.test(subj) || AUTO_BODY.test(sum.slice(0, 400))) {
-          if (!r.auto_reply_at) { await admin.from("outreach_recipients").update({ auto_reply_at: new Date(t).toISOString(), auto_reply_subject: subj.slice(0, 300) }).eq("id", r.id); r.auto_reply_at = new Date(t).toISOString(); log.push(`automática: ${from}`); }
-          continue;
-        }
-        // outra conversa com a mesma pessoa (assunto diferente do envio): não é resposta ao envio
-        if (!aboutCampaign(subj, cById.get(r.campaign_id))) continue;
-        const c: any = cById.get(r.campaign_id), snippet = sum.slice(0, 400);
-        if (OPTOUT_RE.test(subj + " " + sum.slice(0, 300))) {
-          for (const e of new Set([from, String(r.email).toLowerCase().trim()]))
-            await admin.from("mail_optouts").upsert({ email: e, reason: `Respondeu a pedir para sair · envio "${c?.name || ""}"` }, { onConflict: "email", ignoreDuplicates: true });
-          await admin.from("outreach_recipients").update({ outcome: "saiu", replied_at: new Date(t).toISOString(), reply_subject: subj.slice(0, 300), reply_snippet: snippet }).eq("id", r.id);
-          r.outcome = "saiu"; log.push(`saiu: ${from}`); continue;
-        }
-        if (c?.kind === "recrutamento") {
-          // recrutamento: sem CRM; a resposta "a sério" é dada na página do link, mas um email também conta
-          await admin.from("outreach_recipients").update({ outcome: "respondeu", replied_at: new Date(t).toISOString(), reply_subject: subj.slice(0, 300), reply_snippet: snippet }).eq("id", r.id);
-          r.outcome = "respondeu"; log.push(`recrutamento respondeu: ${from}`);
-          await notify(owner, `${r.name || r.email} respondeu por email`, `Ao pedido "${c?.name || ""}". Vê a resposta e regista-a no pedido.`, `#/envio/${r.campaign_id}`);
-          continue;
-        }
-        if (c?.kind === "imprensa") {
-          // imprensa: sem CRM; passa a "Respondeu" no pipeline (se ainda não estava mais à frente)
-          const stage = ["interessado", "publicado"].includes(r.press_stage) ? r.press_stage : "respondeu";
-          await admin.from("outreach_recipients").update({ outcome: "respondeu", press_stage: stage, replied_at: new Date(t).toISOString(), reply_subject: subj.slice(0, 300), reply_snippet: snippet }).eq("id", r.id);
-          r.outcome = "respondeu"; log.push(`imprensa respondeu: ${from}`);
-          await notify(owner, `${r.name || r.email}${r.company ? " (" + r.company + ")" : ""} respondeu`, `Ao comunicado "${c?.name || ""}". Responde hoje e atualiza o pipeline.`, `#/envio/${r.campaign_id}`);
-          continue;
-        }
-        const dealId = await ensureDeal(r, c, owner, snippet).catch(() => null);
-        await admin.from("outreach_recipients").update({ outcome: "respondeu", replied_at: new Date(t).toISOString(), reply_subject: subj.slice(0, 300), reply_snippet: snippet, deal_id: dealId }).eq("id", r.id);
-        r.outcome = "respondeu"; log.push(`respondeu: ${from}`);
-        await notify(owner, `${r.name || r.email}${r.company ? " (" + r.company + ")" : ""} respondeu`, `Ao envio "${c?.name || ""}". Já está no CRM em "Em conversa": responde hoje.`, dealId ? `#/oportunidade/${dealId}` : `#/envio/${r.campaign_id}`);
+        if (list.length < 200 || (Number(list[list.length - 1].receivedTime) || 0) < floor) break;
+        start += list.length;
       }
-      if (list.length < 200 || (Number(list[list.length - 1].receivedTime) || 0) < floor) break;
-      start += list.length;
     }
     await admin.from("outreach_sync").upsert({ owner_id: owner, last_checked_at: now, last_seen_at: seen ? new Date(seen).toISOString() : sy?.last_seen_at || null, last_error: null });
   } catch (e) {
@@ -352,6 +433,56 @@ async function sentTodayCount(campaignId: string, L: ReturnType<typeof lisbon>) 
   return (a || 0) + (b || 0);
 }
 
+/* ---------- antes de cada follow-up: a entidade já está em contacto connosco? ---------- */
+const STAGE_PT: Record<string, string> = { em_conversa: "Em conversa", reuniao_agendada: "Reunião agendada", proposta: "Proposta de preço", negociacao: "Negociação/Revisão" };
+const OPEN_STAGES = Object.keys(STAGE_PT);
+const ddmm = (iso: string) => new Date(iso).toLocaleDateString("pt-PT", { timeZone: TZ, day: "2-digit", month: "2-digit" });
+const NOT_PERSONAL = /(no-?reply|newsletter|news@|marketing@|mailer|notifica|notification|bounce|postmaster|mailer-daemon)/i;
+// devolve o motivo para NÃO enviar o follow-up (ou null): outro contacto da mesma entidade já respondeu ou marcou reunião,
+// há uma oportunidade em curso com a entidade, ou há uma conversa por email com a pessoa/entidade desde o primeiro email
+async function followupBlock(r: any, c: any): Promise<string | null> {
+  const email = String(r.email || "").toLowerCase().trim(), dom = domainOf(email), org = orgOf(email);
+  const since = r.sent_at;
+  // 1) outro contacto da mesma entidade (em qualquer envio) já respondeu, marcou reunião ou pediu para sair
+  const ors = [r.client_id ? `client_id.eq.${r.client_id}` : null, org ? `email.ilike.*@${dom}` : null].filter(Boolean).join(",");
+  if (ors) {
+    const { data: mates } = await admin.from("outreach_recipients").select("email,outcome,replied_at").neq("id", r.id).in("outcome", ["respondeu", "reuniao", "saiu"]).or(ors).limit(5);
+    const m = (mates || [])[0];
+    if (m) return m.outcome === "reuniao" ? `Reunião marcada por outro contacto da mesma entidade (${m.email}${m.replied_at ? ", " + ddmm(m.replied_at) : ""}).`
+      : m.outcome === "saiu" ? `Outro contacto da mesma entidade pediu para sair (${m.email}).`
+      : `Outro contacto da mesma entidade já respondeu (${m.email}${m.replied_at ? ", " + ddmm(m.replied_at) : ""}).`;
+  }
+  if ((c?.kind || "comercial") !== "comercial") return null;
+  // 2) reunião marcada pela página de marcação (a pessoa ou alguém do mesmo domínio)
+  const bq = admin.from("booking_requests").select("email,name,created_at,status").gt("created_at", new Date(new Date(since).getTime() - 30 * DAY).toISOString()).neq("status", "recusado");
+  const { data: books } = org ? await bq.ilike("email", `%@${dom}`).limit(3) : await bq.ilike("email", email).limit(3);
+  if (books?.length) return `Reunião marcada por ${books[0].name || books[0].email} (${ddmm(books[0].created_at)}).`;
+  // 3) oportunidade em curso com a entidade
+  const dq = admin.from("deals").select("name,stage,client_email").in("stage", OPEN_STAGES);
+  const dors = [r.client_id ? `client_id.eq.${r.client_id}` : null, org ? `client_email.ilike.*@${dom}` : `client_email.ilike.${email}`].filter(Boolean).join(",");
+  const { data: deals } = await dq.or(dors).limit(3);
+  if (deals?.length) return `Oportunidade em curso: «${deals[0].name}» (${STAGE_PT[deals[0].stage] || deals[0].stage}).`;
+  // 4) conversa por email desde o primeiro email (nas caixas da equipa, incluindo outras pastas)
+  const who = org ? `*@${dom}*` : `*${email}*`;
+  const { data: mails } = await admin.from("mail_index").select("folder,from_addr,to_addr,subject,summary,received_at")
+    .gt("received_at", since).or(`from_addr.ilike.${who},to_addr.ilike.${who},cc_addr.ilike.${who}`).order("received_at", { ascending: false }).limit(40);
+  // assuntos de todos os envios (os emails dos próprios envios, enviados pela equipa, não são "conversa")
+  const { data: allc } = await admin.from("outreach_campaigns").select("subject,followup_subject");
+  const anyCampaign = (subj: string) => (allc || []).some((x: any) => aboutCampaign(subj, x));
+  for (const m of mails || []) {
+    const subj = String(m.subject || ""), sum = String(m.summary || ""), fromA = String(m.from_addr || "").toLowerCase();
+    const sent = /^sent$/i.test(String(m.folder || "")) || fromA.includes("@areandbe.pt");
+    if (RECEIPT.test(subj) || RECEIPT_BODY.test(sum.slice(0, 400)) || BOUNCE_FROM.test(fromA) || BOUNCE_SUBJ.test(subj)) continue;
+    if (/newsletter|notifica|promo/i.test(String(m.folder || ""))) continue; // newsletters e notificações (pastas automáticas do Zoho)
+    if (sent && anyCampaign(subj)) continue; // os emails dos envios não contam; uma resposta a eles sim
+    if (!sent && (AUTO_RE.test(subj) || AUTO_BODY.test(sum.slice(0, 400)) || NOT_PERSONAL.test(fromA) || /(unsubscribe|cancelar (a )?subscri|anular (a )?subscri)/i.test(sum))) continue;
+    const quem = sent ? "enviado pela equipa" : (fromA.match(/[a-z0-9._%+-]+@[a-z0-9.-]+/)?.[0] || fromA);
+    return aboutCampaign(subj, c) ? `Resposta recebida de ${quem} («${subj.slice(0, 70)}», ${ddmm(m.received_at)}).`
+      : `Conversa em curso por email («${subj.slice(0, 70)}», ${quem}, ${ddmm(m.received_at)}).`;
+  }
+  return null;
+}
+
 /* ---------- um passo do agendamento ---------- */
 async function tick() {
   const now = new Date(), L = lisbon(now), log: string[] = [];
@@ -378,17 +509,25 @@ async function tick() {
     for (const c of list.filter((x) => x.followup_enabled)) {
       if (did || !inWindow(c, L)) continue;
       const { data: cand } = await admin.from("outreach_recipients").select("*").eq("campaign_id", c.id).eq("status", "enviado").is("outcome", null)
-        .is("followup_sent_at", null).is("followup_error", null).lt("sent_at", new Date(now.getTime() - c.followup_days * DAY).toISOString()).order("sent_at").limit(20);
-      const due = (cand || []).find((r: any) => workdaysSince(r.sent_at) >= c.followup_days);
-      if (!due) continue;
+        .is("followup_sent_at", null).is("followup_error", null).is("followup_skip", null).lt("sent_at", new Date(now.getTime() - c.followup_days * DAY).toISOString()).order("sent_at").limit(20);
+      const dueList = (cand || []).filter((r: any) => workdaysSince(r.sent_at) >= c.followup_days);
+      if (!dueList.length) continue;
       const sentToday = await sentTodayCount(c.id, L);
       if (sentToday >= c.daily_cap) continue;
       let s: any; try { s = await sender(owner); } catch (_) { continue; }
       log.push(...(await checkReplies(owner, true)));
-      const { data: fresh } = await admin.from("outreach_recipients").select("*").eq("id", due.id).single();
-      if (!fresh || fresh.outcome || fresh.status !== "enviado" || fresh.followup_sent_at) continue;
-      const { data: opt } = await admin.from("mail_optouts").select("email").eq("email", String(fresh.email).toLowerCase()).maybeSingle();
-      if (opt) { await admin.from("outreach_recipients").update({ outcome: "saiu" }).eq("id", fresh.id); continue; }
+      // o primeiro que ainda deve receber o follow-up; os outros ficam marcados com o motivo
+      let fresh: any = null;
+      for (const due of dueList) {
+        const { data: f } = await admin.from("outreach_recipients").select("*").eq("id", due.id).single();
+        if (!f || f.outcome || f.status !== "enviado" || f.followup_sent_at || f.followup_skip) continue;
+        const { data: opt } = await admin.from("mail_optouts").select("email").eq("email", String(f.email).toLowerCase()).maybeSingle();
+        if (opt) { await admin.from("outreach_recipients").update({ outcome: "saiu" }).eq("id", f.id); continue; }
+        const why = await followupBlock(f, c);
+        if (why) { await admin.from("outreach_recipients").update({ followup_skip: why, followup_skip_at: new Date().toISOString() }).eq("id", f.id); log.push(`${c.name}: sem follow-up para ${f.email} — ${why}`); continue; }
+        fresh = f; break;
+      }
+      if (!fresh) continue;
       const fc = { ...c, subject: c.followup_subject || `Re: ${c.subject || ""}`, body: c.followup_body || DEFAULT_FU_BODY };
       const msg = render(fc, fresh, await profileName(owner), await signatureFor(owner, s), fresh.track_token || null);
       try {
@@ -489,6 +628,28 @@ Deno.serve(async (req) => {
     const { data: k } = await admin.from("outreach_config").select("hook_secret").eq("id", 1).single();
     if (!k?.hook_secret || secret !== k.hook_secret) return json({ error: "no" }, 403);
     if (body.action === "signature") { try { return json(await zohoSignature(String(body.user_id), await sender(String(body.user_id)), true)); } catch (e) { return json({ error: String(e) }, 500); } }
+    // pré-visualização (não envia nem altera nada): o que aconteceria aos follow-ups ainda por enviar
+    if (body.action === "followup_preview") {
+      try {
+        const { data: camps } = await admin.from("outreach_campaigns").select("*").eq("followup_enabled", true);
+        const out: any[] = [];
+        // casos concretos (ids): avalia a regra como se o follow-up ainda não tivesse saído, ignorando o próprio resultado
+        if (Array.isArray(body.ids) && body.ids.length) {
+          const { data: rs } = await admin.from("outreach_recipients").select("*").in("id", body.ids.slice(0, 50));
+          for (const r of rs || []) {
+            const c = (camps || []).find((x: any) => x.id === r.campaign_id);
+            out.push({ email: r.email, company: r.company, block: await followupBlock({ ...r, outcome: null }, c) });
+          }
+          return json({ ok: true, cases: out });
+        }
+        for (const c of camps || []) {
+          const { data: cand } = await admin.from("outreach_recipients").select("*").eq("campaign_id", c.id).eq("status", "enviado").is("outcome", null)
+            .is("followup_sent_at", null).is("followup_error", null).is("followup_skip", null).order("sent_at").limit(500);
+          for (const r of cand || []) out.push({ campaign: c.name, email: r.email, company: r.company, sent_at: r.sent_at, due: workdaysSince(r.sent_at) >= c.followup_days, block: await followupBlock(r, c) });
+        }
+        return json({ ok: true, total: out.length, blocked: out.filter((x) => x.block), send: out.filter((x) => !x.block).map((x) => `${x.email} (${x.company || ""})`) });
+      } catch (e) { return json({ error: String(e) }, 500); }
+    }
     try { return json({ ok: true, log: await tick() }); } catch (e) { return json({ error: String(e) }, 500); }
   }
 
