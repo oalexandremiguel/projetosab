@@ -7,6 +7,8 @@
 // Regras do tick, por remetente: no máximo 1 email por intervalo (por defeito 2 min), só no horário
 // definido (hora de Lisboa, dias úteis por defeito) e até ao limite diário do envio.
 // Também: verifica respostas, devoluções e reuniões (de 10 em 10 min) e envia o follow-up a quem não respondeu.
+// Envios de imprensa (kind = 'imprensa'): o mesmo motor, mas sem CRM — quem responde passa no pipeline de imprensa
+// (press_stage) em vez de ganhar uma oportunidade; {ficheiros} no texto lista o comunicado, as fotografias, etc.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const DEFAULT_ACCOUNTS = "https://accounts.zoho.eu";
@@ -47,8 +49,10 @@ const decAmp = (s: string) => s.replace(/&amp;/g, "&");
 const b64u = (s: string) => { let b = ""; for (const x of new TextEncoder().encode(s)) b += String.fromCharCode(x); return btoa(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 // sig: HTML da assinatura do Zoho Mail de quem envia; sem ela, usa nome + Are&Be
 // track: código do destinatário (só nos envios a sério; o teste não é medido)
+// ficheiros para a imprensa (links públicos), um por linha
+const filesMd = (c: any) => (Array.isArray(c?.press_files) ? c.press_files : []).filter((f: any) => f && f.url).map((f: any) => `- [${String(f.label || f.name || "Ficheiro").replace(/[\[\]]/g, "")}](${f.url})`).join(NL);
 function render(c: any, r: any, senderName: string, sig?: string | null, track?: string | null) {
-  const vars = { nome: r?.first_name || "", empresa: r?.company || "", assinatura: sig ? SIG : `${senderName || ""}${NL}Are&Be` };
+  const vars = { nome: r?.first_name || "", empresa: r?.company || "", ficheiros: filesMd(c), assinatura: sig ? SIG : `${senderName || ""}${NL}Are&Be` };
   let body = fill(c.body || "", vars);
   let html = htmlOfMd(body);
   // só os links do texto (a assinatura entra depois e fica como está)
@@ -279,6 +283,14 @@ async function checkReplies(owner: string, force = false) {
           await admin.from("outreach_recipients").update({ outcome: "saiu", replied_at: new Date(t).toISOString(), reply_subject: subj.slice(0, 300), reply_snippet: snippet }).eq("id", r.id);
           r.outcome = "saiu"; log.push(`saiu: ${from}`); continue;
         }
+        if (c?.kind === "imprensa") {
+          // imprensa: sem CRM; passa a "Respondeu" no pipeline (se ainda não estava mais à frente)
+          const stage = ["interessado", "publicado"].includes(r.press_stage) ? r.press_stage : "respondeu";
+          await admin.from("outreach_recipients").update({ outcome: "respondeu", press_stage: stage, replied_at: new Date(t).toISOString(), reply_subject: subj.slice(0, 300), reply_snippet: snippet }).eq("id", r.id);
+          r.outcome = "respondeu"; log.push(`imprensa respondeu: ${from}`);
+          await notify(owner, `${r.name || r.email}${r.company ? " (" + r.company + ")" : ""} respondeu`, `Ao comunicado "${c?.name || ""}". Responde hoje e atualiza o pipeline.`, `#/envio/${r.campaign_id}`);
+          continue;
+        }
         const dealId = await ensureDeal(r, c, owner, snippet).catch(() => null);
         await admin.from("outreach_recipients").update({ outcome: "respondeu", replied_at: new Date(t).toISOString(), reply_subject: subj.slice(0, 300), reply_snippet: snippet, deal_id: dealId }).eq("id", r.id);
         r.outcome = "respondeu"; log.push(`respondeu: ${from}`);
@@ -427,13 +439,15 @@ async function tick() {
       try {
         const id = await zohoSend(owner, s, r.email.trim(), msg.subject, msg.html);
         const at = new Date().toISOString();
-        await admin.from("outreach_recipients").update({ status: "enviado", sent_at: at, error: null, zoho_message_id: id || null }).eq("id", r.id);
+        await admin.from("outreach_recipients").update({ status: "enviado", sent_at: at, error: null, zoho_message_id: id || null, ...(c.kind === "imprensa" && !r.press_stage ? { press_stage: "enviado" } : {}) }).eq("id", r.id);
         if (r.track_token) await admin.from("outreach_recipients").update({ tracked: true }).eq("id", r.id);
         await admin.from("outreach_campaigns").update({ last_sent_at: at, last_error: null }).eq("id", c.id);
-        // CRM: oportunidades ainda "Por contactar" deste contacto (ou da entidade) passam a "Contactado"
-        const deals = admin.from("deals").update({ stage: "contactado", next_step: `Follow-up do email comercial "${c.name}"`, next_step_date: addDays(L.ymd, 4) }).eq("stage", "por_contactar");
-        if (r.contact_id) await deals.eq("contact_id", r.contact_id);
-        else if (r.client_id) await deals.eq("client_id", r.client_id).is("contact_id", null);
+        // CRM: oportunidades ainda "Por contactar" deste contacto (ou da entidade) passam a "Contactado" (não nos envios de imprensa)
+        if (c.kind !== "imprensa") {
+          const deals = admin.from("deals").update({ stage: "contactado", next_step: `Follow-up do email comercial "${c.name}"`, next_step_date: addDays(L.ymd, 4) }).eq("stage", "por_contactar");
+          if (r.contact_id) await deals.eq("contact_id", r.contact_id);
+          else if (r.client_id) await deals.eq("client_id", r.client_id).is("contact_id", null);
+        }
         log.push(`${c.name}: enviado para ${r.email}`);
       } catch (e) {
         const m = String((e as Error).message || e).slice(0, 400);

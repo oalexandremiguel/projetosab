@@ -973,6 +973,7 @@ const ICONS = {
   eyeoff:'<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   ticket:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M15 7v10"/>',
+  news:'<path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v9a2 2 0 0 1-2 2"/><path d="M7 9h7M7 12h7M7 15h4"/>',
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
 
@@ -1531,7 +1532,7 @@ function render(){
   if(!document.getElementById('view')) root.innerHTML = shell();
   updateNav(page); updateBell();
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
-                  clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id), concursos:viewConcursos,
+                  clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id), imprensa:viewImprensa, concursos:viewConcursos,
                   marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:viewDocumentacao };
   let fn = views[page] || viewHoje;
   if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
@@ -1572,6 +1573,7 @@ function shell(){
         <a href="#/catalogo" data-p="catalogo">${icon('list')}<span class="lbl">Catálogo</span><span class="count" data-c="catalogo"></span></a>
         <a href="#/newsletters" data-p="newsletters">${icon('send')}<span class="lbl">Newsletters</span></a>
         <a href="#/envios" data-p="envios">${icon('mail')}<span class="lbl">Envios comerciais</span></a>
+        <a href="#/imprensa" data-p="imprensa">${icon('news')}<span class="lbl">Assessoria de Imprensa</span></a>
         <a href="#/concursos" data-p="concursos">${icon('flag')}<span class="lbl">Concursos públicos</span></a>
         <a href="#/marketing" data-p="marketing">${icon('star')}<span class="lbl">Marketing</span></a>
         <a href="#/documentacao" data-p="documentacao">${icon('book')}<span class="lbl">Documentação</span></a>
@@ -1593,7 +1595,7 @@ function shell(){
 }
 function updateNav(page){
   const map = { projeto:'projetos', cliente:'clientes', newsletter:'newsletters', envio:'envios', oportunidade:'crm' };
-  const p = map[page] || page;
+  const p = page === 'envio' && ocById(route().id)?.kind === 'imprensa' ? 'imprensa' : (map[page] || page);
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
   const c = {
     projetos: state.projects.filter(x => ['preparacao','execucao'].includes(x.status) && myProject(x)).length + rbToValidate().length,
@@ -1706,8 +1708,8 @@ function clLoad(force){
   (async () => {
     const sel = 'id,campaign_id,client_id,contact_id,name,email,company,sent_at,open_count,click_count,clicked_at,opened_at,call_owner_id,call_assigned_by,call_note';
     // só os envios de quem os assina (o remetente); sem remetente definido, os de quem os criou
-    const { data: camps } = await sb.from('outreach_campaigns').select('id,name,owner_id,created_by');
-    const mineIds = (camps || []).filter(x => x.owner_id === me.id || (!x.owner_id && x.created_by === me.id)).map(x => x.id);
+    const { data: camps } = await sb.from('outreach_campaigns').select('id,name,owner_id,created_by,kind');
+    const mineIds = (camps || []).filter(x => x.kind !== 'imprensa').filter(x => x.owner_id === me.id || (!x.owner_id && x.created_by === me.id)).map(x => x.id);
     const [auto, passed, nlPassed, skipped] = await Promise.all([
       mineIds.length ? sb.from('outreach_recipients').select(sel).in('campaign_id', mineIds).eq('status', 'enviado').is('outcome', null).is('called_at', null).is('call_skipped_at', null)
         .or('click_count.gt.0,open_count.gte.2').lt('sent_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).limit(500) : { data: [] },
@@ -6234,11 +6236,11 @@ async function ocLoad(){
   const { data, error } = await sb.from('outreach_campaigns').select('*').order('created_at', { ascending: false });
   if(error) throw error;
   oc.list = data || [];
-  const rows = oc.list.length ? await fetchAllRows(() => sb.from('outreach_recipients').select('campaign_id,status,outcome,followup_sent_at').order('id')) : [];
+  const rows = oc.list.length ? await fetchAllRows(() => sb.from('outreach_recipients').select('campaign_id,status,outcome,followup_sent_at,press_stage').order('id')) : [];
   oc.counts = {};
   rows.forEach(r => ocCount(oc.counts[r.campaign_id] || (oc.counts[r.campaign_id] = { total: 0 }), r));
 }
-function ocCount(c, r){ c.total++; c[r.status] = (c[r.status] || 0) + 1; if(r.outcome) c['o_' + r.outcome] = (c['o_' + r.outcome] || 0) + 1; if(r.followup_sent_at) c.fu = (c.fu || 0) + 1;
+function ocCount(c, r){ c.total++; c[r.status] = (c[r.status] || 0) + 1; if(r.press_stage) c['p_' + r.press_stage] = (c['p_' + r.press_stage] || 0) + 1; if(r.outcome) c['o_' + r.outcome] = (c['o_' + r.outcome] || 0) + 1; if(r.followup_sent_at) c.fu = (c.fu || 0) + 1;
   if('tracked' in r) c.hasTrack = true;
   if(r.tracked && r.status === 'enviado'){ c.tracked = (c.tracked || 0) + 1; if(r.opened_at || r.clicked_at || r.outcome) c.opened = (c.opened || 0) + 1; if(r.clicked_at) c.clicked = (c.clicked || 0) + 1; }
   if(r.auto_reply_at) c.auto = (c.auto || 0) + 1; }
@@ -6267,7 +6269,7 @@ window.addEventListener('message', ev => {
 // atualiza o progresso sozinho enquanto há envios a decorrer
 setInterval(() => {
   const { page, id } = route();
-  if(document.hidden || document.querySelector('dialog[open]') || !['envios','envio'].includes(page) || !oc.list) return;
+  if(document.hidden || document.querySelector('dialog[open]') || !['envios','envio','imprensa'].includes(page) || !oc.list) return;
   if(!oc.list.some(c => c.status === 'a_enviar' || (c.last_sent_at && Date.now() - new Date(c.last_sent_at).getTime() < 45 * 864e5))) return;
   (page === 'envio' && id ? ocReload(id) : ocLoad().then(render)).catch(() => {});
 }, 30000);
@@ -6466,7 +6468,7 @@ function viewEnvios(){
     ocLoad().then(() => { if(route().page === 'envios') render(); }).catch(e => toast(errMsg(e), 'error'));
     return `<div class="top"><div><h1>Envios comerciais</h1></div></div><div class="card"><div class="empty">A carregar…</div></div>`;
   }
-  const list = oc.list, all = list.map(c => ocStats(c.id));
+  const list = oc.list.filter(c => c.kind !== 'imprensa'), all = list.map(c => ocStats(c.id));
   const running = list.filter(c => c.status === 'a_enviar').length;
   return `
   <div class="top"><div><h1>Envios comerciais</h1><div class="sub">Emails individuais e personalizados, enviados um a um da tua caixa Zoho Mail.</div></div><span class="sp"></span>
@@ -6501,7 +6503,9 @@ function viewEnvios(){
 }
 
 function viewEnvio(id){
-  const back = `<a class="crumb" href="#/envios">${icon('back')}Envios comerciais</a>`;
+  const isPr = ocById(id)?.kind === 'imprensa';
+  if(isPr && !pr.loaded) prLoad().then(() => { if(route().id === id) render(); }).catch(e => toast(errMsg(e), 'error'));
+  const back = isPr ? `<a class="crumb" href="#/imprensa">${icon('back')}Assessoria de Imprensa</a>` : `<a class="crumb" href="#/envios">${icon('back')}Envios comerciais</a>`;
   if(!oc.list){ ocLoad().then(() => { if(route().id === id) render(); }).catch(e => toast(errMsg(e), 'error')); return `${back}<div class="card"><div class="empty">A carregar…</div></div>`; }
   const c = ocById(id);
   if(!c) return `${back}<div class="card">Envio não encontrado.</div>`;
@@ -6510,7 +6514,8 @@ function viewEnvio(id){
   const all = oc.recips[id], st = ocStats(id), ui = state.ui, q = norm(ui.ocQ), mine = c.owner_id === me.id;
   let list = all;
   const OF = { respondeu: r => r.outcome === 'respondeu' || r.outcome === 'reuniao', reuniao: r => r.outcome === 'reuniao', saiu: r => r.outcome === 'saiu', semresposta: r => r.status === 'enviado' && !r.outcome,
-    aberto: r => r.status === 'enviado' && !!(r.opened_at || r.clicked_at), clicou: r => !!r.clicked_at, automatica: r => !!r.auto_reply_at };
+    aberto: r => r.status === 'enviado' && !!(r.opened_at || r.clicked_at), clicou: r => !!r.clicked_at, automatica: r => !!r.auto_reply_at,
+    interessado: r => r.press_stage === 'interessado', publicado: r => r.press_stage === 'publicado' };
   if(ui.ocStatus) list = list.filter(r => OF[ui.ocStatus] ? OF[ui.ocStatus](r) : (r.status === ui.ocStatus || (ui.ocStatus === 'pendente' && r.status === 'a_enviar')));
   if(q) list = list.filter(r => norm(`${r.name || ''} ${r.email} ${r.company || ''}`).includes(q));
   const ready = String(c.subject || '').trim() && String(c.body || '').trim();
@@ -6539,7 +6544,7 @@ function viewEnvio(id){
     <div class="kpi hl"><span>Enviados</span><strong>${st.sent}</strong><div class="bar-mini"><i style="width:${st.total ? st.sent / st.total * 100 : 0}%"></i></div></div>
     <div class="kpi"><span>Pendentes</span><strong>${st.pending}</strong><small>${esc(ocEta(c, st.pending))}</small></div>
     <div class="kpi hl"><span>Respostas</span><strong>${st.replied}</strong><small>${st.rate != null ? pct(st.rate) + ' dos enviados' : '—'}</small></div>
-    <div class="kpi"><span>Reuniões</span><strong>${st.meetings}</strong></div>
+    ${isPr ? `<div class="kpi hl"><span>Publicados</span><strong>${all.filter(r => r.press_stage === 'publicado').length}</strong><small>${pr.clippings.filter(x => x.campaign_id === c.id).length} no clipping · ${all.filter(r => r.press_stage === 'interessado').length} interessados</small></div>` : `<div class="kpi"><span>Reuniões</span><strong>${st.meetings}</strong></div>`}
     <div class="kpi"><span>Follow-ups enviados</span><strong>${st.fu}</strong></div>
     <div class="kpi"><span>Erros · saídas</span><strong>${st.err} · ${st.optout + st.excl}</strong><small>devolvidos ou inválidos · pediram para sair</small></div>
   </div>
@@ -6581,17 +6586,19 @@ function viewEnvio(id){
       : '<p class="muted" style="margin:0;font-size:14px">Desligado: ninguém recebe um segundo email deste envio.</p>'}
     </div>
   </div>
+  ${isPr ? prCampCards(c, all) : ''}
   <div class="bar" style="margin-top:14px">
-    ${seg('ocStatus', [['', `Todos · ${all.length}`], ['pendente', `Pendentes · ${st.pending}`], ['enviado', `Enviados · ${st.sent}`], ['respondeu', `Responderam · ${st.replied}`], ['reuniao', `Reuniões · ${st.meetings}`], ['semresposta', `Sem resposta · ${all.filter(OF.semresposta).length}`], ['saiu', `Pediram para sair · ${st.optout}`], ...(st.hasTrack ? [['aberto', `Abriram · ${all.filter(OF.aberto).length}`], ['clicou', `Clicaram · ${st.clicked}`], ['automatica', `Resposta automática · ${st.auto}`]] : []), ['erro', `Erros · ${st.err}`], ['excluido', `Excluídos · ${st.excl}`]])}
+    ${seg('ocStatus', [['', `Todos · ${all.length}`], ['pendente', `Pendentes · ${st.pending}`], ['enviado', `Enviados · ${st.sent}`], ['respondeu', `Responderam · ${st.replied}`], ...(isPr ? [['interessado', `Interessados · ${all.filter(OF.interessado).length}`], ['publicado', `Publicados · ${all.filter(OF.publicado).length}`]] : [['reuniao', `Reuniões · ${st.meetings}`]]), ['semresposta', `Sem resposta · ${all.filter(OF.semresposta).length}`], ['saiu', `Pediram para sair · ${st.optout}`], ...(st.hasTrack ? [['aberto', `Abriram · ${all.filter(OF.aberto).length}`], ['clicou', `Clicaram · ${st.clicked}`], ['automatica', `Resposta automática · ${st.auto}`]] : []), ['erro', `Erros · ${st.err}`], ['excluido', `Excluídos · ${st.excl}`]])}
     ${st.sent ? `<button class="btn sm ghost" data-act="oc-check" data-id="${c.id}" title="Procurar já respostas na caixa do Zoho">${icon('refresh')}Verificar respostas</button>` : ''}
     <label class="search">${icon('search')}<input id="ocQ" data-ui="ocQ" placeholder="Nome, email, entidade" value="${esc(ui.ocQ)}"></label>
   </div>
   <div class="nltbl-wrap"><table class="nltbl">
-    <thead><tr><th>Destinatário</th><th>ICP</th><th>Estado</th><th>Enviado em</th><th></th></tr></thead>
+    <thead><tr><th>Destinatário</th><th>${isPr ? 'Meio' : 'ICP'}</th><th>Estado</th><th>Enviado em</th><th></th></tr></thead>
     <tbody>${shown.map(r => `<tr>
       <td class="c-who who"><strong>${esc(r.name || r.email)}</strong><div>${[r.name ? r.email : '', r.company].filter(Boolean).map(esc).join(' · ')}</div></td>
-      <td data-label="ICP">${r.icp ? `<span class="chip">${esc((ICPS.find(x => x[0] === r.icp) || [r.icp, r.icp])[1].split(' · ')[0])}</span>` : '<span class="faint">—</span>'}</td>
+      <td data-label="${isPr ? 'Meio' : 'ICP'}">${isPr ? prMeioCell(r) : r.icp ? `<span class="chip">${esc((ICPS.find(x => x[0] === r.icp) || [r.icp, r.icp])[1].split(' · ')[0])}</span>` : '<span class="faint">—</span>'}</td>
       <td data-label="Estado">${r.outcome ? `<span class="chip ${OUT_CHIP[r.outcome][1]}">${OUT_CHIP[r.outcome][0]}</span>` : `<span class="chip" style="color:${OR_STATUS.find(x => x[0] === r.status)?.[2]}">${esc(label(OR_STATUS, r.status))}</span>`}${r.clicked_at ? ` <span class="chip ok" title="Clicou ${esc(new Date(r.clicked_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }))}${r.click_count > 1 ? ' · ' + r.click_count + ' cliques' : ''}">clicou</span>` : r.opened_at ? ` <span class="chip" title="Aberto ${esc(new Date(r.opened_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }))}${r.open_count > 1 ? ' · ' + r.open_count + ' vezes' : ''} (estimativa)">abriu</span>` : ''}${r.auto_reply_at ? ` <span class="chip" title="${esc(r.auto_reply_subject || 'Resposta automática')}">resposta automática</span>` : ''}
+        ${isPr && r.status === 'enviado' ? `<div>${prStageSel(r)}</div>` : ''}
         ${r.deal_id && state.deals.some(d => d.id === r.deal_id) ? ` <a class="u" href="#/oportunidade/${r.deal_id}" style="font-size:12.5px">ver no CRM</a>` : ''}
         ${r.reply_snippet ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:340px">“${esc(r.reply_snippet.slice(0, 160))}${r.reply_snippet.length > 160 ? '…' : ''}”</div>` : ''}
         ${r.error ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:320px">${esc(r.error)}</div>` : ''}</td>
@@ -6602,10 +6609,480 @@ function viewEnvio(id){
   ${list.length > shown.length ? `<div style="text-align:center;margin-top:10px"><button class="btn" data-act="oc-more">Mostrar mais (${list.length - shown.length})</button></div>` : ''}`;
 }
 
+/* =====================================================================
+   ASSESSORIA DE IMPRENSA · meios por concelho, contactos, envios à imprensa, pipeline e clipping
+   Os envios usam o motor dos envios comerciais (outreach_*, kind = 'imprensa'): saem da caixa Zoho de quem
+   envia, 1 email de cada vez, com aberturas, cliques, respostas e pedidos de saída. Sem CRM: quem responde
+   passa no pipeline de imprensa (press_stage).
+   ===================================================================== */
+const pr = { loaded: false, loading: false, outlets: [], contacts: [], concelhos: [], clippings: [], sugg: [] };
+const PR_KIND = [['imprensa', 'Imprensa'], ['radio', 'Rádio'], ['tv', 'Televisão'], ['online', 'Online'], ['agenda', 'Agenda cultural']];
+const PR_REACH = [['local', 'Local'], ['regional', 'Regional'], ['nacional', 'Nacional']];
+const PR_STAGE = [['enviado', 'Enviado'], ['respondeu', 'Respondeu'], ['interessado', 'Interessado / agendado'], ['publicado', 'Publicado'], ['sem_resposta', 'Sem resposta']];
+const PR_STAGE_CHIP = { enviado: '', respondeu: 'warn', interessado: 'warn', publicado: 'ok', sem_resposta: '' };
+const PR_TYPE = [['comunicado', 'Comunicado de imprensa'], ['promocao', 'Pedido de promoção']];
+const PR_CLIP_KIND = [['artigo', 'Artigo / notícia'], ['entrevista', 'Entrevista'], ['agenda', 'Agenda'], ['radio', 'Rádio'], ['tv', 'Televisão'], ['online', 'Online'], ['redes', 'Redes sociais']];
+const PR_THEMES = ['Música', 'Comédia', 'Teatro', 'Cultura', 'Eventos', 'Negócios', 'Lifestyle'];
+// cidades/localidades que não são concelho (ex.: datas da tour)
+const PR_CITY_ALIAS = { 'pinhal novo': 'Palmela', 'poceirao': 'Palmela', 'quinta do anjo': 'Palmela', 'povoa do varzim': 'Póvoa de Varzim', 'baixa da banheira': 'Moita', 'costa da caparica': 'Almada',
+  'charneca da caparica': 'Almada', 'corroios': 'Seixal', 'amora': 'Seixal', 'quarteira': 'Loulé', 'cacem': 'Sintra', 'queluz': 'Sintra', 'alges': 'Oeiras', 'carcavelos': 'Cascais', 'estoril': 'Cascais',
+  'ermesinde': 'Valongo', 'leca da palmeira': 'Matosinhos', 'rio tinto': 'Gondomar', 'vila nova de santo andre': 'Santiago do Cacém', 'valenca do minho': 'Valença', 'corvo': 'Vila Nova do Corvo' };
+const prConc = id => pr.concelhos.find(c => c.id === Number(id));
+const prConcLbl = id => { const c = prConc(id); return c ? `${c.name} · ${c.distrito}` : ''; };
+const prOutlet = id => pr.outlets.find(o => o.id === id);
+const prDistOf = o => o?.distrito || prConc(o?.concelho_id)?.distrito || '';
+const prContactsOf = id => pr.contacts.filter(c => c.outlet_id === id);
+const prDistritos = () => [...new Set(pr.concelhos.map(c => c.distrito))].sort((a, b) => a.localeCompare(b, 'pt'));
+const prConcOpts = dist => pr.concelhos.filter(c => !dist || c.distrito === dist).map(c => [c.id, `${c.name} · ${c.distrito}`]).sort((a, b) => a[1].localeCompare(b[1], 'pt'));
+const prWhere = o => o.reach === 'nacional' ? 'Nacional' : o.reach === 'regional' ? (prDistOf(o) ? `Distrito de ${prDistOf(o)}` : 'Regional') : (prConc(o.concelho_id)?.name || 'Sem concelho');
+function prConcFromCity(city){
+  const n = norm(city).replace(/\s+/g, ' ');
+  if(!n) return null;
+  const alias = Object.entries(PR_CITY_ALIAS).find(([k]) => norm(k) === n);
+  const want = alias ? norm(alias[1]) : n;
+  return pr.concelhos.find(c => norm(c.name) === want) || null;
+}
+const prCamps = () => (oc.list || []).filter(c => c.kind === 'imprensa');
+const prFilesMd = c => (Array.isArray(c?.press_files) ? c.press_files : []).filter(f => f && f.url).map(f => `- [${String(f.label || f.name || 'Ficheiro').replace(/[\[\]]/g, '')}](${f.url})`).join(NL);
+const prPublic = path => sb.storage.from('press').getPublicUrl(path).data.publicUrl;
+async function prLoad(force){
+  if(pr.loading || (pr.loaded && !force)) return;
+  pr.loading = true;
+  try{
+    const [co, ou, ct, cl, sg] = await Promise.all([
+      fetchAllRows(() => sb.from('press_concelhos').select('*').order('id')),
+      fetchAllRows(() => sb.from('press_outlets').select('*').order('id')),
+      fetchAllRows(() => sb.from('press_contacts').select('*').order('id')),
+      fetchAllRows(() => sb.from('press_clippings').select('*').order('id')),
+      fetchAllRows(() => sb.from('press_contact_suggestions').select('*').eq('status', 'pendente').order('id')),
+    ]);
+    Object.assign(pr, { concelhos: co, outlets: ou.sort((a, b) => String(a.name).localeCompare(b.name, 'pt')), contacts: ct, clippings: cl.sort((a, b) => String(b.published_at || b.created_at).localeCompare(String(a.published_at || a.created_at))),
+      sugg: sg.sort((a, b) => b.n_emails - a.n_emails || String(b.last_sent_at).localeCompare(String(a.last_sent_at))), loaded: true });
+  } finally { pr.loading = false; }
+}
+async function prSave(table, values, id){
+  const q = id ? sb.from(table).update(values).eq('id', id).select().single() : sb.from(table).insert(values).select().single();
+  const { data, error } = await q; if(error) throw error;
+  const key = { press_outlets: 'outlets', press_contacts: 'contacts', press_clippings: 'clippings' }[table];
+  if(key){ const arr = pr[key], i = arr.findIndex(x => x.id === data.id); if(i >= 0) arr[i] = data; else arr.unshift(data); }
+  return data;
+}
+async function prDel(table, id){
+  const { error } = await sb.from(table).delete().eq('id', id); if(error) throw error;
+  const key = { press_outlets: 'outlets', press_contacts: 'contacts', press_clippings: 'clippings' }[table];
+  if(key) pr[key] = pr[key].filter(x => x.id !== id);
+  if(table === 'press_outlets') pr.contacts = pr.contacts.filter(x => x.outlet_id !== id);
+}
+
+/* ---------- quem recebe: meios do concelho, do distrito e nacionais ---------- */
+function prMatch(v){
+  const conc = prConc(v.concelho_id), dist = conc?.distrito || '';
+  const kinds = new Set(PR_KIND.map(k => k[0]).filter(k => v['k_' + k]));
+  const groups = { concelho: [], distrito: [], nacional: [] };
+  if(conc) for(const o of pr.outlets){
+    if(!kinds.has(o.kind)) continue;
+    if(o.reach === 'nacional'){ if(v.inc_nacional && (!v.theme || !(o.themes || []).length || (o.themes || []).includes(v.theme))) groups.nacional.push(o); }
+    else if(o.concelho_id === conc.id){ if(v.inc_concelho) groups.concelho.push(o); }
+    else if(prDistOf(o) === dist){ if(v.inc_distrito) groups.distrito.push(o); }
+  }
+  // cada contacto ativo do meio; um meio sem contactos usa o email geral
+  const seen = new Set(), list = [], skip = { optout: 0, noemail: 0, dup: 0 };
+  for(const outs of Object.values(groups)) for(const o of outs){
+    const cts = prContactsOf(o.id).filter(c => c.active !== false && EMAIL_RE.test(String(c.email || '').trim()));
+    const rows = cts.length ? cts.map(c => ({ c, email: c.email })) : EMAIL_RE.test(String(o.email || '').trim()) ? [{ c: null, email: o.email }] : [];
+    if(!rows.length){ skip.noemail++; continue; }
+    for(const { c, email } of rows){
+      const e = String(email).trim().toLowerCase();
+      if(seen.has(e)){ skip.dup++; continue; }
+      if(v._optouts && v._optouts.has(e)){ skip.optout++; continue; }
+      seen.add(e);
+      list.push({ press_contact_id: c?.id || null, outlet_id: o.id, name: c?.name || null, first_name: c?.name ? ocFirst(c.name) : '', email: e, company: o.name });
+    }
+  }
+  return { list, groups, skip, conc, dist };
+}
+const prLongDate = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+function prDefaultBody(kind, show){
+  const when = show ? prLongDate(show.show_date) : '[dia]', where = show ? [show.venue, show.city].filter(Boolean).join(', ') : '[local]';
+  return kind === 'promocao'
+    ? `Olá {nome}, como está?${NL}${NL}A ${when}, apresentamos [espetáculo] em ${where} e gostávamos muito de contar convosco na divulgação.${NL}${NL}Podemos oferecer [convites para passatempo / entrevista com o artista / conteúdos para as vossas redes].${NL}${NL}Materiais para divulgação:${NL}{ficheiros}${NL}${NL}Fico ao dispor para combinarmos o que fizer mais sentido.${NL}${NL}{assinatura}`
+    : `Olá {nome}, como está?${NL}${NL}Partilho o comunicado de imprensa sobre [o quê], a ${when}, em ${where}.${NL}${NL}[Duas ou três frases com o essencial: quem, o quê, quando, onde e porque é notícia.]${NL}${NL}Comunicado e fotografias em alta resolução:${NL}{ficheiros}${NL}${NL}Fico ao dispor para entrevistas, acreditações ou qualquer informação adicional.${NL}${NL}{assinatura}`;
+}
+async function prNewForm(){
+  await prLoad();
+  if(!pr.outlets.length) return toast('Ainda não há meios na base. Acrescenta-os em "Meios e contactos" ou confirma as sugestões tiradas dos teus emails.', 'error');
+  let optRows = []; try{ optRows = await fetchAllRows(() => sb.from('mail_optouts').select('email').order('email')); }catch(e){ /* sem lista de exclusão: segue */ }
+  const optouts = new Set(optRows.map(r => r.email));
+  const shows = (state.tour_shows || []).filter(s => s.show_date >= addDays(todayISO(), -7)).sort((a, b) => a.show_date.localeCompare(b.show_date));
+  const projs = state.projects.filter(p => ['preparacao', 'execucao'].includes(p.status)).sort((a, b) => String(a.name).localeCompare(b.name, 'pt'));
+  const themes = [...new Set([...PR_THEMES, ...pr.outlets.flatMap(o => o.themes || [])])].sort((a, b) => a.localeCompare(b, 'pt'));
+  const tourName = s => (state.tours || []).find(t => t.id === s?.tour_id)?.name || 'Tour';
+  const vOf = v => ({ ...v, _optouts: optouts });
+  openForm({
+    title: 'Novo envio à imprensa', submitLabel: 'Criar envio',
+    intro: 'Escolhe o concelho do evento: juntam-se os meios desse concelho, os locais e regionais do mesmo distrito e os nacionais. Depois de criar podes excluir quem não quiseres, escrever o email e juntar o comunicado e as fotografias.',
+    values: { name: '', press_kind: 'comunicado', tour_show_id: '', project_id: '', concelho_id: '', inc_concelho: true, inc_distrito: true, inc_nacional: true, theme: '', ...Object.fromEntries(PR_KIND.map(([k]) => ['k_' + k, true])) },
+    fields: [
+      { name: 'name', label: 'Nome do envio', required: true, placeholder: 'Ex.: Vistoria · Póvoa de Varzim · 6 nov' },
+      { name: 'press_kind', label: 'Tipo', type: 'select', options: PR_TYPE, half: true },
+      { name: 'tour_show_id', label: 'Data da tour (opcional)', type: 'select', empty: '—', options: shows.map(s => [s.id, `${fmtShort(s.show_date)} · ${s.city || ''}${s.venue ? ' · ' + s.venue : ''}`]), half: true },
+      { name: 'project_id', label: 'Projeto (opcional)', type: 'select', empty: '—', options: projs.map(p => [p.id, p.name]) },
+      { name: 'concelho_id', label: 'Concelho do evento', type: 'select', required: true, empty: '— escolher —', options: prConcOpts() },
+      { name: 'inc_concelho', label: 'Meios do concelho', type: 'checkbox', half: true },
+      { name: 'inc_distrito', label: 'Meios locais e regionais do distrito', type: 'checkbox', half: true },
+      { name: 'inc_nacional', label: 'Meios nacionais', type: 'checkbox', half: true },
+      { name: 'theme', label: 'Tema dos nacionais', type: 'select', empty: 'Todos os temas', options: themes.map(t => [t, t]), half: true, hint: 'Os meios nacionais sem tema definido entram sempre.' },
+      ...PR_KIND.map(([k, l]) => ({ name: 'k_' + k, label: l, type: 'checkbox', half: true })),
+    ],
+    onChange: (form, v, e) => {
+      if(e?.target?.name !== 'tour_show_id' || !v.tour_show_id) return;
+      const s = shows.find(x => x.id === v.tour_show_id), c = s && prConcFromCity(s.city);
+      if(c){ form.elements.concelho_id.value = c.id; form.elements.concelho_id.dispatchEvent(new Event('change', { bubbles: true })); }
+      if(s && !form.elements.name.value.trim()) form.elements.name.value = `${tourName(s)} · ${c?.name || s.city || ''} · ${fmtShort(s.show_date)}`;
+    },
+    calc: v => {
+      const m = prMatch(vOf(v));
+      if(!m.conc) return '<div class="faint">Escolhe o concelho para ver quem recebe.</div>';
+      const n = (x, a, b) => `${x} ${x === 1 ? a : b}`;
+      const out = [m.skip.noemail && n(m.skip.noemail, 'meio sem email', 'meios sem email'), m.skip.optout && n(m.skip.optout, 'na lista de exclusão', 'na lista de exclusão'), m.skip.dup && n(m.skip.dup, 'email repetido', 'emails repetidos')].filter(Boolean).join(' · ');
+      return `<div><b>${m.list.length}</b> ${m.list.length === 1 ? 'destinatário' : 'destinatários'} · ${n(m.groups.concelho.length, 'meio', 'meios')} de ${esc(m.conc.name)} · ${n(m.groups.distrito.length, 'meio', 'meios')} do distrito de ${esc(m.dist)} · ${n(m.groups.nacional.length, 'nacional', 'nacionais')}${out ? `<div class="faint" style="font-size:12.5px;margin-top:4px">Ficam de fora: ${esc(out)}.</div>` : ''}</div>`;
+    },
+    validate: v => prMatch(vOf(v)).list.length ? null : 'Com estas escolhas não há ninguém com email. Acrescenta meios ou alarga a escolha.',
+    onSubmit: async v => {
+      const m = prMatch(vOf(v)), show = shows.find(x => x.id === v.tour_show_id);
+      const summary = [label(PR_TYPE, v.press_kind), m.conc ? `${m.conc.name} (${m.dist})` : '', [v.inc_concelho && 'concelho', v.inc_distrito && 'distrito', v.inc_nacional && `nacionais${v.theme ? ' de ' + v.theme : ''}`].filter(Boolean).join(' + ')].filter(Boolean).join(' · ');
+      const { data: c, error } = await sb.from('outreach_campaigns').insert({
+        name: v.name, kind: 'imprensa', press_kind: v.press_kind, project_id: v.project_id || null, tour_show_id: v.tour_show_id || null, press_concelho_id: m.conc?.id || null,
+        subject: v.press_kind === 'promocao' ? `Pedido de divulgação · ${v.name}` : `Comunicado de imprensa · ${v.name}`, body: prDefaultBody(v.press_kind, show),
+        followup_enabled: false, include_optout: true, filters: { summary },
+      }).select().single();
+      if(error) throw error;
+      try{
+        for(let i = 0; i < m.list.length; i += 500){
+          const { error: e2 } = await sb.from('outreach_recipients').insert(m.list.slice(i, i + 500).map((r, j) => ({ ...r, campaign_id: c.id, position: i + j })));
+          if(e2) throw e2;
+        }
+      }catch(e){ await sb.from('outreach_campaigns').delete().eq('id', c.id); throw e; }
+      oc.list = [c, ...(oc.list || [])]; delete oc.recips[c.id];
+      location.hash = '#/envio/' + c.id;
+      toast(`Envio criado com ${m.list.length} destinatário${m.list.length === 1 ? '' : 's'}. Junta os ficheiros e escreve o email.`);
+      setTimeout(() => ocEditor(c), 300);
+    },
+  });
+}
+
+/* ---------- formulários: meio, contacto, clipping ---------- */
+function prOutletForm(o){
+  openForm({
+    title: o ? `Meio · ${o.name}` : 'Novo meio', submitLabel: 'Guardar',
+    values: o ? { ...o, themes_txt: (o.themes || []).join(', ') } : { kind: 'imprensa', reach: 'local' },
+    fields: [
+      { name: 'name', label: 'Nome do meio', required: true, placeholder: 'Ex.: Jornal da Póvoa, Rádio Mais, Agenda Cultural de Barcelos' },
+      { name: 'kind', label: 'Tipo', type: 'select', options: PR_KIND, half: true },
+      { name: 'reach', label: 'Alcance', type: 'select', options: PR_REACH, half: true },
+      { name: 'concelho_id', label: 'Concelho', type: 'select', empty: '—', options: prConcOpts(), showIf: v => v.reach === 'local', hint: 'Os meios locais aparecem nos envios desse concelho e dos concelhos do mesmo distrito.' },
+      { name: 'distrito', label: 'Distrito', type: 'select', empty: '—', options: prDistritos().map(d => [d, d]), showIf: v => v.reach === 'regional', hint: 'Os meios regionais aparecem nos envios de qualquer concelho do distrito.' },
+      { name: 'themes_txt', label: 'Temas (separados por vírgulas)', placeholder: PR_THEMES.slice(0, 4).join(', '), hint: 'Usado sobretudo nos meios nacionais: um envio de comédia só junta os nacionais com Comédia (ou sem tema).' },
+      { name: 'email', label: 'Email geral (redação)', type: 'email', half: true, hint: 'Só é usado se o meio não tiver contactos com email.' },
+      { name: 'phone', label: 'Telefone', half: true },
+      { name: 'website', label: 'Site', placeholder: 'https://' },
+      { name: 'notes', label: 'Notas', type: 'textarea' },
+    ],
+    validate: v => v.reach === 'local' && !v.concelho_id ? 'Escolhe o concelho deste meio local.' : v.reach === 'regional' && !v.distrito ? 'Escolhe o distrito deste meio regional.' : null,
+    onSubmit: async v => {
+      const row = { name: v.name, kind: v.kind, reach: v.reach, concelho_id: v.reach === 'local' ? Number(v.concelho_id) : null, distrito: v.reach === 'regional' ? v.distrito : v.reach === 'local' ? prConc(v.concelho_id)?.distrito || null : null,
+        themes: String(v.themes_txt || '').split(',').map(t => t.trim()).filter(Boolean), email: v.email || null, phone: v.phone || null, website: v.website || null, notes: v.notes || null };
+      await prSave('press_outlets', row, o?.id); render();
+    },
+    onDelete: o ? async () => { await prDel('press_outlets', o.id); render(); } : null,
+    deleteConfirm: o ? `Elimina o meio e os ${prContactsOf(o.id).length} contactos dele. Os envios já feitos não mudam. Carrega de novo para confirmar.` : '',
+    okMsg: o ? 'Meio guardado.' : 'Meio criado.',
+  });
+}
+function prContactForm(ct, outletId, prefill){
+  const sugg = prefill?.sugg;
+  openForm({
+    title: ct ? `Contacto · ${ct.name || ct.email}` : sugg ? 'Adicionar contacto sugerido' : 'Novo contacto de imprensa', submitLabel: 'Guardar',
+    intro: sugg ? `Tirado dos teus emails: ${sugg.n_emails} email${sugg.n_emails === 1 ? '' : 's'} enviado${sugg.n_emails === 1 ? '' : 's'}${sugg.last_subject ? `, o último «${esc(sugg.last_subject)}»` : ''}. Escolhe o meio (ou cria um novo).` : '',
+    values: ct ? { ...ct, active: ct.active !== false } : { outlet_id: outletId || '', active: true, new_kind: 'imprensa', new_reach: 'local', ...(prefill || {}) },
+    fields: [
+      { name: 'outlet_id', label: 'Meio', type: 'select', empty: ct ? undefined : '+ Novo meio', options: pr.outlets.map(o => [o.id, `${o.name} · ${prWhere(o)}`]) },
+      ...(ct ? [] : [
+        { name: 'new_name', label: 'Nome do meio novo', showIf: v => !v.outlet_id, placeholder: 'Ex.: Jornal de Barcelos' },
+        { name: 'new_kind', label: 'Tipo', type: 'select', options: PR_KIND, half: true, showIf: v => !v.outlet_id },
+        { name: 'new_reach', label: 'Alcance', type: 'select', options: PR_REACH, half: true, showIf: v => !v.outlet_id },
+        { name: 'new_concelho', label: 'Concelho', type: 'select', empty: '—', options: prConcOpts(), showIf: v => !v.outlet_id && v.new_reach === 'local' },
+        { name: 'new_distrito', label: 'Distrito', type: 'select', empty: '—', options: prDistritos().map(d => [d, d]), showIf: v => !v.outlet_id && v.new_reach === 'regional' },
+      ]),
+      { name: 'name', label: 'Nome', half: true },
+      { name: 'role', label: 'Cargo / secção', half: true, placeholder: 'Ex.: Jornalista · Cultura' },
+      { name: 'email', label: 'Email', type: 'email', half: true },
+      { name: 'phone', label: 'Telefone', half: true },
+      { name: 'notes', label: 'Notas', type: 'textarea' },
+      { name: 'active', label: 'Recebe envios', type: 'checkbox' },
+    ],
+    validate: v => {
+      if(!v.outlet_id && !ct && !v.new_name) return 'Escolhe o meio ou escreve o nome do meio novo.';
+      if(!v.outlet_id && !ct && v.new_reach === 'local' && !v.new_concelho) return 'Escolhe o concelho do meio novo.';
+      if(!v.outlet_id && !ct && v.new_reach === 'regional' && !v.new_distrito) return 'Escolhe o distrito do meio novo.';
+      if(!v.email && !v.phone) return 'Indica pelo menos o email ou o telefone.';
+      if(v.email && !EMAIL_RE.test(v.email)) return 'O email não parece válido.';
+      const dup = v.email && pr.contacts.find(x => x.id !== ct?.id && norm(x.email) === norm(v.email));
+      return dup ? `Este email já existe na base (${dup.name || dup.email} · ${prOutlet(dup.outlet_id)?.name || ''}).` : null;
+    },
+    onSubmit: async v => {
+      let outlet = v.outlet_id;
+      if(!outlet && !ct){
+        const ex = pr.outlets.find(o => norm(o.name) === norm(v.new_name) && (v.new_reach !== 'local' || o.concelho_id === Number(v.new_concelho)));
+        outlet = ex ? ex.id : (await prSave('press_outlets', { name: v.new_name, kind: v.new_kind, reach: v.new_reach, concelho_id: v.new_reach === 'local' ? Number(v.new_concelho) : null,
+          distrito: v.new_reach === 'regional' ? v.new_distrito : v.new_reach === 'local' ? prConc(v.new_concelho)?.distrito || null : null })).id;
+      }
+      await prSave('press_contacts', { outlet_id: outlet || ct.outlet_id, name: v.name || null, role: v.role || null, email: v.email ? v.email.trim().toLowerCase() : null, phone: v.phone || null, notes: v.notes || null, active: !!v.active, ...(sugg ? { source: 'emails' } : {}) }, ct?.id);
+      if(sugg){ await sb.from('press_contact_suggestions').update({ status: 'aceite' }).eq('id', sugg.id); pr.sugg = pr.sugg.filter(x => x.id !== sugg.id); }
+      render();
+    },
+    onDelete: ct ? async () => { await prDel('press_contacts', ct.id); render(); } : null,
+    okMsg: ct ? 'Contacto guardado.' : 'Contacto adicionado.',
+  });
+}
+function prClipForm(x, preset){
+  const camps = prCamps();
+  openForm({
+    title: x ? 'Publicação' : 'Registar publicação', submitLabel: 'Guardar',
+    intro: x ? '' : 'Regista o que saiu: um artigo, uma entrevista, uma passagem na rádio, a agenda. Depois de guardar podes anexar o print.',
+    values: x ? { ...x } : { published_at: todayISO(), kind: 'artigo', ...(preset || {}) },
+    fields: [
+      { name: 'outlet_id', label: 'Meio', type: 'select', empty: '—', options: pr.outlets.map(o => [o.id, `${o.name} · ${prWhere(o)}`]), half: true },
+      { name: 'published_at', label: 'Data', type: 'date', half: true },
+      { name: 'title', label: 'Título', required: true, placeholder: 'Ex.: Rúben Branco traz a Vistoria à Póvoa' },
+      { name: 'url', label: 'Link', placeholder: 'https://' },
+      { name: 'kind', label: 'Tipo', type: 'select', options: PR_CLIP_KIND, half: true },
+      { name: 'campaign_id', label: 'Envio', type: 'select', empty: '—', options: camps.map(c => [c.id, c.name]), half: true },
+      { name: 'notes', label: 'Notas', type: 'textarea', placeholder: 'Ex.: página 12, edição impressa; 2 minutos no programa da manhã' },
+    ],
+    onSubmit: async v => {
+      const c = camps.find(k => k.id === v.campaign_id);
+      const row = { ...v, outlet_id: v.outlet_id || null, campaign_id: v.campaign_id || null, recipient_id: x?.recipient_id || preset?.recipient_id || null, project_id: c?.project_id || x?.project_id || null, tour_show_id: c?.tour_show_id || x?.tour_show_id || null };
+      await prSave('press_clippings', row, x?.id); render();
+    },
+    onDelete: x ? async () => { if(x.file_path) await sb.storage.from('press').remove([x.file_path]); await prDel('press_clippings', x.id); render(); } : null,
+    okMsg: 'Publicação registada.',
+  });
+}
+
+/* ---------- importar uma lista (CSV ou Excel) ---------- */
+let prXlsx = null;
+async function prReadRows(file){
+  if(/\.(xlsx|xls)$/i.test(file.name)){
+    if(!prXlsx) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = () => ko(new Error('Não foi possível abrir o Excel. Grava como CSV e tenta de novo.')); document.head.append(s); });
+    prXlsx = window.XLSX;
+    const wb = prXlsx.read(await file.arrayBuffer(), { type: 'array' });
+    return prXlsx.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+  }
+  const txt = await file.text(), sep = (txt.split('\n')[0].match(/;/g) || []).length >= (txt.split('\n')[0].match(/,/g) || []).length ? ';' : txt.includes('\t') ? '\t' : ',';
+  return txt.replace(/^﻿/, '').split(/\r?\n/).filter(l => l.trim()).map(l => { const out = []; let cur = '', q = false;
+    for(const ch of l){ if(ch === '"') q = !q; else if(ch === sep && !q){ out.push(cur); cur = ''; } else cur += ch; } out.push(cur); return out.map(s => s.trim()); });
+}
+const PR_COLS = { outlet: /^(meio|órg[aã]o|orgao|media|publica[cç][aã]o|jornal|r[aá]dio)/i, kind: /^tipo/i, reach: /^(alcance|[aâ]mbito)/i, concelho: /^(concelho|munic[ií]pio|localidade|cidade)/i,
+  distrito: /^(distrito|regi[aã]o)/i, name: /^(nome|jornalista|contacto|pessoa)/i, role: /^(cargo|sec[cç][aã]o|fun[cç][aã]o)/i, email: /e-?mail/i, phone: /^(telefone|telem[oó]vel|tel)/i, themes: /^(tema|temas|[aá]rea)/i, website: /^(site|website|url)/i };
+function prMapRows(rows){
+  const head = (rows[0] || []).map(h => String(h || '').trim()), idx = {};
+  head.forEach((h, i) => { for(const [k, re] of Object.entries(PR_COLS)) if(idx[k] == null && re.test(h)) idx[k] = i; });
+  const g = (r, k) => idx[k] == null ? '' : String(r[idx[k]] ?? '').trim();
+  const kindOf = s => { const n = norm(s); return /radio/.test(n) ? 'radio' : /tv|televis/.test(n) ? 'tv' : /online|digital|site|web/.test(n) ? 'online' : /agenda/.test(n) ? 'agenda' : 'imprensa'; };
+  const reachOf = (s, conc, dist) => { const n = norm(s); return /nacion/.test(n) ? 'nacional' : /region|distrit/.test(n) ? 'regional' : conc ? 'local' : dist ? 'regional' : 'nacional'; };
+  return { idx, items: rows.slice(1).map(r => {
+    const conc = prConcFromCity(g(r, 'concelho')), dist = conc?.distrito || prDistritos().find(d => norm(d) === norm(g(r, 'distrito'))) || '';
+    return { outlet: g(r, 'outlet'), kind: kindOf(g(r, 'kind') || g(r, 'outlet')), reach: reachOf(g(r, 'reach'), conc, dist), concelho_id: conc?.id || null, distrito: dist || null, name: g(r, 'name'), role: g(r, 'role'),
+      email: g(r, 'email').toLowerCase(), phone: g(r, 'phone'), themes: g(r, 'themes').split(/[,;/]/).map(t => t.trim()).filter(Boolean), website: g(r, 'website'), concelhoTxt: g(r, 'concelho') };
+  }).filter(x => x.outlet || x.email) };
+}
+async function prImport(file){
+  await prLoad();
+  const rows = await prReadRows(file), { idx, items } = prMapRows(rows);
+  if(idx.outlet == null && idx.email == null) throw new Error('Não encontrei as colunas. A primeira linha tem de ter os títulos, por exemplo: Meio, Tipo, Alcance, Concelho, Distrito, Nome, Cargo, Email, Telefone, Temas.');
+  const known = new Set(pr.contacts.map(c => norm(c.email)).filter(Boolean)), seen = new Set();
+  const fresh = items.filter(x => !x.email || (!known.has(x.email) && !seen.has(x.email) && seen.add(x.email)));
+  const noConc = items.filter(x => x.reach === 'local' && !x.concelho_id && x.concelhoTxt).map(x => x.concelhoTxt);
+  const newOutlets = new Set(fresh.filter(x => x.outlet && !pr.outlets.some(o => norm(o.name) === norm(x.outlet))).map(x => norm(x.outlet)));
+  openForm({
+    title: `Importar · ${file.name}`, submitLabel: `Importar ${fresh.length}`,
+    intro: `<b>${items.length}</b> linhas · <b>${fresh.length}</b> para importar · <b>${newOutlets.size}</b> meios novos · ${items.length - fresh.length} com email que já existe (ficam como estão).${noConc.length ? `<br>Concelho não reconhecido em ${noConc.length} linha(s) (ex.: ${esc([...new Set(noConc)].slice(0, 3).join(', '))}): esses meios entram como nacionais ou regionais. Podes corrigi-los depois.` : ''}`,
+    values: {}, fields: [],
+    onSubmit: async () => {
+      let nO = 0, nC = 0;
+      for(const x of fresh){
+        let o = x.outlet ? pr.outlets.find(k => norm(k.name) === norm(x.outlet) && (x.reach !== 'local' || k.concelho_id === x.concelho_id)) : null;
+        if(!o && x.outlet){ o = await prSave('press_outlets', { name: x.outlet, kind: x.kind, reach: x.reach, concelho_id: x.reach === 'local' ? x.concelho_id : null, distrito: x.distrito, themes: x.themes, website: x.website || null, email: !x.name && x.email ? x.email : null }); nO++; }
+        if(x.email && (x.name || !o?.email)){ await prSave('press_contacts', { outlet_id: o?.id || null, name: x.name || null, role: x.role || null, email: x.email, phone: x.phone || null, source: 'importado' }); nC++; }
+      }
+      render(); toast(`Importados ${nC} contacto${nC === 1 ? '' : 's'} e ${nO} meio${nO === 1 ? '' : 's'} novo${nO === 1 ? '' : 's'}.`);
+    },
+  });
+}
+
+/* ---------- ficheiros do envio (comunicado, fotografias): links públicos no email ---------- */
+async function prUploadFiles(campId, files){
+  const c = ocById(campId); if(!c) return;
+  const list = [...(c.press_files || [])];
+  toast(`A carregar ${files.length} ficheiro${files.length === 1 ? '' : 's'}…`);
+  for(const f of files){
+    const safe = f.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-');
+    const path = `${campId}/${crypto.randomUUID().slice(0, 8)}-${safe}`;
+    const { error } = await sb.storage.from('press').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
+    if(error) throw error;
+    list.push({ label: f.name.replace(/\.[a-z0-9]{2,5}$/i, ''), name: f.name, path, url: prPublic(path), size: f.size });
+  }
+  const { data, error } = await sb.from('outreach_campaigns').update({ press_files: list }).eq('id', campId).select().single(); if(error) throw error;
+  Object.assign(c, data); render();
+}
+async function prClipFile(clipId, file){
+  const x = pr.clippings.find(k => k.id === clipId); if(!x) return;
+  const safe = file.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-'), path = `clipping/${clipId}-${safe}`;
+  const { error } = await sb.storage.from('press').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: true }); if(error) throw error;
+  await prSave('press_clippings', { file_path: path, file_name: file.name }, clipId); render();
+}
+
+/* ---------- página do envio (partes próprias da imprensa) ---------- */
+function prCampCards(c, all){
+  const files = c.press_files || [], can = ['rascunho', 'pausado'].includes(c.status), clips = pr.clippings.filter(x => x.campaign_id === c.id);
+  const show = (state.tour_shows || []).find(s => s.id === c.tour_show_id), proj = state.projects.find(p => p.id === c.project_id);
+  return `<div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px">
+    <div class="card"><h3>${icon('doc')}Ficheiros para a imprensa ${can ? `<label class="btn sm" style="cursor:pointer;margin-left:auto">${icon('plus')}Carregar<input type="file" multiple hidden data-prfiles="${c.id}"></label>` : ''}</h3>
+      ${files.length ? `<div class="rows">${files.map((f, i) => `<div class="row"><div class="t"><a class="u" href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.label || f.name)}</a><div class="s">${esc(f.name || '')}${f.size ? ` · ${(f.size / 1048576).toFixed(1).replace('.', ',')} MB` : ''}</div></div>
+        ${can ? `<button class="icon-btn" data-act="pr-file-label" data-id="${c.id}" data-i="${i}" title="Mudar o nome que aparece no email">${icon('edit')}</button><button class="icon-btn" data-act="pr-file-del" data-id="${c.id}" data-i="${i}" title="Retirar">✕</button>` : ''}</div>`).join('')}</div>`
+        : '<p class="muted" style="margin:0;font-size:14px">Carrega o comunicado (PDF) e as fotografias em alta resolução. Entram no email como links, no lugar de {ficheiros}, e ninguém recebe anexos pesados.</p>'}
+      ${files.length && !String(c.body || '').includes('{ficheiros}') ? `<div class="note" style="margin-top:10px">O texto do email não tem {ficheiros}: os links não vão aparecer. Edita o email e carrega em "+ Ficheiros".</div>` : ''}
+    </div>
+    <div class="card"><h3>${icon('star')}Clipping <span class="faint" style="font-weight:500">${clips.length}</span><button class="btn sm" data-act="pr-clip-new" data-camp="${c.id}" style="margin-left:auto">${icon('plus')}Registar publicação</button></h3>
+      ${clips.length ? `<div class="rows">${clips.map(x => prClipRow(x, true)).join('')}</div>` : '<p class="muted" style="margin:0;font-size:14px">Quando sair alguma coisa, regista aqui (ou muda o pipeline para "Publicado").</p>'}
+      ${show || proj ? `<div class="faint" style="font-size:12px;margin-top:10px">${show ? `Data da tour: ${esc(fmtShort(show.show_date))} · ${esc(show.city || '')}` : ''}${show && proj ? ' · ' : ''}${proj ? `Projeto: <a class="u" href="#/projeto/${proj.id}">${esc(proj.name)}</a>` : ''}</div>` : ''}
+    </div></div>`;
+}
+function prClipRow(x, compact){
+  const o = prOutlet(x.outlet_id), camp = !compact && x.campaign_id ? ocById(x.campaign_id) : null;
+  return `<div class="row"><div class="t">${x.url ? `<a class="u" href="${esc(x.url)}" target="_blank" rel="noopener"><b>${esc(x.title || 'Sem título')}</b></a>` : `<b>${esc(x.title || 'Sem título')}</b>`}
+    <div class="s">${[x.published_at ? fmtShort(x.published_at) : '', o?.name, label(PR_CLIP_KIND, x.kind), camp ? camp.name : ''].filter(Boolean).map(esc).join(' · ')}${x.file_path ? ` · <a class="u" href="${esc(prPublic(x.file_path))}" target="_blank" rel="noopener">print</a>` : ''}</div></div>
+    <label class="icon-btn" title="${x.file_path ? 'Substituir o print' : 'Anexar print'}" style="cursor:pointer">${icon('folder')}<input type="file" accept="image/*,.pdf" hidden data-prclipfile="${x.id}"></label>
+    <button class="icon-btn" data-act="pr-clip-edit" data-id="${x.id}" title="Editar">${icon('edit')}</button></div>`;
+}
+const prStageSel = r => `<select class="plain prst" data-prstage="${r.id}" title="Pipeline de imprensa" style="margin-top:4px;font-size:12.5px">${PR_STAGE.map(([k, l]) => `<option value="${k}"${(r.press_stage || 'enviado') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+const prMeioCell = r => { const o = prOutlet(r.outlet_id); return o ? `<span class="chip">${esc(label(PR_KIND, o.kind))}</span><div class="faint" style="font-size:11.5px;margin-top:3px">${esc(prWhere(o))}</div>` : '<span class="faint">—</span>'; };
+
+/* ---------- separador ---------- */
+function viewImprensa(){
+  if(!pr.loaded) prLoad().then(() => { if(route().page === 'imprensa') render(); }).catch(e => toast(errMsg(e), 'error'));
+  if(!oc.list) ocLoad().then(() => { if(route().page === 'imprensa') render(); }).catch(e => toast(errMsg(e), 'error'));
+  const head = `<div class="top"><div><h1>Assessoria de Imprensa</h1><div class="sub">Meios por concelho, comunicados e pedidos de promoção, pipeline e clipping.</div></div><span class="sp"></span>
+    <button class="btn primary" data-act="pr-new">${icon('plus')}Novo envio à imprensa</button></div>`;
+  if(!pr.loaded || !oc.list) return head + '<div class="card"><div class="empty">A carregar…</div></div>';
+  const ui = state.ui, tab = ui.prTab || 'envios', camps = prCamps();
+  const tabs = `<div class="bar">${seg('prTab', [['envios', `Envios · ${camps.length}`], ['meios', `Meios e contactos · ${pr.outlets.length}`], ['clipping', `Clipping · ${pr.clippings.length}`], ['sugestoes', `Sugestões dos emails · ${pr.sugg.length}`]])}</div>`;
+  let body = '';
+  if(tab === 'envios'){
+    const st = camps.map(c => ({ c, s: ocStats(c.id), k: oc.counts[c.id] || {} }));
+    body = camps.length ? `<div class="kpis">
+        <div class="kpi"><span>Envios</span><strong>${camps.length}</strong></div>
+        <div class="kpi"><span>Emails enviados</span><strong>${st.reduce((a, x) => a + x.s.sent, 0)}</strong></div>
+        <div class="kpi hl"><span>Responderam</span><strong>${st.reduce((a, x) => a + x.s.replied, 0)}</strong></div>
+        <div class="kpi"><span>Interessados</span><strong>${st.reduce((a, x) => a + (x.k.p_interessado || 0), 0)}</strong></div>
+        <div class="kpi hl"><span>Publicações</span><strong>${pr.clippings.length}</strong></div>
+      </div>
+      <div class="nlgrid">${st.map(({ c, s, k }) => `<a class="nlcard" href="#/envio/${c.id}">
+        <div><h3>${esc(c.name)}</h3><div class="nl-meta">${esc(label(PR_TYPE, c.press_kind || 'comunicado'))}${c.press_concelho_id ? ' · ' + esc(prConcLbl(c.press_concelho_id)) : ''} · ${esc(ocWho(c.owner_id))}</div></div>
+        <div class="nl-rate"><span class="chip ${OC_CHIP[c.status] || ''}">${esc(label(OC_STATUS, c.status))}</span></div>
+        ${ocBar(s)}
+        <div class="nl-meta">${s.sent} de ${s.total} enviado${s.sent === 1 ? '' : 's'}${s.sent ? ` · <b>${s.replied}</b> resposta${s.replied === 1 ? '' : 's'} · <b>${k.p_interessado || 0}</b> interessado${(k.p_interessado || 0) === 1 ? '' : 's'} · <b>${pr.clippings.filter(x => x.campaign_id === c.id).length}</b> publicaç${pr.clippings.filter(x => x.campaign_id === c.id).length === 1 ? 'ão' : 'ões'}` : ''}</div>
+      </a>`).join('')}</div>`
+      : `<div class="card"><div class="empty">Ainda sem envios à imprensa. ${pr.outlets.length ? 'Carrega em "Novo envio à imprensa".' : 'Começa por juntar os meios: confirma as sugestões tiradas dos teus emails ou importa uma lista em "Meios e contactos".'}</div></div>`;
+    body += `<div class="card" style="margin-top:16px"><h3>Como funciona</h3><ul class="faint" style="font-size:13.5px;margin:0;padding-left:18px;line-height:1.6">
+      <li>Escolhes o concelho do evento e entram os meios desse concelho, os locais e regionais do mesmo distrito e os nacionais (podes filtrar os nacionais por tema).</li>
+      <li>Os emails saem da tua caixa Zoho, um de cada vez, como nos envios comerciais: aberturas, cliques, respostas e pedidos de saída são registados sozinhos.</li>
+      <li>O comunicado e as fotografias vão como links ({ficheiros}), sem anexos pesados.</li>
+      <li>Quem responde passa a "Respondeu" no pipeline (não cria oportunidade no CRM). Depois marcas "Interessado / agendado" e "Publicado", e registas o clipping.</li>
+    </ul></div>`;
+  }
+  if(tab === 'meios'){
+    const q = norm(ui.prQ), dist = ui.prDist || '', kind = ui.prKind || '', reach = ui.prReach || '';
+    let outs = pr.outlets.filter(o => (!dist || prDistOf(o) === dist || o.reach === 'nacional' && dist === '_nac') && (!kind || o.kind === kind) && (!reach || o.reach === reach));
+    if(dist === '_nac') outs = pr.outlets.filter(o => o.reach === 'nacional' && (!kind || o.kind === kind));
+    if(q) outs = outs.filter(o => norm(`${o.name} ${prWhere(o)} ${(o.themes || []).join(' ')} ${prContactsOf(o.id).map(c => `${c.name || ''} ${c.email || ''}`).join(' ')}`).includes(q));
+    const sel = (k, opts, all) => `<select class="plain" data-uisel="${k}"><option value="">${all}</option>${opts.map(([v, l]) => `<option value="${esc(v)}"${ui[k] === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    body = `<div class="bar" style="flex-wrap:wrap;gap:8px">
+        ${sel('prDist', [['_nac', 'Só nacionais'], ...prDistritos().map(d => [d, d])], 'Todos os distritos')}${sel('prKind', PR_KIND, 'Todos os tipos')}${sel('prReach', PR_REACH, 'Qualquer alcance')}
+        <label class="search">${icon('search')}<input id="prQ" data-ui="prQ" placeholder="Meio, concelho, jornalista ou email" value="${esc(ui.prQ || '')}"></label><span class="sp"></span>
+        <label class="btn sm ghost" style="cursor:pointer" title="CSV ou Excel com títulos na 1.ª linha: Meio, Tipo, Alcance, Concelho, Distrito, Nome, Cargo, Email, Telefone, Temas">${icon('download')}Importar lista<input type="file" accept=".csv,.txt,.xlsx,.xls" hidden data-primport></label>
+        <button class="btn sm" data-act="pr-contact-new">${icon('plus')}Contacto</button><button class="btn sm primary" data-act="pr-outlet-new">${icon('plus')}Meio</button></div>
+      ${outs.length ? `<div class="nltbl-wrap"><table class="nltbl"><thead><tr><th>Meio</th><th>Tipo</th><th>Onde</th><th>Contactos</th><th></th></tr></thead><tbody>
+        ${outs.slice(0, 400).map(o => { const cts = prContactsOf(o.id);
+          return `<tr><td class="c-who who"><strong>${esc(o.name)}</strong><div>${[(o.themes || []).join(', '), o.email, o.website].filter(Boolean).map(esc).join(' · ')}</div></td>
+          <td data-label="Tipo"><span class="chip">${esc(label(PR_KIND, o.kind))}</span></td><td data-label="Onde">${esc(prWhere(o))}<div class="faint" style="font-size:11.5px">${esc(label(PR_REACH, o.reach))}</div></td>
+          <td data-label="Contactos">${cts.length ? cts.map(c => `<div style="font-size:13px;margin-bottom:3px${c.active === false ? ';opacity:.5' : ''}"><button class="link u" data-act="pr-contact-edit" data-id="${c.id}">${esc(c.name || c.email || c.phone)}</button>${c.role ? ` <span class="faint">· ${esc(c.role)}</span>` : ''}${c.name && c.email ? `<div class="faint" style="font-size:11.5px">${esc(c.email)}</div>` : ''}</div>`).join('') : '<span class="faint">—</span>'}</td>
+          <td class="c-edit"><button class="btn sm ghost" data-act="pr-contact-new" data-outlet="${o.id}">${icon('plus')}Contacto</button><button class="icon-btn" data-act="pr-outlet-edit" data-id="${o.id}" title="Editar meio">${icon('edit')}</button></td></tr>`; }).join('')}
+      </tbody></table></div>${outs.length > 400 ? `<div class="faint" style="margin-top:8px;font-size:12px">A mostrar 400 de ${outs.length}. Usa os filtros.</div>` : ''}`
+      : `<div class="card"><div class="empty">${pr.outlets.length ? 'Nenhum meio com estes filtros.' : 'Ainda sem meios. Confirma as sugestões tiradas dos teus emails, importa uma lista (CSV ou Excel) ou acrescenta um a um.'}</div></div>`}
+      <div class="faint" style="font-size:12px;margin-top:10px">${pr.contacts.length} contactos em ${pr.outlets.length} meios. Locais: entram nos envios do concelho e do distrito. Regionais: em todos os concelhos do distrito. Nacionais: em todos os envios (filtráveis por tema).</div>`;
+  }
+  if(tab === 'clipping'){
+    const f = ui.prClipCamp || '', list = pr.clippings.filter(x => !f || x.campaign_id === f);
+    body = `<div class="bar" style="flex-wrap:wrap;gap:8px"><select class="plain" data-uisel="prClipCamp"><option value="">Todos os envios</option>${camps.map(c => `<option value="${c.id}"${f === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select><span class="sp"></span>
+        ${list.length ? `<button class="btn sm ghost" data-act="pr-clip-export">${icon('download')}Exportar (CSV)</button><button class="btn sm ghost" data-act="pr-clip-report">${icon('doc')}Relatório</button>` : ''}
+        <button class="btn sm primary" data-act="pr-clip-new" data-camp="${esc(f)}">${icon('plus')}Registar publicação</button></div>
+      ${list.length ? `<div class="card"><div class="rows">${list.map(x => prClipRow(x)).join('')}</div></div>` : '<div class="card"><div class="empty">Ainda sem publicações registadas.</div></div>'}`;
+  }
+  if(tab === 'sugestoes'){
+    body = `<p class="muted" style="font-size:13.5px;margin:0 0 10px">Pessoas a quem já enviaste comunicados ou pedidos de divulgação, encontradas nas caixas de email da Are&amp;Be. Confirma cada uma: escolhe o meio (ou cria-o) e entra na base. As que não forem imprensa, ignora.</p>
+      ${pr.sugg.length ? `<div class="nltbl-wrap"><table class="nltbl"><thead><tr><th>Contacto</th><th>Meio provável</th><th>Emails</th><th></th></tr></thead><tbody>
+        ${pr.sugg.slice(0, 300).map(s => `<tr><td class="c-who who"><strong>${esc(s.name || s.email)}</strong><div>${esc(s.name ? s.email : '')}</div></td>
+          <td data-label="Meio provável">${esc(s.guess_outlet || s.domain || '—')}</td>
+          <td data-label="Emails">${s.n_emails} · último ${s.last_sent_at ? esc(fmtShort(String(s.last_sent_at).slice(0, 10))) : '—'}<div class="faint" style="font-size:11.5px;max-width:320px">${esc(s.last_subject || '')}</div></td>
+          <td class="c-edit"><button class="btn sm primary" data-act="pr-sugg-add" data-id="${s.id}">Adicionar</button><button class="btn sm ghost" data-act="pr-sugg-skip" data-id="${s.id}">Ignorar</button></td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="card"><div class="empty">Sem sugestões por confirmar.</div></div>'}`;
+  }
+  return head + tabs + body;
+}
+function prClipExport(list){
+  const rows = list.map(x => [x.published_at || '', prOutlet(x.outlet_id)?.name || '', label(PR_KIND, prOutlet(x.outlet_id)?.kind) || '', x.title || '', label(PR_CLIP_KIND, x.kind), x.url || '', ocById(x.campaign_id)?.name || '', x.notes || '']);
+  const csv = [['Data', 'Meio', 'Tipo de meio', 'Título', 'Tipo', 'Link', 'Envio', 'Notas'], ...rows].map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  downloadBlob(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), 'clipping.csv');
+}
+function prClipReport(list, title){
+  const w = window.open('', '_blank'); if(!w) return toast('O navegador bloqueou a janela. Permite janelas para esta página.', 'error');
+  const by = list.slice().sort((a, b) => String(a.published_at || '').localeCompare(String(b.published_at || '')));
+  w.document.write(`<!doctype html><html lang="pt"><head><meta charset="utf-8"><title>Clipping · ${esc(title)}</title><style>body{font-family:Arial,Helvetica,sans-serif;color:#111;max-width:820px;margin:32px auto;padding:0 20px}h1{font-size:22px;margin:0 0 4px}.s{color:#666;font-size:13px;margin-bottom:22px}
+    .it{border-top:1px solid #ddd;padding:12px 0;display:grid;grid-template-columns:96px 1fr;gap:14px}.it img{width:96px;height:96px;object-fit:cover;border-radius:6px;border:1px solid #ddd}.d{font-size:12px;color:#666}a{color:#1a5fb4}@media print{a{color:#111}}</style></head><body>
+    <h1>Clipping · ${esc(title)}</h1><div class="s">${by.length} publicaç${by.length === 1 ? 'ão' : 'ões'} · Are&amp;Be · ${esc(new Date().toLocaleDateString('pt-PT'))}</div>
+    ${by.map(x => { const o = prOutlet(x.outlet_id), img = x.file_path && /\.(png|jpe?g|webp|gif)$/i.test(x.file_path) ? prPublic(x.file_path) : '';
+      return `<div class="it">${img ? `<img src="${esc(img)}" alt="">` : '<div></div>'}<div><b>${esc(x.title || '')}</b><div class="d">${[x.published_at ? new Date(x.published_at + 'T12:00:00').toLocaleDateString('pt-PT') : '', o?.name, label(PR_CLIP_KIND, x.kind)].filter(Boolean).map(esc).join(' · ')}</div>
+        ${x.url ? `<div style="font-size:13px;margin-top:4px"><a href="${esc(x.url)}">${esc(x.url)}</a></div>` : ''}${x.file_path && !img ? `<div style="font-size:13px;margin-top:4px"><a href="${esc(prPublic(x.file_path))}">Ver ficheiro</a></div>` : ''}${x.notes ? `<div style="font-size:13px;margin-top:4px">${esc(x.notes)}</div>` : ''}</div></div>`; }).join('')}
+    <script>setTimeout(function(){ window.print(); }, 400);<\/script></body></html>`);
+  w.document.close();
+}
+const PR_ACTIONS = {
+  'pr-new': () => prNewForm(),
+  'pr-outlet-new': () => prOutletForm(null),
+  'pr-outlet-edit': d => { const o = prOutlet(d.id); if(o) prOutletForm(o); },
+  'pr-contact-new': d => prContactForm(null, d.outlet || ''),
+  'pr-contact-edit': d => { const c = pr.contacts.find(x => x.id === d.id); if(c) prContactForm(c); },
+  'pr-sugg-add': d => { const s = pr.sugg.find(x => x.id === d.id); if(!s) return;
+    const ex = s.guess_outlet && pr.outlets.find(o => norm(o.name) === norm(s.guess_outlet));
+    prContactForm(null, ex?.id || '', { sugg: s, name: s.name || '', email: s.email, new_name: ex ? '' : (s.guess_outlet || '') }); },
+  'pr-sugg-skip': d => act(async () => { const { error } = await sb.from('press_contact_suggestions').update({ status: 'ignorado' }).eq('id', d.id); if(error) throw error; pr.sugg = pr.sugg.filter(x => x.id !== d.id); render(); }),
+  'pr-clip-new': d => prClipForm(null, d.camp ? { campaign_id: d.camp } : null),
+  'pr-clip-edit': d => { const x = pr.clippings.find(k => k.id === d.id); if(x) prClipForm(x); },
+  'pr-clip-export': () => prClipExport(pr.clippings.filter(x => !state.ui.prClipCamp || x.campaign_id === state.ui.prClipCamp)),
+  'pr-clip-report': () => { const f = state.ui.prClipCamp; prClipReport(pr.clippings.filter(x => !f || x.campaign_id === f), f ? (ocById(f)?.name || 'Envio') : 'Assessoria de Imprensa'); },
+  'pr-file-del': d => { const c = ocById(d.id); if(!c) return; const list = [...(c.press_files || [])], f = list.splice(Number(d.i), 1)[0];
+    act(async () => { const { data, error } = await sb.from('outreach_campaigns').update({ press_files: list }).eq('id', c.id).select().single(); if(error) throw error; Object.assign(c, data); if(f?.path) await sb.storage.from('press').remove([f.path]); render(); }, 'Ficheiro retirado.'); },
+  'pr-file-label': d => { const c = ocById(d.id); if(!c) return; const list = [...(c.press_files || [])], f = list[Number(d.i)]; if(!f) return;
+    openForm({ title: 'Nome no email', values: { label: f.label || f.name }, fields: [{ name: 'label', label: 'Texto do link', required: true, placeholder: 'Ex.: Comunicado de imprensa (PDF)' }],
+      onSubmit: async v => { list[Number(d.i)] = { ...f, label: v.label }; const { data, error } = await sb.from('outreach_campaigns').update({ press_files: list }).eq('id', c.id).select().single(); if(error) throw error; Object.assign(c, data); render(); } }); },
+};
+
 /* ---------- texto do email (o mesmo que a função envia) ---------- */
 function ocFill(s, r, c){
   const sender = state.profiles.find(p => p.id === c.owner_id)?.full_name || me.full_name || '';
-  const v = { nome: r?.first_name || '', empresa: r?.company || '', assinatura: `${sender}${NL}Are&Be` };
+  const v = { nome: r?.first_name || '', empresa: r?.company || '', ficheiros: prFilesMd(c), assinatura: `${sender}${NL}Are&Be` };
   return String(s || '').replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m).replace(/Olá ,/g, 'Olá,').replace(/Caro\(a\) ,/g, 'Caro(a),').replace(/ ,/g, ',');
 }
 const ocPreviewText = (c, r) => ocFill(c.body, r, c) + (c.include_optout ? `${NL}${NL}${OC_OPTOUT}` : '');
@@ -6613,7 +7090,7 @@ const ocSigOf = uid => String(state.profiles.find(p => p.id === uid)?.mail_signa
 function ocPreviewHTML(c, r){
   const sig = ocSigOf(c.owner_id), MARK = '\u0001ASS\u0001';
   const sender = state.profiles.find(p => p.id === c.owner_id)?.full_name || '';
-  const v = { nome: r?.first_name || '', empresa: r?.company || '', assinatura: sig ? MARK : `${sender}${NL}Are&Be` };
+  const v = { nome: r?.first_name || '', empresa: r?.company || '', ficheiros: prFilesMd(c) || (c.kind === 'imprensa' ? '(os ficheiros que carregares aparecem aqui)' : ''), assinatura: sig ? MARK : `${sender}${NL}Are&Be` };
   let body = String(c.body || '').replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m).replace(/Olá ,/g, 'Olá,').replace(/ ,/g, ',');
   let h = htmlOfMd(body);
   if(sig) h = h.replace(new RegExp(`<span[^>]*>${MARK}</span>`, 'g'), `</div><div>${sig}</div><div style="${MAIL_TXT}">`).split(MARK).join(sig);
@@ -6760,7 +7237,7 @@ function ocEditor(c){
       <div class="f"><label>Mensagem <i>*</i></label><textarea data-v="body" rows="12" style="min-height:260px">${esc(V.body)}</textarea>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
           <button type="button" class="btn sm ghost" data-bold title="Destacar o texto selecionado"><b>N</b> Negrito</button>
-          <button type="button" class="btn sm ghost" data-ins="{nome}">+ Nome</button><button type="button" class="btn sm ghost" data-ins="{empresa}">+ Entidade</button><button type="button" class="btn sm ghost" data-ins="{assinatura}">+ Assinatura</button><button type="button" class="btn sm ghost" data-ins="[texto do link](https://)">+ Link numa palavra</button>
+          <button type="button" class="btn sm ghost" data-ins="{nome}">+ Nome</button><button type="button" class="btn sm ghost" data-ins="{empresa}">+ Entidade</button>${c.kind === 'imprensa' ? '<button type="button" class="btn sm ghost" data-ins="{ficheiros}">+ Ficheiros</button>' : ''}<button type="button" class="btn sm ghost" data-ins="{assinatura}">+ Assinatura</button><button type="button" class="btn sm ghost" data-ins="[texto do link](https://)">+ Link numa palavra</button>
         </div>
         <span class="hint">Seleciona palavras e carrega em Negrito (fica **assim**). {nome} é o primeiro nome de cada pessoa (se não houver nome, "Olá {nome}," fica "Olá,"). Os links ficam numa palavra com [texto](https://…). O email sai em Arial 10, preto, como os outros emails da plataforma.</span></div>
       <div class="f chk"><input type="checkbox" class="check" id="oc_optout" data-optout ${V.include_optout ? 'checked' : ''}><label for="oc_optout">Acrescentar depois da assinatura, pequeno e a cinza: “${esc(OC_OPTOUT)}”</label></div>
@@ -6898,6 +7375,11 @@ async function ocRecipPatch(ids, patch){
   render();
 }
 function ocExport(c){
+  if(c.kind === 'imprensa'){
+    const rows = (oc.recips[c.id] || []).map(r => { const o = prOutlet(r.outlet_id); return [r.name || '', r.email, o?.name || r.company || '', o ? label(PR_KIND, o.kind) : '', o ? prWhere(o) : '', label(OR_STATUS, r.status), r.status === 'enviado' ? label(PR_STAGE, r.press_stage || 'enviado') : '', r.sent_at ? new Date(r.sent_at).toLocaleString('pt-PT') : '', r.error || '']; });
+    const csv = [['Nome', 'Email', 'Meio', 'Tipo', 'Onde', 'Estado', 'Pipeline', 'Enviado em', 'Erro'], ...rows].map(l => l.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    return downloadBlob(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }), `${c.name.replace(/[\\/:*?"<>|]+/g, '-')}.csv`);
+  }
   const rows = (oc.recips[c.id] || []).map(r => [r.name || '', r.email, r.company || '', r.icp || '', label(OR_STATUS, r.status), r.sent_at ? new Date(r.sent_at).toLocaleString('pt-PT') : '', r.error || '']);
   const csv = [['Nome', 'Email', 'Entidade', 'ICP', 'Estado', 'Enviado em', 'Erro'], ...rows].map(l => l.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n');
   downloadBlob(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `${c.name.replace(/[\\/:*?"<>|]+/g, '-')}.csv`);
@@ -6912,6 +7394,7 @@ const OC_ACTIONS = {
   },
   'oc-r-replied': d => act(async () => {
     const r = (oc.recips[state.ocOpen] || []).find(x => x.id === d.id); if(!r) return;
+    if(ocById(state.ocOpen)?.kind === 'imprensa'){ await ocRecipPatch([r.id], { outcome: 'respondeu', replied_at: new Date().toISOString(), press_stage: ['interessado', 'publicado'].includes(r.press_stage) ? r.press_stage : 'respondeu' }); toast('Marcado como respondeu.'); return; }
     const id = await ocMarkReplied(r);
     if(id) toastLink('Marcado como respondeu. A oportunidade está no CRM em "Em conversa".', `#/oportunidade/${id}`, 'Abrir');
   }),
@@ -11067,7 +11550,7 @@ const ACTIONS = {
     }, 'Contactos eliminados.');
   },
 };
-Object.assign(ACTIONS, OC_ACTIONS, TD_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
+Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, TD_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
 document.addEventListener('click', e => {
   if(e.target.closest('[data-closedlg]')) document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); });
   const el = e.target.closest('[data-act]');
@@ -11087,6 +11570,12 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target;
   if(el.dataset.catrider){ const f = el.files[0]; act(() => catRiderUpload(el.dataset.catrider, f)); el.value = ''; return; }
+  if(el.dataset.prfiles){ const files = [...el.files]; el.value = ''; if(files.length) act(() => prUploadFiles(el.dataset.prfiles, files), 'Ficheiros carregados. Entram no email no lugar de {ficheiros}.'); return; }
+  if(el.dataset.prclipfile){ const f = el.files[0]; el.value = ''; if(f) act(() => prClipFile(el.dataset.prclipfile, f), 'Print anexado.'); return; }
+  if(el.dataset.primport !== undefined){ const f = el.files[0]; el.value = ''; if(f) act(() => prImport(f)); return; }
+  if(el.dataset.prstage){ const r = (oc.recips[state.ocOpen] || []).find(x => x.id === el.dataset.prstage); if(!r) return; const v = el.value;
+    act(async () => { await ocRecipPatch([r.id], { press_stage: v, ...(v === 'respondeu' || v === 'interessado' || v === 'publicado' ? { outcome: r.outcome || 'respondeu', replied_at: r.replied_at || new Date().toISOString() } : {}) });
+      if(v === 'publicado' && !pr.clippings.some(x => x.recipient_id === r.id)) prClipForm(null, { campaign_id: state.ocOpen, outlet_id: r.outlet_id || '', recipient_id: r.id }); }); return; }
   if(el.dataset.catsec){ act(() => catPhotoSection(el.dataset.catsec, el.value), 'Secção da fotografia atualizada.'); return; }
   if(el.dataset.catphotos){ const files = el.files; act(() => catPhotosUpload(el.dataset.catphotos, files), 'Fotografias carregadas.'); el.value = ''; return; }
   if(el.dataset.docupload !== undefined){ const f = el.files[0]; el.value = ''; if(f) act(() => docUpload(f), 'Documento carregado.'); return; }
