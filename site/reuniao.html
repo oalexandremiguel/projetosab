@@ -267,7 +267,7 @@ async function showRequest(token){
   if(conf.durations.includes(r.duration)) S.duration = r.duration;
   if(qs.get('outro') && ['pendente', 'proposto', 'recusado', 'aceite'].includes(r.status)){ S.replaces = token; renderPicker(); return; }
   const first = esc(String(r.name || '').split(/\s+/)[0]);
-  const det = iso => `<dl><dt>Quando</dt><dd>${whenTxt(iso)}</dd><dt>Duração</dt><dd>${r.duration} min</dd>${r.format ? `<dt>Formato</dt><dd>${esc(r.format)}${r.format === 'Presencial' && conf.address ? ` · ${esc(conf.address)}` : ''}</dd>` : ''}${r.video_link && /^https:\/\//i.test(r.video_link) ? `<dt>Videochamada</dt><dd><a href="${esc(r.video_link)}" target="_blank" rel="noopener">Entrar na videochamada</a></dd>` : ''}${r.topic ? `<dt>Assunto</dt><dd>${esc(r.topic)}</dd>` : ''}</dl>`;
+  const det = iso => `<dl><dt>Quando</dt><dd>${whenTxt(iso)}</dd><dt>Duração</dt><dd>${r.duration} min</dd>${r.format ? `<dt>Formato</dt><dd>${esc(r.format)}${r.format === 'Presencial' && (r.location || conf.address) ? ` · ${esc(r.location || conf.address)}` : ''}</dd>` : ''}${r.video_link && /^https:\/\//i.test(r.video_link) ? `<dt>Videochamada</dt><dd><a href="${esc(r.video_link)}" target="_blank" rel="noopener">Entrar na videochamada</a></dd>` : ''}${r.topic ? `<dt>Assunto</dt><dd>${esc(r.topic)}</dd>` : ''}</dl>`;
   const note = r.response_note ? `<p style="margin:14px 0 0"><i>“${esc(r.response_note)}”</i></p>` : '';
   let html = '';
   if(r.status === 'pendente') html = `<span class="badge wait">A aguardar confirmação</span><h1>Olá ${first}, recebemos o seu pedido</h1><p class="lead">Respondemos por email muito em breve. O horário fica reservado para si.</p><div class="card">${det(r.starts_at)}</div>
