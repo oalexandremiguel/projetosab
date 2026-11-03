@@ -12,3 +12,7 @@ http://contacto.areandbe.pt/*            https://contacto.areandbe.pt/:splat  30
 # Envios comerciais: medição de aberturas e cliques (imagem invisível e links do email)
 /t/*  https://frnpnrfmcifsicvggkoz.supabase.co/functions/v1/outreach-track/:splat  200
 /t  https://frnpnrfmcifsicvggkoz.supabase.co/functions/v1/outreach-track  200
+
+# Recrutamento: vagas e candidatura; resposta aos pedidos de proposta
+/recrutamento  /recrutamento.html  200
+/trabalho  /trabalho.html  200

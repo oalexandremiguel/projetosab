@@ -973,6 +973,7 @@ const ICONS = {
   eyeoff:'<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   ticket:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M15 7v10"/>',
+  job:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
   news:'<path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v9a2 2 0 0 1-2 2"/><path d="M7 9h7M7 12h7M7 15h4"/>',
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
@@ -1532,7 +1533,7 @@ function render(){
   if(!document.getElementById('view')) root.innerHTML = shell();
   updateNav(page); updateBell();
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
-                  clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id), imprensa:viewImprensa, concursos:viewConcursos,
+                  clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id), imprensa:viewImprensa, recrutamento:viewRecrutamento, concursos:viewConcursos,
                   marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:viewDocumentacao };
   let fn = views[page] || viewHoje;
   if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
@@ -1574,6 +1575,7 @@ function shell(){
         <a href="#/newsletters" data-p="newsletters">${icon('send')}<span class="lbl">Newsletters</span></a>
         <a href="#/envios" data-p="envios">${icon('mail')}<span class="lbl">Envios comerciais</span></a>
         <a href="#/imprensa" data-p="imprensa">${icon('news')}<span class="lbl">Assessoria de Imprensa</span></a>
+        <a href="#/recrutamento" data-p="recrutamento">${icon('job')}<span class="lbl">Recrutamento</span></a>
         <a href="#/concursos" data-p="concursos">${icon('flag')}<span class="lbl">Concursos públicos</span></a>
         <a href="#/marketing" data-p="marketing">${icon('star')}<span class="lbl">Marketing</span></a>
         <a href="#/documentacao" data-p="documentacao">${icon('book')}<span class="lbl">Documentação</span></a>
@@ -1595,7 +1597,8 @@ function shell(){
 }
 function updateNav(page){
   const map = { projeto:'projetos', cliente:'clientes', newsletter:'newsletters', envio:'envios', oportunidade:'crm' };
-  const p = page === 'envio' && ocById(route().id)?.kind === 'imprensa' ? 'imprensa' : (map[page] || page);
+  const ek = page === 'envio' && ocById(route().id)?.kind;
+  const p = ek === 'imprensa' || ek === 'recrutamento' ? ek : (map[page] || page);
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
   const c = {
     projetos: state.projects.filter(x => ['preparacao','execucao'].includes(x.status) && myProject(x)).length + rbToValidate().length,
@@ -1709,7 +1712,7 @@ function clLoad(force){
     const sel = 'id,campaign_id,client_id,contact_id,name,email,company,sent_at,open_count,click_count,clicked_at,opened_at,call_owner_id,call_assigned_by,call_note';
     // só os envios de quem os assina (o remetente); sem remetente definido, os de quem os criou
     const { data: camps } = await sb.from('outreach_campaigns').select('id,name,owner_id,created_by,kind');
-    const mineIds = (camps || []).filter(x => x.kind !== 'imprensa').filter(x => x.owner_id === me.id || (!x.owner_id && x.created_by === me.id)).map(x => x.id);
+    const mineIds = (camps || []).filter(x => (x.kind || 'comercial') === 'comercial').filter(x => x.owner_id === me.id || (!x.owner_id && x.created_by === me.id)).map(x => x.id);
     const [auto, passed, nlPassed, skipped] = await Promise.all([
       mineIds.length ? sb.from('outreach_recipients').select(sel).in('campaign_id', mineIds).eq('status', 'enviado').is('outcome', null).is('called_at', null).is('call_skipped_at', null)
         .or('click_count.gt.0,open_count.gte.2').lt('sent_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).limit(500) : { data: [] },
@@ -5198,6 +5201,7 @@ const NOTIF_KINDS = [
   ['approval', 'Orçamentos: pedido de validação e resposta às minhas propostas'],
   ['billing', 'Dados de faturação preenchidos por um cliente'],
   ['reuniao', 'Pedidos de reunião feitos pela página de marcação', true],
+  ['recrutamento', 'Recrutamento: novas candidaturas e respostas aos meus pedidos de proposta'],
   ['ticket', 'Tickets: novos pedidos (administradores) e mudanças de estado dos meus'],
   ['member', 'Pedido de acesso de um novo membro', true],
 ];
@@ -6269,7 +6273,7 @@ window.addEventListener('message', ev => {
 // atualiza o progresso sozinho enquanto há envios a decorrer
 setInterval(() => {
   const { page, id } = route();
-  if(document.hidden || document.querySelector('dialog[open]') || !['envios','envio','imprensa'].includes(page) || !oc.list) return;
+  if(document.hidden || document.querySelector('dialog[open]') || !['envios','envio','imprensa','recrutamento'].includes(page) || !oc.list) return;
   if(!oc.list.some(c => c.status === 'a_enviar' || (c.last_sent_at && Date.now() - new Date(c.last_sent_at).getTime() < 45 * 864e5))) return;
   (page === 'envio' && id ? ocReload(id) : ocLoad().then(render)).catch(() => {});
 }, 30000);
@@ -6468,7 +6472,7 @@ function viewEnvios(){
     ocLoad().then(() => { if(route().page === 'envios') render(); }).catch(e => toast(errMsg(e), 'error'));
     return `<div class="top"><div><h1>Envios comerciais</h1></div></div><div class="card"><div class="empty">A carregar…</div></div>`;
   }
-  const list = oc.list.filter(c => c.kind !== 'imprensa'), all = list.map(c => ocStats(c.id));
+  const list = oc.list.filter(c => (c.kind || 'comercial') === 'comercial'), all = list.map(c => ocStats(c.id));
   const running = list.filter(c => c.status === 'a_enviar').length;
   return `
   <div class="top"><div><h1>Envios comerciais</h1><div class="sub">Emails individuais e personalizados, enviados um a um da tua caixa Zoho Mail.</div></div><span class="sp"></span>
@@ -6505,7 +6509,10 @@ function viewEnvios(){
 function viewEnvio(id){
   const isPr = ocById(id)?.kind === 'imprensa';
   if(isPr && !pr.loaded) prLoad().then(() => { if(route().id === id) render(); }).catch(e => toast(errMsg(e), 'error'));
-  const back = isPr ? `<a class="crumb" href="#/imprensa">${icon('back')}Assessoria de Imprensa</a>` : `<a class="crumb" href="#/envios">${icon('back')}Envios comerciais</a>`;
+  const isRc = ocById(id)?.kind === 'recrutamento';
+  if(isRc && !rc.loaded) rcLoad().then(() => { if(route().id === id) render(); }).catch(e => toast(errMsg(e), 'error'));
+  const rcQ = isRc && rc.reqs.find(q => q.campaign_id === id);
+  const back = isPr ? `<a class="crumb" href="#/imprensa">${icon('back')}Assessoria de Imprensa</a>` : isRc ? `<a class="crumb" href="${rcQ ? '#/recrutamento/pedido/' + rcQ.id : '#/recrutamento'}">${icon('back')}${rcQ ? esc(rcQ.title) : 'Recrutamento'}</a>` : `<a class="crumb" href="#/envios">${icon('back')}Envios comerciais</a>`;
   if(!oc.list){ ocLoad().then(() => { if(route().id === id) render(); }).catch(e => toast(errMsg(e), 'error')); return `${back}<div class="card"><div class="empty">A carregar…</div></div>`; }
   const c = ocById(id);
   if(!c) return `${back}<div class="card">Envio não encontrado.</div>`;
@@ -7079,10 +7086,399 @@ const PR_ACTIONS = {
       onSubmit: async v => { list[Number(d.i)] = { ...f, label: v.label }; const { data, error } = await sb.from('outreach_campaigns').update({ press_files: list }).eq('id', c.id).select().single(); if(error) throw error; Object.assign(c, data); render(); } }); },
 };
 
+/* =====================================================================
+   RECRUTAMENTO · vagas (página pública /recrutamento), bolsa de candidatos com RGPD (2 anos),
+   pedidos de proposta e respostas (página /trabalho: Aceito / Recuso / Proponho outro valor).
+   Os pedidos saem pelo motor dos envios (outreach_*, kind = 'recrutamento'), da caixa Zoho de quem envia,
+   com o link pessoal de cada pessoa em {link}. Sem CRM.
+   ===================================================================== */
+const rc = { loaded: false, loading: false, jobs: [], cands: [], apps: [], reqs: [], resps: [] };
+const RC_SITE = 'https://projetosab.areandbe.pt';
+const RC_FUNCS = ['Técnico de som', 'Técnico de luz', 'Vídeo e streaming', 'Operador de câmara', 'Fotografia', 'Edição de vídeo', 'Produção', 'Assistente de produção', 'Montagem / roadie', 'Staff de evento', 'Design', 'Redes sociais e conteúdo', 'Outra'];
+const RC_DIST = ['Aveiro', 'Beja', 'Braga', 'Bragança', 'Castelo Branco', 'Coimbra', 'Évora', 'Faro', 'Guarda', 'Leiria', 'Lisboa', 'Portalegre', 'Porto', 'Santarém', 'Setúbal', 'Viana do Castelo', 'Vila Real', 'Viseu', 'Açores', 'Madeira', 'Fora de Portugal'];
+const RC_STATUS = [['novo', 'Novo'], ['interessante', 'Interessante'], ['nao_interessante', 'Não interessa'], ['aprovado', 'Aprovado · fornecedor'], ['excluido', 'Excluído']];
+const RC_STATUS_CHIP = { novo: 'warn', interessante: 'ok', nao_interessante: '', aprovado: 'ok', excluido: '' };
+const RC_JOB_KIND = [['freelancer', 'Freelancer'], ['equipa', 'Equipa Are&Be'], ['estagio', 'Estágio']];
+const RC_UNIT = [['dia', 'por dia'], ['evento', 'pelo evento'], ['hora', 'por hora']];
+const RC_ANSWER = [['aceito', 'Aceitou'], ['contraproposta', 'Propôs outro valor'], ['recuso', 'Recusou']];
+const RC_ANSWER_CHIP = { aceito: 'ok', contraproposta: 'warn', recuso: 'danger' };
+const RC_CONSENT = 'Autorizo a Are&Be, LDA a guardar e tratar os meus dados (incluindo o CV) para recrutamento e para me contactar com propostas de trabalho, durante 2 anos. Posso pedir a qualquer momento o acesso, a correção ou a eliminação dos dados através de hello@areandbe.pt.';
+const RC_DAY = 864e5;
+const rcCand = id => rc.cands.find(c => c.id === id);
+const rcReq = id => rc.reqs.find(r => r.id === id);
+const rcJob = id => rc.jobs.find(j => j.id === id);
+const rcEur = v => v == null || v === '' ? '' : `${Number(v).toLocaleString('pt-PT', { maximumFractionDigits: 2 })} €`;
+const rcRgpd = c => {
+  if(c.erase_requested_at) return 'apagar';
+  if(!c.consent_until) return 'sem';
+  const t = new Date(c.consent_until).getTime() - Date.now();
+  return t < 0 ? 'expirado' : t < 30 * RC_DAY ? 'expira' : 'ok';
+};
+const rcRgpdCell = c => {
+  const s = rcRgpd(c), d = c.consent_until ? fmtShort(String(c.consent_until).slice(0, 10)) + ' ' + String(c.consent_until).slice(0, 4) : '';
+  return s === 'ok' ? `<span class="faint">até ${esc(d)}</span>` : s === 'expira' ? `<span class="chip warn">expira ${esc(d)}</span>` : s === 'expirado' ? '<span class="chip danger">expirado</span>' : s === 'apagar' ? '<span class="chip danger">pediu para apagar</span>' : '<span class="chip danger">sem consentimento</span>';
+};
+// pode receber pedidos: com email, consentimento válido e sem pedido para apagar
+const rcCanContact = c => c && c.status !== 'excluido' && EMAIL_RE.test(String(c.email || '').trim()) && ['ok', 'expira'].includes(rcRgpd(c));
+const rcRespOf = id => rc.resps.filter(r => r.request_id === id);
+async function rcLoad(force){
+  if(rc.loading || (rc.loaded && !force)) return;
+  rc.loading = true;
+  try{
+    const [jobs, cands, apps, reqs, resps] = await Promise.all([
+      fetchAllRows(() => sb.from('recruit_jobs').select('*').order('id')),
+      fetchAllRows(() => sb.from('recruit_candidates').select('*').order('id')),
+      fetchAllRows(() => sb.from('recruit_applications').select('*').order('id')),
+      fetchAllRows(() => sb.from('recruit_requests').select('*').order('id')),
+      fetchAllRows(() => sb.from('recruit_responses').select('*').order('id')),
+    ]);
+    const byNew = (a, b) => String(b.created_at).localeCompare(String(a.created_at));
+    Object.assign(rc, { jobs: jobs.sort((a, b) => (a.sort || 0) - (b.sort || 0) || byNew(a, b)), cands: cands.sort(byNew), apps: apps.sort(byNew), reqs: reqs.sort(byNew), resps, loaded: true });
+  } finally { rc.loading = false; }
+}
+async function rcSave(table, values, id){
+  const q = id ? sb.from(table).update(values).eq('id', id).select().single() : sb.from(table).insert(values).select().single();
+  const { data, error } = await q; if(error) throw error;
+  const key = { recruit_jobs: 'jobs', recruit_candidates: 'cands', recruit_requests: 'reqs', recruit_responses: 'resps' }[table];
+  if(key){ const arr = rc[key], i = arr.findIndex(x => x.id === data.id); if(i >= 0) arr[i] = data; else arr.unshift(data); }
+  render(); return data;
+}
+async function rcCvOpen(c){
+  const { data, error } = await sb.storage.from('recruit').createSignedUrl(c.cv_path, 300); if(error) throw error;
+  window.open(data.signedUrl, '_blank', 'noopener');
+}
+
+/* ---------- candidato ---------- */
+function rcCandForm(c, pre = {}){
+  const x = c || {}, apps = c ? rc.apps.filter(a => a.candidate_id === c.id) : [];
+  const fnFields = RC_FUNCS.map((f, i) => ({ name: 'fn_' + i, label: f, type: 'checkbox', half: true }));
+  const vals = { name: x.name || '', email: x.email || '', phone: x.phone || '', distrito: x.distrito || '', city: x.city || '', experience: x.experience || '', portfolio_url: x.portfolio_url || '', social: x.social || '',
+    daily_rate: x.daily_rate ?? '', availability: x.availability || '', status: x.status || 'interessante', rating: x.rating ? String(x.rating) : '', notes: x.notes || '', consent: false, ...pre,
+    ...Object.fromEntries(RC_FUNCS.map((f, i) => ['fn_' + i, (x.functions || []).includes(f)])) };
+  const extra = (x.functions || []).filter(f => !RC_FUNCS.includes(f));
+  const intro = c ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      ${c.cv_path ? `<button type="button" class="btn sm" data-act="rc-cv" data-id="${c.id}">${icon('doc')}Abrir CV</button>` : '<span class="faint">Sem CV</span>'}
+      ${c.portfolio_url ? `<a class="btn sm ghost" href="${esc(/^https?:/.test(c.portfolio_url) ? c.portfolio_url : 'https://' + c.portfolio_url)}" target="_blank" rel="noopener">Portefólio</a>` : ''}
+      ${c.supplier_id ? `<a class="btn sm ghost" href="#/fornecedores">Já é fornecedor</a>` : `<button type="button" class="btn sm ghost" data-act="rc-supplier" data-id="${c.id}">Passar a fornecedor</button>`}
+      <span class="sp"></span>${rcRgpdCell(c)}</div>
+      ${apps.length ? `<div class="faint" style="font-size:12.5px;margin-top:8px">${apps.map(a => `${esc(fmtShort(String(a.created_at).slice(0, 10)))} · ${esc(rcJob(a.job_id)?.title || 'Candidatura espontânea')}${a.message ? ` · “${esc(a.message.slice(0, 160))}”` : ''}`).join('<br>')}</div>` : ''}
+      ${extra.length ? `<div class="faint" style="font-size:12.5px;margin-top:6px">Outras áreas: ${esc(extra.join(', '))}</div>` : ''}
+      ${['apagar', 'expirado'].includes(rcRgpd(c)) && c.status !== 'excluido' ? `<div class="note" style="margin-top:10px">${icon('flag')}<span>${rcRgpd(c) === 'apagar' ? 'Esta pessoa pediu para apagar os dados.' : 'O consentimento expirou.'} Apaga os dados ou pede a renovação.</span><button type="button" class="btn sm danger" data-act="rc-erase" data-id="${c.id}">Apagar dados</button></div>` : ''}`
+    : 'Para pessoas que te deram autorização por outra via (email, telefone, pessoalmente). Quem se candidata pela página entra sozinho.';
+  openForm({
+    title: c ? c.name : 'Novo candidato', submitLabel: c ? 'Guardar' : 'Acrescentar', intro, values: vals,
+    fields: [
+      { name: 'name', label: 'Nome', required: true },
+      { name: 'email', label: 'Email', type: 'email', required: true, half: true }, { name: 'phone', label: 'Telemóvel', half: true },
+      { name: 'distrito', label: 'Distrito', type: 'select', empty: '—', options: RC_DIST.map(d => [d, d]), half: true }, { name: 'city', label: 'Localidade', half: true },
+      ...fnFields,
+      { name: 'experience', label: 'Experiência', type: 'textarea', rows: 3 },
+      { name: 'portfolio_url', label: 'Portefólio', half: true }, { name: 'social', label: 'Instagram / LinkedIn', half: true },
+      { name: 'daily_rate', label: 'Valor de referência por dia (€)', type: 'number', half: true }, { name: 'availability', label: 'Disponibilidade', half: true },
+      { name: 'status', label: 'Estado', type: 'select', options: RC_STATUS, half: true }, { name: 'rating', label: 'Avaliação', type: 'select', empty: '—', options: [5, 4, 3, 2, 1].map(n => [String(n), '★'.repeat(n)]), half: true },
+      { name: 'notes', label: 'Notas da equipa', type: 'textarea', rows: 3, hint: 'Só a equipa vê.' },
+      ...(c ? [] : [{ name: 'consent', label: 'Esta pessoa autorizou guardarmos os dados para recrutamento (RGPD, 2 anos).', type: 'checkbox' }]),
+    ],
+    validate: v => {
+      if(!EMAIL_RE.test(String(v.email || ''))) return 'O email não parece válido.';
+      const dup = rc.cands.find(y => y.id !== x.id && String(y.email).toLowerCase() === String(v.email).toLowerCase());
+      if(dup) return `Já existe um candidato com este email: ${dup.name}.`;
+      if(!c && !v.consent) return 'Sem autorização (RGPD) não podemos guardar os dados.';
+      return null;
+    },
+    onSubmit: async v => {
+      const fns = [...RC_FUNCS.filter((f, i) => v['fn_' + i]), ...extra];
+      const row = { name: v.name, email: String(v.email).toLowerCase(), phone: v.phone, distrito: v.distrito, city: v.city, functions: fns, experience: v.experience, portfolio_url: v.portfolio_url, social: v.social,
+        daily_rate: v.daily_rate, availability: v.availability, status: v.status, rating: v.rating ? Number(v.rating) : null, notes: v.notes };
+      if(!c) Object.assign(row, { source: 'manual', consent_at: new Date().toISOString(), consent_until: new Date(Date.now() + 730 * RC_DAY).toISOString(), consent_text: `${RC_CONSENT} (registado por ${me.full_name || me.email})` });
+      await rcSave('recruit_candidates', row, c?.id);
+      toast(c ? 'Candidato atualizado.' : 'Candidato acrescentado.');
+    },
+  });
+}
+async function rcToSupplier(c){
+  if(c.supplier_id) return toast('Já é fornecedor.');
+  const { data: ex } = await sb.from('suppliers').select('id,name').ilike('email', String(c.email).trim()).limit(1);
+  let sup = ex && ex[0];
+  if(!sup){
+    const { data, error } = await sb.from('suppliers').insert({ name: c.name, category: (c.functions || [])[0] || null, email: c.email, phone: c.phone || null,
+      notes: [`Recrutamento: ${(c.functions || []).join(', ')}`, c.daily_rate ? `Valor de referência: ${rcEur(c.daily_rate)}/dia` : '', c.distrito ? `Zona: ${[c.city, c.distrito].filter(Boolean).join(', ')}` : ''].filter(Boolean).join('\n') }).select().single();
+    if(error) throw error; sup = data;
+    if(Array.isArray(state.suppliers)) state.suppliers.push(data);
+  }
+  await rcSave('recruit_candidates', { status: 'aprovado', supplier_id: sup.id }, c.id);
+  toastLink(ex && ex[0] ? `Ligado ao fornecedor que já existia (${sup.name}).` : `${c.name} já está nos Fornecedores.`, '#/fornecedores', 'Abrir');
+}
+async function rcErase(c){
+  if(!confirm(`Apagar os dados de ${c.name}? Fica só um registo anónimo, sem nome, contactos nem CV. Não dá para desfazer.`)) return;
+  if(c.cv_path) await sb.storage.from('recruit').remove([c.cv_path]).catch(() => {});
+  await rcSave('recruit_candidates', { name: 'Dados apagados (RGPD)', email: `apagado-${c.id.slice(0, 8)}@rgpd.invalid`, phone: null, city: null, experience: null, portfolio_url: null, social: null, daily_rate: null, availability: null,
+    cv_path: null, cv_name: null, notes: `Dados apagados a ${new Date().toLocaleDateString('pt-PT')} por ${me.full_name || me.email}.`, status: 'excluido' }, c.id);
+  document.querySelector('dialog[open]')?.remove();
+  toast('Dados apagados.');
+}
+
+/* ---------- vagas ---------- */
+function rcJobForm(j){
+  const x = j || {};
+  openForm({
+    title: j ? 'Editar vaga' : 'Nova vaga', submitLabel: j ? 'Guardar' : 'Publicar vaga',
+    intro: 'As vagas abertas aparecem na página pública de recrutamento. Quem não encontrar vaga pode sempre deixar candidatura espontânea.',
+    values: { title: x.title || '', kind: x.kind || 'freelancer', location: x.location || '', description: x.description || '', requirements: x.requirements || '', status: x.status || 'aberta', ...Object.fromEntries(RC_FUNCS.map((f, i) => ['fn_' + i, (x.functions || []).includes(f)])) },
+    fields: [
+      { name: 'title', label: 'Título', required: true, placeholder: 'Ex.: Técnico de som freelancer · Grande Lisboa' },
+      { name: 'kind', label: 'Tipo', type: 'select', options: RC_JOB_KIND, half: true }, { name: 'status', label: 'Estado', type: 'select', options: [['aberta', 'Aberta (na página)'], ['fechada', 'Fechada']], half: true },
+      { name: 'location', label: 'Local', placeholder: 'Ex.: Lisboa e Setúbal · deslocações pelo país' },
+      { name: 'description', label: 'Descrição', type: 'textarea', rows: 4 },
+      { name: 'requirements', label: 'O que procuramos', type: 'textarea', rows: 4 },
+      ...RC_FUNCS.map((f, i) => ({ name: 'fn_' + i, label: f, type: 'checkbox', half: true })),
+    ],
+    onSubmit: async v => {
+      await rcSave('recruit_jobs', { title: v.title, kind: v.kind, status: v.status, location: v.location, description: v.description, requirements: v.requirements, functions: RC_FUNCS.filter((f, i) => v['fn_' + i]), ...(j ? {} : { created_by: me.id }) }, j?.id);
+      toast(j ? 'Vaga atualizada.' : 'Vaga publicada.');
+    },
+  });
+}
+
+/* ---------- pedidos de proposta ---------- */
+function rcMatch(v, optouts = new Set()){
+  const fns = RC_FUNCS.filter((f, i) => v['fn_' + i]);
+  const st = new Set(['novo', 'interessante', 'aprovado'].filter(s => v['st_' + s]));
+  const skip = { rgpd: 0, optout: 0 };
+  const list = rc.cands.filter(c => st.has(c.status) && (!fns.length || (c.functions || []).some(f => fns.includes(f))) && (!v.distrito || c.distrito === v.distrito)).filter(c => {
+    if(!rcCanContact(c)){ skip.rgpd++; return false; }
+    if(optouts.has(String(c.email).toLowerCase().trim())){ skip.optout++; return false; }
+    return true;
+  });
+  return { list, fns, skip };
+}
+function rcReqBody(v){
+  const dt = v.event_date ? (v.end_date && v.end_date !== v.event_date ? `, de ${fmtLong(v.event_date)} a ${fmtLong(v.end_date)}` : `, no dia ${fmtLong(v.event_date)}`) : '';
+  return `Olá {nome}, tudo bem?\n\nTemos um trabalho que pode ser para ti: **${v.title}**${dt}${v.location ? `, em ${v.location}` : ''}.\n\nVê os detalhes e diz-nos se contamos contigo (Aceito, Recuso ou Proponho outro valor), demora 1 minuto: [Ver o pedido e responder]({link})\n\n${v.deadline ? `Precisamos da resposta até ${fmtLong(v.deadline)}.\n\n` : ''}Obrigado!\n\n{assinatura}`;
+}
+const fmtLong = d => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }) : '';
+async function rcReqForm(){
+  await rcLoad();
+  let optRows = []; try{ optRows = await fetchAllRows(() => sb.from('mail_optouts').select('email').order('email')); }catch(e){ /* sem lista de exclusão */ }
+  const optouts = new Set(optRows.map(r => String(r.email).toLowerCase()));
+  const projs = state.projects.filter(p => ['preparacao', 'execucao'].includes(p.status)).sort((a, b) => String(a.name).localeCompare(b.name, 'pt'));
+  openForm({
+    title: 'Novo pedido de proposta', submitLabel: 'Criar e escrever o email',
+    intro: 'Cada pessoa recebe um email da tua caixa Zoho, com um link pessoal para responder: Aceito, Recuso ou Proponho outro valor. És avisado/a logo que alguém responde.',
+    values: { title: '', description: '', event_date: '', end_date: '', schedule: '', location: '', project_id: '', offered_value: '', value_unit: 'dia', deadline: '', distrito: '', st_interessante: true, st_aprovado: true, st_novo: false },
+    fields: [
+      { name: 'title', label: 'Trabalho', required: true, placeholder: 'Ex.: Técnico de som · Festa de Natal Metro · 12 dez' },
+      { name: 'event_date', label: 'Data', type: 'date', half: true }, { name: 'end_date', label: 'Até (se forem vários dias)', type: 'date', half: true },
+      { name: 'schedule', label: 'Horário', half: true, placeholder: 'Ex.: 14h–01h (montagem às 14h)' }, { name: 'location', label: 'Local', half: true },
+      { name: 'description', label: 'Detalhes', type: 'textarea', rows: 4, placeholder: 'O que é o evento, o que vai fazer, equipamento, refeições, deslocação…' },
+      { name: 'offered_value', label: 'Valor oferecido (€)', type: 'number', half: true, hint: 'Vazio = a combinar.' }, { name: 'value_unit', label: 'Unidade', type: 'select', options: RC_UNIT, half: true },
+      { name: 'deadline', label: 'Responder até', type: 'date', half: true }, { name: 'project_id', label: 'Projeto (opcional)', type: 'select', empty: '—', options: projs.map(p => [p.id, p.name]), half: true },
+      ...RC_FUNCS.map((f, i) => ({ name: 'fn_' + i, label: f, type: 'checkbox', half: true })),
+      { name: 'distrito', label: 'Distrito', type: 'select', empty: 'Todo o país', options: RC_DIST.map(d => [d, d]) },
+      { name: 'st_interessante', label: 'Interessantes', type: 'checkbox', half: true }, { name: 'st_aprovado', label: 'Aprovados (fornecedores)', type: 'checkbox', half: true },
+      { name: 'st_novo', label: 'Novos (ainda por avaliar)', type: 'checkbox', half: true },
+    ],
+    calc: v => {
+      const m = rcMatch(v, optouts);
+      return `<div><b>${m.list.length}</b> ${m.list.length === 1 ? 'pessoa recebe' : 'pessoas recebem'}${m.fns.length ? ` · ${esc(m.fns.join(', '))}` : ' · todas as áreas'}${v.distrito ? ` · ${esc(v.distrito)}` : ''}</div>
+        ${m.skip.rgpd || m.skip.optout ? `<div class="faint" style="font-size:12px">Ficam de fora: ${[m.skip.rgpd && `${m.skip.rgpd} sem consentimento RGPD válido`, m.skip.optout && `${m.skip.optout} na lista de exclusão`].filter(Boolean).join(' · ')}</div>` : ''}
+        ${m.list.length ? `<div class="faint" style="font-size:12px;margin-top:4px">${esc(m.list.slice(0, 12).map(c => c.name).join(', '))}${m.list.length > 12 ? ` e mais ${m.list.length - 12}` : ''}</div>` : ''}`;
+    },
+    validate: v => rcMatch(v, optouts).list.length ? null : 'Com estas escolhas ninguém recebe. Alarga as áreas, o distrito ou os estados.',
+    onSubmit: async v => {
+      const m = rcMatch(v, optouts);
+      const { data: q, error } = await sb.from('recruit_requests').insert({ title: v.title, description: v.description, event_date: v.event_date, end_date: v.end_date, schedule: v.schedule, location: v.location,
+        functions: m.fns, offered_value: v.offered_value, value_unit: v.value_unit, deadline: v.deadline, project_id: v.project_id || null, owner_id: me.id }).select().single();
+      if(error) throw error;
+      const { data: rs, error: e1 } = await sb.from('recruit_responses').insert(m.list.map(c => ({ request_id: q.id, candidate_id: c.id }))).select();
+      if(e1) throw e1;
+      const { data: c, error: e2 } = await sb.from('outreach_campaigns').insert({ name: v.title, kind: 'recrutamento', project_id: v.project_id || null,
+        subject: `Proposta de trabalho · ${v.title}`, body: rcReqBody(v), followup_enabled: false, include_optout: false, filters: { summary: `Pedido de proposta · ${m.list.length} pessoas` } }).select().single();
+      if(e2) throw e2;
+      const tok = new Map(rs.map(r => [r.candidate_id, r.token]));
+      const { error: e3 } = await sb.from('outreach_recipients').insert(m.list.map((x, i) => ({ campaign_id: c.id, name: x.name, first_name: String(x.name || '').split(/\s+/)[0], email: String(x.email).trim(), company: (x.functions || []).join(', '),
+        recruit_candidate_id: x.id, link_url: `${RC_SITE}/trabalho?t=${tok.get(x.id)}`, position: i })));
+      if(e3) throw e3;
+      const { data: q2 } = await sb.from('recruit_requests').update({ campaign_id: c.id }).eq('id', q.id).select().single();
+      rc.reqs.unshift(q2 || q); rc.resps.push(...rs);
+      oc.list = [c, ...(oc.list || [])]; delete oc.recips[c.id];
+      location.hash = '#/envio/' + c.id;
+      toast(`Pedido criado para ${m.list.length} pessoa${m.list.length === 1 ? '' : 's'}. Revê o email e inicia o envio.`);
+      setTimeout(() => ocEditor(c), 300);
+    },
+  });
+}
+// pedir a renovação do consentimento a quem expira nos próximos 30 dias (ou já expirou)
+async function rcRenewSend(){
+  const list = rc.cands.filter(c => c.status !== 'excluido' && ['expira', 'expirado'].includes(rcRgpd(c)) && EMAIL_RE.test(String(c.email || '')) && (!c.renew_asked_at || Date.now() - new Date(c.renew_asked_at).getTime() > 60 * RC_DAY));
+  if(!list.length) return toast('Não há consentimentos por renovar.');
+  if(!confirm(`Preparar um email a ${list.length} pessoa${list.length === 1 ? '' : 's'} a pedir a renovação do consentimento (RGPD)? Revês o texto antes de enviar.`)) return;
+  const { data: c, error } = await sb.from('outreach_campaigns').insert({ name: `Renovação RGPD · ${new Date().toLocaleDateString('pt-PT')}`, kind: 'recrutamento',
+    subject: 'Os teus dados na bolsa de colaboradores da Are&Be',
+    body: 'Olá {nome}, tudo bem?\n\nHá algum tempo deixaste os teus dados na bolsa de colaboradores da Are&Be. A autorização para os guardarmos está a terminar.\n\nSe quiseres continuar a receber propostas de trabalho (som, luz, vídeo, produção…), basta confirmar aqui: [Renovar por mais 2 anos]({link})\n\nSe preferires, na mesma página podes pedir que apaguemos os teus dados.\n\nObrigado!\n\n{assinatura}',
+    followup_enabled: false, include_optout: false, filters: { summary: `Renovação RGPD · ${list.length} pessoas` } }).select().single();
+  if(error) throw error;
+  const { error: e2 } = await sb.from('outreach_recipients').insert(list.map((x, i) => ({ campaign_id: c.id, name: x.name, first_name: String(x.name || '').split(/\s+/)[0], email: String(x.email).trim(), company: (x.functions || []).join(', '),
+    recruit_candidate_id: x.id, link_url: `${RC_SITE}/recrutamento?rgpd=${x.renew_token}`, position: i })));
+  if(e2) throw e2;
+  const at = new Date().toISOString();
+  await sb.from('recruit_candidates').update({ renew_asked_at: at }).in('id', list.map(x => x.id));
+  list.forEach(x => { x.renew_asked_at = at; });
+  oc.list = [c, ...(oc.list || [])]; delete oc.recips[c.id];
+  location.hash = '#/envio/' + c.id;
+  setTimeout(() => ocEditor(c), 300);
+}
+function rcRespForm(r){
+  const c = rcCand(r.candidate_id), q = rcReq(r.request_id);
+  openForm({
+    title: `Resposta de ${c?.name || ''}`, submitLabel: 'Guardar', intro: 'Para quando a pessoa responde por telefone, WhatsApp ou email. Quem responde pela página fica registado sozinho.',
+    values: { answer: r.answer || '', proposed_value: r.proposed_value ?? '', message: r.message || '' },
+    fields: [
+      { name: 'answer', label: 'Resposta', type: 'select', empty: 'Sem resposta', options: RC_ANSWER.map(([k, l]) => [k, l]), half: true },
+      { name: 'proposed_value', label: `Valor proposto (€ ${label(RC_UNIT, q?.value_unit || 'dia')})`, type: 'number', half: true, showIf: v => v.answer === 'contraproposta' },
+      { name: 'message', label: 'Notas', type: 'textarea', rows: 3 },
+    ],
+    onSubmit: async v => {
+      await rcSave('recruit_responses', { answer: v.answer || null, proposed_value: v.answer === 'contraproposta' ? v.proposed_value : null, message: v.message, answered_at: v.answer ? (r.answered_at || new Date().toISOString()) : null }, r.id);
+      toast('Resposta registada.');
+    },
+  });
+}
+function rcReqEditForm(q){
+  openForm({
+    title: 'Editar pedido', submitLabel: 'Guardar', intro: 'As alterações aparecem logo na página de resposta (o email já enviado não muda).',
+    values: { ...q, offered_value: q.offered_value ?? '' },
+    fields: [
+      { name: 'title', label: 'Trabalho', required: true },
+      { name: 'event_date', label: 'Data', type: 'date', half: true }, { name: 'end_date', label: 'Até', type: 'date', half: true },
+      { name: 'schedule', label: 'Horário', half: true }, { name: 'location', label: 'Local', half: true },
+      { name: 'description', label: 'Detalhes', type: 'textarea', rows: 4 },
+      { name: 'offered_value', label: 'Valor oferecido (€)', type: 'number', half: true }, { name: 'value_unit', label: 'Unidade', type: 'select', options: RC_UNIT, half: true },
+      { name: 'deadline', label: 'Responder até', type: 'date', half: true },
+    ],
+    onSubmit: async v => { await rcSave('recruit_requests', { title: v.title, event_date: v.event_date, end_date: v.end_date, schedule: v.schedule, location: v.location, description: v.description, offered_value: v.offered_value, value_unit: v.value_unit, deadline: v.deadline }, q.id); toast('Pedido atualizado.'); },
+  });
+}
+
+/* ---------- separador ---------- */
+function viewRecrutamento(){
+  if(!rc.loaded) rcLoad().then(() => { if(route().page === 'recrutamento') render(); }).catch(e => toast(errMsg(e), 'error'));
+  const parts = (location.hash || '').replace(/^#\/?/, '').split('/');
+  if(parts[1] === 'pedido' && parts[2]) return viewRcPedido(parts[2]);
+  const head = `<div class="top"><div><h1>Recrutamento</h1><div class="sub">Vagas, bolsa de colaboradores com RGPD e pedidos de proposta.</div></div><span class="sp"></span>
+    <button class="btn ghost" data-act="rc-copy" data-url="${RC_SITE}/recrutamento" title="Copiar o link da página pública">${icon('copy')}Link da página</button>
+    <button class="btn primary" data-act="rc-req-new">${icon('plus')}Novo pedido de proposta</button></div>`;
+  if(!rc.loaded) return head + '<div class="card"><div class="empty">A carregar…</div></div>';
+  if(parts[1] === 'candidato' && parts[2] && state.rcOpened !== parts[2]){ state.rcOpened = parts[2]; state.ui.rcTab = 'candidatos'; const c = rcCand(parts[2]); if(c) setTimeout(() => rcCandForm(c), 50); }
+  const ui = state.ui, tab = ui.rcTab || 'candidatos';
+  const active = rc.cands.filter(c => c.status !== 'excluido');
+  const tabs = `<div class="bar">${seg('rcTab', [['candidatos', `Candidatos · ${active.length}`], ['pedidos', `Pedidos de proposta · ${rc.reqs.length}`], ['vagas', `Vagas · ${rc.jobs.filter(j => j.status === 'aberta').length}`]])}</div>`;
+  let body = '';
+  if(tab === 'candidatos'){
+    const renew = active.filter(c => ['expira', 'expirado'].includes(rcRgpd(c))).length, erase = active.filter(c => rcRgpd(c) === 'apagar').length;
+    const q = norm(ui.rcQ), st = ui.rcSt ?? '', fn = ui.rcFn || '', dist = ui.rcDist || '', rg = ui.rcRg || '';
+    let list = rc.cands.filter(c => (st ? c.status === st : c.status !== 'excluido') && (!fn || (c.functions || []).includes(fn)) && (!dist || c.distrito === dist) && (!rg || rcRgpd(c) === rg || (rg === 'renovar' && ['expira', 'expirado'].includes(rcRgpd(c)))));
+    if(q) list = list.filter(c => norm(`${c.name} ${c.email} ${c.phone || ''} ${c.city || ''} ${(c.functions || []).join(' ')} ${c.notes || ''}`).includes(q));
+    const sel = (k, opts, all) => `<select class="plain" data-uisel="${k}"><option value="">${all}</option>${opts.map(([v, l]) => `<option value="${esc(v)}"${ui[k] === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    body = `<div class="kpis">
+        <div class="kpi"><span>Na bolsa</span><strong>${active.length}</strong></div>
+        <div class="kpi hl"><span>Novos por avaliar</span><strong>${active.filter(c => c.status === 'novo').length}</strong></div>
+        <div class="kpi"><span>Interessantes</span><strong>${active.filter(c => c.status === 'interessante').length}</strong></div>
+        <div class="kpi"><span>Aprovados</span><strong>${active.filter(c => c.status === 'aprovado').length}</strong></div>
+        <div class="kpi${renew || erase ? ' hl' : ''}"><span>RGPD por tratar</span><strong>${renew + erase}</strong><small class="fk">${renew} a renovar · ${erase} para apagar</small></div>
+      </div>
+      ${renew || erase ? `<div class="note" style="margin:0 0 12px">${icon('flag')}<span>${renew ? `<b>${renew}</b> consentimento${renew === 1 ? '' : 's'} a expirar ou expirado${renew === 1 ? '' : 's'}. ` : ''}${erase ? `<b>${erase}</b> pedido${erase === 1 ? '' : 's'} para apagar dados (trata em 30 dias).` : ''}</span>
+        ${renew ? '<button class="btn sm primary" data-act="rc-renew">Pedir renovação</button>' : ''}${erase ? '<button class="btn sm" data-act="ui" data-k="rcRg" data-v="apagar">Ver pedidos</button>' : ''}</div>` : ''}
+      <div class="bar" style="flex-wrap:wrap;gap:8px">
+        ${sel('rcSt', RC_STATUS, 'Todos (sem excluídos)')}${sel('rcFn', RC_FUNCS.map(f => [f, f]), 'Todas as áreas')}${sel('rcDist', RC_DIST.map(d => [d, d]), 'Todos os distritos')}${sel('rcRg', [['ok', 'RGPD válido'], ['renovar', 'A renovar'], ['apagar', 'Pediram para apagar']], 'RGPD: todos')}
+        <label class="search">${icon('search')}<input id="rcQ" data-ui="rcQ" placeholder="Nome, email, localidade, notas" value="${esc(ui.rcQ || '')}"></label><span class="sp"></span>
+        <button class="btn sm primary" data-act="rc-cand-new">${icon('plus')}Candidato</button></div>
+      ${list.length ? `<div class="nltbl-wrap"><table class="nltbl"><thead><tr><th>Pessoa</th><th>Áreas</th><th>Zona</th><th>Valor/dia</th><th>Estado</th><th>RGPD</th><th></th></tr></thead><tbody>
+        ${list.slice(0, 400).map(c => `<tr><td class="c-who who"><button class="link u" data-act="rc-cand-edit" data-id="${c.id}"><strong>${esc(c.name)}</strong></button>${c.rating ? ` <span style="color:var(--accent)">${'★'.repeat(c.rating)}</span>` : ''}<div>${[c.email, c.phone].filter(Boolean).map(esc).join(' · ')}</div></td>
+          <td data-label="Áreas" style="font-size:13px">${esc((c.functions || []).join(', ') || '—')}</td>
+          <td data-label="Zona" style="font-size:13px">${esc([c.city, c.distrito].filter(Boolean).join(', ') || '—')}</td>
+          <td data-label="Valor/dia">${c.daily_rate ? esc(rcEur(c.daily_rate)) : '<span class="faint">—</span>'}</td>
+          <td data-label="Estado"><select class="plain" data-rcstatus="${c.id}" style="font-size:12.5px">${RC_STATUS.map(([k, l]) => `<option value="${k}"${c.status === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></td>
+          <td data-label="RGPD" style="font-size:12.5px">${rcRgpdCell(c)}</td>
+          <td class="c-edit">${c.cv_path ? `<button class="btn sm ghost" data-act="rc-cv" data-id="${c.id}">CV</button>` : ''}<button class="icon-btn" data-act="rc-cand-edit" data-id="${c.id}" title="Abrir">${icon('edit')}</button></td></tr>`).join('')}
+      </tbody></table></div>${list.length > 400 ? `<div class="faint" style="margin-top:8px;font-size:12px">A mostrar 400 de ${list.length}. Usa os filtros.</div>` : ''}`
+      : `<div class="card"><div class="empty">${rc.cands.length ? 'Ninguém com estes filtros.' : 'Ainda sem candidatos. Publica uma vaga e partilha o link da página nas redes, ou acrescenta pessoas que já conheces.'}</div></div>`}`;
+  }
+  if(tab === 'pedidos'){
+    body = rc.reqs.length ? `<div class="nlgrid">${rc.reqs.map(q => { const rs = rcRespOf(q.id), n = k => rs.filter(r => r.answer === k).length;
+      return `<a class="nlcard" href="#/recrutamento/pedido/${q.id}">
+        <div><h3>${esc(q.title)}</h3><div class="nl-meta">${[q.event_date && fmtShort(q.event_date), q.location, (q.functions || []).join(', ')].filter(Boolean).map(esc).join(' · ')}</div></div>
+        <div class="nl-rate"><span class="chip ${q.status === 'aberto' ? 'ok' : ''}">${q.status === 'aberto' ? 'Aberto' : 'Fechado'}</span></div>
+        <div class="nl-meta">${rs.length} pessoa${rs.length === 1 ? '' : 's'} · <b>${n('aceito')}</b> aceit${n('aceito') === 1 ? 'ou' : 'aram'} · <b>${n('contraproposta')}</b> contraproposta${n('contraproposta') === 1 ? '' : 's'} · ${n('recuso')} recus${n('recuso') === 1 ? 'ou' : 'aram'}${q.offered_value != null ? ` · ${esc(rcEur(q.offered_value))} ${esc(label(RC_UNIT, q.value_unit))}` : ''}</div>
+      </a>`; }).join('')}</div>`
+      : '<div class="card"><div class="empty">Ainda sem pedidos. Carrega em "Novo pedido de proposta": escolhes as áreas e a zona, e cada pessoa recebe um link para responder.</div></div>';
+  }
+  if(tab === 'vagas'){
+    body = `<div class="bar"><span class="faint" style="font-size:13px">Página pública: <a href="${RC_SITE}/recrutamento" target="_blank" rel="noopener">${RC_SITE.replace('https://', '')}/recrutamento</a></span><span class="sp"></span><button class="btn sm primary" data-act="rc-job-new">${icon('plus')}Nova vaga</button></div>
+      ${rc.jobs.length ? `<div class="card"><div class="rows">${rc.jobs.map(j => { const n = rc.apps.filter(a => a.job_id === j.id).length;
+        return `<div class="row"><div class="grow"><strong>${esc(j.title)}</strong><div class="faint" style="font-size:12.5px">${[label(RC_JOB_KIND, j.kind), j.location, (j.functions || []).join(', ')].filter(Boolean).map(esc).join(' · ')} · ${n} candidatura${n === 1 ? '' : 's'}</div></div>
+          <span class="chip ${j.status === 'aberta' ? 'ok' : ''}">${j.status === 'aberta' ? 'Aberta' : 'Fechada'}</span>
+          <button class="btn sm ghost" data-act="rc-copy" data-url="${RC_SITE}/recrutamento?vaga=${j.id}">${icon('copy')}Link</button>
+          <button class="icon-btn" data-act="rc-job-edit" data-id="${j.id}" title="Editar">${icon('edit')}</button></div>`; }).join('')}</div></div>`
+      : '<div class="card"><div class="empty">Sem vagas. Sem vagas abertas, a página recebe só candidaturas espontâneas para a bolsa de colaboradores.</div></div>'}`;
+  }
+  return head + tabs + body;
+}
+function viewRcPedido(id){
+  const back = `<a class="crumb" href="#/recrutamento" data-act="ui" data-k="rcTab" data-v="pedidos">${icon('back')}Recrutamento</a>`;
+  if(!rc.loaded) return back + '<div class="card"><div class="empty">A carregar…</div></div>';
+  const q = rcReq(id); if(!q) return back + '<div class="card">Pedido não encontrado.</div>';
+  const rs = rcRespOf(id), n = k => rs.filter(r => r.answer === k).length, camp = q.campaign_id && ocById(q.campaign_id);
+  if(q.campaign_id && !oc.list) ocLoad().then(() => { if(route().page === 'recrutamento') render(); }).catch(() => {});
+  const when = q.event_date ? (q.end_date && q.end_date !== q.event_date ? `${fmtShort(q.event_date)} a ${fmtShort(q.end_date)}` : fmtLong(q.event_date)) : '';
+  const order = { aceito: 0, contraproposta: 1, recuso: 3 };
+  const list = rs.slice().sort((a, b) => (b.selected - a.selected) || ((order[a.answer] ?? 2) - (order[b.answer] ?? 2)) || String(rcCand(a.candidate_id)?.name).localeCompare(String(rcCand(b.candidate_id)?.name), 'pt'));
+  return `${back}<div class="top"><div><h1>${esc(q.title)} <span class="chip ${q.status === 'aberto' ? 'ok' : ''}" style="vertical-align:middle">${q.status === 'aberto' ? 'Aberto' : 'Fechado'}</span></h1>
+      <div class="sub">${[when, q.schedule, q.location, q.offered_value != null ? `${rcEur(q.offered_value)} ${label(RC_UNIT, q.value_unit)}` : 'Valor a combinar', q.deadline && `responder até ${fmtShort(q.deadline)}`].filter(Boolean).map(esc).join(' · ')}</div></div><span class="sp"></span>
+    ${q.campaign_id ? `<a class="btn" href="#/envio/${q.campaign_id}">${icon('mail')}Email e envio${camp ? ` · ${esc(label(OC_STATUS, camp.status))}` : ''}</a>` : ''}
+    <button class="btn ghost" data-act="rc-req-edit" data-id="${q.id}">${icon('edit')}Editar</button>
+    <button class="btn ${q.status === 'aberto' ? '' : 'primary'}" data-act="rc-req-toggle" data-id="${q.id}">${q.status === 'aberto' ? 'Fechar pedido' : 'Reabrir'}</button></div>
+    <div class="kpis">
+      <div class="kpi"><span>Pessoas</span><strong>${rs.length}</strong><small class="fk">${rs.filter(r => r.viewed_at).length} abriram o pedido</small></div>
+      <div class="kpi hl"><span>Aceitaram</span><strong>${n('aceito')}</strong></div>
+      <div class="kpi hl"><span>Contrapropostas</span><strong>${n('contraproposta')}</strong></div>
+      <div class="kpi"><span>Recusaram</span><strong>${n('recuso')}</strong></div>
+      <div class="kpi"><span>Sem resposta</span><strong>${rs.filter(r => !r.answer).length}</strong></div>
+      <div class="kpi"><span>Escolhidos</span><strong>${rs.filter(r => r.selected).length}</strong></div>
+    </div>
+    ${q.description ? `<div class="card" style="margin-bottom:14px"><div style="white-space:pre-wrap;font-size:14px">${esc(q.description)}</div></div>` : ''}
+    <div class="nltbl-wrap"><table class="nltbl"><thead><tr><th>Pessoa</th><th>Resposta</th><th>Valor</th><th>Mensagem</th><th>Escolhido</th><th></th></tr></thead><tbody>
+      ${list.map(r => { const c = rcCand(r.candidate_id) || { name: '—', email: '' };
+        return `<tr><td class="c-who who"><button class="link u" data-act="rc-cand-edit" data-id="${r.candidate_id}"><strong>${esc(c.name)}</strong></button><div>${[c.phone, c.email].filter(Boolean).map(esc).join(' · ')}</div></td>
+        <td data-label="Resposta">${r.answer ? `<span class="chip ${RC_ANSWER_CHIP[r.answer]}">${esc(label(RC_ANSWER, r.answer))}</span><div class="faint" style="font-size:11.5px">${esc(fmtShort(String(r.answered_at || '').slice(0, 10)))}</div>` : `<span class="faint">${r.viewed_at ? 'Viu, sem resposta' : 'Sem resposta'}</span>`}</td>
+        <td data-label="Valor">${r.answer === 'contraproposta' ? `<b>${esc(rcEur(r.proposed_value))}</b>` : r.answer === 'aceito' && q.offered_value != null ? esc(rcEur(q.offered_value)) : '<span class="faint">—</span>'}</td>
+        <td data-label="Mensagem" style="font-size:13px;max-width:320px">${esc(r.message || '')}</td>
+        <td data-label="Escolhido"><input type="checkbox" class="check" data-rcsel="${r.id}" ${r.selected ? 'checked' : ''} aria-label="Escolhido"></td>
+        <td class="c-edit"><button class="btn sm ghost" data-act="rc-resp-edit" data-id="${r.id}" title="Registar resposta dada por telefone ou email">Registar</button></td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="faint" style="font-size:12px;margin-top:10px">Cada pessoa responde no link pessoal do email. Quando alguém responde, quem criou o pedido recebe um aviso. Para confirmar o trabalho, marca "Escolhido" e fala com a pessoa.</div>`;
+}
+
+const RC_ACTIONS = {
+  'rc-req-new': () => act(() => rcReqForm()),
+  'rc-req-edit': d => { const q = rcReq(d.id); if(q) rcReqEditForm(q); },
+  'rc-req-toggle': d => { const q = rcReq(d.id); if(q) act(() => rcSave('recruit_requests', { status: q.status === 'aberto' ? 'fechado' : 'aberto' }, q.id), q.status === 'aberto' ? 'Pedido fechado: a página deixa de aceitar respostas.' : 'Pedido reaberto.'); },
+  'rc-resp-edit': d => { const r = rc.resps.find(x => x.id === d.id); if(r) rcRespForm(r); },
+  'rc-cand-new': () => rcCandForm(null),
+  'rc-cand-edit': d => { const c = rcCand(d.id); if(c) rcCandForm(c); },
+  'rc-cv': d => { const c = rcCand(d.id); if(c?.cv_path) act(() => rcCvOpen(c)); },
+  'rc-supplier': d => { const c = rcCand(d.id); if(!c) return; document.querySelector('dialog[open]')?.remove(); act(() => rcToSupplier(c)); },
+  'rc-erase': d => { const c = rcCand(d.id); if(c) act(() => rcErase(c)); },
+  'rc-renew': () => act(() => rcRenewSend()),
+  'rc-job-new': () => rcJobForm(null),
+  'rc-job-edit': d => { const j = rcJob(d.id); if(j) rcJobForm(j); },
+  'rc-copy': d => { navigator.clipboard?.writeText(d.url).then(() => toast('Link copiado.'), () => prompt('Copia o link:', d.url)); },
+};
+
 /* ---------- texto do email (o mesmo que a função envia) ---------- */
 function ocFill(s, r, c){
   const sender = state.profiles.find(p => p.id === c.owner_id)?.full_name || me.full_name || '';
-  const v = { nome: r?.first_name || '', empresa: r?.company || '', ficheiros: prFilesMd(c), assinatura: `${sender}${NL}Are&Be` };
+  const v = { nome: r?.first_name || '', empresa: r?.company || '', ficheiros: prFilesMd(c), link: r?.link_url || '', assinatura: `${sender}${NL}Are&Be` };
   return String(s || '').replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m).replace(/Olá ,/g, 'Olá,').replace(/Caro\(a\) ,/g, 'Caro(a),').replace(/ ,/g, ',');
 }
 const ocPreviewText = (c, r) => ocFill(c.body, r, c) + (c.include_optout ? `${NL}${NL}${OC_OPTOUT}` : '');
@@ -7090,7 +7486,7 @@ const ocSigOf = uid => String(state.profiles.find(p => p.id === uid)?.mail_signa
 function ocPreviewHTML(c, r){
   const sig = ocSigOf(c.owner_id), MARK = '\u0001ASS\u0001';
   const sender = state.profiles.find(p => p.id === c.owner_id)?.full_name || '';
-  const v = { nome: r?.first_name || '', empresa: r?.company || '', ficheiros: prFilesMd(c) || (c.kind === 'imprensa' ? '(os ficheiros que carregares aparecem aqui)' : ''), assinatura: sig ? MARK : `${sender}${NL}Are&Be` };
+  const v = { nome: r?.first_name || '', empresa: r?.company || '', ficheiros: prFilesMd(c) || (c.kind === 'imprensa' ? '(os ficheiros que carregares aparecem aqui)' : ''), link: r?.link_url || (c.kind === 'recrutamento' ? RC_SITE + '/trabalho' : ''), assinatura: sig ? MARK : `${sender}${NL}Are&Be` };
   let body = String(c.body || '').replace(/[{]([a-z_]+)[}]/g, (m, k) => v[k] != null ? v[k] : m).replace(/Olá ,/g, 'Olá,').replace(/ ,/g, ',');
   let h = htmlOfMd(body);
   if(sig) h = h.replace(new RegExp(`<span[^>]*>${MARK}</span>`, 'g'), `</div><div>${sig}</div><div style="${MAIL_TXT}">`).split(MARK).join(sig);
@@ -7237,7 +7633,7 @@ function ocEditor(c){
       <div class="f"><label>Mensagem <i>*</i></label><textarea data-v="body" rows="12" style="min-height:260px">${esc(V.body)}</textarea>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
           <button type="button" class="btn sm ghost" data-bold title="Destacar o texto selecionado"><b>N</b> Negrito</button>
-          <button type="button" class="btn sm ghost" data-ins="{nome}">+ Nome</button><button type="button" class="btn sm ghost" data-ins="{empresa}">+ Entidade</button>${c.kind === 'imprensa' ? '<button type="button" class="btn sm ghost" data-ins="{ficheiros}">+ Ficheiros</button>' : ''}<button type="button" class="btn sm ghost" data-ins="{assinatura}">+ Assinatura</button><button type="button" class="btn sm ghost" data-ins="[texto do link](https://)">+ Link numa palavra</button>
+          <button type="button" class="btn sm ghost" data-ins="{nome}">+ Nome</button><button type="button" class="btn sm ghost" data-ins="{empresa}">+ Entidade</button>${c.kind === 'imprensa' ? '<button type="button" class="btn sm ghost" data-ins="{ficheiros}">+ Ficheiros</button>' : ''}${c.kind === 'recrutamento' ? '<button type="button" class="btn sm ghost" data-ins="[Ver o pedido e responder]({link})">+ Link pessoal</button>' : ''}<button type="button" class="btn sm ghost" data-ins="{assinatura}">+ Assinatura</button><button type="button" class="btn sm ghost" data-ins="[texto do link](https://)">+ Link numa palavra</button>
         </div>
         <span class="hint">Seleciona palavras e carrega em Negrito (fica **assim**). {nome} é o primeiro nome de cada pessoa (se não houver nome, "Olá {nome}," fica "Olá,"). Os links ficam numa palavra com [texto](https://…). O email sai em Arial 10, preto, como os outros emails da plataforma.</span></div>
       <div class="f chk"><input type="checkbox" class="check" id="oc_optout" data-optout ${V.include_optout ? 'checked' : ''}><label for="oc_optout">Acrescentar depois da assinatura, pequeno e a cinza: “${esc(OC_OPTOUT)}”</label></div>
@@ -7394,6 +7790,7 @@ const OC_ACTIONS = {
   },
   'oc-r-replied': d => act(async () => {
     const r = (oc.recips[state.ocOpen] || []).find(x => x.id === d.id); if(!r) return;
+    if(ocById(state.ocOpen)?.kind === 'recrutamento'){ await ocRecipPatch([r.id], { outcome: 'respondeu', replied_at: new Date().toISOString() }); toast('Marcado como respondeu. Regista a resposta no pedido.'); return; }
     if(ocById(state.ocOpen)?.kind === 'imprensa'){ await ocRecipPatch([r.id], { outcome: 'respondeu', replied_at: new Date().toISOString(), press_stage: ['interessado', 'publicado'].includes(r.press_stage) ? r.press_stage : 'respondeu' }); toast('Marcado como respondeu.'); return; }
     const id = await ocMarkReplied(r);
     if(id) toastLink('Marcado como respondeu. A oportunidade está no CRM em "Em conversa".', `#/oportunidade/${id}`, 'Abrir');
@@ -11550,7 +11947,7 @@ const ACTIONS = {
     }, 'Contactos eliminados.');
   },
 };
-Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, TD_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
+Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
 document.addEventListener('click', e => {
   if(e.target.closest('[data-closedlg]')) document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); });
   const el = e.target.closest('[data-act]');
@@ -11573,6 +11970,10 @@ document.addEventListener('change', e => {
   if(el.dataset.prfiles){ const files = [...el.files]; el.value = ''; if(files.length) act(() => prUploadFiles(el.dataset.prfiles, files), 'Ficheiros carregados. Entram no email no lugar de {ficheiros}.'); return; }
   if(el.dataset.prclipfile){ const f = el.files[0]; el.value = ''; if(f) act(() => prClipFile(el.dataset.prclipfile, f), 'Print anexado.'); return; }
   if(el.dataset.primport !== undefined){ const f = el.files[0]; el.value = ''; if(f) act(() => prImport(f)); return; }
+  if(el.dataset.rcstatus){ const c = rcCand(el.dataset.rcstatus); if(!c) return; const v = el.value;
+    if(v === 'aprovado' && !c.supplier_id){ act(() => rcToSupplier(c)); return; }
+    act(() => rcSave('recruit_candidates', { status: v }, c.id), 'Estado atualizado.'); return; }
+  if(el.dataset.rcsel){ const r = rc.resps.find(x => x.id === el.dataset.rcsel); if(r) act(() => rcSave('recruit_responses', { selected: el.checked }, r.id)); return; }
   if(el.dataset.prstage){ const r = (oc.recips[state.ocOpen] || []).find(x => x.id === el.dataset.prstage); if(!r) return; const v = el.value;
     act(async () => { await ocRecipPatch([r.id], { press_stage: v, ...(v === 'respondeu' || v === 'interessado' || v === 'publicado' ? { outcome: r.outcome || 'respondeu', replied_at: r.replied_at || new Date().toISOString() } : {}) });
       if(v === 'publicado' && !pr.clippings.some(x => x.recipient_id === r.id)) prClipForm(null, { campaign_id: state.ocOpen, outlet_id: r.outlet_id || '', recipient_id: r.id }); }); return; }
