@@ -1229,7 +1229,7 @@ async function loadAll(){
     sb.from('catalog_collections').select('*').order('created_at'),
     sb.from('deal_touches').select('*').gte('done_at', addDays(todayISO(), -120)).order('done_at'),
     sb.from('cadence_weeks').select('*').order('week_start'),
-    sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,category_id,status,opened_at,meeting_at,called_at,call_note,call_owner_id,call_assigned_by,call_skip_reason,call_skip_note,call_skipped_at').eq('status', 'lido').gte('opened_at', addDays(todayISO(), -21)).order('opened_at', { ascending:false }).limit(500),
+    sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,category_id,status,opened_at,meeting_at,called_at,call_note,call_owner_id,call_assigned_by,call_skip_reason,call_skip_note,call_skipped_at,call_attempts,call_retry_at').eq('status', 'lido').gte('opened_at', addDays(todayISO(), -21)).order('opened_at', { ascending:false }).limit(500),
     sb.from('catalog_goals').select('*').order('position').order('created_at'),
     sb.from('catalog_meetings').select('*').order('meeting_date', { ascending:false }),
   ];
@@ -1709,7 +1709,7 @@ function clLoad(force){
   if(cl.loading || (!force && cl.day === t)) return;
   cl.loading = true; cl.day = t;
   (async () => {
-    const sel = 'id,campaign_id,client_id,contact_id,name,email,company,sent_at,open_count,click_count,clicked_at,opened_at,call_owner_id,call_assigned_by,call_note';
+    const sel = 'id,campaign_id,client_id,contact_id,name,email,company,sent_at,open_count,click_count,clicked_at,opened_at,call_owner_id,call_assigned_by,call_note,call_attempts,call_retry_at';
     // só os envios de quem os assina (o remetente); sem remetente definido, os de quem os criou
     const { data: camps } = await sb.from('outreach_campaigns').select('id,name,owner_id,created_by,kind');
     const mineIds = (camps || []).filter(x => (x.kind || 'comercial') === 'comercial').filter(x => x.owner_id === me.id || (!x.owner_id && x.created_by === me.id)).map(x => x.id);
@@ -1717,13 +1717,14 @@ function clLoad(force){
       mineIds.length ? sb.from('outreach_recipients').select(sel).in('campaign_id', mineIds).eq('status', 'enviado').is('outcome', null).is('called_at', null).is('call_skipped_at', null)
         .or('click_count.gt.0,open_count.gte.2').lt('sent_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).limit(500) : { data: [] },
       sb.from('outreach_recipients').select(sel).eq('call_owner_id', me.id).is('outcome', null).is('called_at', null).is('call_skipped_at', null).limit(200),
-      sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,opened_at,call_owner_id,call_assigned_by,call_note').eq('call_owner_id', me.id).is('called_at', null).is('meeting_at', null).is('call_skipped_at', null).limit(200),
+      sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,opened_at,call_owner_id,call_assigned_by,call_note,call_attempts,call_retry_at').eq('call_owner_id', me.id).is('called_at', null).is('meeting_at', null).is('call_skipped_at', null).limit(200),
       callSkippedEmails()]);
     for(const r of [auto, passed, nlPassed]) if(r.error) throw r.error;
     const cname = Object.fromEntries((camps || []).map(x => [x.id, x.name]));
     const ctOf = r => r.contact_id ? state.client_contacts.find(x => x.id === r.contact_id) : state.client_contacts.find(x => norm(x.email) === norm(r.email));
     const openDeal = c => c && state.deals.some(d => d.client_id === c.id && ['em_conversa','reuniao_agendada','proposta','negociacao'].includes(d.stage));
-    const seen = new Set(), keep = r => !skipped.has(norm(r.email)) && !seen.has(norm(r.email)) && seen.add(norm(r.email));
+    // "Não atendeu": só volta a aparecer no dia marcado
+    const seen = new Set(), keep = r => callDueNow(r) && !skipped.has(norm(r.email)) && !seen.has(norm(r.email)) && seen.add(norm(r.email));
     const toMe = r => r.call_owner_id === me.id;
     // 1.º as que me passaram (mesmo sem telefone: quem passou pode ter deixado nota)
     const given = [...(passed.data || []).map(r => { const ct = ctOf(r), c = client(r.client_id || ct?.client_id); return { ...r, src: 'out', phone: ct?.phone || c?.phone || null, client: c, camp: cname[r.campaign_id] }; }),
@@ -1732,7 +1733,7 @@ function clLoad(force){
     // 2.º as minhas (quem mostrou interesse e tem telefone), menos as que passei a outra pessoa
     const mine = (auto.data || []).filter(r => !r.call_owner_id || toMe(r)).map(r => {
       const ct = ctOf(r), c = client(r.client_id || ct?.client_id);
-      return { ...r, src: 'out', phone: ct?.phone || c?.phone || null, client: c, camp: cname[r.campaign_id], score: (r.click_count || 0) * 3 + (r.open_count || 0) };
+      return { ...r, src: 'out', phone: ct?.phone || c?.phone || null, client: c, camp: cname[r.campaign_id], score: (r.call_attempts ? 5e5 : 0) + (r.click_count || 0) * 3 + (r.open_count || 0) };
     }).filter(r => r.phone && clDigits(r.phone).length >= 9 && !openDeal(r.client)).filter(keep);
     cl.list = [...given, ...mine].sort((a, b) => b.score - a.score);
   })().catch(() => { cl.list = []; }).finally(() => { cl.loading = false; if(route().page === 'hoje') render(); });
@@ -1747,8 +1748,12 @@ function callDone(d, patch){
   if(cl.list) cl.list = cl.list.filter(x => !((x.src || 'out') === (d.src || 'out') && String(x.id) === String(d.id)));
   render();
 }
+// "Não atendeu": volta ao "Ligar hoje" no dia útil seguinte
+const callDueNow = r => !r.call_retry_at || String(r.call_retry_at).slice(0, 10) <= todayISO();
+function nextWorkday(from = todayISO()){ let d = addDays(from, 1); while([0, 6].includes(new Date(d + 'T12:00:00').getDay())) d = addDays(d, 1); return d; }
+const callTries = r => r.call_attempts ? `<span class="chip warn" title="Não atendeu ${r.call_attempts} vez${r.call_attempts === 1 ? '' : 'es'}">não atendeu ${r.call_attempts}×</span>` : '';
 // botões comuns a todas as listas de chamadas
-const callBtns = (src, id) => `<button class="btn sm ghost" data-act="call-pass" data-src="${src}" data-id="${id}" title="Passar esta chamada a outra pessoa">Passar</button><button class="btn sm ghost" data-act="call-skip" data-src="${src}" data-id="${id}" title="Não faz sentido ligar (com motivo)">Não ligar</button>`;
+const callBtns = (src, id) => `<button class="btn sm ghost" data-act="call-noanswer" data-src="${src}" data-id="${id}" title="Volta a aparecer no dia útil seguinte">Não atendeu</button><button class="btn sm ghost" data-act="call-pass" data-src="${src}" data-id="${id}" title="Passar esta chamada a outra pessoa">Passar</button><button class="btn sm ghost" data-act="call-skip" data-src="${src}" data-id="${id}" title="Não faz sentido ligar (com motivo)">Não ligar</button>`;
 function callBox(){
   clLoad();
   const list = cl.list || [];
@@ -1758,7 +1763,7 @@ function callBox(){
   return `<div class="card"><h3>${icon('phone')}Ligar hoje <span class="faint" style="font-weight:500">${list.length} chamada${list.length === 1 ? '' : 's'}${nGiven ? ` · ${nGiven} passada${nGiven === 1 ? '' : 's'} a ti` : ''}</span></h3>
     <p class="muted" style="font-size:12.5px;margin:-4px 0 8px">Quem abriu o teu email várias vezes ou clicou num link e ainda não respondeu, mais as chamadas que te passaram. Uma chamada curta costuma converter mais do que outro email. Se a chamada não fizer sentido, carrega em “Não ligar” e indica o motivo.</p>
     <div class="rows">${show.map(r => { const given = r.call_owner_id === me.id && r.call_assigned_by && r.call_assigned_by !== me.id;
-      return `<div class="row" style="flex-wrap:wrap;row-gap:6px"><div class="t" style="min-width:200px"><strong>${esc(r.name || r.email)}</strong>${r.client ? ` · <a class="u" href="#/cliente/${r.client.id}">${esc(r.client.name)}</a>` : r.company ? ` · ${esc(r.company)}` : ''}${given ? ` <span class="chip warn">passada por ${esc(firstName(pname(r.call_assigned_by)))}</span>` : ''}
+      return `<div class="row" style="flex-wrap:wrap;row-gap:6px"><div class="t" style="min-width:200px"><strong>${esc(r.name || r.email)}</strong>${r.client ? ` · <a class="u" href="#/cliente/${r.client.id}">${esc(r.client.name)}</a>` : r.company ? ` · ${esc(r.company)}` : ''}${given ? ` <span class="chip warn">passada por ${esc(firstName(pname(r.call_assigned_by)))}</span>` : ''} ${callTries(r)}
       <div class="s">${[r.click_count ? `clicou ${r.click_count}×` : '', r.open_count ? `abriu ${r.open_count}×` : '', r.src === 'nl' && r.opened_at ? 'abriu a newsletter' : '', r.camp || '', r.sent_at ? 'enviado a ' + fmtShort(String(r.sent_at).slice(0, 10)) : ''].filter(Boolean).map(esc).join(' · ')}${given && r.call_note ? `<br>Nota: ${esc(r.call_note)}` : ''}</div></div>
       ${r.phone ? `<a class="btn sm" href="tel:${esc(clDigits(r.phone))}">${icon('phone')}${esc(r.phone)}</a>` : `<a class="btn sm ghost" href="mailto:${esc(r.email)}" title="Sem telefone registado">${esc(r.email)}</a>`}
       <button class="btn sm primary" data-act="call-done" data-src="${r.src}" data-id="${r.id}">Liguei</button>${callBtns(r.src, r.id)}</div>`; }).join('')}</div>
@@ -10820,7 +10825,7 @@ function comCadence(){
   const byIcp = k => seqNew.filter(d => icpOf(d) === k).length;
   // ligar agora: abriram a newsletter nos últimos 21 dias e ainda ninguém ligou
   const nls = id => state.newsletters.find(n => n.id === id);
-  const toCall = (state.nl_openers || []).filter(x => !x.called_at && !x.meeting_at && !x.call_skipped_at).sort((a, b) => String(b.opened_at).localeCompare(String(a.opened_at)));
+  const toCall = (state.nl_openers || []).filter(x => !x.called_at && !x.meeting_at && !x.call_skipped_at && callDueNow(x)).sort((a, b) => String(b.opened_at).localeCompare(String(a.opened_at)));
   const due = state.deals.filter(d => d.cadence && d.cadence !== 'proposta' && DEAL_OPEN.includes(d.stage) && d.next_step_date && d.next_step_date <= today).sort((a, b) => a.next_step_date.localeCompare(b.next_step_date));
   const next4 = [1, 2, 3, 4].map(i => cadWeek(addDays(ws, 7 * i)));
   const tasksW = state.tasks.filter(t => String(t.title).startsWith('Cadência ·') && t.due_date >= ws && t.due_date <= we);
@@ -10840,7 +10845,7 @@ function comCadence(){
     </div>
     <div class="grid g2" style="margin-bottom:16px">
       <div class="card"><h3>${icon('phone')}Ligar agora <span class="faint" style="font-weight:500">abriram a newsletter · ${toCall.length}</span></h3>
-        ${toCall.length ? `<div class="rows">${toCall.slice(0, 30).map(x => { const n = nls(x.newsletter_id); return `<div class="row"><div class="t"><b>${esc(x.company || x.name || x.email)}</b><div class="s">${esc([x.name && x.company ? x.name : '', x.phone || x.email, n ? n.name : '', x.opened_at ? 'abriu ' + fmtShort(x.opened_at) : ''].filter(Boolean).join(' · '))}</div></div>
+        ${toCall.length ? `<div class="rows">${toCall.slice(0, 30).map(x => { const n = nls(x.newsletter_id); return `<div class="row"><div class="t"><b>${esc(x.company || x.name || x.email)}</b> ${callTries(x)}<div class="s">${esc([x.name && x.company ? x.name : '', x.phone || x.email, n ? n.name : '', x.opened_at ? 'abriu ' + fmtShort(x.opened_at) : ''].filter(Boolean).join(' · '))}</div></div>
           ${x.phone ? `<a class="icon-btn" href="tel:${esc(String(x.phone).replace(/[^+0-9]/g, ''))}" title="Ligar">${icon('phone')}</a>` : ''}${x.call_owner_id && x.call_owner_id !== me.id ? `<span class="chip" title="Passada por ${esc(pname(x.call_assigned_by))}">→ ${esc(firstName(pname(x.call_owner_id)))}</span>` : x.call_owner_id === me.id && x.call_assigned_by && x.call_assigned_by !== me.id ? `<span class="chip warn">para ti</span>` : ''}<button class="btn sm" data-act="call-done" data-src="nl" data-id="${x.id}">Liguei</button><button class="btn sm ghost" data-act="nl-called" data-id="${x.id}" data-meet="1" title="Marcou reunião">Reunião</button>${callBtns('nl', x.id)}</div>`; }).join('')}</div>${toCall.length > 30 ? `<div class="faint" style="font-size:12px;margin-top:8px">+${toCall.length - 30} na newsletter.</div>` : ''}`
           : '<div class="empty">Ninguém por ligar. Depois de cada newsletter, quem abrir aparece aqui (últimos 21 dias).</div>'}
         ${(() => { const sk = (state.nl_openers || []).filter(x => inW(x.call_skipped_at)); if(!sk.length) return ''; const by = {}; sk.forEach(x => by[x.call_skip_reason] = (by[x.call_skip_reason] || 0) + 1);
@@ -11674,6 +11679,16 @@ const ACTIONS = {
         if(v.deal && c) await save('deals', { name: `${r.camp || (nl ? 'Newsletter' : 'Envio comercial')} — ${c.name}`, client_id: c.id, client_name: c.name, stage: 'em_conversa', source: nl ? 'Newsletter' : 'Envio comercial', owner_id: me.id, next_step: v.call_note || 'Seguimento da chamada', next_step_date: addDays(todayISO(), 3) });
         callDone(d, patch); toast('Chamada registada.');
       } }); },
+  'call-noanswer': d => { const r = callItem(d); if(!r) return;
+    const n = (r.call_attempts || 0) + 1, day = nextWorkday();
+    const patch = { call_attempts: n, call_retry_at: day, call_last_attempt_at: new Date().toISOString() };
+    act(async () => {
+      const { error } = await sb.from(callTable(d)).update(patch).eq('id', r.id); if(error) throw error;
+      Object.assign(r, patch); callDone(d, patch);
+      const when = day === addDays(todayISO(), 1) ? 'amanhã' : new Date(day + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'numeric' });
+      toast(n >= 3 ? `Não atendeu pela ${n}.ª vez. Volta a aparecer ${when}. Talvez valha a pena enviar um email ou deixar mensagem.` : `Não atendeu. Volta a aparecer ${when} no "Ligar hoje".`);
+    });
+  },
   'call-pass': d => { const r = callItem(d); if(!r) return;
     const others = activePeople().filter(p => p.id !== me.id);
     if(!others.length) return toast('Ainda não há mais ninguém na plataforma a quem passar a chamada.', 'error');
