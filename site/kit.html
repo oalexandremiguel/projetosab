@@ -141,6 +141,7 @@ a.ot:focus-visible{outline:3px solid var(--y);outline-offset:4px;border-radius:2
 .cp-video.soc.ig{aspect-ratio:auto;height:min(760px,calc(100vh - 120px));background:#fff}
 .cp-video.soc.tt{aspect-ratio:9/16;max-width:min(400px,calc((100vh - 140px) * 9 / 16))}
 .cp-video.vert{aspect-ratio:9/16;max-width:360px;margin-left:auto;margin-right:auto}
+.cp-vh{margin:46px 0 0;text-align:center;font-size:clamp(20px,3vw,28px)}
 .cp-play{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px 0 0 -46px;border-radius:50%;background:var(--y);color:var(--ink);font-size:32px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 14px rgba(252,203,0,.25)}
 .cp-vt{position:absolute;left:24px;bottom:20px;font-family:var(--display);font-weight:700;font-size:18px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6)}
 .cp-video:focus-visible{outline:3px solid var(--y);outline-offset:4px}
@@ -733,12 +734,14 @@ function campaignHTML(d){
   // vídeo da campanha (ex.: uma Vistoria já feita): logo a seguir ao título, é a melhor prova
   const vids = (d.videos || []).filter(v => v && v.url), vid0 = vids.find(v => ytId(v.url)), soc0 = vid0 ? null : vids.find(v => socEmbed(v.url)), soc = soc0 && socEmbed(soc0.url);
   const vtitle = v => v.title && !['Ouvir', 'Ver'].includes(v.title) ? v.title : '';
+  // todos os vídeos do YouTube ficam visíveis na página (o 1.º dá o título à secção; os outros têm título próprio)
+  const ytAll = vids.filter(v => ytId(v.url));
   const vidsHTML = vids.length ? `<section class="cp-sec cp-dark" id="video"><div class="cp-in"><h2 class="cp-h">${esc((vid0 && vtitle(vid0)) || (soc0 && vtitle(soc0)) || 'Vejam em ação')}</h2>
        ${soc ? `<div class="cp-video soc ${soc.net === 'TikTok' ? 'tt' : 'ig'}"><iframe src="${esc(soc.src)}" referrerpolicy="strict-origin-when-cross-origin" title="${esc(vtitle(soc0) || 'Vídeo')}" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen scrolling="no"></iframe></div>
        <p style="text-align:center;margin:12px 0 0;font-size:14px"><a href="${esc(soc0.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.8">Não abre? Ver no ${soc.net} ↗</a></p>` : ''}
-      ${vid0 ? `<button type="button" class="cp-video${/[/]shorts[/]/.test(vid0.url) ? ' vert' : ''}" data-yt="${esc(ytId(vid0.url))}" aria-label="Ver o vídeo"><img src="https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/hqdefault.jpg'" alt=""><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
-      <p style="text-align:center;margin:12px 0 0;font-size:14px"><a href="${esc(vid0.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.8">Não abre? Ver no YouTube ↗</a></p>` : ''}
-      ${vids.filter(v => v !== vid0 && v !== soc0).length ? `<div class="cp-acts" style="margin-top:18px">${vids.filter(v => v !== vid0 && v !== soc0).map(v => `<a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(vtitle(v) || 'Ver o vídeo')}</a>`).join('')}</div>` : ''}</div></section>` : '';
+      ${ytAll.map((v, k) => `${k ? `<h3 class="cp-vh">${esc(vtitle(v) || 'Mais um vídeo')}</h3>` : ''}<button type="button" class="cp-video${/[/]shorts[/]/.test(v.url) ? ' vert' : ''}" data-yt="${esc(ytId(v.url))}" aria-label="Ver o vídeo${vtitle(v) ? ': ' + esc(vtitle(v)) : ''}"><img src="https://i.ytimg.com/vi/${esc(ytId(v.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(v.url))}/hqdefault.jpg'" alt="" loading="${k ? 'lazy' : 'eager'}"><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
+      <p style="text-align:center;margin:12px 0 0;font-size:14px"><a href="${esc(v.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.8">Não abre? Ver no YouTube ↗</a></p>`).join('')}
+      ${vids.filter(v => !ytAll.includes(v) && v !== soc0).length ? `<div class="cp-acts" style="margin-top:18px">${vids.filter(v => !ytAll.includes(v) && v !== soc0).map(v => `<a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(vtitle(v) || 'Ver o vídeo')}</a>`).join('')}</div>` : ''}</div></section>` : '';
   const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${opSec && opSec.title ? esc(opSec.title) : d.kind === 'servico' ? 'Formatos' : venue ? 'Como trabalhamos' : fm.length === 1 ? 'O que inclui' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>${opSec && opSec.text ? `<div class="cp-sub"><p>${esc(opSec.text)}</p></div>` : ''}
       <div class="cp-opts">${fm.map((f, k) => `<article class="${!venue && k === fm.length - 1 && fm.length > 1 ? 'top' : ''}">${!venue && k === fm.length - 1 && fm.length > 1 ? '<span class="cp-flag">A mais completa</span>' : ''}<h3>${esc(f.name)}</h3>
         <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${priceTag(d, f)}</article>`).join('')}</div>
