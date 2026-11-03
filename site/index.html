@@ -10288,7 +10288,8 @@ const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embe
 // blocos de conteúdo (campanhas e serviços) ⇄ texto editável
 // blocos especiais: "# Título {numeros}", "{resultados}" ou "{calculadora}" (páginas para salas);
 // "# Título {fecho}" muda o título e o texto do bloco final, "# Título {marcas}" o título do bloco de marcas
-const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas'];
+// "# Título {opcoes}" põe o bloco das opções nesse ponto da página (com esse título e texto)
+const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas', 'opcoes'];
 const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}${x.type ? ` {${x.type}}` : ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`)].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
 function textToSections(t){
   const out = []; let cur = null;
@@ -10331,7 +10332,7 @@ const catSecKey = (x, k) => { const t = String((x && x.title) || '').toLowerCase
 function catPhotoSecs(it){
   const fms = (it.formats || []).some(f => f && f.name), vids = (it.videos || []).some(v => v && v.url), works = (it.works || []).some(w => w && w.brand);
   if(['campanha', 'projeto', 'servico'].includes(it.kind)) return [['sobre', 'Apresentação'], ...(vids ? [['video', 'Vídeo']] : []),
-    ...(it.sections || []).map((x, k) => x && !['board', 'fecho', 'marcas'].includes(x.type) && (x.title || x.text || (x.items || []).length) ? [catSecKey(x, k), x.title || `Secção ${k + 1}`] : null).filter(Boolean),
+    ...(it.sections || []).map((x, k) => x && !['board', 'fecho', 'marcas', 'opcoes'].includes(x.type) && (x.title || x.text || (x.items || []).length) ? [catSecKey(x, k), x.title || `Secção ${k + 1}`] : null).filter(Boolean),
     ...(fms ? [['opcoes', 'Opções']] : []), ...(works ? [['clientes', 'Já trabalhámos com']] : [])];
   const isCr = it.kind === 'criador';
   return [['sobre', isCr ? 'Quem é' : 'Apresentação'], ...(isCr ? [['numeros', 'Em números']] : []), ...(vids ? [['ouvir', 'Ouvir e ver']] : []), ...(fms ? [['formatos', 'Formatos']] : []), ...(isCr ? [['dados', 'Resultados e estatísticas']] : []), ['marcas', isCr ? 'Marcas' : 'Já passou por']];

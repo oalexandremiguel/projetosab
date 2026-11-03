@@ -592,7 +592,7 @@ function sectionsHTML(d){
    Sem nenhuma foto com secção, as páginas mantêm a distribuição automática de sempre. */
 const secKey = (x, k) => { const t = String((x && x.title) || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''); return t ? 's:' + t : 's:#' + k; };
 // blocos de texto próprios da página (não aparecem como secção): {fecho} = título e texto do bloco final; {marcas} = título do bloco de marcas
-const SEC_META = ['fecho', 'marcas'];
+const SEC_META = ['fecho', 'marcas', 'opcoes'];
 const metaSec = (d, ty) => (d.sections || []).find(x => x && x.type === ty) || null;
 function photoPlan(d){
   const ph = (d.media || []).filter(m => m.kind === 'foto');
@@ -708,7 +708,8 @@ function campaignHTML(d){
   let photoIx = 0, listsSeen = 0, wideUsed = false;
   const words = String(d.name || '').split(/\s+/);
   const fecho = metaSec(d, 'fecho'), marcas = metaSec(d, 'marcas');
-  const secs = (d.sections || []).map((x, k) => x && !SEC_META.includes(x.type) && (x.title || x.text || (x.items || []).length) ? secHTML(x, by(secKey(x, k))) : '').join('');
+  const opSec = metaSec(d, 'opcoes');
+  const secs = (d.sections || []).map((x, k) => x && x.type === 'opcoes' ? '<!--OPCOES-->' : x && !SEC_META.includes(x.type) && (x.title || x.text || (x.items || []).length) ? secHTML(x, by(secKey(x, k))) : '').join('');
   function secHTML(x, own){
     if(x.type === 'numeros') return numbersHTML(x) + stripHTML(own);
     if(x.type === 'resultados') return resultsHTML(x) + stripHTML(own);
@@ -738,7 +739,7 @@ function campaignHTML(d){
       ${vid0 ? `<button type="button" class="cp-video${/[/]shorts[/]/.test(vid0.url) ? ' vert' : ''}" data-yt="${esc(ytId(vid0.url))}" aria-label="Ver o vídeo"><img src="https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(vid0.url))}/hqdefault.jpg'" alt=""><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
       <p style="text-align:center;margin:12px 0 0;font-size:14px"><a href="${esc(vid0.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.8">Não abre? Ver no YouTube ↗</a></p>` : ''}
       ${vids.filter(v => v !== vid0 && v !== soc0).length ? `<div class="cp-acts" style="margin-top:18px">${vids.filter(v => v !== vid0 && v !== soc0).map(v => `<a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(vtitle(v) || 'Ver o vídeo')}</a>`).join('')}</div>` : ''}</div></section>` : '';
-  const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${d.kind === 'servico' ? 'Formatos' : venue ? 'Como trabalhamos' : fm.length === 1 ? 'O que inclui' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>
+  const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${opSec && opSec.title ? esc(opSec.title) : d.kind === 'servico' ? 'Formatos' : venue ? 'Como trabalhamos' : fm.length === 1 ? 'O que inclui' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>${opSec && opSec.text ? `<div class="cp-sub"><p>${esc(opSec.text)}</p></div>` : ''}
       <div class="cp-opts">${fm.map((f, k) => `<article class="${!venue && k === fm.length - 1 && fm.length > 1 ? 'top' : ''}">${!venue && k === fm.length - 1 && fm.length > 1 ? '<span class="cp-flag">A mais completa</span>' : ''}<h3>${esc(f.name)}</h3>
         <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${priceTag(d, f)}</article>`).join('')}</div>
       ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}${legalHTML(d)}</div></section>` : '';
@@ -756,8 +757,7 @@ function campaignHTML(d){
     ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1, 2, 3].map(() => band.map(t => `<span>${esc(t)}</span>`).join('')).join('')}</div></div>` : ''}
     ${vidsHTML}${stripHTML(by('video'))}
     ${d.bio ? `<section class="cp-sec"><div class="cp-in cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div></section>` : ''}${stripHTML(by('sobre'))}
-    ${secs}
-    ${opts}${stripHTML(by('opcoes'))}
+    ${secs.includes('<!--OPCOES-->') ? secs.replace('<!--OPCOES-->', () => opts + stripHTML(by('opcoes'))) : secs + opts + stripHTML(by('opcoes'))}
     ${clients.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${marcas && marcas.title ? esc(marcas.title) : venue ? 'Já passou por' : 'Já trabalhámos com'}</h2>${marcas && marcas.text ? `<div class="cp-sub"><p>${esc(marcas.text)}</p></div>` : ''}<div class="cp-clients">${clients.map(c => `<span>${esc(c)}</span>`).join('')}</div></div></section>` : ''}${stripHTML(by('clientes'))}
     ${stripHTML(PP.manual ? PP.loose : rest.slice(photoIx))}
     ${servicesHTML(venue ? 'artista' : d.kind)}
