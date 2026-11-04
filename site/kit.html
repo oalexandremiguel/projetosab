@@ -743,7 +743,7 @@ function campaignHTML(d){
       <p style="text-align:center;margin:12px 0 0;font-size:14px"><a href="${esc(v.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.8">Não abre? Ver no YouTube ↗</a></p>`).join('')}
       ${vids.filter(v => !ytAll.includes(v) && v !== soc0).length ? `<div class="cp-acts" style="margin-top:18px">${vids.filter(v => !ytAll.includes(v) && v !== soc0).map(v => `<a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(vtitle(v) || 'Ver o vídeo')}</a>`).join('')}</div>` : ''}</div></section>` : '';
   const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${opSec && opSec.title ? esc(opSec.title) : d.kind === 'servico' ? 'Formatos' : venue ? 'Como trabalhamos' : fm.length === 1 ? 'O que inclui' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>${opSec && opSec.text ? `<div class="cp-sub"><p>${esc(opSec.text)}</p></div>` : ''}
-      <div class="cp-opts">${fm.map((f, k) => `<article class="${!venue && k === fm.length - 1 && fm.length > 1 ? 'top' : ''}">${!venue && k === fm.length - 1 && fm.length > 1 ? '<span class="cp-flag">A mais completa</span>' : ''}<h3>${esc(f.name)}</h3>
+      <div class="cp-opts">${fm.map((f, k) => `<article class="${!venue && !opSec && k === fm.length - 1 && fm.length > 1 ? 'top' : ''}">${!venue && !opSec && k === fm.length - 1 && fm.length > 1 ? '<span class="cp-flag">A mais completa</span>' : ''}<h3>${esc(f.name)}</h3>
         <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${priceTag(d, f)}</article>`).join('')}</div>
       ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}${legalHTML(d)}</div></section>` : '';
   return `<div class="cp cp-camp">
@@ -905,7 +905,7 @@ function printHTML(d){
     ${numsH}${PP.manual && by('numeros').length ? `<section class="pk-sec">${pkPhotos(by('numeros'))}</section>` : ''}
     ${isCr && insH ? `<div class="pk-2"><div>${sec('Quem é ' + esc(first), about)}</div><div>${sec('Visão geral', insH)}</div></div>` : sec(isCp ? 'Sobre' : 'Quem é ' + esc(isCr ? first : d.name), about)}
     ${secsH}
-    ${sec(isCp ? 'Opções' : fm.length > 1 ? 'Formatos' : 'Em palco', fmH && fmH + pkPhotos(by(isCp ? 'opcoes' : 'formatos')))}
+    ${sec(isCp ? (metaSec(d, 'opcoes')?.title ? esc(metaSec(d, 'opcoes').title) : 'Opções') : fm.length > 1 ? 'Formatos' : 'Em palco', fmH && fmH + pkPhotos(by(isCp ? 'opcoes' : 'formatos')))}
     ${sec('Resultados por conteúdo', resH && resH + pkPhotos(by('dados')))}
     ${sec('Os conteúdos que mais renderam', bestH)}
     ${sec(pkM && pkM.title ? esc(pkM.title) : isCr ? 'Marcas que já confiaram' : isCp ? 'Já trabalhámos com' : 'Já passou por', brands.length ? `<div class="pk-chips">${brands.map(b => `<span>${esc(b)}</span>`).join('')}</div>${pkPhotos(by(isCp ? 'clientes' : 'marcas'))}` : '')}
