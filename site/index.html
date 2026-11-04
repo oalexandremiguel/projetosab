@@ -6767,7 +6767,7 @@ async function prNewForm(){
       const { data: c, error } = await sb.from('outreach_campaigns').insert({
         name: v.name, kind: 'imprensa', press_kind: v.press_kind, project_id: v.project_id || null, tour_show_id: v.tour_show_id || null, press_concelho_id: m.conc?.id || null,
         subject: v.press_kind === 'promocao' ? `Pedido de divulgação · ${v.name}` : `Comunicado de imprensa · ${v.name}`, body: prDefaultBody(v.press_kind, show),
-        followup_enabled: false, include_optout: true, filters: { summary },
+        followup_enabled: false, include_optout: false, filters: { summary },
       }).select().single();
       if(error) throw error;
       try{
@@ -7629,7 +7629,7 @@ async function ocNewForm(){
 function ocEditor(c){
   const sample = (oc.recips[c.id] || [])[0];
   const tpls = [...state.email_templates].sort((a, b) => a.position - b.position);
-  const V = { subject: c.subject || '', body: c.body || '', include_optout: c.include_optout !== false };
+  const V = { subject: c.subject || '', body: c.body || '', include_optout: c.include_optout === true };
   const dlg = document.createElement('dialog'); dlg.className = 'modal'; document.body.append(dlg);
   const close = () => { dlg.close(); dlg.remove(); };
   dlg.innerHTML = `<form novalidate><header><h2>Email · ${esc(c.name)}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
