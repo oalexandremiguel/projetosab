@@ -187,6 +187,11 @@ body.is-cp{background:#08080a}
 .cp-h.big{font-size:clamp(28px,3.5vw,44px)}
 .cp-sub p{color:var(--body);font-size:18px;max-width:58ch;margin:0 0 10px}
 .cp-intro{max-width:980px}
+.cp-introvid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:center}
+.cp-introvid .cp-video{margin-top:0}
+.cp-introvid .cp-quote{max-width:none}
+.cp-vcap{margin:12px 0 0;font-size:14px;color:var(--body)}
+@media (max-width:860px){.cp-introvid{grid-template-columns:1fr;gap:26px}}
 .cp-quote{font-family:var(--display);font-weight:600;font-size:clamp(21px,2.5vw,30px);line-height:1.22;letter-spacing:-.02em;color:var(--text);margin:0 0 26px;max-width:28ch}
 .cp-intro p:not(.cp-quote){color:var(--body);font-size:18px;max-width:62ch;margin:0 0 12px;columns:1}
 .cp-split{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
@@ -732,7 +737,9 @@ function campaignHTML(d){
   }
   const fm = (d.formats || []).filter(f => f && f.name);
   // vídeo da campanha (ex.: uma Vistoria já feita): logo a seguir ao título, é a melhor prova
-  const vids = (d.videos || []).filter(v => v && v.url), vid0 = vids.find(v => ytId(v.url)), soc0 = vid0 ? null : vids.find(v => socEmbed(v.url)), soc = soc0 && socEmbed(soc0.url);
+  // páginas de projeto/campanha (não de salas) com texto de abertura: o 1.º vídeo do YouTube fica ao lado desse texto
+  const allVids = (d.videos || []).filter(v => v && v.url), introVid = !venue && d.bio ? allVids.find(v => ytId(v.url)) || null : null;
+  const vids = allVids.filter(v => v !== introVid), vid0 = vids.find(v => ytId(v.url)), soc0 = vid0 ? null : vids.find(v => socEmbed(v.url)), soc = soc0 && socEmbed(soc0.url);
   const vtitle = v => v.title && !['Ouvir', 'Ver'].includes(v.title) ? v.title : '';
   // todos os vídeos do YouTube ficam visíveis na página (o 1.º dá o título à secção; os outros têm título próprio)
   const ytAll = vids.filter(v => ytId(v.url));
@@ -753,13 +760,16 @@ function campaignHTML(d){
         ${d.category ? `<span class="cp-live"><i></i>${esc(d.category)}</span>` : ''}
         <h1 class="cp-title${String(d.name || '').length > 22 ? ' long' : ''}">${words.map((w, k) => `<span style="--d:${k}"><span>${esc(w)}</span></span>`).join(' ')}</h1>
         ${d.tagline ? `<p class="cp-lede">${esc(d.tagline)}</p>` : ''}
-        <div class="cp-acts noprint">${cta}${vids.length ? `<a class="cp-btn ghost" href="#video">▶ Ver o vídeo</a>` : venue ? `<a class="cp-btn ghost" href="#calculadora">Fazer as contas</a>` : fm.length ? `<a class="cp-btn ghost" href="#opcoes">Ver as opções</a>` : ''}</div>
+        <div class="cp-acts noprint">${cta}${allVids.length ? `<a class="cp-btn ghost" href="#video">▶ Ver o vídeo</a>` : venue ? `<a class="cp-btn ghost" href="#calculadora">Fazer as contas</a>` : fm.length ? `<a class="cp-btn ghost" href="#opcoes">Ver as opções</a>` : ''}</div>
       </div>
       ${cover ? `<figure class="cp-hphoto"><img src="${esc(img(cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${(d.tags || [])[0] ? `<span class="cp-stamp">${esc(d.tags[0])}</span>` : ''}</figure>` : ''}
     </div></section>
     ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1, 2, 3].map(() => band.map(t => `<span>${esc(t)}</span>`).join('')).join('')}</div></div>` : ''}
     ${vidsHTML}${stripHTML(by('video'))}
-    ${d.bio ? `<section class="cp-sec"><div class="cp-in cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div></section>` : ''}${stripHTML(by('sobre'))}
+    ${d.bio && introVid ? `<section class="cp-sec" id="video"><div class="cp-in cp-introvid"><div class="cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div>
+      <div><button type="button" class="cp-video${/[/]shorts[/]/.test(introVid.url) ? ' vert' : ''}" data-yt="${esc(ytId(introVid.url))}" aria-label="Ver o vídeo${vtitle(introVid) ? ': ' + esc(vtitle(introVid)) : ''}"><img src="https://i.ytimg.com/vi/${esc(ytId(introVid.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(introVid.url))}/hqdefault.jpg'" alt="" loading="eager"><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
+      ${vtitle(introVid) ? `<p class="cp-vcap">${esc(vtitle(introVid))}</p>` : ''}<p class="noprint" style="margin:6px 0 0;font-size:13px"><a href="${esc(introVid.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.7">Não abre? Ver no YouTube ↗</a></p></div></div></section>`
+      : d.bio ? `<section class="cp-sec"><div class="cp-in cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div></section>` : ''}${stripHTML(by('sobre'))}
     ${secs.includes('<!--OPCOES-->') ? secs.replace('<!--OPCOES-->', () => opts + stripHTML(by('opcoes'))) : secs + opts + stripHTML(by('opcoes'))}
     ${clients.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${marcas && marcas.title ? esc(marcas.title) : venue ? 'Já passou por' : 'Já trabalhámos com'}</h2>${marcas && marcas.text ? `<div class="cp-sub"><p>${esc(marcas.text)}</p></div>` : ''}<div class="cp-clients">${clients.map(c => `<span>${esc(c)}</span>`).join('')}</div></div></section>` : ''}${stripHTML(by('clientes'))}
     ${stripHTML(PP.manual ? PP.loose : rest.slice(photoIx))}
