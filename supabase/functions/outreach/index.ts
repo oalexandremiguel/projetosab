@@ -40,8 +40,8 @@ function htmlOfMd(s: string) {
 const fill = (s: string, v: Record<string, string>) => String(s || "")
   .replace(/[{]([a-z_]+)[}]/g, (m, k) => (v[k] != null ? v[k] : m))
   .replace(/Olá ,/g, "Olá,").replace(/Caro\(a\) ,/g, "Caro(a),").replace(/ ,/g, ",");
-export const DEFAULT_FU_BODY = "Olá {nome}, como está?\n\nVolto ao email que lhe enviei há uns dias, para saber se teve oportunidade de ver.\n\nSe fizer sentido, podemos falar **30 minutos esta semana**. [Pode escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)\n\n{assinatura}";
-export const OPTOUT_LINE = "Se preferir não voltar a receber emails nossos, basta responder a este email com «Remover».";
+export const DEFAULT_FU_BODY = "Olá {nome}, tudo bem por aí?\n\nVolto ao email que vos enviei há uns dias, para saber se tiveram oportunidade de ver.\n\nSe fizer sentido, podemos falar **30 minutos esta semana**. [Podem escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)\n\n{assinatura}";
+export const OPTOUT_LINE = "Se preferirem não voltar a receber emails nossos, basta responder a este email com «Remover».";
 const SIG = "\u0000ASSINATURA\u0000";
 // medição de aberturas e cliques: imagem invisível + links que passam por projetosab.areandbe.pt/t
 const TRACK = "https://projetosab.areandbe.pt/t";

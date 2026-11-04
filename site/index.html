@@ -6213,8 +6213,8 @@ const OC_STATUS = [['rascunho','Rascunho','var(--muted)'],['a_enviar','A enviar'
 const OR_STATUS = [['pendente','Pendente','var(--muted)'],['a_enviar','A enviar','var(--info)'],['enviado','Enviado','var(--ok)'],['erro','Erro','var(--danger)'],['excluido','Excluído','var(--muted)']];
 const OC_CHIP = { rascunho:'', a_enviar:'info', pausado:'warn', concluido:'ok', cancelado:'' };
 const OC_ONGOING = ['follow_up','em_conversa','reuniao_agendada','proposta','negociacao'];
-const OC_OPTOUT = 'Se preferir não voltar a receber emails nossos, basta responder a este email com «Remover».';
-const OC_FU_BODY = `Olá {nome}, como está?${'\n'}${'\n'}Volto ao email que lhe enviei há uns dias, para saber se teve oportunidade de ver.${'\n'}${'\n'}Se fizer sentido, podemos falar **30 minutos esta semana**. [Pode escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)${'\n'}${'\n'}{assinatura}`;
+const OC_OPTOUT = 'Se preferirem não voltar a receber emails nossos, basta responder a este email com «Remover».';
+const OC_FU_BODY = `Olá {nome}, tudo bem por aí?${'\n'}${'\n'}Volto ao email que vos enviei há uns dias, para saber se tiveram oportunidade de ver.${'\n'}${'\n'}Se fizer sentido, podemos falar **30 minutos esta semana**. [Podem escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)${'\n'}${'\n'}{assinatura}`;
 const OUT_CHIP = { respondeu: ['Respondeu', 'ok'], reuniao: ['Reunião marcada', 'ok'], saiu: ['Pediu para sair', ''] };
 const oc = { list: null, counts: {}, recips: {}, zm: null, zmLoading: false, show: 200 };
 const ocById = id => (oc.list || []).find(c => c.id === id);
@@ -7609,7 +7609,7 @@ async function ocNewForm(){
       const { list } = ocBuild(v, ctxOf(v));
       const tpl = v.template_id ? state.email_templates.find(t => t.id === v.template_id) : null;
       const { template_id, ...flt } = v;
-      const { data: c, error } = await sb.from('outreach_campaigns').insert({ name: v.name, subject: tpl?.subject || '', body: tpl?.body || `Olá {nome}, como está?${NL}${NL}${NL}${NL}{assinatura}`, filters: { ...flt, template: tpl?.name || null, summary: summaryOf(v) } }).select().single();
+      const { data: c, error } = await sb.from('outreach_campaigns').insert({ name: v.name, subject: tpl?.subject || '', body: tpl?.body || `Olá {nome}, tudo bem por aí?${NL}${NL}${NL}${NL}{assinatura}`, filters: { ...flt, template: tpl?.name || null, summary: summaryOf(v) } }).select().single();
       if(error) throw error;
       try{
         for(let i = 0; i < list.length; i += 500){
@@ -8616,7 +8616,7 @@ function tplVars(ctx){
   };
 }
 /* ---------- links nas palavras: [texto](https://…) ---------- */
-const LINK_LABEL = { link_satisfacao: 'Avalie-nos aqui', link_reuniao: 'Escolha aqui o melhor horário', link_recusa: 'Dê-nos a sua opinião aqui', link_proposta: 'ver e aceitar aqui' };
+const LINK_LABEL = { link_satisfacao: 'Avaliem-nos aqui', link_reuniao: 'Escolham aqui o melhor horário', link_recusa: 'Deem-nos a vossa opinião aqui', link_proposta: 'ver e aceitar aqui' };
 const MDLINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
 const textOfMd = s => String(s || '').replace(MDLINK, '$1: $2').replace(/\*\*([^*]+?)\*\*/g, '$1');
 // cores sempre explícitas: ao copiar, o telemóvel (modo escuro) aplicava a cor clara da plataforma ao texto, que ficava invisível no email do cliente
@@ -8686,7 +8686,7 @@ function templateDialog(ctx){
 function tplForm(t){
   openForm({
     title: t ? 'Editar modelo' : 'Novo modelo de email', submitLabel: t ? 'Guardar' : 'Criar',
-    intro: 'Podes usar: <code>{nome}</code> (primeiro nome do contacto), <code>{empresa}</code>, <code>{oportunidade}</code>, <code>{link_reuniao}</code>, <code>{link_satisfacao}</code>, <code>{link_recusa}</code>, <code>{assinatura}</code>. Os links aparecem ao cliente numa palavra: por defeito “Avalie-nos aqui”, “Escolha aqui o melhor horário” e “Dê-nos a sua opinião aqui”. Para escolher outra, escreve por exemplo <code>[Responda aqui]({link_satisfacao})</code>.',
+    intro: 'Podes usar: <code>{nome}</code> (primeiro nome do contacto), <code>{empresa}</code>, <code>{oportunidade}</code>, <code>{link_reuniao}</code>, <code>{link_satisfacao}</code>, <code>{link_recusa}</code>, <code>{assinatura}</code>. Os links aparecem ao cliente numa palavra: por defeito “Avaliem-nos aqui”, “Escolham aqui o melhor horário” e “Deem-nos a vossa opinião aqui”. Para escolher outra, escreve por exemplo <code>[Responda aqui]({link_satisfacao})</code>.',
     values: t ? { ...t } : { kind: 'outro', position: state.email_templates.length + 1 },
     fields: [
       { name:'name', label:'Nome', required:true, half:true }, { name:'kind', label:'Tipo', type:'select', options: TPL_KINDS, half:true },
