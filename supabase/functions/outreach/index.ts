@@ -156,6 +156,14 @@ function aboutCampaign(subj: string, c: any) {
 const BOUNCE_FROM = /(mailer-daemon|postmaster|mail delivery)/i;
 const BOUNCE_SUBJ = /(undeliver|n[aã]o (foi )?entregue|delivery (status|failure)|failure notice|returned mail|falha na entrega|mail delivery failed)/i;
 const OPTOUT_RE = /\bremov(er|a|am)\b|unsubscribe|n[aã]o (quero|pretendo|desejo) (voltar a )?receber/i;
+// recusas ("não temos interesse", "a festa de Natal já está organizada"): ficam registadas como resposta,
+// mas NÃO abrem oportunidade no CRM (senão contam como recusadas sem nunca terem sido oportunidades)
+const fresh = (s: string) => String(s || "").split(/\s(?:De|From|Enviado|Sent|Data|Date)\s*:|-{3,}\s*(?:Original|Mensagem)|\sEm .{5,80} escreveu|\sOn .{5,80} wrote/i)[0];
+const REFUSAL = /(n[aã]o (temos|teremos|tenho|terei|estamos|estaremos|estou) (qualquer |nenhum |grande |muito )?interes+e|sem interes+e|n[aã]o (estamos|estou|ficamos) interessad|not interested|no interest|n[aã]o (nos |me )?(faz|far[aá]|fazia) (muito )?sentido|n[aã]o se (enquadra|adequa|adequam|enquadram|aplica)|n[aã]o (fazemos|organizamos|realizamos|temos) (festas?|jantar|eventos?)|n[aã]o (estamos|estaremos) a (assumir|aceitar|receber|programar)|n[aã]o (podemos|poderemos|conseguimos) (atender|aceitar|avan[cç]ar)|j[aá] (temos|tem|t[eê]m|est[aá]|est[aã]o|foi|foram|fech[aá]mos|fechamos|definimos|organiz[aá]mos) [^.]{0,40}(organizad|fechad|definid|planead|tratad|conclu[ií]d|programa[cç][aã]o)|(temos|tem|t[eê]m|est[aá]|est[aã]o) j[aá] [^.]{0,20}(organizad|fechad|definid|planead|tratad)|planos fechados|programa[cç][aã]o [^.]{0,30}(fechad|conclu[ií]d|definid|complet))/i;
+// sinais de interesse: se aparecem, não é recusa (fica como oportunidade, como antes)
+const INTEREST = /(gostar[ií]amos|(?<!n[aã]o )(tenho|temos) (todo o |muito )?interesse|podemos (marcar|agendar|falar|reunir)|marcar (uma )?reuni|enviem?(-nos| nos)? (uma |a )?(proposta|or[cç]amento)|or[cç]amento para|quanto (custa|fica)|valores?\b|pre[cç]os?\b|disponibilidade|kick-?off)/i;
+const NATAL_DONE = /(natal|festa|jantar|evento)[^.]{0,80}(j[aá] |est[aá] |est[aã]o |foi )[^.]{0,20}(organizad|fechad|definid|planead|confirmad|tratad)|planos fechados|j[aá] (temos|t[eê]m) (o |a )?(evento|festa|jantar)[^.]{0,30}(organizad|fechad|definid)|(temos|tem|t[eê]m) j[aá] (organizad|fechad|definid|planead)[^.]{0,30}(evento|festa|jantar|natal)/i;
+const isRefusal = (sum: string) => { const t = fresh(sum); return REFUSAL.test(t) && !INTEREST.test(t); };
 // mesma pessoa noutro endereço: mesmo nome antes do @ (com pelo menos um ponto, ex. nome.apelido)
 // e domínio da mesma empresa (um começa pelo nome do outro: adecco.com / adeccogroup.com)
 function sameperson(from: string, list: any[]) {
@@ -237,6 +245,12 @@ async function ensureDeal(rec: any, c: any, owner: string, snippet: string) {
   if (rec.deal_id) return rec.deal_id;
   const first = rec.first_name || (rec.name || "").split(" ")[0] || rec.email;
   const step = { next_step: `Responder a ${first}: respondeu ao envio "${c.name}"`, next_step_date: todayYmd() };
+  const org = orgOf(rec.email);
+  if (org) {
+    const { data: sib } = await admin.from("outreach_recipients").select("email,deal_id").eq("campaign_id", rec.campaign_id).not("deal_id", "is", null);
+    const hit = (sib || []).find((x: any) => orgOf(x.email) === org);
+    if (hit) return hit.deal_id;
+  }
   if (rec.client_id) {
     const { data: open } = await admin.from("deals").select("id,stage").eq("client_id", rec.client_id)
       .in("stage", ["por_contactar", "contactado", "follow_up", "em_conversa", "reuniao_agendada", "proposta", "negociacao"]).order("created_at", { ascending: false }).limit(1);
@@ -305,6 +319,8 @@ async function checkReplies(owner: string, force = false) {
       if (aboutCampaign(subj, cById.get(own.campaign_id))) await replied(own, from, subj, sum, t, true);
       return;
     }
+    // quem escreve é destinatário do envio e já foi tratado (já respondeu): a mesma mensagem não conta outra vez para os colegas
+    if (own) return;
     // outra pessoa respondeu ao envio (um colega, outro endereço da entidade, um Gmail da entidade)
     if (AUTO_RE.test(subj) || AUTO_BODY.test(sum.slice(0, 400))) return;
     const hits = matchOther(from, subj, watch || [], cById).filter((r: any) => r.status === "enviado" && t > new Date(r.sent_at).getTime());
@@ -337,6 +353,25 @@ async function checkReplies(owner: string, force = false) {
       r.outcome = "respondeu"; log.push(`imprensa respondeu: ${from}`);
       await notify(owner, `${r.name || r.email}${r.company ? " (" + r.company + ")" : ""} respondeu`, `Ao comunicado "${c?.name || ""}". Responde hoje e atualiza o pipeline.`, `#/envio/${r.campaign_id}`);
       return dealHint;
+    }
+    // recusa: regista a resposta, não abre oportunidade (e, se o Natal já está fechado, deixa tarefa para o próximo ano)
+    if (dealHint === "recusa" || (!dealHint && isRefusal(sum))) {
+      await admin.from("outreach_recipients").update({ outcome: "respondeu", reply_kind: "recusa", ...base }).eq("id", r.id);
+      r.outcome = "respondeu"; log.push(`recusou: ${r.email}${own ? "" : " (por " + from + ")"}`);
+      if (dealHint !== "recusa") {
+        const who = `${own ? (r.name || r.email) : from}${r.company ? " (" + r.company + ")" : ""}`;
+        let extra = "";
+        if (/vistoria corporate|natal/i.test(`${c?.name || ""} ${c?.deal_name || ""}`) && NATAL_DONE.test(fresh(sum))) {
+          const L = lisbon(), y = Number(L.ymd.slice(0, 4)), m = Number(L.ymd.slice(5, 7)), ny = m >= 3 ? y + 1 : y;
+          const title = `Vistoria Corporate · nova proposta para o Natal ${ny} · ${r.company || from}`.slice(0, 200);
+          const { data: ex } = await admin.from("tasks").select("id").eq("title", title).limit(1);
+          if (!ex?.length) await admin.from("tasks").insert({ title, status: "por_fazer", priority: "normal", due_date: `${ny}-08-31`, assignee_id: owner, created_by: owner,
+            description: `Responderam ao envio "${c?.name || ""}" que a festa de Natal deste ano já estava organizada (${from}). Enviar nova proposta em agosto/setembro.\n\n${fresh(sum).slice(0, 400)}` });
+          extra = ` Deixei uma tarefa para enviar nova proposta em agosto de ${ny}.`;
+        }
+        await notify(owner, `${who} não tem interesse`, `Respondeu ao envio "${c?.name || ""}". Não abri oportunidade no CRM.${extra} Se não for recusa, abre a oportunidade no envio.`, `#/envio/${r.campaign_id}`);
+      }
+      return "recusa";
     }
     // vários destinatários da mesma entidade: uma só oportunidade
     const dealId = dealHint || await ensureDeal(r, c, owner, snippet).catch(() => null);
