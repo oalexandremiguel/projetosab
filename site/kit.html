@@ -683,7 +683,7 @@ function resultsHTML(x){ const its = (x.items || []).filter(i => i && i.t);
     <div class="cp-res">${its.map(i => { const p = pctOf(i.d), parts = String(i.d).split('·').map(t => t.trim()), last = parts.pop();
       return `<div><span><b>${esc(i.t)}</b>${parts.length ? `<em>${esc(parts.join(' · '))}</em>` : ''}</span><strong>${esc(last)}</strong>${p != null ? `<i style="--w:${Math.min(100, p)}%"></i>` : ''}</div>`; }).join('')}</div></div></section>`; }
 function calcHTML(x){ const c = kv(x), occ = n(c.ocupacao) || 70, cap = n(c.lotacao) || 200, price = n(c.bilhete) || 12;
-  const presets = [[50, 'Prudente · 50%'], [occ, `Média da tour · ${occ}%`], [100, 'Esgotado · 100%']];
+  const presets = [[50, 'Prudente · 50%'], [occ, `${c.rotulo || 'Média da tour'} · ${occ}%`], [100, 'Esgotado · 100%']];
   return `<section class="cp-sec" id="calculadora"><div class="cp-in"><h2 class="cp-h">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub"><p>${esc(x.text)}</p></div>` : ''}
     <div class="cp-calc" data-calc data-occ="${occ}"><form onsubmit="return false">
       <label>Lugares na vossa sala<input type="number" name="cap" min="20" max="5000" step="1" value="${cap}" inputmode="numeric"></label>
