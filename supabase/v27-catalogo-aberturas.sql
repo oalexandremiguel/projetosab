@@ -1,0 +1,5 @@
+-- v27 · Catálogo: registo das aberturas das fichas e catálogos partilhados (aplicada no Supabase a 04/11/2026)
+-- Tabela catalog_views (cada abertura), resumo em catalog_items/catalog_collections (view_count, first/last_viewed_at,
+-- last_view_device) e função log_catalog_view(p_token, p_ua, p_utm), chamada pelas páginas kit.html e catalogo.html.
+-- Não conta a equipa com sessão iniciada nem os filtros automáticos dos emails; avisa os administradores na
+-- primeira abertura e depois no máximo de 6 em 6 horas por ficha. (Definição completa aplicada via migração.)

@@ -127,10 +127,23 @@ function render(){
   document.getElementById('backBtn')?.addEventListener('click', () => { if(history.length > 1) history.back(); else location.href = './#/catalogo'; });
   document.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { filt = b.dataset.f; render(); }));
 }
+/* registo de aberturas: conta quem abre o link (não conta a equipa com sessão iniciada na plataforma, nem a geração de PDF) */
+function logView(){
+  try{
+    if(window.__KIT_MOCK || window.__CATALOGO_MOCK || /[?&](pdf|print|preview)=/i.test(location.search)) return;
+    let team = false; try{ team = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)); }catch(e){}
+    if(team) return;
+    const q = new URLSearchParams(location.search), utm = {};
+    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].forEach(k => { if(q.get(k)) utm[k] = q.get(k).slice(0, 120); });
+    fetch(CFG.SUPABASE_URL.replace(/[/]$/, '') + '/rest/v1/rpc/log_catalog_view', { method: 'POST', keepalive: true,
+      headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_token: token, p_ua: navigator.userAgent, p_utm: Object.keys(utm).length ? utm : null }) }).catch(() => {});
+  }catch(e){}
+}
 (async () => {
   if(!CFG.SUPABASE_URL && !window.__CATALOGO_MOCK) return state('Página por configurar', 'Falta o ficheiro config.js.');
   if(!/^[0-9a-f-]{36}$/i.test(token)) return state('Link inválido', 'Confirme o link que recebeu da Are&Be.');
-  try{ D = await load(); if(!D) return state('Catálogo indisponível', 'Este link já não está ativo. Fale com a Are&Be.'); render();
+  try{ D = await load(); if(!D) return state('Catálogo indisponível', 'Este link já não está ativo. Fale com a Are&Be.'); render(); logView();
     if(autoPdf){ const imgs = [...document.images]; Promise.race([Promise.all(imgs.map(i => i.complete ? 1 : new Promise(r => { i.onload = i.onerror = r; }))), new Promise(r => setTimeout(r, 6000))]).then(() => (document.fonts?.ready || Promise.resolve())).then(() => setTimeout(() => window.print(), 300)); }
   }catch(e){ state('Não foi possível carregar', 'Tente de novo daqui a pouco.'); }
 })();
