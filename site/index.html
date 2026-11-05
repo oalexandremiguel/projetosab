@@ -1257,7 +1257,7 @@ async function loadAll(){
   const res = await Promise.all(q);
   const bad = res.find(r => r.error); if(bad) throw bad.error;
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
-  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items = res[22].data || []; state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || []; state.catalog_goals = res[28].data || []; state.catalog_meetings = res[29].data || [];
+  state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items_deleted = (res[22].data || []).filter(x => x.status === 'apagado'); state.catalog_items = (res[22].data || []).filter(x => x.status !== 'apagado'); state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || []; state.catalog_goals = res[28].data || []; state.catalog_meetings = res[29].data || [];
   if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(30).map(r => r.data||[]);
   {
     const [dm, dd] = await Promise.all([
@@ -10394,6 +10394,7 @@ async function catUpload(itemId, kind, file){
 function viewCatalogo(id){
   if(id) return viewCatItem(id);
   const ui = state.ui, k = ui.catKind || '', st = ui.catSt || 'ativo', q = norm(ui.catQ || '');
+  if(st === 'apagado') return viewCatDeleted();
   let list = state.catalog_items.slice();
   if(st !== 'todos') list = list.filter(x => x.status === st);
   if(k) list = list.filter(x => x.kind === k);
@@ -10405,17 +10406,58 @@ function viewCatalogo(id){
     const fol = followersOf(it), stats = m.filter(x => x.kind === 'estatistica' && x.status === 'aprovada').length;
     return `<a class="catcard ${it.status}" href="#/catalogo/${it.id}">
       <div class="cc-img">${cover ? `<img src="${esc(catImg(cover))}" alt="" loading="lazy">` : `<span>${esc(initials(it.name))}</span>`}${np ? `<i class="chip warn">${np} por aprovar</i>` : ''}</div>
-      <div class="cc-b"><div class="cc-k">${esc(catKindLbl(it.kind))}${it.status === 'inativo' ? ' · inativo' : ''}</div><b>${esc(it.name)}</b>${it.tagline ? `<small>${esc(it.tagline)}</small>` : ''}
+      <div class="cc-b"><div class="cc-k">${esc(catKindLbl(it.kind))}${it.status === 'inativo' ? ' · inativo' : ''}${it.priced ? ' · <span class="chip ok" style="font-size:11px;padding:1px 7px">com preços</span>' : ''}</div><b>${esc(it.name)}</b>${it.tagline ? `<small>${esc(it.tagline)}</small>` : ''}
         <div class="cc-m">${fol ? `<span>${compact(fol)} seguidores</span>` : ''}${stats ? `<span>${stats} estatística${stats === 1 ? '' : 's'}</span>` : ''}${it.share_enabled ? '<span class="pos">kit partilhado</span>' : ''}${(() => { const g = (state.catalog_goals || []).filter(x => x.item_id === it.id && x.year === new Date().getFullYear() && x.status !== 'cancelado'); return g.length ? `<span>${g.filter(x => x.status === 'concluido').length}/${g.length} objetivos</span>` : ''; })()}</div></div></a>`; };
-  const groups = k ? [[k, list]] : CAT_KINDS.map(([kk]) => [kk, list.filter(x => x.kind === kk)]).filter(g => g[1].length);
+  const priced = list.filter(x => x.priced), plain = list.filter(x => !x.priced);
+  const groups = [...(k ? [[k, plain]] : CAT_KINDS.map(([kk]) => [kk, plain.filter(x => x.kind === kk)])), ['__priced', priced]].filter(g => g[1].length);
+  const gTitle = kk => kk === '__priced' ? 'Versões com preços <span class="faint" style="font-weight:400;font-size:13px">· só a equipa vê esta separação</span>' : esc((CAT_KINDS.find(x => x[0] === kk) || [])[1]);
   return `<div class="top"><div><h1>Catálogo</h1><div class="sub">Toda a oferta da Are&amp;Be: criadores de conteúdo, artistas, campanhas e serviços.</div></div><span class="sp"></span>
       <button class="btn primary" data-act="cat-new" data-kind="${esc(k || 'criador')}">${icon('plus')}Novo</button></div>
     ${pend.length ? `<div class="note" style="margin-bottom:14px">${icon('bell')} <b>${pend.length}</b> envio${pend.length === 1 ? '' : 's'} de criadores à espera de aprovação.</div>` : ''}
     <div class="bar">${seg('catKind', [['', 'Tudo'], ...CAT_KINDS.map(([v, l]) => [v, l])])}</div>
-    <div class="bar">${seg('catSt', [['ativo', 'Ativos'], ['inativo', 'Inativos'], ['todos', 'Todos']])}<label class="search">${icon('search')}<input id="catQ" data-ui="catQ" placeholder="Nome, @, cidade" value="${esc(ui.catQ || '')}"></label></div>
-    ${groups.length ? groups.map(([kk, l]) => `${k ? '' : `<h2 class="ind-h">${esc((CAT_KINDS.find(x => x[0] === kk) || [])[1])} <span class="faint">${l.length}</span></h2>`}<div class="catgrid">${l.map(card).join('')}</div>`).join('')
+    <div class="bar">${seg('catSt', [['ativo', 'Ativos'], ['inativo', 'Inativos'], ['todos', 'Todos'], ...((state.catalog_items_deleted || []).length ? [['apagado', `Apagados (${state.catalog_items_deleted.length})`]] : [])])}<label class="search">${icon('search')}<input id="catQ" data-ui="catQ" placeholder="Nome, @, cidade" value="${esc(ui.catQ || '')}"></label></div>
+    ${groups.length ? groups.map(([kk, l]) => `${k && kk !== '__priced' ? '' : `<h2 class="ind-h">${gTitle(kk)} <span class="faint">${l.length}</span></h2>`}<div class="catgrid">${l.map(card).join('')}</div>`).join('')
       : `<div class="card"><div class="empty">Nada ${st === 'inativo' ? 'inativo ' : ''}nesta categoria. ${st === 'ativo' ? 'Carreguem em “Novo” para acrescentar.' : ''}</div></div>`}
     ${collectionsCard()}`;
+}
+function viewCatDeleted(){
+  const l = (state.catalog_items_deleted || []).slice().sort((a, b) => String(b.deleted_at || '').localeCompare(String(a.deleted_at || '')));
+  return `<div class="top"><div><h1>Catálogo · Apagados</h1><div class="sub">Fichas apagadas: não aparecem no Catálogo e o link público deixou de funcionar. Podem recuperá-las aqui.</div></div></div>
+    <div class="bar">${seg('catSt', [['ativo', 'Ativos'], ['inativo', 'Inativos'], ['todos', 'Todos'], ['apagado', `Apagados (${l.length})`]])}</div>
+    <div class="card">${l.length ? `<div class="rows">${l.map(it => `<div class="row"><div class="t"><b>${esc(it.name)}</b><div class="s">${esc(catKindLbl(it.kind))}${it.priced ? ' · com preços' : ''}${it.deleted_at ? ' · apagada ' + esc(relTime(it.deleted_at)) : ''}</div></div>
+      <button class="btn sm" data-act="cat-restore" data-id="${it.id}">${icon('back')}Recuperar</button></div>`).join('')}</div>` : '<div class="empty">Nada apagado.</div>'}</div>`;
+}
+async function catDuplicate(it){
+  const base = String(it.name || '').replace(/ [(]cópia[)]$/, '');
+  openForm({
+    title: `Duplicar · ${it.name}`, submitLabel: 'Duplicar',
+    intro: 'Cria uma ficha nova igual a esta: textos, blocos, formatos e preços, vídeos, fotografias e filmes. Fica com um link novo (as aberturas começam do zero) e o original não muda.',
+    values: { name: base + ' (cópia)', priced: !!it.priced, show_prices: !!it.show_prices },
+    fields: [
+      { name:'name', label:'Nome da cópia', required:true },
+      { name:'priced', label:'Versão com preços (marca interna)', type:'checkbox', half:true },
+      { name:'show_prices', label:'Mostrar preços no link', type:'checkbox', half:true },
+    ],
+    onSubmit: async x => {
+      const { data: nid, error } = await sb.rpc('catalog_duplicate', { p_id: it.id, p_name: x.name.trim() });
+      if(error) throw error;
+      const { error: e2 } = await sb.from('catalog_items').update({ priced: !!x.priced, show_prices: !!x.show_prices }).eq('id', nid);
+      if(e2) throw e2;
+      await loadAll(); location.hash = `#/catalogo/${nid}`; render();
+    },
+    okMsg: 'Duplicada. Estás agora na cópia.',
+  });
+}
+async function catSoftDelete(it){
+  if(!confirm(`Apagar “${it.name}”?\n\nSai do Catálogo e o link público deixa de funcionar. Fica em Catálogo › Apagados e pode ser recuperada.`)) return;
+  const { error } = await sb.from('catalog_items').update({ status: 'apagado', share_enabled: false, upload_enabled: false, deleted_at: new Date().toISOString() }).eq('id', it.id);
+  if(error) throw error;
+  await loadAll(); location.hash = '#/catalogo'; render();
+}
+async function catRestore(id){
+  const { error } = await sb.from('catalog_items').update({ status: 'inativo', deleted_at: null }).eq('id', id);
+  if(error) throw error;
+  await loadAll(); location.hash = `#/catalogo/${id}`; render();
 }
 function colItems(c){
   const ids = c.item_ids || [];
@@ -10437,7 +10479,7 @@ function collectionsCard(){
     ${cols.length ? `<div class="rows">${cols.map(c => { const n = colItems(c).length;
       return `<div class="row"><div class="t"><b>${esc(c.name)}</b><div class="s">${n} ${n === 1 ? 'ficha' : 'fichas'} · ${(c.item_ids || []).length ? 'seleção' : (c.kinds || []).map(k => (CAT_KINDS.find(x => x[0] === k) || [])[1] || k).join(', ').toLowerCase()} · ${c.show_prices ? '<b>com valores</b>' : 'sem valores'}${c.show_conditions ? ' · com condições' : ''}${c.share_enabled ? '' : ' · <span class="faint">link desativado</span>'}</div></div>
         ${c.share_enabled ? `<button class="btn sm" data-act="copy" data-text="${esc(colLink(c))}">${icon('copy')}Link</button><a class="btn sm ghost" href="${esc(colLink(c))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a><a class="btn sm ghost" href="${esc(colLink(c))}&pdf=1" target="_blank" rel="noopener">${icon('download')}PDF</a>` : ''}
-        <button class="icon-btn" data-act="col-edit" data-id="${c.id}" title="Editar">${icon('edit')}</button></div>`; }).join('')}</div>` : '<div class="empty">Ainda sem catálogos. Criem por exemplo “Catálogo de Artistas 2027”, com e sem valores.</div>'}</div>`;
+        <button class="icon-btn" data-act="col-dup" data-id="${c.id}" title="Duplicar">${icon('copy')}</button><button class="icon-btn" data-act="col-edit" data-id="${c.id}" title="Editar">${icon('edit')}</button></div>`; }).join('')}</div>` : '<div class="empty">Ainda sem catálogos. Criem por exemplo “Catálogo de Artistas 2027”, com e sem valores.</div>'}</div>`;
 }
 function collectionForm(c){
   const items = state.catalog_items.filter(x => x.status === 'ativo').sort((a, b) => a.kind.localeCompare(b.kind) || (a.position - b.position) || a.name.localeCompare(b.name, 'pt'));
@@ -10575,9 +10617,11 @@ function viewCatItem(id){
       <button class="btn sm primary" data-act="cat-ok" data-id="${x.id}">${icon('check')}Aprovar</button><button class="btn sm ghost danger" data-act="cat-no" data-id="${x.id}">Recusar</button></div>`;
   return `<a class="crumb" href="#/catalogo">${icon('back')}Catálogo${isCatPage(it) ? ' · Catálogos para partilhar' : ''}</a>
     <div class="top cat-top"><div class="cat-av">${avatar ? `<img src="${esc(catImg(avatar))}" alt="">` : `<span>${esc(initials(it.name))}</span>`}</div>
-      <div><div class="eyebrow">${esc(catKindLbl(it.kind))}${it.city ? ' · ' + esc(it.city) : ''}</div><h1>${esc(it.name)}</h1><div class="sub">${esc(it.tagline || '')}</div></div><span class="sp"></span>
+      <div><div class="eyebrow">${esc(catKindLbl(it.kind))}${it.city ? ' · ' + esc(it.city) : ''}${it.priced ? ' · <span class="chip ok" style="font-size:11px">com preços · interno</span>' : ''}</div><h1>${esc(it.name)}</h1><div class="sub">${esc(it.tagline || '')}</div></div><span class="sp"></span>
       <button class="btn" data-act="cat-status" data-id="${it.id}">${it.status === 'ativo' ? 'Passar a inativo' : 'Reativar'}</button>
       <button class="btn" data-act="cat-edit" data-id="${it.id}">${icon('edit')}Editar</button>
+      <button class="btn" data-act="cat-dup" data-id="${it.id}" title="Criar uma cópia desta ficha">${icon('copy')}Duplicar</button>
+      <button class="icon-btn danger" data-act="cat-del" data-id="${it.id}" title="Apagar (pode ser recuperada)">${icon('trash')}</button>
       ${canUpload ? `<button class="btn" data-act="cat-uplink" data-id="${it.id}">${icon('users')}Link para ${isCr ? 'o criador' : 'o artista'}</button>` : ''}
       <button class="btn primary" data-act="cat-share" data-id="${it.id}">${icon('send')}${isCr ? 'Partilhar media kit' : 'Partilhar ficha'}</button></div>
     ${it.status === 'inativo' ? '<div class="note" style="margin-bottom:14px">Inativo: fica no catálogo para consulta, mas não aparece nos ativos.</div>' : ''}
@@ -10647,7 +10691,7 @@ function catItemForm(it, kind){
   v.videos_txt = (it?.videos || []).map(x => x.title && x.title !== 'Ouvir' ? `${x.title} — ${x.url}` : x.url).join(NL);
   v.hero_pos = it?.hero_pos || '';
   v.sections_txt = sectionsToText(it?.sections);
-  if(!it){ v.show_prices = false; v.show_conditions = false; }
+  if(!it){ v.show_prices = false; v.show_conditions = false; v.priced = false; }
   const isSoc = x => ['criador', 'artista'].includes(x.kind);
   openForm({
     title: it ? `Editar · ${it.name}` : 'Novo no catálogo', submitLabel: it ? 'Guardar' : 'Criar',
@@ -10670,6 +10714,7 @@ function catItemForm(it, kind){
       { name:'cta_url', label:'Botão principal (link)', half:true, placeholder:'https://…', showIf: x => isShowKind(x.kind) },
       { name:'conditions', label:'Condições de venda', type:'textarea', showIf: x => isShowKind(x.kind), placeholder:'Ex.: Estadia e alimentação de toda a comitiva a cargo do promotor. 50% na adjudicação.' },
       { name:'show_prices', label:'Mostrar preços no kit', type:'checkbox', half:true },
+      { name:'priced', label:'Versão com preços (marca interna)', type:'checkbox', half:true, hint:'Só a equipa vê. Separa esta ficha das versões sem preços no Catálogo.' },
       { name:'show_conditions', label:'Mostrar condições e comitiva no kit', type:'checkbox', half:true, showIf: x => isShowKind(x.kind) },
       ...Object.keys(NETS).flatMap(n => [
         { name: n + '_h', label: `${NETS[n]} · @`, half:true, placeholder: n === 'youtube' ? 'Nome do canal' : '@utilizador', showIf: isSoc },
@@ -10696,7 +10741,7 @@ function catItemForm(it, kind){
         category: show ? (x.category || null) : (it?.category ?? null), hero_pos: x.hero_pos || null, formats: show ? formats : (it?.formats || []), videos: show ? videos : (it?.videos || []),
         conditions: show ? (x.conditions || null) : (it?.conditions ?? null),
         sections: ['campanha', 'projeto', 'servico'].includes(x.kind) ? textToSections(x.sections_txt) : (it?.sections || []),
-        cta_url: show && /^https?:[/][/]/.test(x.cta_url || '') ? x.cta_url.trim() : show ? null : (it?.cta_url ?? null), cta_label: show ? (x.cta_label || null) : (it?.cta_label ?? null), show_prices: !!x.show_prices, show_conditions: !!x.show_conditions, tagline: x.tagline || null, city: x.city || null, bio: x.bio || null, audience: x.audience || null,
+        cta_url: show && /^https?:[/][/]/.test(x.cta_url || '') ? x.cta_url.trim() : show ? null : (it?.cta_url ?? null), cta_label: show ? (x.cta_label || null) : (it?.cta_label ?? null), show_prices: !!x.show_prices, priced: !!x.priced, show_conditions: !!x.show_conditions, tagline: x.tagline || null, city: x.city || null, bio: x.bio || null, audience: x.audience || null,
         tags: String(x.tags_txt || '').split(',').map(s => s.trim()).filter(Boolean), socials,
         works: lines(x.works_txt).map(l => { const [brand, desc] = split(l); return { brand, desc }; }),
         prices: lines(show ? x.prices_txt2 : x.prices_txt).map(l => { const [label, value] = split(l); return { label, value }; }),
@@ -11654,6 +11699,10 @@ const ACTIONS = {
   'cat-insights': d => { const it = byId('catalog_items', d.id); if(it) catInsightsForm(it); },
   'cat-rider-off': d => { const it = byId('catalog_items', d.id); if(it && confirm('Retirar o rider desta ficha?')) act(() => save('catalog_items', { rider_path: null, rider_name: null }, it.id), 'Rider retirado.'); },
   'cat-edit': d => catItemForm(byId('catalog_items', d.id)),
+  'col-dup': d => { const c = (state.catalog_collections || []).find(x => x.id === d.id); if(c) act(() => save('catalog_collections', { name: c.name + ' (cópia)', title: c.title, intro: c.intro, kinds: c.kinds, item_ids: c.item_ids, show_prices: c.show_prices, show_conditions: c.show_conditions, conditions: c.conditions, share_enabled: c.share_enabled }), 'Catálogo duplicado (com link novo).'); },
+  'cat-dup': d => { const it = byId('catalog_items', d.id); if(it) catDuplicate(it); },
+  'cat-del': d => { const it = byId('catalog_items', d.id); if(it) act(() => catSoftDelete(it), 'Apagada. Podem recuperá-la em Catálogo › Apagados.'); },
+  'cat-restore': d => act(() => catRestore(d.id), 'Recuperada (fica inativa até a reativarem).'),
   'film-new': d => filmForm(null, d.id),
   'film-edit': d => { const f = byId('catalog_films', d.id); if(f) filmForm(f, f.item_id); },
   'film-feat': d => { const f = byId('catalog_films', d.id); if(f) act(() => save('catalog_films', { featured: !f.featured, updated_at: new Date().toISOString() }, f.id), f.featured ? 'Saiu de “Os mais pedidos”.' : 'Está em “Os mais pedidos”.'); },
