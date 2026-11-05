@@ -11538,10 +11538,10 @@ const quarterOf = d => Math.floor((+String(d).slice(5, 7) - 1) / 3) + 1;
 function cadWeek(ws){
   const row = (state.cadence_weeks || []).find(w => w.week_start === ws), wom = Math.floor((+ws.slice(8, 10) - 1) / 7) + 1;
   const rot = { 1: 'icp1', 2: 'icp3', 3: 'icp4', 4: 'icp2' }[wom] || null;
-  return { ws, row, icp: row ? row.icp : rot, icp2: row?.icp_extra || null, channel: row?.channel || 'newsletter', theme: row?.theme || (rot ? CAD_OFFER[quarterOf(ws)] : 'Revisão do mês e caso de sucesso'), focus: row?.focus || '', fifth: !(row ? row.icp : rot) };
+  return { ws, row, wom, icp: row ? row.icp : rot, icp2: row?.icp_extra || null, channel: row?.channel || 'newsletter', theme: row?.theme || (rot ? CAD_OFFER[quarterOf(ws)] : 'Revisão do mês e caso de sucesso'), focus: row?.focus || '', fifth: !(row ? row.icp : rot) };
 }
 const cadIcps = w => [w.icp, w.icp2].filter(Boolean);
-const cadSendLbl = (w, short) => w.fifth ? '5.ª semana · revisão' : `${w.channel === 'envios' ? 'Envios comerciais' : 'Newsletter'} ${cadIcps(w).map(short ? icpShort : icpLbl).join(' + ')}`;
+const cadSendLbl = (w, short) => w.fifth ? (w.wom === 5 ? '5.ª semana · revisão' : 'Sem envio') : `${w.channel === 'envios' ? 'Envios comerciais' : 'Newsletter'} ${cadIcps(w).map(short ? icpShort : icpLbl).join(' + ')}`;
 function comCadence(){
   const today = todayISO(), ws = weekStart(today), we = addDays(ws, 6), inW = t => t && String(t).slice(0, 10) >= ws && String(t).slice(0, 10) <= we;
   const w = cadWeek(ws), q = quarterOf(today), weights = CAD_WEIGHTS[q];
@@ -11567,7 +11567,7 @@ function comCadence(){
       ${tasksW.length ? `<div class="sec-title">Tarefas da semana</div><div class="rows">${tasksW.map(t => `<div class="row"><input type="checkbox" data-act="toggle-task" data-id="${t.id}" ${t.status === 'feito' ? 'checked' : ''} aria-label="Concluída"><div class="t" style="${t.status === 'feito' ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(String(t.title).replace('Cadência · ', ''))}<div class="s">${esc(fmtShort(t.due_date))}</div></div>${taskCounter(t)}</div>`).join('')}</div>` : '<div class="faint" style="font-size:12.5px;margin-top:10px">As tarefas da semana são criadas sozinhas à segunda-feira às 7h, para os dois.</div>'}
     </div>
     <div class="kpis">
-      ${kpi('Contactos novos em sequência', seqNew.length, CAD_GOALS.seq, `${touches.length} toques feitos`)}
+      ${kpi('Contactos novos (cold email + sequências)', num(w.row?.first_sends) + seqNew.length, CAD_GOALS.seq, `${num(w.row?.first_sends)} primeiros envios · ${num(w.row?.followups)} follow-ups · ${touches.length} toques`)}
       ${kpi('Chamadas a quem abriu', called.length, CAD_GOALS.calls, `${toCall.length} por ligar`)}
       ${kpi('Reuniões agendadas', meet.length, CAD_GOALS.meet, 'passagens a "Reunião agendada"')}
       ${kpi('Propostas enviadas', props.length, CAD_GOALS.prop, 'propostas criadas')}
@@ -11585,7 +11585,7 @@ function comCadence(){
           : '<div class="empty">Sem toques para hoje. Iniciem sequências nas oportunidades novas (Editar → Sequência de contactos).</div>'}</div>
     </div>
     <div class="card"><h3>${icon('cal')}Próximas semanas</h3><div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Semana</th><th>Envio</th><th>Tema</th><th>Foco</th><th></th></tr></thead><tbody>
-      ${next4.map(x => `<tr><td>${esc(fmtShort(x.ws))}</td><td>${x.fifth ? '<span class="faint">5.ª semana · revisão</span>' : esc(cadSendLbl(x, true))}</td><td class="wrap">${esc(x.theme)}</td><td class="wrap">${esc(x.focus || '—')}</td><td><button class="icon-btn" data-act="cad-week" data-ws="${x.ws}" title="Ajustar">${icon('edit')}</button></td></tr>`).join('')}
+      ${next4.map(x => `<tr><td>${esc(fmtShort(x.ws))}</td><td>${x.fifth ? `<span class="faint">${esc(cadSendLbl(x, true))}</span>` : esc(cadSendLbl(x, true))}</td><td class="wrap">${esc(x.theme)}</td><td class="wrap">${esc(x.focus || '—')}</td><td><button class="icon-btn" data-act="cad-week" data-ws="${x.ws}" title="Ajustar">${icon('edit')}</button></td></tr>`).join('')}
     </tbody></table></div><div class="faint" style="font-size:12px;margin-top:8px">Rotação pela semana do mês: 1.ª ICP 1, 2.ª ICP 3, 3.ª ICP 4, 4.ª ICP 2, 5.ª revisão. Em cada semana escolham newsletter ou envios comerciais e, se quiserem, um segundo ICP.</div></div>`;
 }
 function cadWeekForm(ws){
@@ -11596,7 +11596,7 @@ function cadWeekForm(ws){
     values: { channel: w.channel, icp: w.fifth ? '' : w.icp, icp_extra: w.icp2 || '', theme: w.row?.theme || w.theme, focus: w.focus },
     fields: [
       { name:'channel', label:'Tipo de envio', type:'select', options: [['newsletter', 'Newsletter'], ['envios', 'Envios comerciais (proposta por ICP)']] },
-      { name:'icp', label:'ICP da semana', type:'select', empty:'— (sem envio: semana de revisão)', options: ICPS, half:true },
+      { name:'icp', label:'ICP da semana', type:'select', empty:'— (sem envio nesta semana)', options: ICPS, half:true },
       { name:'icp_extra', label:'Segundo ICP (opcional)', type:'select', empty:'—', options: ICPS, half:true, showIf: v => !!v.icp },
       { name:'theme', label:'Tema / oferta', placeholder:'Ex.: Galas de Natal e Vistoria Corporate' },
       { name:'focus', label:'Foco da prospeção', placeholder:'Ex.: empresas e agências de eventos' },
