@@ -907,7 +907,7 @@ const LINES = ['Audiovisual','Comunicação Digital','Agenciamento de Artistas',
 const CLIENT_TYPES = ['Setor público','Privado','Agência de eventos','Agência de marketing de influência','Outro'];
 const BUDGET_CATS = ['Som','Luz','Streaming','Vídeo','Fotografia','Comunicação','Artista / Talento','Produção','Combustível e portagens','Viaturas e deslocações','Refeições','Alojamento','Outro'];
 // Plano de contas: cada categoria de custo de projeto aponta para uma linha do Financeiro (sub-linha de Fornecedores ou linha própria)
-const FORN_SUB = ['Audiovisual','Comunicação','Artistas e talentos','Produção','Tours','Sem categoria','Valor real (sem detalhe)'];
+const FORN_SUB = ['Audiovisual','Comunicação','Artistas e talentos','Produção','Tours','Comissões de bilheteira','Sem categoria','Valor real (sem detalhe)'];
 const COST2FIN = { 'Som':'Audiovisual', 'Luz':'Audiovisual', 'Streaming':'Audiovisual', 'Vídeo':'Comunicação', 'Fotografia':'Comunicação', 'Comunicação':'Comunicação', 'Artista / Talento':'Artistas e talentos', 'Produção':'Produção',
   'Combustível e portagens':'fixo:Combustível, portagens e carregamentos', 'Viaturas e deslocações':'fixo:Viaturas e deslocações', 'Refeições':'fixo:Restauração', 'Alojamento':'fixo:Alojamento' };
 const costFin = cat => COST2FIN[cat] || (FIXED_CATS.includes(cat) ? 'fixo:' + cat : 'Sem categoria');
@@ -3511,6 +3511,17 @@ function tourEffDate(it){
   if(m === 11 && dm === 0) return `${y - 1}-12-28`;
   return it.date;
 }
+// vendas de bilhetes dos projetos "Espetáculo com bilheteira": entram no Financeiro como fonte própria (Bilheteira)
+function tkFinItems(year){
+  const y = String(year), out = [];
+  (state.project_ticket_sales || []).filter(x => String(x.sale_date).startsWith(y)).forEach(x => {
+    const p = project(x.project_id); if(!p) return;
+    const vat = num(p.ticket_vat_rate ?? 6), gross = num(x.amount), net = Math.round(gross / (1 + vat / 100) * 100) / 100;
+    if(gross) out.push({ kind: 'venda', id: x.id, date: x.sale_date, net, vat: Math.round((gross - net) * 100) / 100, total: gross, desc: `Bilhetes · ${num(x.qty)}× ${x.ticket_type || 'bilhete'}`, party: x.channel || 'Bilheteira', p });
+    if(num(x.fees)) out.push({ kind: 'despesa', id: x.id, date: x.sale_date, net: num(x.fees), vat: Math.round(num(x.fees) * 0.23 * 100) / 100, total: Math.round(num(x.fees) * 1.23 * 100) / 100, desc: `Comissão de bilheteira · ${num(x.qty)} bilhetes`, party: x.channel || 'Bilheteira', p });
+  });
+  return out;
+}
 function tourFinItemsEff(year){
   return [...tourFinItems(year), ...tourFinItems(year + 1)].map(it => ({ ...it, effDate: tourEffDate(it) })).filter(it => it.effDate.startsWith(String(year)));
 }
@@ -3545,12 +3556,12 @@ function finActualsDialog(year){
 function finReal(year){
   const y = String(year), mOf = d => d && String(d).slice(0,4) === y ? +String(d).slice(5,7) - 1 : -1;
   const vendas = zeros(), faturado = zeros(), fornecedores = zeros(), fixos = {}, closed = finClosed(year);
-  const src = { fat: zeros(), crm: zeros(), tour: zeros(), man: zeros(), series: {} };
+  const src = { fat: zeros(), crm: zeros(), tour: zeros(), bilh: zeros(), man: zeros(), series: {} };
   const won = state.deals.filter(d => d.stage === 'adjudicado' && mOf(d.won_at) >= 0);
   const invD = invoicedDeals(), rep = replacedPays(), books = closed.v.some(Boolean);
   // Faturação real do mês (sem BOL), indicada pela Are&Be: quando existe, substitui faturas importadas, adjudicações e vendas registadas desse mês; a BOL conta à parte
   const A = finActuals(year), E = finActualsExp(year), isBOL = e => /^Série BOL/.test(String(e.notes || ''));
-  won.forEach(d => { const m = mOf(d.won_at); if(A[m] != null || closed.v[m] || invD.has(d.id) || (books && isImported(d))) return; vendas[m] += num(d.value_estimate); src.crm[m] += num(d.value_estimate); });
+  won.forEach(d => { const m = mOf(d.won_at); if(A[m] != null || closed.v[m] || isTicketed(project(d.project_id)) || invD.has(d.id) || (books && isImported(d))) return; vendas[m] += num(d.value_estimate); src.crm[m] += num(d.value_estimate); });
   state.client_payments.filter(x => ['faturado','recebido'].includes(x.status)).forEach(x => { const m = mOf(x.invoice_date); if(m >= 0) faturado[m] += num(x.amount_net); });
   const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
   const el = finElapsed(year);
@@ -3574,6 +3585,9 @@ function finReal(year){
   tourFinItemsEff(year).forEach(it => { const m = +it.effDate.slice(5,7) - 1;
     if(it.kind === 'venda'){ if(closed.v[m] || (A[m] != null && !it.ticket)) return; vendas[m] += it.net; src.tour[m] += it.net; }
     else { if(closed.d[m]) return; fornecedores[m] += it.net; fornSub['Tours'][m] += it.net; } });
+  tkFinItems(year).forEach(it => { const m = +String(it.date).slice(5,7) - 1;
+    if(it.kind === 'venda'){ if(closed.v[m]) return; vendas[m] += it.net; src.bilh[m] += it.net; }
+    else { if(closed.d[m]) return; fornecedores[m] += it.net; fornSub['Comissões de bilheteira'][m] += it.net; } });
   state.fixed_costs.forEach(fc => {
     const cat = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros';
     fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !closed.d[m] && !(E[m] != null && VAR_CATS.includes(cat))) fixos[cat][m] += v; });
@@ -3642,7 +3656,7 @@ function yearFin(y){
   Object.keys(exp).forEach(k => { if(!exp[k]) delete exp[k]; });
   const expT = Object.values(exp).reduce((s, v) => s + v, 0), p = hasPlan(y) ? finPlan(y) : null;
   const rev = {}; Object.entries(r.src.series).forEach(([k, a]) => { rev[k] = tot(a, el); });
-  rev['Adjudicado'] = tot(r.src.crm, el); rev['Tour'] = tot(r.src.tour, el); rev['Vendas registadas'] = tot(r.src.man, el);
+  rev['Adjudicado'] = tot(r.src.crm, el); rev['Tour'] = tot(r.src.tour, el); rev['Bilheteira'] = tot(r.src.bilh, el); rev['Vendas registadas'] = tot(r.src.man, el);
   Object.keys(rev).forEach(k => { if(!rev[k]) delete rev[k]; });
   const staffA = (r.fixos['Salários e honorários'] || zeros()).slice(0, el), staffMonths = staffA.filter(v => v > 0).length;
   return { y, src: 'plat', months: el, rev, revT: tot(r.vendas, el), exp: expT ? exp : null, expT,
@@ -4588,7 +4602,7 @@ function finRows(kind, year){
     net: num(e.amount_net), vat: num(e.vat_amount), total: num(e.total), multi: Array.isArray(e.vat_lines) && e.vat_lines.length > 1 ? e.vat_lines : null, inv: e.invoice_number, batch: e.import_batch, paid: e.paid, due_date: e.due_date, tbl: 'fin_entries', proj: entryProjId(e), deal: !entryProjId(e) && e.deal_id, pay: e.supplier_payment_id }));
   if(kind === 'venda'){
     state.deals.filter(d => d.stage === 'adjudicado' && String(d.won_at || '').startsWith(y)).forEach(d => rows.push({
-      src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: d.project_id ? '#/projeto/' + d.project_id : '#/crm', out: isOut(d.won_at) || invD.has(d.id) || (books && isImported(d)), why: invD.has(d.id) ? 'Substituída pelas faturas associadas' : books && isImported(d) && !isOut(d.won_at) ? 'Importada do histórico: a data é a da importação e as vendas deste ano vêm das faturas lançadas. Associem a fatura a esta oportunidade quando a lançarem.' : null, imp: isImported(d) }));
+      src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: d.project_id ? '#/projeto/' + d.project_id : '#/crm', out: isOut(d.won_at) || invD.has(d.id) || (books && isImported(d)) || isTicketed(project(d.project_id)), why: isTicketed(project(d.project_id)) ? 'Espetáculo com bilheteira: a receita vem das vendas de bilhetes' : invD.has(d.id) ? 'Substituída pelas faturas associadas' : books && isImported(d) && !isOut(d.won_at) ? 'Importada do histórico: a data é a da importação e as vendas deste ano vêm das faturas lançadas. Associem a fatura a esta oportunidade quando a lançarem.' : null, imp: isImported(d) }));
   } else {
     const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
     state.supplier_payments.filter(x => String(spDate(x)).startsWith(y)).forEach(x => {
@@ -4599,16 +4613,19 @@ function finRows(kind, year){
   }
   tourFinItemsEff(year).filter(it => it.kind === kind).forEach(it => rows.push({ src: 'tour', date: it.date, desc: it.desc, party: it.party, cat: `${it.cat} · ${it.tour.name}`,
     net: it.net, vat: it.vat, total: it.total, link: `#/tour/${it.tour.id}`, pid: it.id, paid: it.paid, due_date: it.due_date, tbl: 'tour_entries', out: isOut(it.effDate), eff: it.effDate !== it.date ? it.effDate : null }));
+  tkFinItems(year).filter(it => it.kind === kind).forEach(it => rows.push({ src: 'bilh', date: it.date, desc: it.desc, party: it.party, cat: `Bilheteira · ${it.p.name}`,
+    net: it.net, vat: it.vat, total: it.total, link: `#/projeto/${it.p.id}`, out: isOut(it.date) }));
   return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
-const SRC = { imp:['Importado','info'], man:['Manual',''], crm:['CRM','warn'], pag:['Pagamentos','warn'], tour:['Tour','ok'] };
+const SRC = { imp:['Importado','info'], man:['Manual',''], crm:['CRM','warn'], pag:['Pagamentos','warn'], tour:['Tour','ok'], bilh:['Bilheteira','ok'] };
 
 function finEntriesTab(kind, year){
   const K = KIND_LBL[kind], all = finRows(kind, year);
   const q = norm(state.ui.finQ || ''), srcF = state.ui.finSrc || '';
   let list = all;
   if(srcF === 'pend') list = list.filter(r => r.paid === false);
-  else if(srcF) list = list.filter(r => srcF === 'reg' ? ['imp','man'].includes(r.src) : ['crm','pag','tour'].includes(r.src));
+  else if(srcF === 'bilh') list = list.filter(r => r.src === 'bilh');
+  else if(srcF) list = list.filter(r => srcF === 'reg' ? ['imp','man'].includes(r.src) : ['crm','pag','tour','bilh'].includes(r.src));
   if(q) list = list.filter(r => norm(`${r.desc} ${r.party || ''} ${r.cat || ''} ${r.inv || ''}`).includes(q));
   const totNet = list.filter(r => !r.out).reduce((s, r) => s + r.net, 0), outN = all.filter(r => r.out).length;
   const byMonth = zeros(); all.filter(r => !r.out).forEach(r => { const m = +String(r.date).slice(5,7) - 1; if(m >= 0) byMonth[m] += r.net; });
@@ -4627,7 +4644,7 @@ function finEntriesTab(kind, year){
       <button class="btn ghost" data-act="fin-template" data-kind="${kind}">${icon('doc')}Modelo de ficheiro</button>
       <button class="btn ghost" data-act="link-bulk" data-kind="${kind}" data-year="${year}" title="Associar ${kind === 'venda' ? 'faturas' : 'despesas'} a projetos">${icon('folder')}Associar a projetos</button>
       <span class="sp"></span>
-      ${seg('finSrc', [['','Tudo'],['reg','Registos'],['ext', crmLbl],['pend', paidWord(kind, false) + (all.some(r => r.paid === false) ? ' · ' + all.filter(r => r.paid === false).length : '')]])}
+      ${seg('finSrc', [['','Tudo'],['reg','Registos'],['ext', crmLbl],...(all.some(r => r.src === 'bilh') ? [['bilh', 'Bilheteira']] : []),['pend', paidWord(kind, false) + (all.some(r => r.paid === false) ? ' · ' + all.filter(r => r.paid === false).length : '')]])}
       <label class="search">${icon('search')}<input id="finQ" data-ui="finQ" placeholder="Descrição, ${K.party.toLowerCase()}, categoria, fatura" value="${esc(state.ui.finQ || '')}"></label>
     </div>
     <div class="kpis">
