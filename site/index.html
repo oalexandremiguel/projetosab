@@ -1994,7 +1994,7 @@ function budgetCard(p, f, mode){
       <td class="r"><span class="money">${eur(x.amount_net)}</span><div class="tsm">${eur(x.total)} total</div></td>
       <td class="r">${spAction(x)}</td></tr>`).join('');
   const cpRows = f.cp.map(x => `<tr>
-      <td><button class="link" data-act="edit-cpay" data-id="${x.id}">${esc(x.description||'Fatura ao cliente')}</button>${x.invoice_number?`<div class="tsm">Fatura ${esc(x.invoice_number)}</div>`:''}</td>
+      <td><button class="link" data-act="edit-cpay" data-id="${x.id}">${esc(x.description||'Fatura ao cliente')}</button>${x.invoice_number?`<div class="tsm">Fatura ${esc(x.invoice_number)}</div>`:''}${x.status !== 'recebido' && x.expected_pay_date ? `<div class="tsm">Previsão de pagamento: ${esc(fmtShort(x.expected_pay_date))}</div>` : ''}</td>
       <td>${statusChip(CPAY, x.status)}</td>
       <td class="r"><span class="money">${eur(x.amount_net)}</span><div class="tsm">${eur(x.total)} c/ IVA</div></td>
       <td class="r">${cpAction(x)}</td></tr>`).join('');
@@ -2408,7 +2408,7 @@ function viewRecebimentos(){
           <div class="kc-top"><button class="link" data-act="edit-cpay" data-id="${x.id}"><strong>${esc(p?.client_name||'Cliente')}</strong></button><span class="money">${eur(x.total)}</span></div>
           <div class="kc-sub">${p?`<a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a>`:''}${x.description?` · ${esc(x.description)}`:''}</div>
           <div class="kc-calc">${eur(x.amount_net)} + IVA ${num(x.vat_rate)}%</div>
-          <div class="kc-meta">${x.invoice_number?`<span class="chip">${icon('doc')}${esc(x.invoice_number)}</span>`:''}${s==='faturado'?dueChip(x.due_date):''}${p && s==='por_faturar' ? (billDone(p) ? `<button class="chip ok" data-act="bill-info" data-id="${billDone(p).id}" title="Ver e copiar os dados de faturação">${icon('doc')}Dados de faturação</button>` : `<button class="chip warn" data-act="bill-request" data-project="${p.id}" title="Pedir ao cliente os dados de faturação">${icon('send')}Pedir dados de faturação</button>`) : ''}</div>
+          <div class="kc-meta">${x.invoice_number?`<span class="chip">${icon('doc')}${esc(x.invoice_number)}</span>`:''}${s==='faturado'?dueChip(x.due_date):''}${s!=='recebido' ? expPayChip(x) : ''}${p && s==='por_faturar' ? (billDone(p) ? `<button class="chip ok" data-act="bill-info" data-id="${billDone(p).id}" title="Ver e copiar os dados de faturação">${icon('doc')}Dados de faturação</button>` : `<button class="chip warn" data-act="bill-request" data-project="${p.id}" title="Pedir ao cliente os dados de faturação">${icon('send')}Pedir dados de faturação</button>`) : ''}</div>
           <div class="kc-actions">${cpAction(x)}</div>
         </div>`;}).join('') || '<div class="empty">—</div>'}</div></div>`;
   }).join('');
@@ -2974,6 +2974,19 @@ async function spayRequest(x){
 
 const calcClient = v => { const n = num(v.amount_net), iva = n*num(v.vat_rate)/100; return `${eur(n)} + IVA ${eur(iva)} = <strong>${eur(n+iva)}</strong> a receber`; };
 const isInvoiced = v => ['faturado','recebido'].includes(v.status);
+// previsão de pagamento do cliente: chip no cartão (carregar abre a edição rápida)
+const expPayChip = x => x.expected_pay_date ? `<button class="chip ${x.expected_pay_date < todayISO() ? 'warn' : 'info'}" data-act="cpay-exp" data-id="${x.id}" title="Previsão de pagamento do cliente">${icon('cal')}Previsto ${esc(fmtShort(x.expected_pay_date))}</button>`
+  : `<button class="chip" data-act="cpay-exp" data-id="${x.id}" title="Indicar a previsão de pagamento do cliente">${icon('cal')}Previsão de pagamento?</button>`;
+function cpayExpForm(x){
+  openForm({
+    title: 'Previsão de pagamento do cliente', submitLabel: 'Guardar',
+    intro: `${esc(project(x.project_id)?.client_name || '')} · ${esc(project(x.project_id)?.name || '')} · <strong>${eur(x.total)}</strong>`,
+    values: { expected_pay_date: x.expected_pay_date || '' },
+    fields: [ { name: 'expected_pay_date', label: 'Data prevista', type: 'date', hint: 'Deixa vazio para retirar a previsão.' } ],
+    onSubmit: v => save('client_payments', { expected_pay_date: v.expected_pay_date || null }, x.id),
+    okMsg: 'Previsão guardada.',
+  });
+}
 function cpayForm(x, defaults={}){
   if(!state.projects.length){ toast('Primeiro cria o projeto.', 'error'); return; }
   openForm({
@@ -2989,13 +3002,14 @@ function cpayForm(x, defaults={}){
       { name:'invoice_date', label:'Data da fatura', type:'date', half:true, showIf: isInvoiced },
       { name:'due_date', label:'Vencimento', type:'date', half:true, showIf: isInvoiced },
       { name:'received_at', label:'Recebido em', type:'date', half:true, showIf: v => v.status === 'recebido' },
+      { name:'expected_pay_date', label:'Previsão de pagamento do cliente', type:'date', half:true, showIf: v => v.status !== 'recebido', hint:'Quando contamos receber (o que o cliente disse ou a nossa estimativa).' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     calc: calcClient,
     validate: v => isInvoiced(v) && !v.invoice_number ? 'Para "Faturado" ou "Recebido" é preciso o nº da fatura.' : null,
     onSubmit: v => {
       const vals = { project_id:v.project_id, description:v.description, amount_net:v.amount_net, vat_rate:v.vat_rate ?? 23, status:v.status,
-        invoice_number:v.invoice_number, invoice_date:v.invoice_date, due_date:v.due_date, received_at:v.received_at, notes:v.notes };
+        invoice_number:v.invoice_number, invoice_date:v.invoice_date, due_date:v.due_date, received_at:v.received_at, expected_pay_date: v.expected_pay_date || null, notes:v.notes };
       if(vals.status === 'recebido' && !vals.received_at) vals.received_at = todayISO();
       return save('client_payments', vals, x?.id);
     },
@@ -12384,6 +12398,7 @@ const ACTIONS = {
   'new-cpay': d => cpayForm(null, d.project ? { project_id:d.project } : {}),
   'bill-client': d => cpayForm(null, { project_id:d.project, amount_net: num(d.amount) || null, description: num(d.amount) ? 'Orçamento' : null }),
   'edit-cpay': d => cpayForm(byId('client_payments', d.id)),
+  'cpay-exp': d => { const x = byId('client_payments', d.id); if(x) cpayExpForm(x); },
   'cpay-invoice': d => cpayInvoiceForm(byId('client_payments', d.id)),
   'cpay-received': d => cpayReceivedForm(byId('client_payments', d.id)),
   'new-budget': d => budgetForm(null, d.project, d.deal),
