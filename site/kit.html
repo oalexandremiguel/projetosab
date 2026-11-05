@@ -1254,7 +1254,9 @@ function bdBind(){
     if(t.dataset.bdnet){ BD.net = BD.net === t.dataset.bdnet ? '' : t.dataset.bdnet; bdDraw(); return; }
   });
 }
+const pubName = s => String(s || '').replace(/\s*[(][^)]*[)]/g, '').replace(/\s{2,}/g, ' ').trim(); // o que está entre parênteses é só interno
 function render(d){
+  if(d && d.name) d = { ...d, name: pubName(d.name) || d.name };
   document.body.classList.add('is-cp');
   try{ document.getElementById('print').innerHTML = printHTML(d); }catch(e){ console.error(e); }
   if(Array.isArray(d.board)){ document.title = `${d.name} · Are&Be`; app.innerHTML = boardHTML(d); afterRender(); return bdBind(); }

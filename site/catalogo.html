@@ -90,7 +90,9 @@ const compact = v => { v = n(v); if(v >= 1e6) return (v / 1e6).toFixed(1).replac
 const fmtD = d => d ? new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' }) : '';
 const kitUrl = t => `${location.pathname.replace(/[^/]*$/, '')}kit.html?t=${t}`;
 const state = (t, p) => { app.innerHTML = `<div class="state"><img src="${LOGO}" alt="Are&amp;Be" style="height:60px"><h1>${esc(t)}</h1><p style="color:var(--muted)">${esc(p)}</p></div>`; };
-async function load(){
+const pubName = s => String(s || '').replace(/\s*[(][^)]*[)]/g, '').replace(/\s{2,}/g, ' ').trim(); // o que está entre parênteses é só interno
+async function load(){ const d = await load0(); if(d){ if(d.name) d.name = pubName(d.name) || d.name; (d.items || []).forEach(i => { if(i && i.name) i.name = pubName(i.name) || i.name; }); } return d; }
+async function load0(){
   if(window.__CATALOGO_MOCK) return window.__CATALOGO_MOCK(token);
   const r = await fetch(CFG.SUPABASE_URL.replace(/[/]$/, '') + '/rest/v1/rpc/get_catalog', { method: 'POST', headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: token }) });
   if(!r.ok) throw new Error('Erro ' + r.status);
