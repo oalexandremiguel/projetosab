@@ -1,6 +1,7 @@
 // Are&Be · Plataforma interna — rascunho de resposta no Zoho Mail de uma pessoa da equipa (sem enviar)
 // Chamado apenas pelo servidor: a chave está na tabela privada app_secrets ('mail_draft_key'), sem acesso pelo browser. Usa os tokens de zoho_mail_tokens (ZohoMail.messages.CREATE).
-// POST { key, user_email, to, cc?, subject, html, in_reply_to?, ref_header? } → cria o rascunho em "Rascunhos", na conversa certa
+// POST { key, user_email, to, cc?, subject, html, in_reply_to?, ref_header?, replace_draft_id?, drafts_folder_id?, delete_only? } → cria o rascunho em "Rascunhos", na conversa certa
+// replace_draft_id: apaga um rascunho anterior da mesma pessoa (só dentro da pasta Rascunhos), depois de criado o novo
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -27,13 +28,29 @@ Deno.serve(async (req) => {
     const { data: t } = await admin.from("zoho_mail_tokens").select("*").eq("user_id", p.id).maybeSingle();
     if (!t?.refresh_token || !t.account_id) return json({ error: "Zoho Mail não ligado" }, 400);
     const access = await accessToken(t);
+    let rj: any = {};
+    if (!b.delete_only) {
     const msg: Record<string, unknown> = { fromAddress: t.email, toAddress: String(b.to || ""), subject: String(b.subject || ""), content: String(b.html || ""), mailFormat: "html", mode: "draft" };
     if (b.cc) msg.ccAddress = String(b.cc);
     if (b.in_reply_to) msg.inReplyTo = String(b.in_reply_to);
     if (b.ref_header) msg.refHeader = String(b.ref_header);
     const r = await fetch(`${t.api_domain || "https://mail.zoho.eu"}/api/accounts/${t.account_id}/messages`, { method: "POST", headers: { Authorization: `Zoho-oauthtoken ${access}`, "Content-Type": "application/json" }, body: JSON.stringify(msg) });
-    const rj = await r.json().catch(() => ({}));
+    rj = await r.json().catch(() => ({}));
     if (!r.ok) return json({ error: `Zoho ${r.status}: ${JSON.stringify(rj).slice(0, 300)}` }, 400);
-    return json({ ok: true, data: rj?.data || null });
+    }
+    // Substituir um rascunho anterior (só se estiver na pasta Rascunhos): o novo fica criado primeiro, o antigo sai depois
+    let replaced: unknown = null;
+    if (b.replace_draft_id) {
+      const api = `${t.api_domain || "https://mail.zoho.eu"}/api/accounts/${t.account_id}`, H = { Authorization: `Zoho-oauthtoken ${access}` };
+      const fj = await (await fetch(`${api}/folders`, { headers: H })).json().catch(() => ({}));
+      const drafts = (Array.isArray(fj?.data) ? fj.data : []).find((f: any) => f.folderType === "Drafts" || f.path === "/Drafts");
+      // sem permissão para listar pastas: aceita o id da pasta Rascunhos indicado pelo servidor (fica sempre restrito a essa pasta)
+      const fid = drafts?.folderId || b.drafts_folder_id;
+      if (fid) {
+        const d = await fetch(`${api}/folders/${fid}/messages/${encodeURIComponent(String(b.replace_draft_id))}`, { method: "DELETE", headers: H });
+        replaced = d.ok ? "ok" : `Zoho ${d.status}: ${(await d.text()).slice(0, 200)}`;
+      } else replaced = "sem pasta Rascunhos: " + JSON.stringify(fj).slice(0, 200);
+    }
+    return json({ ok: true, data: rj?.data || null, replaced });
   } catch (e) { return json({ error: String((e as Error).message || e) }, 500); }
 });
