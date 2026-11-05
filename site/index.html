@@ -1259,6 +1259,8 @@ async function loadAll(){
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
   state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items_deleted = (res[22].data || []).filter(x => x.status === 'apagado'); state.catalog_items = (res[22].data || []).filter(x => x.status !== 'apagado'); state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || []; state.catalog_goals = res[28].data || []; state.catalog_meetings = res[29].data || [];
   if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(30).map(r => r.data||[]);
+  { const all = state.projects || []; state.projects_deleted = all.filter(p => p.deleted_at); state.projects = all.filter(p => !p.deleted_at);
+    const gone = new Set(state.projects_deleted.map(p => p.id)); if(gone.size) state.tasks = (state.tasks || []).filter(t => !gone.has(t.project_id)); }
   {
     const [dm, dd] = await Promise.all([
       sb.from('documents').select('id,kind,title,phase,summary,position,file_path,file_name,version_label,updated_at').eq('kind', 'manual'),
@@ -1864,8 +1866,42 @@ function viewHoje(){
 /* =====================================================================
    PROJETOS
    ===================================================================== */
+function viewProjDeleted(){
+  const l = (state.projects_deleted || []).slice().sort((a, b) => String(b.deleted_at).localeCompare(String(a.deleted_at)));
+  return `<div class="top"><div><h1>Projetos · Apagados</h1><div class="sub">Projetos apagados não aparecem nas listas, tarefas nem calendário. Podem recuperá-los aqui.</div></div></div>
+  <div class="bar">${seg('projFilter', [['ativos','Ativos'],['todos','Todos'],['apagados', `Apagados · ${l.length}`]])}</div>
+  <div class="card">${l.length ? `<div class="rows">${l.map(p => `<div class="row"><div class="t"><b>${esc(p.name)}</b><div class="s">${esc(p.client_name || '')}${p.event_date ? ' · ' + esc(fmtDate(p.event_date)) : ''} · apagado ${esc(relTime(p.deleted_at))}</div></div>
+    <button class="btn sm" data-act="proj-restore" data-id="${p.id}">${icon('back')}Recuperar</button></div>`).join('')}</div>` : '<div class="empty">Nada apagado.</div>'}</div>`;
+}
+function projDuplicate(p){
+  const base = String(p.name || '').replace(/ [(]cópia[)]$/, '');
+  openForm({
+    title: `Duplicar · ${p.name}`, submitLabel: 'Duplicar',
+    intro: 'Cria um projeto novo, em preparação, com os mesmos dados, cliente, orçamento, tarefas (por fazer), dias e horários e conteúdos da campanha. Se mudarem a data, as datas das tarefas e dos dias acompanham. Não copia pagamentos, recebimentos, propostas, ficheiros nem respostas de satisfação.',
+    values: { name: base + ' (cópia)', event_date: p.event_date || '' },
+    fields: [
+      { name:'name', label:'Nome do novo projeto', required:true },
+      { name:'event_date', label:'Data', type:'date', half:true },
+    ],
+    onSubmit: async x => {
+      const { data: nid, error } = await sb.rpc('project_duplicate', { p_id: p.id, p_name: x.name.trim(), p_date: x.event_date || null });
+      if(error) throw error;
+      await loadAll(); location.hash = `#/projeto/${nid}`; render();
+    },
+    okMsg: 'Projeto duplicado. Estás agora na cópia.',
+  });
+}
+async function projSoftDelete(p){
+  const money = [...(state.client_payments || []), ...(state.supplier_payments || []), ...(state.fin_entries || [])].filter(x => x.project_id === p.id).length;
+  if(money){ alert(`“${p.name}” tem ${money} movimento${money === 1 ? '' : 's'} financeiro${money === 1 ? '' : 's'} (pagamentos, recebimentos ou lançamentos).\n\nPara não desacertar o Financeiro, não pode ser apagado. Mudem o estado para “Cancelado”.`); return false; }
+  if(!confirm(`Apagar “${p.name}”?\n\nSai das listas, das tarefas e do calendário. Fica em Projetos › Apagados e pode ser recuperado.`)) return false;
+  const { error } = await sb.from('projects').update({ deleted_at: new Date().toISOString() }).eq('id', p.id);
+  if(error) throw error;
+  await loadAll(); location.hash = '#/projetos'; render(); return true;
+}
 function viewProjetos(){
   const ui = state.ui, q = norm(ui.projQ);
+  if(ui.projFilter === 'apagados') return viewProjDeleted();
   let list = state.projects.slice();
   const nMine = list.filter(myProject).length;
   if(ui.projWho === 'meus') list = list.filter(myProject);
@@ -1874,7 +1910,7 @@ function viewProjetos(){
   if(q) list = list.filter(p => norm(`${p.name} ${p.client_name} ${p.location||''} ${p.client_contact||''} ${p.client_phone||''}`).includes(q));
   list.sort((a,b) => (a.event_date||'9999').localeCompare(b.event_date||'9999'));
   const admin = isAdmin();
-  const filters = [['ativos','Ativos'],...PROJECT_STATUS.filter(s=>s[0]!=='cancelado'),['todos','Todos']];
+  const filters = [['ativos','Ativos'],...PROJECT_STATUS.filter(s=>s[0]!=='cancelado'),['todos','Todos'],...((state.projects_deleted || []).length ? [['apagados', `Apagados · ${state.projects_deleted.length}`]] : [])];
   return `
   <div class="top"><div><h1>Projetos</h1><div class="sub">Os negócios ganhos, em produção.</div></div><span class="sp"></span>${dupBtn('projetos')}
     ${admin?`<button class="btn" data-act="export-projects">${icon('download')}Exportar</button>`:''}
@@ -2020,7 +2056,9 @@ function viewProjeto(id){
   <a class="crumb" href="#/projetos">${icon('back')}Projetos</a>
   <div class="top"><div><h1>${esc(p.name)}</h1><div class="sub">${clientLabel}${p.business_line?` · ${esc(p.business_line)}`:''} · <span class="chip ${isCampaign(p) ? 'info' : ''}">${isCampaign(p) ? 'Campanha de criadores' : 'Evento'}</span></div></div><span class="sp"></span>
     <select class="pstatus" data-act="proj-status" data-id="${p.id}" aria-label="Estado do projeto">${PROJECT_STATUS.map(([v,l])=>`<option value="${v}" ${p.status===v?'selected':''}>${l}</option>`).join('')}</select>
-    <button class="btn" data-act="edit-project" data-id="${p.id}">${icon('edit')}Editar</button></div>
+    <button class="btn" data-act="edit-project" data-id="${p.id}">${icon('edit')}Editar</button>
+    <button class="btn" data-act="proj-dup" data-id="${p.id}" title="Criar uma cópia deste projeto">${icon('copy')}Duplicar</button>
+    ${isAdmin() ? `<button class="icon-btn danger" data-act="del-project" data-id="${p.id}" title="Apagar (pode ser recuperado)">${icon('trash')}</button>` : ''}</div>
   <div class="pd">
     <div>
       <div class="card"><h3>${icon('check')}Tarefas <span class="faint" style="font-weight:500">${tasks.filter(t=>t.status==='feito').length}/${tasks.length}</span>
@@ -2085,7 +2123,6 @@ function viewProjeto(id){
           ${admin?`<p><button class="btn sm ghost danger" data-act="del-feedback" data-id="${r.id}">Eliminar resposta</button></p>`:''}
         </div>`).join('')}
       </div>
-      ${admin?`<button class="btn ghost danger" data-act="del-project" data-id="${p.id}" style="align-self:flex-start">Eliminar projeto</button>`:''}
     </div>
   </div>`;
 }
@@ -11871,14 +11908,9 @@ const ACTIONS = {
   'new-project': d => projectForm(null, d.client ? { client_id:d.client } : {}),
   'go-projects': d => { state.ui.projWho = 'todos'; state.ui.projFilter = d.status; state.ui.projQ = ''; persistUI(); location.hash = '#/projetos'; },
   'edit-project': d => projectForm(byId('projects', d.id)),
-  'del-project': (d, el) => {
-    if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Carrega de novo para eliminar o projeto, as tarefas e o orçamento'; return; }
-    act(async () => {
-      const paths = state.project_files.filter(f => f.project_id === d.id).map(f => f.path);
-      if(paths.length) await sb.storage.from('project-files').remove(paths).catch(() => {});
-      await remove('projects', d.id); state.project_files = state.project_files.filter(f => f.project_id !== d.id); location.hash = '#/projetos';
-    }, 'Projeto eliminado.');
-  },
+  'del-project': d => { const p = byId('projects', d.id); if(p) act(async () => { if(await projSoftDelete(p)) toast('Projeto apagado. Podem recuperá-lo em Projetos › Apagados.'); }); },
+  'proj-dup': d => { const p = byId('projects', d.id); if(p) projDuplicate(p); },
+  'proj-restore': d => act(async () => { const { error } = await sb.from('projects').update({ deleted_at: null }).eq('id', d.id); if(error) throw error; await loadAll(); location.hash = `#/projeto/${d.id}`; render(); }, 'Projeto recuperado.'),
   'new-task': d => taskForm(null, { project_id:d.project||null, status:d.status||'por_fazer' }),
   'edit-task': d => taskForm(byId('tasks', d.id)),
   'new-client': () => clientForm(null),
