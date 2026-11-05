@@ -366,6 +366,20 @@ dialog.modal footer{display:flex;gap:8px;padding:14px 20px;border-top:1px solid 
 .f.chk label,.f .nf-pref span{font-family:var(--font);font-size:14px;color:var(--text)}
 .calc{grid-column:span 2;background:var(--bg);border:1px dashed var(--accent-line);border-radius:var(--radius);padding:10px 12px;font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .calc strong{color:var(--accent)}
+.calc .occur{font-family:var(--font);color:var(--text);margin-bottom:10px;max-height:260px;overflow:auto;border-bottom:1px solid var(--line);padding-bottom:8px}
+.occur-h{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;margin-bottom:6px}
+.occur-r{display:flex;gap:8px;align-items:flex-start;padding:4px 0;font-size:13px;cursor:pointer}
+.occur-r small{display:block;color:var(--muted);font-size:11.5px}
+.ocrev .body{max-width:100%}
+dialog.modal.ocrev{width:min(1100px,96vw)}
+.ocrev-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.ocrev-bar input[type=search]{flex:1;min-width:220px;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;font:inherit;font-size:13px}
+.ocrev-t{max-height:58vh;overflow:auto;border:1px solid var(--line);border-radius:var(--radius)}
+.ocrev-t table{width:100%;font-size:13px}
+.ocrev-t th{position:sticky;top:0;background:var(--panel,var(--bg));text-align:left}
+.ocrev-t td,.ocrev-t th{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.ocrev-t tr.off td{opacity:.45}
+.ocrev-t td:nth-child(4){word-break:break-all}
 .ferr{color:var(--danger);font-size:14px;margin:0 20px 4px;min-height:0}
 
 /* ---------- ecrãs de entrada ---------- */
@@ -2936,7 +2950,18 @@ const ICPS = [['icp1', 'ICP 1 · Entidades Públicas'], ['icp2', 'ICP 2 · Agên
 const icpLbl = k => (ICPS.find(x => x[0] === k) || [])[1] || '';
 const icpShort = k => k ? k.replace('icp', 'ICP ') : '';
 const icpOf = d => d?.icp || client(d?.client_id)?.icp || null;
+// concelhos e distritos (INE) para corrigir a localização de um cliente
+let GEO_MUN = null;
+async function geoMun(){
+  if(GEO_MUN) return GEO_MUN;
+  const { data, error } = await sb.from('geo_units').select('code,name').in('level', ['d', 'm']).order('code');
+  if(error) throw error;
+  const dist = new Map(data.filter(x => x.code.length === 2).map(x => [x.code, x.name]));
+  return (GEO_MUN = data.filter(x => x.code.length === 4).map(x => ({ name: x.name, distrito: dist.get(x.code.slice(0, 2)) || null })));
+}
 function clientForm(c){
+  geoMun().then(l => { const dl = document.getElementById('geoMunList'); if(dl && !dl.children.length) dl.innerHTML = l.map(x => `<option value="${esc(x.name)}">${esc(x.distrito || '')}</option>`).join(''); }).catch(() => {});
+  if(!document.getElementById('geoMunList')) document.body.insertAdjacentHTML('beforeend', '<datalist id="geoMunList"></datalist>');
   openForm({
     title: c ? 'Editar cliente' : 'Novo cliente', values: c || {},
     fields: [
@@ -2947,6 +2972,7 @@ function clientForm(c){
       { name:'email', label:'Email geral', type:'email', half:true },
       { name:'phone', label:'Telefone', half:true },
       { name:'address', label:'Morada (para faturação)' },
+      { name:'concelho', label:'Concelho', list:'geoMunList', half:true, placeholder:'Ex.: Setúbal', hint: c?.concelho ? `${c.distrito ? 'Distrito de ' + c.distrito + '. ' : ''}${c.geo_manual ? 'Definido à mão.' : 'Deduzido automaticamente do nome e do email; corrige se estiver errado.'}` : 'Fica preenchido automaticamente quando a plataforma o consegue deduzir.' },
       { name:'prog_month', label:'Mês em que fecham a programação', type:'select', empty:'— não sabemos', options:MONTHS.map((m,i)=>[String(i+1),m]), half:true, hint:'Nesse mês, a plataforma cria sozinha uma oportunidade "Por contactar" e avisa a equipa.' },
       { name:'prog_note', label:'Nota sobre a programação', half:true, placeholder:'Ex.: reunir com a diretora em janeiro' },
       { name:'notes', label:'Notas', type:'textarea' },
@@ -2954,6 +2980,11 @@ function clientForm(c){
     validate: v => state.clients.some(x => x.id !== c?.id && norm(x.name) === norm(v.name)) ? 'Já existe um cliente com esse nome.' : null,
     dupCheck: c ? null : DUP_GUARD.client,
     onSubmit: async v => {
+      // concelho: só grava quando muda; à mão fica marcado (geo_manual), vazio volta ao automático
+      if(norm(v.concelho || '') !== norm(c?.concelho || '')){
+        if(v.concelho){ const m = (await geoMun()).find(x => norm(x.name) === norm(v.concelho)); if(!m) throw new Error('Concelho não encontrado. Escolhe um da lista.'); v.concelho = m.name; v.distrito = m.distrito; v.geo_manual = true; }
+        else { v.concelho = null; v.distrito = null; v.geo_manual = false; }
+      } else delete v.concelho;
       v.prog_month = v.prog_month ? Number(v.prog_month) : null;
       v.prog_note = (v.prog_note || '').trim() || null;
       if(v.prog_month !== (c?.prog_month ?? null)) v.prog_last_year = null;
@@ -7808,18 +7839,53 @@ function ocSigDialog(){
 const OC_CRM_KINDS = ['proposta', 'followup', 'followup_proposta', 'satisfacao', 'referencia', 'recusa', 'ultimo'];
 const ocTpls = () => (state.email_templates || []).filter(t => !OC_CRM_KINDS.includes(t.kind));
 const ocTplDefault = () => { const l = ocTpls(); return l.find(t => /vistoria|campanha/i.test(`${t.kind} ${t.name}`)) || l.find(t => /frio|prospe/i.test(`${t.kind} ${t.name}`)) || l[0]; };
+// região: distrito e concelho de cada entidade (deduzidos automaticamente na base de dados; corrigíveis na ficha do cliente)
+const OC_REGIONS = [['lxstb', 'Lisboa e Setúbal (inclui Sintra)'], ['Lisboa', 'Distrito de Lisboa'], ['Setúbal', 'Distrito de Setúbal']];
+const ocConcList = v => String(v.concelhos || '').split(/[,;]+/).map(x => norm(x.trim())).filter(Boolean);
+const ocRegionOk = (cl, v) => {
+  const concs = ocConcList(v);
+  if(!v.regiao && !concs.length) return true;
+  if(!cl.distrito && !cl.concelho) return !!v.sem_regiao;
+  if(v.regiao === 'lxstb' && !['Lisboa', 'Setúbal'].includes(cl.distrito)) return false;
+  if(v.regiao && v.regiao !== 'lxstb' && cl.distrito !== v.regiao) return false;
+  if(concs.length && !concs.includes(norm(cl.concelho || ''))) return false;
+  return true;
+};
+// clientes atuais de um serviço: oportunidades adjudicadas, projetos e propostas aceites cujo nome tem a palavra
+const OC_GENERIC_DOM = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|me|sapo|iol|clix|netcabo|aeiou|mail\.telepac|telepac|portugalmail|protonmail|proton)\./i;
+const ocDom = e => { const d = String(e || '').trim().toLowerCase().split('@')[1] || ''; return d && !OC_GENERIC_DOM.test(d) ? d : ''; };
+function ocCurrentClients(kw){
+  const q = norm(kw || ''); const out = new Map(); if(q.length < 3) return out;
+  const add = (cid, cname, why) => {
+    const cl = (cid && client(cid)) || state.clients.find(c => cname && norm(c.name) === norm(cname)); if(!cl) return;
+    const x = out.get(cl.id) || { cl, why: new Set() }; x.why.add(why); out.set(cl.id, x);
+  };
+  state.deals.filter(d => d.stage === 'adjudicado' && norm(`${d.name} ${d.business_line || ''}`).includes(q)).forEach(d => add(d.client_id, d.client_name, d.name));
+  state.projects.filter(p => !p.deleted_at && norm(p.name || '').includes(q)).forEach(p => add(p.client_id, p.client_name, p.name));
+  (state.proposals || []).filter(x => x.accepted_at && norm(x.title || '').includes(q)).forEach(x => { const d = x.deal_id && byId('deals', x.deal_id), pj = x.project_id && project(x.project_id); add(d?.client_id || pj?.client_id, x.client_block?.name, x.title); });
+  return out;
+}
+function ocExclCtx(cur, keep){
+  const ids = new Set(), doms = new Set(), names = new Set();
+  cur.forEach((x, id) => { if(keep.has(id)) return; ids.add(id); names.add(norm(x.cl.name));
+    [x.cl.email, ...state.client_contacts.filter(ct => ct.client_id === id).map(ct => ct.email)].forEach(e => { const d = ocDom(e); if(d) doms.add(d); }); });
+  return { ids, doms, names };
+}
 function ocBuild(v, ctx){
   const icps = new Set(['icp1', 'icp2', 'icp3', 'icp4', 'none'].filter(k => v['icp_' + k]));
   const ongoing = new Set(v.skip_ongoing ? state.deals.filter(d => OC_ONGOING.includes(d.stage) && d.client_id).map(d => d.client_id) : []);
-  // a entidade só filtra o tipo, a reativação e as oportunidades; o ICP conta por pessoa (o da pessoa, senão o da entidade)
-  const okClient = cl => cl && !cl.no_reactivation && (!v.client_type || cl.client_type === v.client_type) && !ongoing.has(cl.id);
-  const seen = new Set(), out = [], skip = { optout: 0, recent: 0, dup: 0, invalid: 0, noout: 0 };
+  const ex = ctx.excl || { ids: new Set(), doms: new Set(), names: new Set() };
+  // a entidade só filtra o tipo, a região, a reativação e as oportunidades; o ICP conta por pessoa (o da pessoa, senão o da entidade)
+  const okClient = cl => cl && !cl.no_reactivation && (!v.client_type || cl.client_type === v.client_type) && !ongoing.has(cl.id) && ocRegionOk(cl, v);
+  const seen = new Set(), out = [], skip = { optout: 0, recent: 0, dup: 0, invalid: 0, noout: 0, cur: 0 };
   const push = (cl, ct, email, icp) => {
     const e = String(email || '').trim().toLowerCase();
     if(!EMAIL_RE.test(e)){ skip.invalid++; return; }
     if(seen.has(e)){ skip.dup++; return; }
     if(ctx.optouts.has(e)){ skip.optout++; return; }
     if(ctx.recent.has(e)){ skip.recent++; return; }
+    // clientes atuais (e outros registos da mesma entidade: mesmo nome ou mesmo domínio de email)
+    if(ex.ids.has(cl.id) || ex.names.has(norm(cl.name)) || (ocDom(e) && ex.doms.has(ocDom(e)))){ skip.cur++; return; }
     seen.add(e);
     out.push({ client_id: cl.id, contact_id: ct?.id || null, name: ct?.name || null, first_name: ct ? ocFirst(ct.name) : '', email: e, company: cl.name || null, icp: icp === 'none' ? null : icp });
   };
@@ -7837,7 +7903,7 @@ function ocBuild(v, ctx){
   });
   return { list: out, skip };
 }
-async function ocNewForm(){
+async function ocNewForm(prev){
   // quem recebeu um envio comercial recentemente e quem pediu para sair
   let sentRows = [], optRows = [];
   try{
@@ -7848,52 +7914,109 @@ async function ocNewForm(){
   }catch(e){ toast(errMsg(e), 'error'); return; }
   const optouts = new Set(optRows.map(r => r.email));
   const recentFor = days => new Set(days > 0 ? sentRows.filter(r => r.sent_at && Date.now() - new Date(r.sent_at).getTime() < days * 864e5).map(r => r.email.toLowerCase()) : []);
-  const ctxOf = v => ({ optouts, recent: recentFor(Number(v.recent_days) || 0) });
+  // clientes atuais encontrados e os que a pessoa desmarcou (ficam no envio)
+  const keep = new Set(prev?.keep || []);
+  let curKw = null, cur = new Map();
+  const curOf = v => { const k = norm(v.excl_kw || ''); if(k !== curKw){ curKw = k; cur = ocCurrentClients(v.excl_kw); } return cur; };
+  const ctxOf = v => ({ optouts, recent: recentFor(Number(v.recent_days) || 0), excl: ocExclCtx(curOf(v), keep) });
   const clientById = new Map(state.clients.map(c => [c.id, c]));
   const icpCount = k => state.client_contacts.filter(ct => !ct.no_outreach && EMAIL_RE.test(String(ct.email || '').trim()) && (ct.icp || clientById.get(ct.client_id)?.icp || 'none') === k).length;
   const types = [...new Set(state.clients.map(c => c.client_type).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const dists = [...new Set(state.clients.map(c => c.distrito).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const concs = [...new Set(state.clients.map(c => c.concelho).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
   const summaryOf = v => [
     ['icp1', 'icp2', 'icp3', 'icp4', 'none'].filter(k => v['icp_' + k]).map(k => k === 'none' ? 'Sem ICP' : ICPS.find(x => x[0] === k)[1].split(' · ')[0]).join(', '),
-    v.client_type, v.include_general ? 'com emails gerais' : 'só pessoas de contacto', v.skip_ongoing ? 'sem oportunidades em curso' : '', Number(v.recent_days) > 0 ? `sem quem recebeu nos últimos ${v.recent_days} dias` : '',
+    v.client_type, v.regiao ? (OC_REGIONS.find(r => r[0] === v.regiao)?.[1] || 'Distrito de ' + v.regiao) : '', v.concelhos ? `concelhos: ${v.concelhos}` : '',
+    v.include_general ? 'com emails gerais' : 'só pessoas de contacto', v.skip_ongoing ? 'sem oportunidades em curso' : '', Number(v.recent_days) > 0 ? `sem quem recebeu nos últimos ${v.recent_days} dias` : '',
+    v.excl_kw ? `sem os clientes atuais de "${v.excl_kw}"` : '',
   ].filter(Boolean).join(' · ');
   openForm({
-    title: 'Novo envio comercial', submitLabel: 'Criar envio',
-    intro: 'Escolhe os contactos pelos dados de Clientes. A lista fica fixa ao criar o envio; a seguir escreves o email e envias um teste antes de iniciar.',
-    values: { name: '', template_id: ocTplDefault()?.id || '', icp_icp1: false, icp_icp2: false, icp_icp3: false, icp_icp4: false, icp_none: false, include_general: false, skip_ongoing: true, recent_days: 30 },
+    title: 'Novo envio comercial', submitLabel: 'Ver destinatários',
+    intro: 'Escolhe os contactos pelos dados de Clientes. A seguir vês a lista completa e podes tirar quem quiseres antes de criar o envio.',
+    values: prev?.values || { name: '', template_id: ocTplDefault()?.id || '', icp_icp1: false, icp_icp2: false, icp_icp3: false, icp_icp4: false, icp_none: false, include_general: false, skip_ongoing: true, recent_days: 30, regiao: '', concelhos: '', sem_regiao: false, excl_kw: '' },
     fields: [
       { name: 'name', label: 'Nome do envio', required: true, placeholder: 'Ex.: Vistoria Corporate · Câmaras · novembro' },
       { name: 'template_id', label: 'Texto do email (modelo)', type: 'select', empty: 'Em branco', options: ocTpls().map(t => [t.id, t.name]), hint: 'Podes alterar o texto a seguir, antes de enviar o teste.' },
       ...ICPS.map(([k, l]) => ({ name: 'icp_' + k, label: `${l} (${icpCount(k)} pessoas)`, type: 'checkbox', half: true })),
       { name: 'icp_none', label: `Sem ICP definido (${icpCount('none')} pessoas)`, type: 'checkbox', half: true },
       { name: 'client_type', label: 'Tipo de entidade', type: 'select', empty: 'Todos os tipos', options: types.map(t => [t, t]) },
+      { name: 'regiao', label: 'Região', type: 'select', empty: 'Todo o país', options: [...OC_REGIONS, ...dists.filter(d => !['Lisboa', 'Setúbal'].includes(d)).map(d => [d, 'Distrito de ' + d])], half: true },
+      { name: 'concelhos', label: 'Só estes concelhos (opcional)', placeholder: 'Ex.: Setúbal, Sintra, Lisboa', list: 'ocConcs', half: true, hint: 'Separados por vírgulas.' },
+      { name: 'sem_regiao', label: 'Incluir entidades sem concelho identificado', type: 'checkbox', showIf: v => !!(v.regiao || v.concelhos) },
+      { name: 'excl_kw', label: 'Excluir os clientes atuais de', placeholder: 'Ex.: streaming', hint: 'Procura nas oportunidades adjudicadas, nos projetos e nas propostas aceites. Desmarca quem quiseres manter no envio.' },
       { name: 'include_general', label: 'Incluir o email geral da entidade quando não há pessoa de contacto com email', type: 'checkbox' },
       { name: 'skip_ongoing', label: 'Excluir entidades com oportunidade em curso no CRM (Follow up em diante)', type: 'checkbox' },
       { name: 'recent_days', label: 'Não repetir quem recebeu um envio comercial nos últimos (dias)', type: 'number', step: '1', hint: '0 para não excluir ninguém por este motivo.' },
     ],
+    onChange: (form, v, e) => {
+      if(!form.querySelector('#ocConcs')) form.insertAdjacentHTML('beforeend', `<datalist id="ocConcs">${concs.map(c => `<option value="${esc(c)}">`).join('')}</datalist>`);
+      if(!form.dataset.xcl){ form.dataset.xcl = '1'; form.addEventListener('click', ev => { const b = ev.target.closest('[data-xcall]'); if(!b) return; const on = b.dataset.xcall === '1'; cur.forEach((x, id) => on ? keep.delete(id) : keep.add(id)); form.dispatchEvent(new Event('change')); }); }
+      const t = e?.target; if(t?.dataset?.xc){ if(t.checked) keep.delete(t.dataset.xc); else keep.add(t.dataset.xc); }
+    },
     calc: v => {
-      const { list, skip } = ocBuild(v, ctxOf(v)), withName = list.filter(r => r.first_name).length;
-      const why = [skip.dup && `${skip.dup} repetido${skip.dup > 1 ? 's' : ''}`, skip.recent && `${skip.recent} recebido${skip.recent > 1 ? 's' : ''} recentemente`, skip.optout && `${skip.optout} na lista de exclusão`, skip.noout && `${skip.noout} marcado${skip.noout > 1 ? 's' : ''} fora dos envios comerciais`].filter(Boolean).join(', ');
-      return `<div><b>${list.length}</b> destinatário${list.length === 1 ? '' : 's'}${list.length ? ` · ${withName} com nome para personalizar` : ''}${why ? `<div class="faint" style="font-size:12.5px;margin-top:4px">Ficam de fora: ${esc(why)}.</div>` : ''}</div>`;
+      const { list, skip } = ocBuild(v, ctxOf(v)), withName = list.filter(r => r.first_name).length, cu = curOf(v);
+      const why = [skip.cur && `${skip.cur} de clientes atuais`, skip.dup && `${skip.dup} repetido${skip.dup > 1 ? 's' : ''}`, skip.recent && `${skip.recent} recebido${skip.recent > 1 ? 's' : ''} recentemente`, skip.optout && `${skip.optout} na lista de exclusão`, skip.noout && `${skip.noout} marcado${skip.noout > 1 ? 's' : ''} fora dos envios comerciais`].filter(Boolean).join(', ');
+      const ents = new Set(list.map(r => r.client_id)).size;
+      const curH = v.excl_kw && norm(v.excl_kw).length >= 3 ? (cu.size ? `<div class="occur"><div class="occur-h"><b>Clientes atuais de “${esc(v.excl_kw)}” (${cu.size})</b> · marcados ficam fora do envio <button type="button" class="btn sm ghost" data-xcall="1">Excluir todos</button><button type="button" class="btn sm ghost" data-xcall="0">Incluir todos</button></div>
+        ${[...cu.values()].sort((a, b) => a.cl.name.localeCompare(b.cl.name, 'pt')).map(x => `<label class="occur-r"><input type="checkbox" class="check" data-xc="${x.cl.id}" ${keep.has(x.cl.id) ? '' : 'checked'}><span><b>${esc(x.cl.name)}</b>${x.cl.concelho ? ` · ${esc(x.cl.concelho)}` : ''}<small>${esc([...x.why].slice(0, 3).join(' · '))}</small></span></label>`).join('')}</div>` : `<div class="faint" style="font-size:12.5px;margin-bottom:8px">Sem clientes atuais com “${esc(v.excl_kw)}” nas oportunidades adjudicadas, projetos ou propostas aceites.</div>`) : '';
+      return `${curH}<div><b>${list.length}</b> destinatário${list.length === 1 ? '' : 's'}${list.length ? ` em ${ents} entidade${ents === 1 ? '' : 's'} · ${withName} com nome para personalizar` : ''}${why ? `<div class="faint" style="font-size:12.5px;margin-top:4px">Ficam de fora: ${esc(why)}.</div>` : ''}</div>`;
     },
     validate: v => ocBuild(v, ctxOf(v)).list.length ? null : 'Com estes filtros não há destinatários. Escolhe pelo menos um ICP.',
     onSubmit: async v => {
       const { list } = ocBuild(v, ctxOf(v));
-      const tpl = v.template_id ? state.email_templates.find(t => t.id === v.template_id) : null;
-      const { template_id, ...flt } = v;
-      const { data: c, error } = await sb.from('outreach_campaigns').insert({ name: v.name, subject: tpl?.subject || '', body: tpl?.body || `Olá {nome}, tudo bem por aí?${NL}${NL}${NL}${NL}{assinatura}`, filters: { ...flt, template: tpl?.name || null, summary: summaryOf(v) } }).select().single();
-      if(error) throw error;
-      try{
-        for(let i = 0; i < list.length; i += 500){
-          const { error: e2 } = await sb.from('outreach_recipients').insert(list.slice(i, i + 500).map((r, j) => ({ ...r, campaign_id: c.id, position: i + j })));
-          if(e2) throw e2;
-        }
-      }catch(e){ await sb.from('outreach_campaigns').delete().eq('id', c.id); throw e; }
-      oc.list = [c, ...(oc.list || [])]; delete oc.recips[c.id];
-      location.hash = '#/envio/' + c.id;
-      toast(`Envio criado com ${list.length} destinatário${list.length === 1 ? '' : 's'}. Agora escreve o email.`);
-      setTimeout(() => ocEditor(c), 300);
+      setTimeout(() => ocReview(list, v, summaryOf(v), [...keep]), 0);
     },
   });
+}
+// página de revisão: todos os destinatários, para tirar quem não deve receber
+function ocReview(list, v, summary, keep){
+  const off = new Set();
+  const dlg = document.createElement('dialog'); dlg.className = 'modal ocrev'; document.body.append(dlg);
+  const close = () => { dlg.close(); dlg.remove(); };
+  let q = '';
+  const rows = () => list.map((r, i) => ({ r, i, cl: client(r.client_id) || {} })).filter(x => !q || norm(`${x.r.company} ${x.r.name || ''} ${x.r.email} ${x.cl.concelho || ''}`).includes(q));
+  const draw = () => {
+    const n = list.length - off.size, shown = rows();
+    dlg.querySelector('[data-n]').textContent = `${n} de ${list.length} selecionados`;
+    dlg.querySelector('[data-go]').textContent = `Criar envio com ${n}`;
+    dlg.querySelector('[data-go]').disabled = !n;
+    dlg.querySelector('tbody').innerHTML = shown.map(x => `<tr class="${off.has(x.i) ? 'off' : ''}"><td><input type="checkbox" class="check" data-i="${x.i}" ${off.has(x.i) ? '' : 'checked'}></td><td><b>${esc(x.r.company || '')}</b></td><td>${esc(x.r.name || '—')}</td><td>${esc(x.r.email)}</td><td>${esc(x.cl.concelho || x.cl.distrito || '—')}</td><td>${esc(x.r.icp ? x.r.icp.toUpperCase().replace('ICP', 'ICP ') : '—')}</td></tr>`).join('') || '<tr><td colspan="6" class="faint">Nenhum resultado.</td></tr>';
+  };
+  dlg.innerHTML = `<form novalidate><header><h2>Destinatários · ${esc(v.name)}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+    <div class="body"><div class="faint" style="font-size:12.5px;margin-bottom:8px">${esc(summary)}</div>
+      <div class="ocrev-bar"><input type="search" data-q placeholder="Procurar entidade, pessoa, email ou concelho"><button type="button" class="btn sm ghost" data-all="1">Selecionar todos</button><button type="button" class="btn sm ghost" data-all="0">Desmarcar todos</button><span class="sp"></span><b data-n></b></div>
+      <div class="ocrev-t"><table class="minitbl"><thead><tr><th></th><th>Entidade</th><th>Pessoa</th><th>Email</th><th>Concelho</th><th>ICP</th></tr></thead><tbody></tbody></table></div>
+    </div><div class="ferr" data-err></div>
+    <footer><button type="button" class="btn ghost" data-back>${icon('back')}Voltar aos filtros</button><span class="sp"></span><button type="button" class="btn ghost" data-close>Cancelar</button><button type="button" class="btn primary" data-go></button></footer></form>`;
+  dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  dlg.querySelector('[data-q]').addEventListener('input', e => { q = norm(e.target.value); draw(); });
+  dlg.querySelector('tbody').addEventListener('change', e => { const i = e.target.dataset.i; if(i == null) return; if(e.target.checked) off.delete(+i); else off.add(+i); e.target.closest('tr').classList.toggle('off', !e.target.checked); const n = list.length - off.size; dlg.querySelector('[data-n]').textContent = `${n} de ${list.length} selecionados`; dlg.querySelector('[data-go]').textContent = `Criar envio com ${n}`; dlg.querySelector('[data-go]').disabled = !n; });
+  dlg.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => { rows().forEach(x => b.dataset.all === '1' ? off.delete(x.i) : off.add(x.i)); draw(); }));
+  dlg.querySelector('[data-back]').addEventListener('click', () => { close(); ocNewForm({ values: v, keep }); });
+  dlg.querySelector('form').addEventListener('submit', e => e.preventDefault());
+  dlg.querySelector('[data-go]').addEventListener('click', async e => {
+    const btn = e.currentTarget, err = dlg.querySelector('[data-err]'); err.textContent = ''; btn.disabled = true;
+    const chosen = list.filter((r, i) => !off.has(i));
+    try{
+      const tpl = v.template_id ? state.email_templates.find(t => t.id === v.template_id) : null;
+      const { template_id, ...flt } = v;
+      const { data: c, error } = await sb.from('outreach_campaigns').insert({ name: v.name, subject: tpl?.subject || '', body: tpl?.body || `Olá {nome}, tudo bem por aí?${NL}${NL}${NL}${NL}{assinatura}`, filters: { ...flt, template: tpl?.name || null, summary: summary + (off.size ? ` · ${off.size} retirado${off.size > 1 ? 's' : ''} à mão` : ''), kept_current: keep } }).select().single();
+      if(error) throw error;
+      try{
+        for(let i = 0; i < chosen.length; i += 500){
+          const { error: e2 } = await sb.from('outreach_recipients').insert(chosen.slice(i, i + 500).map((r, j) => ({ ...r, campaign_id: c.id, position: i + j })));
+          if(e2) throw e2;
+        }
+      }catch(ex){ await sb.from('outreach_campaigns').delete().eq('id', c.id); throw ex; }
+      oc.list = [c, ...(oc.list || [])]; delete oc.recips[c.id];
+      close();
+      location.hash = '#/envio/' + c.id;
+      toast(`Envio criado com ${chosen.length} destinatário${chosen.length === 1 ? '' : 's'}. Agora escreve o email.`);
+      setTimeout(() => ocEditor(c), 300);
+    }catch(ex){ err.textContent = errMsg(ex); btn.disabled = false; }
+  });
+  dlg.showModal(); draw();
 }
 
 /* ---------- editor do email ---------- */
