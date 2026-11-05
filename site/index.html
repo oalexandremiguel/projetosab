@@ -191,6 +191,7 @@ dialog.gsdlg{width:min(640px,calc(100vw - 24px));padding:0;margin-top:10vh;align
 .kpi.hl{border-color:var(--accent-line);background:linear-gradient(160deg,var(--accent-soft),var(--card) 70%)}
 .kpi.hl strong{color:var(--accent)}
 .kpi.bad strong{color:var(--danger)}
+.tcount{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:12px;flex:none}.tcount .icon-btn{width:26px;height:26px;padding:0;justify-content:center;align-items:center;font-size:15px;line-height:1;border:1px solid var(--line)}.tcount .icon-btn[disabled]{opacity:.35;cursor:default}.tcount b{min-width:34px;text-align:center}.tcount.ok b{color:var(--ok)}
 .chip{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:11.5px;font-weight:500;padding:3px 9px;border-radius:99px;background:var(--card-2);color:var(--muted);white-space:nowrap}
 .chip svg.i{width:13px;height:13px}
 .stage-sel{display:inline-flex;align-items:center;gap:8px;padding:4px 6px 4px 12px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--st);font-size:12.5px}
@@ -1639,9 +1640,16 @@ function taskRow(t, opt={}){
     <span class="prio ${t.priority}" title="Prioridade ${esc(label(PRIORITY,t.priority))}"></span>
     <div class="t"><button class="link" data-act="edit-task" data-id="${t.id}">${esc(t.title)}</button>
       <div class="s">${opt.project!==false && p?`<a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a>`:''}${opt.project!==false && !p?'<span>Sem projeto</span>':''}${t.status==='em_curso'?'<span class="chip info">Em curso</span>':''}${t.assign_all?'<span class="chip">Todos</span>':''}</div></div>
+    ${taskCounter(t)}
     ${dueChip(t.due_date, done)}
     ${opt.assignee!==false ? taskAv(t) : ''}
   </div>`;
+}
+// contador de progresso (ex.: 2/5 reativações); ao chegar à meta a tarefa fica feita
+function taskCounter(t){
+  const tg = +t.target || 0; if(!tg) return '';
+  const p = +t.progress || 0, ok = p >= tg;
+  return `<span class="tcount ${ok ? 'ok' : ''}" title="Progresso: ${p} de ${tg}"><button class="icon-btn" data-act="task-dec" data-id="${t.id}" aria-label="Menos um" ${p ? '' : 'disabled'}>−</button><b>${p}/${tg}</b><button class="icon-btn" data-act="task-inc" data-id="${t.id}" aria-label="Mais um">+</button></span>`;
 }
 function rowsOrEmpty(list, fn, emptyText){ return list.length ? `<div class="rows">${list.map(fn).join('')}</div>` : `<div class="empty">${emptyText}</div>`; }
 const seg = (k, opts) => `<div class="seg">${opts.map(([v,l]) => `<button data-act="ui" data-k="${k}" data-v="${esc(v)}" class="${state.ui[k]===v?'on':''}">${l}</button>`).join('')}</div>`;
@@ -2737,6 +2745,14 @@ function projectForm(p, defaults={}){
   });
 }
 
+function taskStep(id, dlt){
+  const t = byId('tasks', id); if(!t || !t.target) return;
+  const p = Math.max(0, (+t.progress || 0) + dlt), tg = +t.target;
+  const patch = { progress: p };
+  if(p >= tg && t.status !== 'feito') patch.status = 'feito';
+  else if(p < tg && t.status === 'feito') patch.status = 'por_fazer';
+  act(() => save('tasks', patch, id), patch.status === 'feito' ? `Meta cumprida: ${p}/${tg}.` : null);
+}
 function taskForm(t, defaults={}){
   openForm({
     title: t ? 'Editar tarefa' : 'Nova tarefa',
@@ -2748,11 +2764,14 @@ function taskForm(t, defaults={}){
       { name:'due_date', label:'Prazo', type:'date', half:true },
       { name:'priority', label:'Prioridade', type:'select', options:PRIORITY, half:true },
       { name:'status', label:'Estado', type:'select', options:TASK_STATUS, half:true },
+      { name:'target', label:'Meta (opcional)', type:'number', half:true, hint:'Ex.: 5 reativações. Aparece um contador +1 na tarefa.' },
+      { name:'progress', label:'Feitas até agora', type:'number', half:true, showIf: v => +v.target > 0 },
       { name:'description', label:'Notas', type:'textarea' },
     ],
     dupCheck: t ? null : DUP_GUARD.task,
     onSubmit: v => save('tasks', {
       title:v.title, project_id:v.project_id, due_date:v.due_date, priority:v.priority, status:v.status, description:v.description,
+      target: +v.target > 0 ? Math.round(+v.target) : null, progress: +v.target > 0 ? Math.max(0, Math.round(+v.progress || 0)) : 0,
       assign_all: v.assignee === ALL, assignee_id: v.assignee === ALL ? null : v.assignee,
     }, t?.id),
     onDelete: t ? () => remove('tasks', t.id) : null,
@@ -11366,8 +11385,10 @@ const quarterOf = d => Math.floor((+String(d).slice(5, 7) - 1) / 3) + 1;
 function cadWeek(ws){
   const row = (state.cadence_weeks || []).find(w => w.week_start === ws), wom = Math.floor((+ws.slice(8, 10) - 1) / 7) + 1;
   const rot = { 1: 'icp1', 2: 'icp3', 3: 'icp4', 4: 'icp2' }[wom] || null;
-  return { ws, row, icp: row ? row.icp : rot, theme: row?.theme || (rot ? CAD_OFFER[quarterOf(ws)] : 'Revisão do mês e caso de sucesso'), focus: row?.focus || '', fifth: !(row ? row.icp : rot) };
+  return { ws, row, icp: row ? row.icp : rot, icp2: row?.icp_extra || null, channel: row?.channel || 'newsletter', theme: row?.theme || (rot ? CAD_OFFER[quarterOf(ws)] : 'Revisão do mês e caso de sucesso'), focus: row?.focus || '', fifth: !(row ? row.icp : rot) };
 }
+const cadIcps = w => [w.icp, w.icp2].filter(Boolean);
+const cadSendLbl = (w, short) => w.fifth ? '5.ª semana · revisão' : `${w.channel === 'envios' ? 'Envios comerciais' : 'Newsletter'} ${cadIcps(w).map(short ? icpShort : icpLbl).join(' + ')}`;
 function comCadence(){
   const today = todayISO(), ws = weekStart(today), we = addDays(ws, 6), inW = t => t && String(t).slice(0, 10) >= ws && String(t).slice(0, 10) <= we;
   const w = cadWeek(ws), q = quarterOf(today), weights = CAD_WEIGHTS[q];
@@ -11385,12 +11406,12 @@ function comCadence(){
   const due = state.deals.filter(d => d.cadence && d.cadence !== 'proposta' && DEAL_OPEN.includes(d.stage) && d.next_step_date && d.next_step_date <= today).sort((a, b) => a.next_step_date.localeCompare(b.next_step_date));
   const next4 = [1, 2, 3, 4].map(i => cadWeek(addDays(ws, 7 * i)));
   const tasksW = state.tasks.filter(t => String(t.title).startsWith('Cadência ·') && t.due_date >= ws && t.due_date <= we);
-  return `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('cal')}Semana de ${esc(fmtShort(ws))} <span class="chip ${w.fifth ? '' : 'warn'}" style="margin-left:6px">${w.fifth ? '5.ª semana · revisão' : 'Newsletter ' + esc(icpLbl(w.icp))}</span><button class="btn sm ghost" data-act="cad-week" data-ws="${ws}" style="margin-left:auto">${icon('edit')}Ajustar semana</button></h3>
+  return `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('cal')}Semana de ${esc(fmtShort(ws))} <span class="chip ${w.fifth ? '' : 'warn'}" style="margin-left:6px">${esc(cadSendLbl(w, true))}</span><button class="btn sm ghost" data-act="cad-week" data-ws="${ws}" style="margin-left:auto">${icon('edit')}Ajustar semana</button></h3>
       <div class="grid g2"><div><div class="sec-title" style="margin-top:0">Tema</div><p style="margin:0 0 8px">${esc(w.theme)}</p>${w.focus ? `<div class="sec-title">Foco da prospeção</div><p style="margin:0">${esc(w.focus)}</p>` : ''}
         <div class="sec-title">Oferta do trimestre</div><p style="margin:0">${esc(CAD_OFFER[q])}</p></div>
       <div><div class="sec-title" style="margin-top:0">Peso de cada ICP na prospeção (trimestre)</div><div class="catbars">${ICPS.map(([k, l]) => `<div class="cb"><span>${esc(l)}</span><div class="fbar"><i style="width:${weights[k]}%"></i></div><b class="money">${weights[k]}% · ${byIcp(k)}/${Math.round(CAD_GOALS.seq * weights[k] / 100)}</b></div>`).join('')}</div>
         <div class="faint" style="font-size:12px;margin-top:6px">Ao lado: sequências iniciadas esta semana / meta para esse ICP.${seqNew.filter(d => !icpOf(d)).length ? ` ${seqNew.filter(d => !icpOf(d)).length} sem ICP (definam no cliente ou na oportunidade).` : ''}</div></div></div>
-      ${tasksW.length ? `<div class="sec-title">Tarefas da semana</div><div class="rows">${tasksW.map(t => `<div class="row"><input type="checkbox" data-act="toggle-task" data-id="${t.id}" ${t.status === 'feito' ? 'checked' : ''} aria-label="Concluída"><div class="t" style="${t.status === 'feito' ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(String(t.title).replace('Cadência · ', ''))}<div class="s">${esc(fmtShort(t.due_date))}</div></div></div>`).join('')}</div>` : '<div class="faint" style="font-size:12.5px;margin-top:10px">As tarefas da semana são criadas sozinhas à segunda-feira às 7h, para os dois.</div>'}
+      ${tasksW.length ? `<div class="sec-title">Tarefas da semana</div><div class="rows">${tasksW.map(t => `<div class="row"><input type="checkbox" data-act="toggle-task" data-id="${t.id}" ${t.status === 'feito' ? 'checked' : ''} aria-label="Concluída"><div class="t" style="${t.status === 'feito' ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(String(t.title).replace('Cadência · ', ''))}<div class="s">${esc(fmtShort(t.due_date))}</div></div>${taskCounter(t)}</div>`).join('')}</div>` : '<div class="faint" style="font-size:12.5px;margin-top:10px">As tarefas da semana são criadas sozinhas à segunda-feira às 7h, para os dois.</div>'}
     </div>
     <div class="kpis">
       ${kpi('Contactos novos em sequência', seqNew.length, CAD_GOALS.seq, `${touches.length} toques feitos`)}
@@ -11410,23 +11431,25 @@ function comCadence(){
         ${due.length ? `<div class="rows">${due.slice(0, 30).map(d => `<div class="row"><div class="t"><a class="u" href="#/oportunidade/${d.id}"><b>${esc(d.client_name || d.name)}</b></a><div class="s">${esc(d.next_step || '')} · ${esc(cadLabel(d))}${icpOf(d) ? ' · ' + esc(icpShort(icpOf(d))) : ''}${d.next_step_date < today ? ` · <span style="color:var(--danger)">desde ${esc(fmtShort(d.next_step_date))}</span>` : ''}</div></div><button class="btn sm primary" data-act="deal-done" data-id="${d.id}">${icon('check')}Feito</button></div>`).join('')}</div>`
           : '<div class="empty">Sem toques para hoje. Iniciem sequências nas oportunidades novas (Editar → Sequência de contactos).</div>'}</div>
     </div>
-    <div class="card"><h3>${icon('cal')}Próximas semanas</h3><div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Semana</th><th>Newsletter</th><th>Tema</th><th>Foco</th><th></th></tr></thead><tbody>
-      ${next4.map(x => `<tr><td>${esc(fmtShort(x.ws))}</td><td>${x.fifth ? '<span class="faint">5.ª semana · revisão</span>' : esc(icpLbl(x.icp))}</td><td class="wrap">${esc(x.theme)}</td><td class="wrap">${esc(x.focus || '—')}</td><td><button class="icon-btn" data-act="cad-week" data-ws="${x.ws}" title="Ajustar">${icon('edit')}</button></td></tr>`).join('')}
-    </tbody></table></div><div class="faint" style="font-size:12px;margin-top:8px">Rotação da newsletter pela semana do mês: 1.ª ICP 1, 2.ª ICP 3, 3.ª ICP 4, 4.ª ICP 2, 5.ª revisão. Ajustem qualquer semana sem mexer no resto.</div></div>`;
+    <div class="card"><h3>${icon('cal')}Próximas semanas</h3><div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Semana</th><th>Envio</th><th>Tema</th><th>Foco</th><th></th></tr></thead><tbody>
+      ${next4.map(x => `<tr><td>${esc(fmtShort(x.ws))}</td><td>${x.fifth ? '<span class="faint">5.ª semana · revisão</span>' : esc(cadSendLbl(x, true))}</td><td class="wrap">${esc(x.theme)}</td><td class="wrap">${esc(x.focus || '—')}</td><td><button class="icon-btn" data-act="cad-week" data-ws="${x.ws}" title="Ajustar">${icon('edit')}</button></td></tr>`).join('')}
+    </tbody></table></div><div class="faint" style="font-size:12px;margin-top:8px">Rotação pela semana do mês: 1.ª ICP 1, 2.ª ICP 3, 3.ª ICP 4, 4.ª ICP 2, 5.ª revisão. Em cada semana escolham newsletter ou envios comerciais e, se quiserem, um segundo ICP.</div></div>`;
 }
 function cadWeekForm(ws){
   const w = cadWeek(ws);
   openForm({
     title: `Semana de ${fmtShort(ws)}`, submitLabel: 'Guardar',
     intro: w.row?.tasks_created_at ? 'As tarefas desta semana já foram criadas; as mudanças aparecem aqui e nas próximas.' : 'As tarefas são criadas na segunda-feira às 7h, com o que estiver aqui.',
-    values: { icp: w.fifth ? '' : w.icp, theme: w.row?.theme || w.theme, focus: w.focus },
+    values: { channel: w.channel, icp: w.fifth ? '' : w.icp, icp_extra: w.icp2 || '', theme: w.row?.theme || w.theme, focus: w.focus },
     fields: [
-      { name:'icp', label:'Newsletter da semana', type:'select', empty:'— (sem newsletter: semana de revisão)', options: ICPS },
+      { name:'channel', label:'Tipo de envio', type:'select', options: [['newsletter', 'Newsletter'], ['envios', 'Envios comerciais (proposta por ICP)']] },
+      { name:'icp', label:'ICP da semana', type:'select', empty:'— (sem envio: semana de revisão)', options: ICPS, half:true },
+      { name:'icp_extra', label:'Segundo ICP (opcional)', type:'select', empty:'—', options: ICPS, half:true, showIf: v => !!v.icp },
       { name:'theme', label:'Tema / oferta', placeholder:'Ex.: Galas de Natal e Vistoria Corporate' },
       { name:'focus', label:'Foco da prospeção', placeholder:'Ex.: empresas e agências de eventos' },
     ],
     onSubmit: async v => {
-      const row = { week_start: ws, icp: v.icp || null, theme: v.theme || null, focus: v.focus || null, updated_at: new Date().toISOString() };
+      const row = { week_start: ws, icp: v.icp || null, icp_extra: v.icp && v.icp_extra && v.icp_extra !== v.icp ? v.icp_extra : null, channel: v.channel || 'newsletter', theme: v.theme || null, focus: v.focus || null, updated_at: new Date().toISOString() };
       const { data, error } = await sb.from('cadence_weeks').upsert(row, { onConflict: 'week_start' }).select().single();
       if(error) throw error;
       state.cadence_weeks = [...state.cadence_weeks.filter(x => x.week_start !== ws), data]; render();
@@ -12390,6 +12413,8 @@ const ACTIONS = {
   'del-project': d => { const p = byId('projects', d.id); if(p) act(async () => { if(await projSoftDelete(p)) toast('Projeto apagado. Podem recuperá-lo em Projetos › Apagados.'); }); },
   'proj-dup': d => { const p = byId('projects', d.id); if(p) projDuplicate(p); },
   'proj-restore': d => act(async () => { const { error } = await sb.from('projects').update({ deleted_at: null }).eq('id', d.id); if(error) throw error; await loadAll(); location.hash = `#/projeto/${d.id}`; render(); }, 'Projeto recuperado.'),
+  'task-inc': d => taskStep(d.id, 1),
+  'task-dec': d => taskStep(d.id, -1),
   'new-task': d => taskForm(null, { project_id:d.project||null, status:d.status||'por_fazer' }),
   'edit-task': d => taskForm(byId('tasks', d.id)),
   'new-client': () => clientForm(null),
