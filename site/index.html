@@ -1402,9 +1402,11 @@ function viewOportunidade(id){
     <label class="stage-sel" title="Mudar o estado da oportunidade" style="--st:${st?.[2] || 'var(--muted)'}"><span class="faint">Estado</span><select data-act="deal-stage" data-id="${d.id}" aria-label="Estado da oportunidade">${DEAL_STAGES.map(([k, l]) => `<option value="${k}" ${k === d.stage ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     ${d.project_id ? `<a class="btn" href="#/projeto/${d.project_id}">${icon('folder')}Ver projeto</a>` : ''}
     <button class="btn" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Modelo de email</button>
+    <button class="btn" data-act="deal-meet" data-id="${d.id}">${icon('cal')}Marcar reunião</button>
     <button class="btn" data-act="edit-deal" data-id="${d.id}">${icon('edit')}Editar</button></div>
   <div class="pd">
     <div>
+      ${dealMeetings(d)}
       ${approvalBanner(d)}
       ${d.project_id ? `<div class="card"><h3>${icon('calc')}Orçamento</h3><div class="empty">Esta oportunidade já foi adjudicada: o orçamento passou para o <a class="u" href="#/projeto/${d.project_id}">projeto</a>, onde continua a ser trabalhado.</div></div>` : budgetCard(d, dealFin(d.id), 'deal')}
     </div>
@@ -9887,6 +9889,47 @@ const BK_LINK_HINT = 'Cola o link do Zoho Meeting, Google Meet, Teams ou Zoom. V
 const bkFormats = r => { const f = state.booking_config?.formats?.length ? state.booking_config.formats : ['Videochamada', 'Chamada telefónica', 'Presencial']; return [...new Set([...f, ...(r.format ? [r.format] : [])])].map(x => [x, x]); };
 const bkPlace = r => String(r.location || state.booking_config?.address || '').trim();
 const bkLinkOk = v => !v.video_link || /^https:\/\/\S+$/i.test(v.video_link);
+// reuniões ligadas a uma oportunidade (marcadas pelo site ou pela equipa)
+function dealMeetings(d){
+  const L = (state.booking_requests || []).filter(r => r.deal_id === d.id && !['cancelado', 'recusado'].includes(r.status)).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  if(!L.length) return '';
+  return `<div class="card" style="margin-bottom:16px"><h3>${icon('cal')}Reuniões</h3><div class="rows">${L.map(r => bkRow(r, r.status === 'pendente' || (r.status === 'interno' && Date.parse(r.ends_at) > Date.now()))).join('')}</div></div>`;
+}
+// a equipa marca a reunião a partir da oportunidade (ex.: o cliente respondeu ao email com uma data)
+function dealMeetForm(d){
+  const c = d.contact_id ? contact(d.contact_id) : null;
+  const durs = (state.booking_config?.durations || [30, 60]).map(Number);
+  openForm({
+    title: `Marcar reunião · ${d.name}`, submitLabel: 'Marcar',
+    intro: 'A reunião entra no Zoho Calendar da equipa e fica ligada a esta oportunidade. Se não enviares já a confirmação, fica aceite só para a equipa e confirmas ao cliente depois (com o link ou o local).',
+    values: { name: d.client_contact || c?.name || '', email: d.client_email || c?.email || '', date: d.next_step_date && d.next_step_date >= todayISO() ? d.next_step_date : addDays(todayISO(), 1), time: '10:00', duration: String(durs.includes(30) ? 30 : durs[0]), format: (bkFormats({})[0] || ['Videochamada'])[0], location: state.booking_config?.address || '', video_link: '', topic: d.name, now: false, note: '' },
+    fields: [
+      { name: 'name', label: 'Contacto', required: true, half: true },
+      { name: 'email', label: 'Email do contacto', type: 'email', required: true, half: true },
+      { name: 'date', label: 'Dia', type: 'date', required: true, half: true },
+      { name: 'time', label: 'Hora', type: 'time', required: true, half: true },
+      { name: 'duration', label: 'Duração', type: 'select', options: [...new Set([...durs, 15, 30, 45, 60, 90])].sort((a, b) => a - b).map(n => [String(n), `${n} min`]), half: true },
+      { name: 'format', label: 'Formato', type: 'select', options: bkFormats({}), half: true },
+      { name: 'video_link', label: 'Link da videochamada (se já o tiveres)', type: 'url', placeholder: 'https://meeting.zoho.eu/…', hint: BK_LINK_HINT, showIf: v => v.format === 'Videochamada' },
+      { name: 'location', label: 'Local', placeholder: 'Morada ou nome do local', showIf: v => v.format === 'Presencial' },
+      { name: 'topic', label: 'Assunto' },
+      { name: 'now', label: 'Enviar já a confirmação ao cliente', type: 'checkbox' },
+      { name: 'note', label: 'Mensagem para o cliente (opcional, vai na confirmação)', type: 'textarea', showIf: v => v.now },
+    ],
+    validate: v => !bkLinkOk(v) ? 'O link tem de começar por https:// e não pode ter espaços.'
+      : v.now && v.format === 'Videochamada' && !v.video_link && !state.booking_config?.video_link ? 'Para enviar já a confirmação, falta o link da videochamada (ou tira o visto e confirma depois).'
+      : v.now && v.format === 'Presencial' && !v.location ? 'Para enviar já a confirmação, falta o local (ou tira o visto e confirma depois).' : null,
+    onSubmit: async v => {
+      const vl = v.format === 'Videochamada' ? v.video_link || '' : '', loc = v.format === 'Presencial' ? v.location || '' : '';
+      const { data: id, error } = await sb.rpc('booking_create_from_deal', { p_deal: d.id, p_name: v.name, p_email: v.email, p_starts: new Date(`${v.date}T${v.time}:00`).toISOString(), p_minutes: Number(v.duration), p_format: v.format, p_location: loc, p_video_link: vl, p_topic: v.topic || '' });
+      if(error) throw error;
+      const x = await bkCall({ action: 'accept', id, internal: !v.now, format: v.format, video_link: v.format === 'Videochamada' ? vl : undefined, location: v.format === 'Presencial' ? loc : undefined, note: v.note || '' });
+      await bkReload(); await loadDealsQuiet(); render();
+      const warn = [x.zoho_error && `não foi possível criar no Zoho Calendar (${x.zoho_error})`, x.email_error && `o email ao cliente falhou (${x.email_error})`].filter(Boolean);
+      toast(warn.length ? `Reunião marcada, mas ${warn.join(' e ')}.` : x.internal ? 'Reunião marcada para a equipa (já está no Zoho Calendar). Quando tiveres o link ou o local, carrega em "Confirmar ao cliente".' : 'Reunião marcada e confirmada ao cliente.', warn.length ? 'error' : undefined);
+    },
+  });
+}
 function bkAccept(r){
   const done = x => {
     const warn = [x.zoho_error && `não foi possível criar no Zoho Calendar (${x.zoho_error})`, x.email_error && `o email ao cliente falhou (${x.email_error})`].filter(Boolean);
@@ -11899,6 +11942,7 @@ const ACTIONS = {
   'ci-edit': d => { const x = byId('campaign_items', d.id); if(x) ciForm(x); },
   'ci-export': d => openCampaign(d.id),
   'ci-marcos': d => act(() => ciMarcos(d.id), 'Marcos criados. Dá uma data a cada um.'),
+  'deal-meet': d => { const x = byId('deals', d.id); if(x) dealMeetForm(x); },
   'bk-accept': d => { const r = byId('booking_requests', d.id); if(r) bkAccept(r); },
   'bk-accept-again': d => { const r = byId('booking_requests', d.id); if(r) act(async () => { await sb.from('booking_requests').update({ status: 'pendente' }).eq('id', r.id); bkAccept({ ...r, status: 'pendente' }); }); },
   'bk-decline': d => { const r = byId('booking_requests', d.id); if(r) bkReply(r, 'decline'); },

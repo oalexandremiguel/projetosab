@@ -54,8 +54,10 @@ h3{font-family:var(--display);font-size:24px;margin:12px 0 8px;font-weight:700;l
 .cta h2{font-family:var(--display);font-size:26px;margin:0 0 6px}.cta p{margin:0;font-size:16px}.cta .sp{flex:1}
 .cta a{background:var(--ink);color:var(--text);text-decoration:none;border-radius:99px;padding:14px 22px;font-family:var(--display);font-weight:600;font-size:14px}
 .cta .c{font-size:14px;margin-top:8px}
+.cta .btns{display:flex;gap:10px;flex-wrap:wrap}.cta a+a{background:transparent;color:var(--ink);border:2px solid var(--ink);padding:12px 20px}
 footer{padding:10px 0 40px;font-family:var(--mono);font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .state{max-width:520px;margin:90px auto;text-align:center;padding:0 16px}.state h1{font-size:26px}
+@media (max-width:480px){.bar{gap:8px}.bar .pill{padding:9px 12px;white-space:nowrap}#pdfBtn{display:none}}
 @media (max-width:760px){.hero{padding:40px 0 26px}.cards{grid-template-columns:1fr}.bar img{height:36px}.cta{padding:24px}}
 @page{size:A4;margin:0}
 @media print{
@@ -114,15 +116,16 @@ function render(){
   const d = D, co = d.company || {}, items = d.items || [];
   const tags = [...new Set(items.map(i => String(i.category || '').toLowerCase().includes('comédia') ? 'Comédia' : String(i.category || '').toLowerCase().includes('dj') ? 'DJ' : i.kind === 'artista' ? 'Música' : ''))].filter(Boolean);
   const list = filt ? items.filter(i => (String(i.category || '').toLowerCase().includes('comédia') ? 'Comédia' : String(i.category || '').toLowerCase().includes('dj') ? 'DJ' : 'Música') === filt) : items;
+  const meet = `https://projetosab.areandbe.pt/reuniao?origem=catalogo&campanha=${encodeURIComponent(d.name || 'Catálogo')}`;
   const mail = co.email ? `mailto:${co.email}?subject=${encodeURIComponent('Pedido de orçamento · ' + (d.name || 'Catálogo'))}` : '';
   document.title = `${d.name || 'Catálogo'} · Are&Be`;
   app.innerHTML = `<div class="wrap">
-    <div class="bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span><button class="pill noprint" type="button" id="pdfBtn">PDF</button>${mail ? `<a class="pill y noprint" href="${esc(mail)}">Pedir orçamento</a>` : ''}</div>
+    <div class="bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span><button class="pill noprint" type="button" id="pdfBtn">PDF</button><a class="pill noprint" href="${esc(meet)}" target="_blank" rel="noopener">Marcar reunião</a>${mail ? `<a class="pill y noprint" href="${esc(mail)}">Pedir orçamento</a>` : ''}</div>
     <div class="hero"><div class="eyebrow">${esc(d.name || 'Catálogo')}</div><h1>${esc(d.title || 'Catálogo Are&Be')}</h1>${d.intro ? `<p class="sub">${esc(d.intro)}</p>` : ''}</div>
     ${tags.length > 1 ? `<div class="tools noprint"><button type="button" data-f="" class="${filt ? '' : 'on'}">Todos · ${items.length}</button>${tags.map(t => `<button type="button" data-f="${esc(t)}" class="${filt === t ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : ''}
     <div class="cards">${list.map(card).join('') || '<p style="color:var(--muted)">Sem artistas neste momento.</p>'}</div>
     ${d.conditions ? `<div class="note">${esc(d.conditions)}</div>` : ''}
-    <div class="cta"><div><h2>Precisas de ideias criativas? Nós temos.</h2><p>Fala connosco: tratamos de tudo, da disponibilidade à produção técnica.</p><div class="c">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join(' · ')}</div></div><span class="sp"></span>${mail ? `<a class="noprint" href="${esc(mail)}">Pedir orçamento</a>` : ''}</div>
+    <div class="cta"><div><h2>Precisas de ideias criativas? Nós temos.</h2><p>Fala connosco: tratamos de tudo, da disponibilidade à produção técnica.</p><div class="c">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join(' · ')}</div></div><span class="sp"></span><div class="btns"><a class="noprint" href="${esc(meet)}" target="_blank" rel="noopener">Marcar reunião</a>${mail ? `<a class="noprint" href="${esc(mail)}">Pedir orçamento</a>` : ''}</div></div>
     <footer><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
   </div>`;
   document.getElementById('pdfBtn').addEventListener('click', () => window.print());
