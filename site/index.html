@@ -3693,6 +3693,9 @@ function finElapsed(year){
 
 // Meses "lançados": meses com faturas/despesas importadas da contabilidade. Nesses meses a contabilidade é a verdade e as
 // adjudicações do CRM, os pagamentos a fornecedores, as contas das tours e os gastos fixos previstos ficam de fora (já estão nas faturas e despesas).
+// Até 31/12/2026 o Financeiro conta só a faturação (faturas do Moloni, BOL e bilheteira): o adjudicado do CRM volta a contar a partir de 01/01/2027 (novo ano fiscal)
+const FIN_CRM_FROM = '2027-01-01';
+const crmFinOff = d => String(d?.won_at || '').slice(0, 10) < FIN_CRM_FROM;
 function finClosed(year){
   const y = String(year), v = Array(12).fill(false), d = Array(12).fill(false);
   state.fin_entries.forEach(e => { if(e.source !== 'importacao' || !String(e.entry_date).startsWith(y)) return; const m = +String(e.entry_date).slice(5, 7) - 1; (e.kind === 'venda' ? v : d)[m] = true; });
@@ -3714,6 +3717,7 @@ function tkFinItems(year){
   const y = String(year), out = [];
   (state.project_ticket_sales || []).filter(x => String(x.sale_date).startsWith(y)).forEach(x => {
     const p = project(x.project_id); if(!p) return;
+    if(/\bBOL\b/i.test(String(x.channel || ''))) return; // as vendas da BOL entram pelas faturas do Moloni (série BOL), numa linha à parte
     const vat = num(p.ticket_vat_rate ?? 6), gross = num(x.amount), net = Math.round(gross / (1 + vat / 100) * 100) / 100;
     if(gross) out.push({ kind: 'venda', id: x.id, date: x.sale_date, net, vat: Math.round((gross - net) * 100) / 100, total: gross, desc: `Bilhetes · ${num(x.qty)}× ${x.ticket_type || 'bilhete'}`, party: x.channel || 'Bilheteira', p });
     if(num(x.fees)) out.push({ kind: 'despesa', id: x.id, date: x.sale_date, net: num(x.fees), vat: Math.round(num(x.fees) * 0.23 * 100) / 100, total: Math.round(num(x.fees) * 1.23 * 100) / 100, desc: `Comissão de bilheteira · ${num(x.qty)} bilhetes`, party: x.channel || 'Bilheteira', p });
@@ -3759,7 +3763,7 @@ function finReal(year){
   const invD = invoicedDeals(), rep = replacedPays(), books = closed.v.some(Boolean);
   // Faturação real do mês (sem BOL), indicada pela Are&Be: quando existe, substitui faturas importadas, adjudicações e vendas registadas desse mês; a BOL conta à parte
   const A = finActuals(year), E = finActualsExp(year), isBOL = e => /^Série BOL/.test(String(e.notes || ''));
-  won.forEach(d => { const m = mOf(d.won_at); if(A[m] != null || closed.v[m] || isTicketed(project(d.project_id)) || invD.has(d.id) || (books && isImported(d))) return; vendas[m] += num(d.value_estimate); src.crm[m] += num(d.value_estimate); });
+  won.forEach(d => { const m = mOf(d.won_at); if(crmFinOff(d) || A[m] != null || closed.v[m] || isTicketed(project(d.project_id)) || invD.has(d.id) || (books && isImported(d))) return; vendas[m] += num(d.value_estimate); src.crm[m] += num(d.value_estimate); });
   state.client_payments.filter(x => ['faturado','recebido'].includes(x.status)).forEach(x => { const m = mOf(x.invoice_date); if(m >= 0) faturado[m] += num(x.amount_net); });
   const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
   const el = finElapsed(year);
@@ -3818,8 +3822,8 @@ const numIn = v => v ? String(Math.round(v * 100) / 100).replace('.', ',') : '';
 
 /* ---------- Histórico importado (orçamentos 2023–2025) · comparativo anual · CAC e LTV ---------- */
 const HIST_EXP = ['Fornecedores','Gastos com pessoal','Gastos fixos','Restauração','Viaturas','Combustível','Portagens','Marketing','Softwares','Equipamentos','Rendas','Impostos'];
-const HIST_REV = ['Série AB','Série ES','Série AV','Série A','Série E','Série BOL','Outras faturas','Vendas registadas','Tour','Adjudicado'];
-const REV_LBL = { 'Série AB':'Are&Be (série AB)', 'Série ES':'Estrada dos Sons (série ES)', 'Série AV':'Audiovisual (série AV)', 'Série A':'Série A', 'Série E':'Série E', 'Série BOL':'Bilheteira (série BOL)', 'Outras faturas':'Outras faturas', 'Vendas registadas':'Vendas registadas à mão', 'Tour':'Tour (meses por lançar)', 'Adjudicado':'Adjudicado no CRM (meses por lançar)', 'Total faturado':'Faturação total (sem detalhe)' };
+const HIST_REV = ['Série AB','Série ES','Série AV','Série A','Série E','Série BOL','Bilheteira','Outras faturas','Vendas registadas','Tour','Adjudicado'];
+const REV_LBL = { 'Série AB':'Are&Be (série AB)', 'Série ES':'Estrada dos Sons (série ES)', 'Série AV':'Audiovisual (série AV)', 'Série A':'Série A', 'Série E':'Série E', 'Série BOL':'Bilheteira (série BOL)', 'Bilheteira':'Bilhetes vendidos fora da BOL (espetáculos próprios)', 'Outras faturas':'Outras faturas', 'Vendas registadas':'Vendas registadas à mão', 'Tour':'Tour (meses por lançar)', 'Adjudicado':'Adjudicado no CRM (meses por lançar)', 'Total faturado':'Faturação total (sem detalhe)' };
 const FIX2HIST = { 'Salários e honorários':'Gastos com pessoal', 'Viaturas e deslocações':'Viaturas', 'Combustível, portagens e carregamentos':'Combustível', 'Restauração':'Restauração', 'Marketing e publicidade':'Marketing', 'Software e subscrições':'Softwares', 'Equipamento':'Equipamentos', 'Espaço / renda':'Rendas' };
 const ACQ_STAFF = ['Alexandre', 'Mariana'];
 const KPI_DEF = { cacLines: ['Marketing','Viaturas','Combustível','Portagens'], salaryShare: 60, newClients: {}, lifetime: null };
@@ -4112,12 +4116,12 @@ function dupScan(){
         .forEach(it => push('despesas', 'dup', 'O mesmo pagamento está em "Pagamentos a fornecedores" e nas contas da tour: conta duas vezes', [spItem(x), tItem2(it)])));
       // adjudicação num mês por lançar e fatura já lançada noutro mês, ao mesmo cliente e com o mesmo valor
       const fat = state.fin_entries.filter(e => e.kind === 'venda' && e.source === 'importacao' && mOf(e.entry_date) >= 0);
-      state.deals.filter(d => d.stage === 'adjudicado' && mOf(d.won_at) >= 0 && !cl.v[mOf(d.won_at)] && !invD.has(d.id) && !(cl.v.some(Boolean) && isImported(d))).forEach(d => {
+      state.deals.filter(d => d.stage === 'adjudicado' && !crmFinOff(d) && mOf(d.won_at) >= 0 && !cl.v[mOf(d.won_at)] && !invD.has(d.id) && !(cl.v.some(Boolean) && isImported(d))).forEach(d => {
         fat.filter(e => near(e.amount_net, d.value_estimate, 0.02) && dupSim(e.party, d.client_name) >= 0.34)
           .forEach(e => push('vendas', 'dup', 'Adjudicação num mês ainda por lançar com fatura já lançada para o mesmo cliente e valor: pode estar a contar duas vezes', [dItem(d), eItem(e)]));
       });
       const manV = state.fin_entries.filter(e => e.kind === 'venda' && e.source !== 'importacao' && mOf(e.entry_date) >= 0 && !cl.v[mOf(e.entry_date)]);
-      manV.forEach(e => state.deals.filter(d => d.stage === 'adjudicado' && mOf(d.won_at) >= 0 && !cl.v[mOf(d.won_at)] && near(d.value_estimate, e.amount_net, 0.02) && dupSim(d.client_name, e.party) >= 0.34)
+      manV.forEach(e => state.deals.filter(d => d.stage === 'adjudicado' && !crmFinOff(d) && mOf(d.won_at) >= 0 && !cl.v[mOf(d.won_at)] && near(d.value_estimate, e.amount_net, 0.02) && dupSim(d.client_name, e.party) >= 0.34)
         .forEach(d => push('vendas', 'dup', 'Venda registada à mão e adjudicação no CRM com o mesmo cliente e valor: conta duas vezes', [eItem(e), dItem(d)])));
     });
     // Pagamentos a fornecedores repetidos
@@ -4800,7 +4804,7 @@ function finRows(kind, year){
     net: num(e.amount_net), vat: num(e.vat_amount), total: num(e.total), multi: Array.isArray(e.vat_lines) && e.vat_lines.length > 1 ? e.vat_lines : null, inv: e.invoice_number, batch: e.import_batch, paid: e.paid, due_date: e.due_date, tbl: 'fin_entries', proj: entryProjId(e), deal: !entryProjId(e) && e.deal_id, pay: e.supplier_payment_id }));
   if(kind === 'venda'){
     state.deals.filter(d => d.stage === 'adjudicado' && String(d.won_at || '').startsWith(y)).forEach(d => rows.push({
-      src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: d.project_id ? '#/projeto/' + d.project_id : '#/crm', out: isOut(d.won_at) || invD.has(d.id) || (books && isImported(d)) || isTicketed(project(d.project_id)), why: isTicketed(project(d.project_id)) ? 'Espetáculo com bilheteira: a receita vem das vendas de bilhetes' : invD.has(d.id) ? 'Substituída pelas faturas associadas' : books && isImported(d) && !isOut(d.won_at) ? 'Importada do histórico: a data é a da importação e as vendas deste ano vêm das faturas lançadas. Associem a fatura a esta oportunidade quando a lançarem.' : null, imp: isImported(d) }));
+      src: 'crm', date: String(d.won_at).slice(0,10), desc: d.name, party: d.client_name, cat: d.business_line, net: num(d.value_estimate), vat: null, total: null, link: d.project_id ? '#/projeto/' + d.project_id : '#/crm', out: isOut(d.won_at) || invD.has(d.id) || (books && isImported(d)) || isTicketed(project(d.project_id)) || crmFinOff(d), why: crmFinOff(d) ? 'Até 31/12/2026 contam só as faturas (Moloni); o adjudicado do CRM volta a contar a partir de 01/01/2027' : isTicketed(project(d.project_id)) ? 'Espetáculo com bilheteira: a receita vem das vendas de bilhetes' : invD.has(d.id) ? 'Substituída pelas faturas associadas' : books && isImported(d) && !isOut(d.won_at) ? 'Importada do histórico: a data é a da importação e as vendas deste ano vêm das faturas lançadas. Associem a fatura a esta oportunidade quando a lançarem.' : null, imp: isImported(d) }));
   } else {
     const spDate = x => x.invoice_date || x.due_date || String(x.created_at || '').slice(0,10);
     state.supplier_payments.filter(x => String(spDate(x)).startsWith(y)).forEach(x => {
@@ -9841,7 +9845,8 @@ function ticketsCard(p){
     ${t.L.length ? `<div class="grid g2" style="margin-bottom:12px">${split('Por canal', by('channel'))}${split('Por tipo de bilhete', by('ticket_type'))}</div>
       <div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Canal</th><th>Bilhete</th><th class="r">Qtd</th><th class="r">Valor c/ IVA</th><th class="r">Comissão</th></tr></thead><tbody>
       ${t.L.map(x => `<tr><td><button class="link" data-act="bil-edit" data-id="${x.id}">${esc(fmtShort(x.sale_date))}</button></td><td>${esc(x.channel || '—')}${x.notes ? `<div class="tsm">${esc(x.notes)}</div>` : ''}</td><td class="tsm">${esc(x.ticket_type || '')}</td><td class="r">${num(x.qty)}</td><td class="r"><span class="money">${eur(x.amount)}</span></td><td class="r tsm">${num(x.fees) ? eur(x.fees) : ''}</td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="empty">Ainda sem vendas. Registem cada venda ou o ponto de situação de cada bilheteira (ex.: “BOL · 42 bilhetes · 630 €”).</div>'}</div>`;
+      </tbody></table></div>` : '<div class="empty">Ainda sem vendas. Registem cada venda ou o ponto de situação de cada bilheteira (ex.: “BOL · 42 bilhetes · 630 €”).</div>'}
+    <div class="faint" style="font-size:12px;margin-top:8px">No Financeiro, as vendas da BOL entram pelas faturas do Moloni (série BOL), numa linha à parte; as dos outros canais entram a partir daqui.</div></div>`;
 }
 function tkSetupForm(p){
   openForm({
