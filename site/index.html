@@ -1026,7 +1026,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[], service_sheets:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ budView:'lado', crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1280,6 +1280,7 @@ async function loadAll(){
   { const { data } = await sb.from('tickets').select('*').order('created_at', { ascending: false }); state.tickets = data || []; }
   { const { data } = await sb.from('catalog_films').select('*').order('position').order('title'); state.catalog_films = data || []; }
   try{ await bkReload(); }catch(e){ state.booking_requests = state.booking_requests || []; }
+  await sheetsReload();
   DATA_REV++;
   if(!isAdmin()){
     const [sp, bi, pr] = await Promise.all([
@@ -1538,7 +1539,7 @@ function render(){
   updateNav(page); updateBell();
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id), imprensa:viewImprensa, recrutamento:viewRecrutamento, concursos:viewConcursos,
-                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:viewDocumentacao };
+                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:()=>viewDocumentacao(id) };
   let fn = views[page] || viewHoje;
   if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
   const kbKey = location.hash, kbPos = [...document.querySelectorAll('#view .kanban')].map(k => k.scrollLeft);
@@ -2019,12 +2020,14 @@ function budgetCard(p, f, mode){
         if(!cm.length) return ''; const gross = Math.round(cm.reduce((s2, l) => s2 + num(l.gross_unit) * num(l.quantity ?? 1), 0) * 100) / 100;
         return cm.length === act.length ? `<div class="note">As linhas de comissão somam <b>${eur(gross)}</b> cobrados ao cliente (a vossa comissão é ${eur(gross - f.bCost)}).${Math.abs(num(bc.client) - gross) > 0.005 ? `<button class="btn sm" data-act="bud-use-rec" data-tbl="${T}" data-id="${p.id}" data-v="${gross}">Usar como valor ao cliente</button>` : ''}</div>`
           : `<div class="note">Inclui linhas de comissão: ${eur(gross)} cobrados ao cliente nessas linhas, a somar ao preço das restantes.</div>`; })()}
+      ${sheetBudgetNote(p, lines, bc)}
       ${bc.client == null && legacy > 0 ? `<div class="note">Este orçamento foi feito com preços por linha (total ${eur(legacy)}).<button class="btn sm" data-act="bud-use-rec" data-tbl="${T}" data-id="${p.id}" data-v="${legacy}">Usar como valor ao cliente</button></div>` : ''}
     </div>`;
   const hide = false;
   const props = isDeal ? dealProposals(p.id) : state.proposals.filter(x => x.project_id === p.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   return `<div class="card"><h3>${icon('calc')}Orçamento<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
       <button class="btn sm" data-act="${isDeal ? 'deal-proposal' : 'new-proposal'}" data-id="${p.id}">${icon('doc')}Gerar proposta</button>
+      ${(state.service_sheets || []).some(s => s.status === 'ativo') ? `<button class="btn sm" data-act="sh-apply" data-tbl="${T}" data-id="${p.id}">${icon('list')}Ficha técnica</button>` : ''}
       ${hide ? '' : `<button class="btn sm" data-act="new-budget" ${isDeal ? 'data-deal' : 'data-project'}="${p.id}">${icon('plus')}Custo</button>`}</span></h3>
     ${hide ? `<div class="empty" style="padding:14px">${lines.length} custo${lines.length === 1 ? '' : 's'} oculto${lines.length === 1 ? '' : 's'}. Só são mostrados os valores de venda.</div>` : lines.length ? `<div style="overflow-x:auto"><table class="minitbl bud"><thead><tr><th></th><th>Custo</th><th class="r">Qtd</th><th class="r">Unitário</th><th class="r">Total</th>${isDeal ? '' : '<th class="r">Pagamento</th>'}</tr></thead><tbody>${lineRows}</tbody></table></div>
       <div class="faint" style="font-size:12px;margin-top:6px">${icon('eye')} Clica no olho de um custo para o tirar ou voltar a pôr no cálculo, e comparar opções. ${lines.some(l => l.excluded) ? `<b>${lines.filter(l => l.excluded).length} fora do cálculo (${eur(sum(lines.filter(l => l.excluded), 'cost_total'))}).</b>` : ''}</div>
@@ -3243,6 +3246,7 @@ function dealForm(d, defaults={}){
       { name:'contract_end', label:'Fim do contrato', type:'date', half:true, showIf: v => num(v.contract_monthly) > 0 },
       { name:'cadence', label:'Sequência de contactos', type:'select', empty:'— (próximos passos manuais)', options:[['frio','Prospeção a frio · 5 toques'],['reativacao','Reativação · 5 toques'],['proposta','Follow-up da proposta · 3 passos']], half:true, hint:'Ao escolher, o próximo passo e as datas passam a ser marcados automaticamente.' },
       { name:'notes', label:'Notas', type:'textarea' },
+      ...(!d && (state.service_sheets || []).some(s => s.status === 'ativo') ? [{ name:'sheet_id', label:'Ficha técnica (opcional)', type:'select', empty:'— nenhuma', options: sheetsAll().filter(s => s.status === 'ativo').map(s => [s.id, `${s.name}${s.list_price != null ? ' · ' + eur(s.list_price) : ''}`]), hint:'Carrega já no orçamento as linhas de custo, as linhas para o cliente, a margem e o preço de tabela da ficha.' }] : []),
     ],
     dupCheck: d ? null : DUP_GUARD.deal,
     onSubmit: async v => {
@@ -3267,6 +3271,7 @@ function dealForm(d, defaults={}){
       }
       const before = d?.project_id;
       const r = await save('deals', vals, d?.id);
+      if(!d && v.sheet_id){ try{ await sheetApply('deals', r.id, v.sheet_id, { costs: true, client: true, replaceCl: true, margin: true, price: true }); }catch(e){ toast('Oportunidade criada, mas a ficha técnica não foi carregada: ' + errMsg(e), 'error'); } }
       await afterDealWon(r, before);
     },
     onDelete: d ? () => remove('deals', d.id) : null,
@@ -8916,7 +8921,8 @@ function mdLite(t){
   flush(); return out.join('');
 }
 const scriptPlain = x => `${x.title}\n\n` + String(x.body || '').split(/\r?\n/).map(l => l.replace(/^## (.*)$/, (m, a) => a.toUpperCase()).replace(/^> /, '“').replace(/^(“.*)$/, '$1”').replace(/^- /, '• ')).join('\n');
-function viewDocumentacao(){
+function viewDocumentacao(id){
+  if(id) return viewSheet(id);
   const admin = isAdmin(), docs = state.documents || [];
   const manual = docs.find(d => d.kind === 'manual');
   const scripts = docs.filter(d => d.kind === 'script').sort((a, b) => a.position - b.position);
@@ -8925,7 +8931,7 @@ function viewDocumentacao(){
   const ph = state.ui.docPhase || '';
   const phases = SCRIPT_PHASES.filter(p => scripts.some(x => x.phase === p));
   const shown = ph ? scripts.filter(x => x.phase === ph) : scripts;
-  return `<div class="top"><div><h1>Documentação</h1><div class="sub">O manual da plataforma e os scripts comerciais. Para quem chega à equipa e para consultar sempre que nos esquecermos.</div></div></div>
+  return `<div class="top"><div><h1>Documentação</h1><div class="sub">O manual da plataforma, as fichas técnicas dos serviços e os scripts comerciais. Para quem chega à equipa e para consultar sempre que nos esquecermos.</div></div></div>
   <div class="card docman" style="margin-bottom:16px">
     <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
       <div class="docman-ic">${icon('book')}</div>
@@ -8934,6 +8940,7 @@ function viewDocumentacao(){
       ${manual ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="doc-manual">${icon('eye')}Consultar</button><button class="btn primary" data-act="doc-manual" data-print="1">${icon('download')}Descarregar PDF</button></div>` : ''}
     </div>
   </div>
+  ${sheetsCard()}
   <div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('phone')}Scripts comerciais <span class="faint" style="font-weight:500">${scripts.length}</span>
       ${admin ? `<button class="btn sm" data-act="doc-script-new" style="margin-left:auto">${icon('plus')}Script</button>` : ''}</h3>
     <p class="muted" style="font-size:13.5px;margin:0 0 12px">O que dizer em cada fase, da primeira chamada ao pós-evento. Os emails prontos estão no CRM, em <button class="link u" data-act="go-tpl">Modelos de email</button>. As frases destacadas são para dizer; o que está entre [ ] muda em cada contacto.</p>
@@ -8948,6 +8955,219 @@ function viewDocumentacao(){
     ${files.length ? `<div class="rows">${files.map(x => `<div class="row"><div class="t"><button class="link" data-act="doc-file-open" data-id="${x.id}">${esc(x.title)}</button><div class="s">${esc(x.file_name || '')} · ${esc(fmtShort(String(x.updated_at).slice(0, 10)))}</div></div>${admin ? `<button class="icon-btn" data-act="doc-file-del" data-id="${x.id}" title="Apagar">✕</button>` : ''}</div>`).join('')}</div>`
       : `<div class="empty">${admin ? 'Carreguem aqui contratos-tipo, apresentações, riders ou outros documentos da equipa.' : 'Ainda sem documentos.'}</div>`}
   </div>`;
+}
+/* ---------- Documentação › Fichas técnicas (produtos e serviços) ---------- */
+const SH_TXT = [
+  ['summary', 'O que é', 'Numa frase, como explicamos este serviço ao cliente.'],
+  ['includes', 'O que inclui', 'Um ponto por linha (começa com "- ").'],
+  ['excludes', 'O que não inclui', 'Para não haver surpresas (ex.: palco, licenças, alimentação da equipa).'],
+  ['target', 'Para quem e quando faz sentido', 'Tipo de cliente, evento e dimensão.'],
+  ['requirements', 'Requisitos técnicos e logística', 'Espaço, energia, tempos de montagem e desmontagem, equipa.'],
+  ['selling_points', 'Argumentos de venda e objeções', 'O que dizer e como responder às dúvidas mais comuns.'],
+  ['conditions', 'Condições de venda', 'Pagamento, deslocações, validade da proposta.'],
+  ['internal_notes', 'Notas internas', ''],
+];
+const sheetsAll = () => (state.service_sheets || []).slice().sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name, 'pt'));
+const shCost = s => Math.round((s?.cost_lines || []).reduce((t, l) => t + num(l.quantity ?? 1) * num(l.unit_cost), 0) * 100) / 100;
+// preço recomendado pela margem (sobre o preço de venda, como no orçamento)
+const shRec = s => { const c = shCost(s), m = s?.margin_pct == null ? null : num(s.margin_pct); return m == null || m >= 100 || !c ? null : Math.round(c / (1 - m / 100) * 100) / 100; };
+const shFloor = s => { const lp = s?.list_price == null ? null : num(s.list_price), md = s?.max_discount_pct == null ? null : num(s.max_discount_pct);
+  const byDisc = lp != null && md != null ? Math.round(lp * (1 - md / 100) * 100) / 100 : null, mp = s?.min_price == null ? null : num(s.min_price);
+  return byDisc != null && mp != null ? Math.max(byDisc, mp) : byDisc ?? mp; };
+async function sheetsReload(){ try{ const { data, error } = await sb.from('service_sheets').select('*').order('position').order('name'); if(!error) state.service_sheets = data || []; }catch(e){} }
+
+function sheetsCard(){
+  const admin = isAdmin(), L = sheetsAll().filter(s => s.status === 'ativo' || state.ui.shAll === '1'), nOff = sheetsAll().filter(s => s.status !== 'ativo').length;
+  const groups = [...new Set(L.map(s => s.business_line || 'Outro'))].sort((a, b) => (LINES.indexOf(a) + 99 * (LINES.indexOf(a) < 0)) - (LINES.indexOf(b) + 99 * (LINES.indexOf(b) < 0)));
+  const row = s => { const c = shCost(s), lp = s.list_price == null ? null : num(s.list_price), gm = lp != null && c ? (lp - c) / lp * 100 : null;
+    return `<a class="row" href="#/documentacao/${s.id}"><div class="t"><b>${esc(s.name)}</b>${s.status !== 'ativo' ? ' <span class="chip">inativa</span>' : ''}<div class="s">${esc([s.category, s.summary].filter(Boolean).join(' · '))}</div></div>
+      <div class="r" style="text-align:right;white-space:nowrap"><div class="money">${lp != null ? eur(lp) : '<span class="faint">sem preço</span>'}</div><div class="faint" style="font-size:12px">${[c ? 'custo ' + eur(c) : '', gm != null ? 'margem ' + pctTxt(gm) : '', s.max_discount_pct != null ? 'desc. máx. ' + pctTxt(num(s.max_discount_pct)) : ''].filter(Boolean).join(' · ')}</div></div></a>`; };
+  return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('list')}Fichas técnicas <span class="faint" style="font-weight:500">${L.length}</span>
+      <span style="margin-left:auto;display:flex;gap:6px">${nOff ? `<button class="btn sm ghost" data-act="sh-all">${state.ui.shAll === '1' ? 'Só as ativas' : `Ver inativas (${nOff})`}</button>` : ''}${admin ? `<button class="btn sm" data-act="sh-new">${icon('plus')}Ficha</button>` : ''}</span></h3>
+    <p class="muted" style="font-size:13.5px;margin:0 0 12px">Tudo o que é preciso para vender cada produto ou serviço: o que inclui, requisitos, argumentos, quanto nos custa, o preço de tabela e até onde podemos descer. Nas oportunidades e nos projetos, o botão “Ficha técnica” do orçamento carrega as linhas de custo e as linhas para o cliente.</p>
+    ${L.length ? groups.map(g => `<div class="subhead">${esc(g)}</div><div class="rows">${L.filter(s => (s.business_line || 'Outro') === g).map(row).join('')}</div>`).join('')
+      : `<div class="empty">${admin ? 'Ainda sem fichas. Criem a primeira, por exemplo “Sonorização de conferência até 200 pessoas”.' : 'Ainda sem fichas técnicas.'}</div>`}</div>`;
+}
+
+function viewSheet(id){
+  const s = byId('service_sheets', id), admin = isAdmin();
+  if(!s) return `<a class="crumb" href="#/documentacao">${icon('back')}Documentação</a><div class="card">Ficha não encontrada.</div>`;
+  const eb = (g, lbl) => admin ? `<button class="icon-btn" data-act="sh-edit" data-id="${s.id}" data-g="${g}" title="Editar ${esc(lbl)}" style="margin-left:6px">${icon('edit')}</button>` : '';
+  const cl = s.cost_lines || [], kl = s.client_lines || [], c = shCost(s), rec = shRec(s), lp = s.list_price == null ? null : num(s.list_price), fl = shFloor(s);
+  const gm = lp != null ? lp - c : null, vat = num(s.vat_rate ?? 23), ci = s.catalog_item_id && byId('catalog_items', s.catalog_item_id);
+  const txt = SH_TXT.map(([k, l]) => k === 'internal_notes' ? '' : `<div class="sec-title">${esc(l)}${eb(k, l.toLowerCase())}</div>${s[k] ? `<div class="sh-txt">${mdLite(s[k])}</div>` : '<p class="faint" style="margin:0 0 10px">—</p>'}`).join('');
+  return `<a class="crumb" href="#/documentacao">${icon('back')}Documentação · Fichas técnicas</a>
+    <div class="top"><div><div class="eyebrow">${esc([s.business_line, s.category].filter(Boolean).join(' · ') || 'Ficha técnica')}${s.status !== 'ativo' ? ' · inativa' : ''}</div><h1>${esc(s.name)}</h1>${s.summary ? `<div class="sub">${esc(s.summary)}</div>` : ''}</div><span class="sp"></span>
+      ${admin ? `<button class="btn" data-act="sh-edit" data-id="${s.id}" data-g="id">${icon('edit')}Nome e linha</button><button class="btn" data-act="sh-dup" data-id="${s.id}">${icon('copy')}Duplicar</button><button class="btn" data-act="sh-status" data-id="${s.id}">${s.status === 'ativo' ? 'Passar a inativa' : 'Reativar'}</button>` : ''}</div>
+    <div class="kpis">
+      <div class="kpi hl"><span>Preço de tabela · sem IVA</span><strong>${lp != null ? eur(lp) : '—'}</strong><small class="fk">${lp != null ? eur(lp * (1 + vat / 100)) + (vat ? ` com IVA ${vat}%` : ' · isento') : 'definam o preço'}</small></div>
+      <div class="kpi"><span>Custo</span><strong>${c ? eur(c) : '—'}</strong><small class="fk">${cl.length} linha${cl.length === 1 ? '' : 's'} de custo</small></div>
+      <div class="kpi"><span>Margem ao preço de tabela</span><strong>${gm != null && c ? eur(gm) : '—'}</strong><small class="fk">${gm != null && lp ? pctTxt(gm / lp * 100) : ''}${s.margin_pct != null ? ` · recomendada ${pctTxt(num(s.margin_pct))}${rec != null ? ' = ' + eur(rec) : ''}` : ''}</small></div>
+      <div class="kpi"><span>Até onde podemos descer</span><strong>${fl != null ? eur(fl) : '—'}</strong><small class="fk">${[s.max_discount_pct != null ? `desconto máx. ${pctTxt(num(s.max_discount_pct))}` : '', s.min_price != null ? `mínimo ${eur(s.min_price)}` : ''].filter(Boolean).join(' · ') || 'sem limite definido'}${fl != null && c ? ` · margem ${eur(fl - c)}` : ''}</small></div>
+    </div>
+    ${admin ? `<div style="margin:-4px 0 16px"><button class="btn sm ghost" data-act="sh-edit" data-id="${s.id}" data-g="price">${icon('edit')}Preço, margem e desconto</button></div>` : ''}
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="card"><h3>${icon('doc')}Para vender</h3>${txt}${ci ? `<div class="sec-title">No Catálogo</div><a class="u" href="#/catalogo/${ci.id}">${esc(ci.name)}</a>` : ''}</div>
+      <div>
+        <div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Linhas de custo <span class="faint" style="font-weight:500">sem IVA</span>${admin ? `<button class="btn sm" data-act="sh-cost" data-id="${s.id}" data-i="-1" style="margin-left:auto">${icon('plus')}Custo</button>` : ''}</h3>
+          ${cl.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Custo</th><th class="r">Qtd</th><th class="r">Unit.</th><th class="r">Total</th>${admin ? '<th></th>' : ''}</tr></thead><tbody>${cl.map((l, i) => `<tr><td>${admin ? `<button class="link" data-act="sh-cost" data-id="${s.id}" data-i="${i}">${esc(l.description)}</button>` : `<b>${esc(l.description)}</b>`}<div class="tsm">${esc([l.category, supplier(l.supplier_id)?.name, l.notes].filter(Boolean).join(' · '))}</div></td>
+            <td class="r tsm">${num(l.quantity ?? 1).toLocaleString('pt-PT')}</td><td class="r tsm">${eur(l.unit_cost)}</td><td class="r"><span class="money">${eur(num(l.quantity ?? 1) * num(l.unit_cost))}</span></td>
+            ${admin ? `<td class="r" style="white-space:nowrap">${i ? `<button class="icon-btn" data-act="sh-cost-up" data-id="${s.id}" data-i="${i}" title="Subir">↑</button>` : ''}</td>` : ''}</tr>`).join('')}</tbody>
+            <tfoot><tr class="trow"><td colspan="3">Total de custos</td><td class="r"><span class="money">${eur(c)}</span></td>${admin ? '<td></td>' : ''}</tr></tfoot></table></div>` : '<div class="empty">Sem linhas de custo. Acrescentem o que pagamos para entregar este serviço (fornecedores, técnicos, deslocações…).</div>'}</div>
+        <div class="card" style="margin-bottom:16px"><h3>${icon('send')}O que o cliente vê <span class="faint" style="font-weight:500">na proposta</span>${admin ? `<button class="btn sm" data-act="sh-cl" data-id="${s.id}" data-i="-1" style="margin-left:auto">${icon('plus')}Linha</button>` : ''}</h3>
+          ${kl.length ? `<div class="rows cl-rows">${kl.map((x, i) => `<div class="row"><span class="cl-n">${String(i + 1).padStart(2, '0')}</span><div class="t">${admin ? `<button class="link" data-act="sh-cl" data-id="${s.id}" data-i="${i}">${esc(x.desc)}</button>` : `<b>${esc(x.desc)}</b>`}${x.detail ? `<div class="s">${esc(x.detail)}</div>` : ''}</div>${admin && i ? `<button class="icon-btn" data-act="sh-cl-up" data-id="${s.id}" data-i="${i}" title="Subir">↑</button>` : ''}</div>`).join('')}</div>` : '<div class="empty">Sem linhas para o cliente. São os textos que aparecem na proposta (ex.: “Sonorização e operação técnica”).</div>'}</div>
+        <div class="card"><h3>${icon('star')}Notas internas${eb('internal_notes', 'notas internas')}</h3>${s.internal_notes ? `<div class="sh-txt">${mdLite(s.internal_notes)}</div>` : '<p class="faint" style="margin:0">—</p>'}</div>
+      </div>
+    </div>`;
+}
+
+async function shFresh(id){ const { data, error } = await sb.from('service_sheets').select('*').eq('id', id).single(); if(error) throw error; const i = state.service_sheets.findIndex(x => x.id === id); if(i >= 0) state.service_sheets[i] = data; else state.service_sheets.push(data); return data; }
+const shSave = (vals, id) => save('service_sheets', { ...vals, updated_by: me.id, updated_at: new Date().toISOString() }, id);
+function sheetForm(s, g){
+  const catOpts = sheetsAll().map(x => x.category).filter(Boolean);
+  const idF = [
+    { name: 'name', label: 'Nome do produto/serviço', required: true, placeholder: 'Ex.: Sonorização de conferência até 200 pessoas' },
+    { name: 'business_line', label: 'Linha de negócio', type: 'select', options: LINES.map(l => [l, l]), half: true },
+    { name: 'category', label: 'Categoria', half: true, list: 'dl-shcat', placeholder: 'Ex.: Som · Streaming · Stand-up' },
+    { name: 'catalog_item_id', label: 'Ficha do Catálogo (opcional)', type: 'select', empty: '—', options: state.catalog_items.filter(x => x.status === 'ativo').map(x => [x.id, `${catKindLbl(x.kind)} · ${x.name}`]) },
+    { name: 'position', label: 'Ordem', type: 'number', step: '1', half: true },
+  ];
+  const priceF = [
+    { name: 'list_price', label: 'Preço de tabela sem IVA (€)', type: 'number', half: true },
+    { name: 'vat_rate', label: 'IVA', type: 'select', options: [[23, '23%'], [13, '13%'], [6, '6%'], [0, 'Isento']], half: true },
+    { name: 'margin_pct', label: 'Margem de negócio recomendada (%)', type: 'number', step: '0.5', half: true, hint: 'Sobre o preço de venda, como no orçamento.' },
+    { name: 'max_discount_pct', label: 'Desconto máximo (%)', type: 'number', step: '0.5', half: true, hint: 'Sobre o preço de tabela.' },
+    { name: 'min_price', label: 'Preço mínimo sem IVA (€)', type: 'number', half: true, hint: 'Abaixo disto não vendemos.' },
+  ];
+  const fields = !s ? [...idF, { name: 'summary', label: 'O que é', placeholder: SH_TXT[0][2] }, ...priceF]
+    : g === 'id' ? idF : g === 'price' ? priceF : SH_TXT.filter(x => x[0] === g).map(([k, l, h]) => ({ name: k, label: l, type: k === 'summary' ? 'text' : 'textarea', rows: k === 'summary' ? undefined : 8, hint: h }));
+  const v = s ? { ...s } : { business_line: 'Audiovisual', vat_rate: 23, position: (Math.max(0, ...sheetsAll().map(x => x.position || 0)) + 1) };
+  openForm({
+    title: s ? `${g === 'id' ? 'Nome e linha' : g === 'price' ? 'Preço, margem e desconto' : (SH_TXT.find(x => x[0] === g) || [, 'Editar'])[1]} · ${s.name}` : 'Nova ficha técnica', submitLabel: s ? 'Guardar' : 'Criar',
+    intro: s ? 'Só este campo é gravado; o resto da ficha fica como está.' : 'Depois de criada, acrescentem o resto campo a campo: o que inclui, requisitos, argumentos, linhas de custo e linhas para o cliente.',
+    values: v, fields,
+    calc: g === 'price' ? x => { const c = shCost(s); const lp = x.list_price === '' || x.list_price == null ? null : num(x.list_price); return c ? `Custo da ficha: <b>${eur(c)}</b>${lp != null ? ` · margem ao preço de tabela <b>${eur(lp - c)}</b> (${pctTxt((lp - c) / lp * 100)})` : ''}${x.margin_pct !== '' && x.margin_pct != null && num(x.margin_pct) < 100 ? ` · preço pela margem recomendada <b>${eur(c / (1 - num(x.margin_pct) / 100))}</b>` : ''}` : 'Ainda sem linhas de custo.'; } : undefined,
+    onSubmit: async x => {
+      const nul = k => x[k] === '' || x[k] == null ? null : num(x[k]);
+      const pick = { id: ['name', 'business_line', 'category', 'catalog_item_id', 'position'], price: ['list_price', 'vat_rate', 'margin_pct', 'max_discount_pct', 'min_price'] };
+      const all = { name: String(x.name || '').trim(), business_line: x.business_line || null, category: (x.category || '').trim() || null, catalog_item_id: x.catalog_item_id || null, position: +x.position || 0,
+        list_price: nul('list_price'), vat_rate: nul('vat_rate') ?? 23, margin_pct: nul('margin_pct'), max_discount_pct: nul('max_discount_pct'), min_price: nul('min_price'), summary: x.summary || null };
+      SH_TXT.forEach(([k]) => { if(k in x) all[k] = String(x[k] || '').trim() || null; });
+      const keys = !s ? Object.keys(all) : pick[g] || [g];
+      if(s) await shFresh(s.id);
+      const r = await shSave(Object.fromEntries(keys.map(k => [k, all[k]])), s?.id);
+      if(!s) location.hash = `#/documentacao/${r.id}`;
+    },
+    okMsg: s ? 'Guardado.' : 'Ficha criada.',
+  });
+  setTimeout(() => { const dl = document.getElementById('dl-shcat') || Object.assign(document.createElement('datalist'), { id: 'dl-shcat' }); dl.innerHTML = [...new Set(catOpts)].map(c => `<option value="${esc(c)}">`).join(''); if(!dl.parentNode) document.body.append(dl); }, 0);
+}
+function sheetCostForm(s, i){
+  const arr = [...(s.cost_lines || [])], cur = i >= 0 ? arr[i] : null;
+  openForm({
+    title: cur ? 'Linha de custo' : 'Nova linha de custo', submitLabel: cur ? 'Guardar' : 'Adicionar',
+    intro: 'O que pagamos (sem IVA) para entregar este serviço. Quando carregarem a ficha numa oportunidade ou projeto, esta linha entra no orçamento.',
+    values: cur ? { ...cur, supplier_name: supplier(cur.supplier_id)?.name || '' } : { quantity: 1 },
+    fields: [
+      { name: 'description', label: 'Descrição', required: true, placeholder: 'Ex.: Técnico de som (1 dia)' },
+      { name: 'category', label: 'Categoria', type: 'select', empty: '—', options: BUDGET_CATS.map(c => [c, c]), half: true },
+      { name: 'supplier_name', idField: 'supplier_id', type: 'combo', label: 'Fornecedor habitual (opcional)', half: true, source: supplierSource, placeholder: 'Vazio = custo interno' },
+      { name: 'quantity', label: 'Quantidade', type: 'number', step: '0.5', half: true },
+      { name: 'unit_cost', label: 'Custo unitário (€)', type: 'number', half: true },
+      { name: 'notes', label: 'Notas', type: 'textarea' },
+    ],
+    calc: x => `Total da linha: <b>${eur(num(x.quantity ?? 1) * num(x.unit_cost))}</b>`,
+    onSubmit: async x => {
+      const fresh = await shFresh(s.id), list = [...(fresh.cost_lines || [])];
+      const ln = { description: x.description.trim(), category: x.category || null, supplier_id: x.supplier_id || null, quantity: x.quantity === '' || x.quantity == null ? 1 : num(x.quantity), unit_cost: num(x.unit_cost), notes: x.notes || '' };
+      const j = cur ? list.findIndex(l => JSON.stringify(l) === JSON.stringify(cur)) : -1;
+      if(cur) list[j >= 0 ? j : i] = ln; else list.push(ln);
+      await shSave({ cost_lines: list }, s.id);
+    },
+    onDelete: cur ? async () => { const fresh = await shFresh(s.id), list = [...(fresh.cost_lines || [])], j = list.findIndex(l => JSON.stringify(l) === JSON.stringify(cur)); list.splice(j >= 0 ? j : i, 1); await shSave({ cost_lines: list }, s.id); } : null,
+    okMsg: 'Linha de custo guardada.',
+  });
+}
+function sheetClForm(s, i){
+  const arr = [...(s.client_lines || [])], cur = i >= 0 ? arr[i] : null;
+  openForm({
+    title: cur ? 'Linha para o cliente' : 'Nova linha para o cliente', submitLabel: cur ? 'Guardar' : 'Adicionar',
+    intro: 'Texto que aparece na proposta. Custos e fornecedores nunca aparecem ao cliente.',
+    values: cur ? { ...cur } : {},
+    fields: [ { name: 'desc', label: 'Descrição', required: true, placeholder: 'Ex.: Sonorização e operação técnica' }, { name: 'detail', label: 'Detalhe (opcional)', type: 'textarea', placeholder: 'Ex.: inclui montagem, operação e desmontagem' } ],
+    onSubmit: async x => {
+      const fresh = await shFresh(s.id), list = [...(fresh.client_lines || [])], ln = { desc: x.desc.trim(), detail: x.detail || '' };
+      const j = cur ? list.findIndex(l => JSON.stringify(l) === JSON.stringify(cur)) : -1;
+      if(cur) list[j >= 0 ? j : i] = ln; else list.push(ln);
+      await shSave({ client_lines: list }, s.id);
+    },
+    onDelete: cur ? async () => { const fresh = await shFresh(s.id), list = [...(fresh.client_lines || [])], j = list.findIndex(l => JSON.stringify(l) === JSON.stringify(cur)); list.splice(j >= 0 ? j : i, 1); await shSave({ client_lines: list }, s.id); } : null,
+    okMsg: 'Linha guardada.',
+  });
+}
+async function sheetMove(id, key, i){ const fresh = await shFresh(id), list = [...(fresh[key] || [])]; if(i < 1 || i >= list.length) return; [list[i - 1], list[i]] = [list[i], list[i - 1]]; await shSave({ [key]: list }, id); }
+async function sheetDup(s){
+  const { id, created_at, updated_at, created_by, updated_by, ...rest } = await shFresh(s.id);
+  const r = await shSave({ ...rest, name: rest.name.replace(/ [(]cópia[)]$/, '') + ' (cópia)', position: (rest.position || 0) + 1 });
+  location.hash = `#/documentacao/${r.id}`;
+}
+
+// carregar uma ficha no orçamento de uma oportunidade (deals) ou de um projeto (projects)
+async function sheetApply(T, id, sheetId, o = {}){
+  const s = byId('service_sheets', sheetId), p = byId(T, id); if(!s || !p) throw new Error('Ficha ou registo não encontrado.');
+  const k = o.mult == null ? 1 : Math.max(0, num(o.mult)) || 1, isDeal = T === 'deals';
+  if(o.costs !== false && (s.cost_lines || []).length){
+    let pos = Math.max(0, ...state.budget_items.filter(b => isDeal ? b.deal_id === id && !b.project_id : b.project_id === id).map(b => b.position || 0));
+    const rows = s.cost_lines.map(l => ({ project_id: isDeal ? null : id, deal_id: isDeal ? id : null, description: l.description, category: l.category || null, supplier_id: l.supplier_id || null,
+      quantity: num(l.quantity ?? 1) * k, unit_cost: num(l.unit_cost), unit_price: 0, notes: l.notes || null, sheet_id: s.id, position: ++pos }));
+    const { data, error } = await sb.from('budget_items').insert(rows).select();
+    if(error) throw error;
+    state.budget_items.push(...(data || []));
+  }
+  const patch = {};
+  if(o.client !== false && (s.client_lines || []).length) patch.client_lines = [...(o.replaceCl ? [] : clLines(p)), ...s.client_lines.map(x => ({ desc: x.desc, detail: x.detail || '' }))];
+  if(o.margin && s.margin_pct != null) patch.budget_margin_pct = num(s.margin_pct);
+  if(o.price && s.list_price != null) patch.budget_client_price = Math.round(((o.addPrice && p.budget_client_price != null ? num(p.budget_client_price) : 0) + num(s.list_price) * k) * 100) / 100;
+  if(o.price && s.vat_rate != null) patch.budget_vat_rate = num(s.vat_rate);
+  if(isDeal && o.price && s.list_price != null && !num(p.value_estimate)) patch.value_estimate = Math.round(num(s.list_price) * k * 100) / 100;
+  if(Object.keys(patch).length) await save(T, patch, id); else { DATA_REV++; render(); }
+}
+function sheetApplyForm(T, id){
+  const p = byId(T, id), L = sheetsAll().filter(s => s.status === 'ativo');
+  if(!L.length) return toast('Ainda não há fichas técnicas. Criem-nas em Documentação › Fichas técnicas.', 'error');
+  const hasCost = state.budget_items.some(b => T === 'deals' ? b.deal_id === id && !b.project_id : b.project_id === id);
+  openForm({
+    title: 'Carregar ficha técnica', submitLabel: 'Carregar',
+    intro: 'Junta ao orçamento as linhas de custo da ficha e as linhas para o cliente. Depois podem ajustar tudo como sempre.',
+    values: { sheet: L[0].id, mult: 1, costs: true, client: true, replaceCl: !clLines(p).length, margin: p.budget_margin_pct == null, price: p.budget_client_price == null, addPrice: false },
+    fields: [
+      { name: 'sheet', label: 'Ficha técnica', type: 'select', options: L.map(s => [s.id, `${s.name}${s.list_price != null ? ' · ' + eur(s.list_price) : ''}`]) },
+      { name: 'mult', label: 'Quantidade (multiplica as linhas de custo e o preço)', type: 'number', step: '0.5', half: true, hint: 'Ex.: 2 para dois dias ou duas sessões.' },
+      { name: 'costs', label: 'Linhas de custo', type: 'checkbox', half: true },
+      { name: 'client', label: 'Linhas para o cliente', type: 'checkbox', half: true },
+      { name: 'replaceCl', label: `Substituir as linhas para o cliente atuais (${clLines(p).length})`, type: 'checkbox', half: true, showIf: v => v.client && clLines(p).length },
+      { name: 'margin', label: 'Usar a margem recomendada da ficha', type: 'checkbox', half: true },
+      { name: 'price', label: 'Usar o preço de tabela como valor ao cliente', type: 'checkbox', half: true },
+      { name: 'addPrice', label: `Somar ao valor atual (${p.budget_client_price != null ? eur(p.budget_client_price) : '—'}) em vez de substituir`, type: 'checkbox', showIf: v => v.price && p.budget_client_price != null },
+    ],
+    calc: v => { const s = byId('service_sheets', v.sheet), k = num(v.mult) || 1; if(!s) return '';
+      return `${(s.cost_lines || []).length} linha${(s.cost_lines || []).length === 1 ? '' : 's'} de custo · <b>${eur(shCost(s) * k)}</b>${s.list_price != null ? ` · preço de tabela <b>${eur(num(s.list_price) * k)}</b>` : ''}${s.max_discount_pct != null ? ` · desconto máx. ${pctTxt(num(s.max_discount_pct))}` : ''}${hasCost && v.costs ? '<br><span class="faint">As linhas juntam-se às que já existem no orçamento.</span>' : ''}`; },
+    onSubmit: async v => { await sheetApply(T, id, v.sheet, { mult: v.mult, costs: !!v.costs, client: !!v.client, replaceCl: !!v.replaceCl, margin: !!v.margin, price: !!v.price, addPrice: !!v.addPrice }); },
+    okMsg: 'Ficha carregada no orçamento.',
+  });
+}
+// aviso no orçamento: desconto acima do máximo ou valor abaixo do mínimo das fichas usadas
+function sheetBudgetNote(p, lines, bc){
+  const ids = [...new Set(lines.filter(l => l.sheet_id && !l.excluded).map(l => l.sheet_id))], ss = ids.map(i => byId('service_sheets', i)).filter(Boolean);
+  if(!ss.length) return '';
+  const md = ss.map(s => s.max_discount_pct).filter(x => x != null).map(num), maxD = md.length ? Math.min(...md) : null;
+  const dPct = bc.listed ? bc.disc / bc.listed * 100 : 0;
+  // o preço mínimo só se compara quando a ficha foi carregada uma vez, com quantidade 1
+  const once = ss.length === 1 && lines.filter(l => l.sheet_id === ss[0].id).length === (ss[0].cost_lines || []).length && (ss[0].cost_lines || []).every(c => lines.some(l => l.sheet_id === ss[0].id && l.description === c.description && num(l.quantity) === num(c.quantity ?? 1)));
+  const floor = once ? shFloor(ss[0]) : null;
+  const lim = [maxD != null ? `desconto máximo ${pctTxt(maxD)}` : '', floor != null ? `não descer abaixo de ${eur(floor)}` : ''].filter(Boolean).join(' · ');
+  const bad = (maxD != null && dPct > maxD + 0.01) || (floor != null && bc.client != null && bc.client < floor - 0.005);
+  return `<div class="note" style="${bad ? 'border-color:var(--danger,#e5484d)' : ''}">${icon('list')} Ficha${ss.length > 1 ? 's' : ''} técnica${ss.length > 1 ? 's' : ''}: ${ss.map(s => `<a class="u" href="#/documentacao/${s.id}">${esc(s.name)}</a>`).join(', ')}${lim ? ` · ${lim}` : ''}.${bad ? ` <b>Atenção: ${maxD != null && dPct > maxD + 0.01 ? `o desconto aplicado (${pctTxt(dPct)}) passa o máximo` : 'o valor ao cliente está abaixo do mínimo da ficha'}.</b>` : ''}</div>`;
 }
 function scriptForm(x){
   openForm({
@@ -11942,6 +12162,16 @@ const ACTIONS = {
   'ci-edit': d => { const x = byId('campaign_items', d.id); if(x) ciForm(x); },
   'ci-export': d => openCampaign(d.id),
   'ci-marcos': d => act(() => ciMarcos(d.id), 'Marcos criados. Dá uma data a cada um.'),
+  'sh-new': () => sheetForm(null),
+  'sh-all': () => { state.ui.shAll = state.ui.shAll === '1' ? '' : '1'; render(); },
+  'sh-edit': d => act(async () => sheetForm(await shFresh(d.id), d.g)),
+  'sh-cost': d => act(async () => sheetCostForm(await shFresh(d.id), +d.i)),
+  'sh-cl': d => act(async () => sheetClForm(await shFresh(d.id), +d.i)),
+  'sh-cost-up': d => act(() => sheetMove(d.id, 'cost_lines', +d.i)),
+  'sh-cl-up': d => act(() => sheetMove(d.id, 'client_lines', +d.i)),
+  'sh-dup': d => { const s = byId('service_sheets', d.id); if(s) act(() => sheetDup(s), 'Ficha duplicada. Estás agora na cópia.'); },
+  'sh-status': d => { const s = byId('service_sheets', d.id); if(s) act(() => shSave({ status: s.status === 'ativo' ? 'inativo' : 'ativo' }, s.id), s.status === 'ativo' ? 'Ficha inativa (deixa de aparecer para carregar).' : 'Ficha reativada.'); },
+  'sh-apply': d => sheetApplyForm(d.tbl === 'projects' ? 'projects' : 'deals', d.id),
   'deal-meet': d => { const x = byId('deals', d.id); if(x) dealMeetForm(x); },
   'bk-accept': d => { const r = byId('booking_requests', d.id); if(r) bkAccept(r); },
   'bk-accept-again': d => { const r = byId('booking_requests', d.id); if(r) act(async () => { await sb.from('booking_requests').update({ status: 'pendente' }).eq('id', r.id); bkAccept({ ...r, status: 'pendente' }); }); },
