@@ -114,7 +114,7 @@ async function syncProject(c: Cfg, id: string) {
   const { data: days } = await admin.from("project_days").select("day_date").eq("project_id", id).not("day_date", "is", null).order("day_date");
   const ds = (days || []).map((x: any) => String(x.day_date).slice(0, 10)).filter(Boolean);
   const start = ds[0] || p.event_date, end = ds[ds.length - 1] || p.event_date;
-  const want = c.sync_projects !== false && start && !["cancelado"].includes(p.status);
+  const want = c.sync_projects !== false && start && !p.deleted_at && !["cancelado"].includes(p.status);
   const patch: Record<string, any> = {};
   try {
     if (want) {
