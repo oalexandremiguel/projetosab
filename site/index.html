@@ -1313,8 +1313,16 @@ async function save(table, values, id){
   if(error) throw error;
   const arr = state[table]; const i = arr.findIndex(r => r.id === data.id);
   if(i >= 0) arr[i] = data; else arr.push(data);
+  if((table === 'client_payments' || table === 'supplier_payments') && data.project_id) refreshPayDates(data.project_id);
   DATA_REV++; render(); return data;
 }
+// a base de dados recalcula a data prevista de pagamento aos fornecedores quando muda a previsão do cliente
+async function refreshPayDates(pid){
+  try{ const { data } = await sb.from('supplier_payments').select('id,planned_pay_date,planned_manual').eq('project_id', pid);
+    let ch = false; (data || []).forEach(r => { const x = state.supplier_payments.find(y => y.id === r.id); if(x && (x.planned_pay_date !== r.planned_pay_date || x.planned_manual !== r.planned_manual)){ x.planned_pay_date = r.planned_pay_date; x.planned_manual = r.planned_manual; ch = true; } });
+    if(ch){ DATA_REV++; render(); } }catch(e){}
+}
+const planPayChip = x => x.status === 'pago' || !x.planned_pay_date ? '' : `<span class="chip ${x.planned_pay_date < todayISO() ? 'danger' : x.planned_pay_date <= addDays(todayISO(), 3) ? 'warn' : 'info'}" title="${x.planned_manual ? 'Data prevista definida à mão' : '2 dias úteis depois da previsão de pagamento do cliente'}">${icon('cal')}Pagar a ${esc(fmtShort(x.planned_pay_date))}${x.planned_manual ? '' : ' · auto'}</span>`;
 async function remove(table, id){
   const { error } = await sb.from(table).delete().eq('id', id);
   if(error) throw error;
@@ -1989,7 +1997,7 @@ function budgetCard(p, f, mode){
       <td class="r">${action}</td></tr>`;
   }).join('');
   const spRows = f.sp.map(x => `<tr>
-      <td><button class="link" data-act="edit-spay" data-id="${x.id}">${esc(supplier(x.supplier_id)?.name||'—')}</button><div class="tsm">${esc(x.description||'')}</div></td>
+      <td><button class="link" data-act="edit-spay" data-id="${x.id}">${esc(supplier(x.supplier_id)?.name||'—')}</button><div class="tsm">${esc(x.description||'')}</div>${planPayChip(x) ? `<div style="margin-top:4px">${planPayChip(x)}</div>` : ''}</td>
       <td>${statusChip(SPAY, x.status)}</td>
       <td class="r"><span class="money">${eur(x.amount_net)}</span><div class="tsm">${eur(x.total)} total</div></td>
       <td class="r">${spAction(x)}</td></tr>`).join('');
@@ -2378,6 +2386,7 @@ function viewPagamentos(){
             ${x.invoice_number?`<span class="chip">${icon('doc')}${esc(x.invoice_number)}</span>`:''}
             ${s==='aguardar_fatura' && waitDays!=null?`<span class="chip ${waitDays>=7?'danger':''}">Pedida ${waitDays===0?'hoje':`há ${waitDays} dia${waitDays>1?'s':''}`}</span>`:''}
             ${s==='a_pagamento'?dueChip(x.due_date):''}
+            ${planPayChip(x)}
             ${x.invoice_url?`<a class="chip info" href="${esc(x.invoice_url)}" target="_blank" rel="noopener">${icon('ext')}Fatura</a>`:''}
           </div>
           <div class="kc-actions">${spAction(x)}</div>
@@ -2838,8 +2847,8 @@ function spayForm(x, defaults={}){
   openForm({
     title: x ? 'Editar pagamento' : 'Novo pagamento a fornecedor',
     intro: 'Enquanto estiver em "Pedir fatura" ou "A aguardar fatura", os dados da fatura e do pagamento ficam em branco.',
-    values: x ? { ...x, supplier_name: s0?.name || '' }
-              : { status:'pedir_fatura', vat_rate: s0 ? num(s0.default_vat_rate) : 23, withholding_rate: s0 ? num(s0.default_withholding) : 0, supplier_name: s0?.name || '', ...defaults },
+    values: x ? { ...x, supplier_name: s0?.name || '', plan_auto: !x.planned_manual }
+              : { status:'pedir_fatura', vat_rate: s0 ? num(s0.default_vat_rate) : 23, withholding_rate: s0 ? num(s0.default_withholding) : 0, supplier_name: s0?.name || '', plan_auto: true, ...defaults },
     fields: [
       { name:'supplier_name', idField:'supplier_id', type:'combo', label:'Fornecedor', required:true, half:true, source: supplierSource, createLabel:'Criar fornecedor',
         onPick: (it, form) => { if(x) return; const s = supplier(it.id); form.elements.vat_rate.value = num(s.default_vat_rate); form.elements.withholding_rate.value = num(s.default_withholding); } },
@@ -2853,6 +2862,8 @@ function spayForm(x, defaults={}){
       { name:'invoice_date', label:'Data da fatura', type:'date', half:true, showIf: hasInvoice },
       { name:'due_date', label:'Pagar até', type:'date', half:true, showIf: hasInvoice },
       { name:'paid_at', label:'Pago em', type:'date', half:true, showIf: v => v.status === 'pago' },
+      { name:'plan_auto', label:'Data de pagamento automática: 2 dias úteis depois da previsão de pagamento do cliente', type:'checkbox', showIf: v => v.status !== 'pago' && !!v.project_id },
+      { name:'planned_pay_date', label:'Data prevista de pagamento', type:'date', half:true, showIf: v => v.status !== 'pago' && (!v.project_id || !v.plan_auto), hint:'Fica esta data, mesmo que a previsão do cliente mude.' },
       { name:'invoice_url', label:'Link da fatura (WorkDrive, Drive…)', type:'url', showIf: hasInvoice },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
@@ -2864,6 +2875,7 @@ function spayForm(x, defaults={}){
       const vals = { supplier_id:s.id, project_id:v.project_id, description:v.description, amount_net:v.amount_net,
         vat_rate: v.vat_rate ?? 23, withholding_rate: v.withholding_rate ?? 0, status:v.status,
         invoice_number:v.invoice_number, invoice_date:v.invoice_date, due_date:v.due_date, paid_at:v.paid_at, invoice_url:v.invoice_url, notes:v.notes };
+      if(vals.status !== 'pago'){ const auto = !!v.project_id && (v.plan_auto ?? !x?.planned_manual); vals.planned_manual = !auto; if(!auto) vals.planned_pay_date = v.planned_pay_date || null; }
       if(vals.status === 'pago' && !vals.paid_at) vals.paid_at = todayISO();
       if(vals.status === 'aguardar_fatura' && !x?.invoice_requested_at) vals.invoice_requested_at = todayISO();
       if(vals.status === 'pedir_fatura') vals.invoice_requested_at = null;
