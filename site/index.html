@@ -10628,12 +10628,13 @@ function viewCatItem(id){
         ${(x.groups || []).map(g => `<div class="faint" style="font-size:12px;margin-top:10px">${esc(g.title)}</div><div style="font-size:13.5px">${(g.rows || []).map(r => `${esc(r.label)} <b>${String(r.pct).replace('.', ',')}%</b>`).join(' · ')}</div>`).join('')}</div>`).join('')}</div>`
         : '<div class="empty">Sem visão geral. Carreguem em “Atualizar” e copiem os números dos insights (alcance, visualizações, faixa etária, cidades, género).</div>'}</div>` : '';
   const showCard = isShow ? `<div class="card" style="margin-bottom:16px"><h3>${icon('star')}${it.kind === 'servico' ? 'Formatos e venda' : ['campanha', 'projeto'].includes(it.kind) ? 'Opções e venda' : 'Espetáculo e venda'}<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${visChip('show_prices', it.show_prices, 'Preços')}${visChip('show_conditions', it.show_conditions, 'Condições')}</span></h3>
-      ${fms.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Formato</th><th class="r">Comitiva</th><th class="r">Preço (+ IVA)</th><th>Notas</th></tr></thead><tbody>${fms.map(f => `<tr><td><b>${esc(f.name)}</b>${f.desc ? `<div class="faint" style="font-size:12px">${esc(f.desc)}</div>` : ''}</td><td class="r">${f.crew ? esc(f.crew) + ' pessoas' : '—'}</td><td class="r money">${f.price != null && f.price !== '' ? eur0(f.price) : '—'}</td><td>${esc(f.note || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sem formatos. Acrescentem em Editar (ex.: Quinteto, 7 pessoas, 5500 €).</div>'}
+      <div class="sec-title" style="margin-top:0">Formatos e preços${catEditBtn(it, 'formats')}</div>
+      ${fms.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Formato</th><th class="r">Comitiva</th><th class="r">Preço (+ IVA)</th><th>Notas</th></tr></thead><tbody>${fms.map(f => `<tr><td><b>${esc(f.name)}</b>${f.desc ? `<div class="faint" style="font-size:12px">${esc(f.desc)}</div>` : ''}</td><td class="r">${f.crew ? esc(f.crew) + ' pessoas' : '—'}</td><td class="r money">${f.price != null && f.price !== '' ? eur0(f.price) : '—'}</td><td>${esc(f.note || '')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sem formatos. Carreguem no lápis acima (ex.: Quinteto, 7 pessoas, 5500 €).</div>'}
       <div class="grid g2" style="margin-top:12px">
-        <div><div class="sec-title" style="margin-top:0">Ouvir / ver</div>${vids.length ? `<div class="rows">${vids.map(v => `<div class="row"><div class="t"><a class="u" href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.title || v.url)}</a><div class="s">${ytId(v.url) ? 'YouTube' : esc(String(v.url).replace(/^https?:[/][/](www[.])?/, '').split('/')[0])}</div></div></div>`).join('')}</div>` : '<p class="faint" style="margin:0">Sem vídeos.</p>'}
+        <div><div class="sec-title" style="margin-top:0">Ouvir / ver${catEditBtn(it, 'videos')}</div>${vids.length ? `<div class="rows">${vids.map(v => `<div class="row"><div class="t"><a class="u" href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.title || v.url)}</a><div class="s">${ytId(v.url) ? 'YouTube' : esc(String(v.url).replace(/^https?:[/][/](www[.])?/, '').split('/')[0])}</div></div></div>`).join('')}</div>` : '<p class="faint" style="margin:0">Sem vídeos.</p>'}
           <div class="sec-title">Rider técnico</div>${it.rider_path ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><a class="btn sm" href="${esc(catImg(it.rider_path))}" target="_blank" rel="noopener">${icon('doc')}${esc(it.rider_name || 'Rider')}</a><label class="btn sm ghost" style="cursor:pointer">Substituir<input type="file" accept=".pdf,image/*" hidden data-catrider="${it.id}"></label><button class="btn sm ghost danger" data-act="cat-rider-off" data-id="${it.id}">Retirar</button></div>`
             : `<label class="btn sm" style="cursor:pointer">${icon('plus')}Carregar rider (PDF)<input type="file" accept=".pdf,image/*" hidden data-catrider="${it.id}"></label>`}</div>
-        <div><div class="sec-title" style="margin-top:0">Condições de venda</div>${it.conditions ? `<p style="white-space:pre-wrap;margin:0">${esc(it.conditions)}</p>` : '<p class="faint" style="margin:0">Sem condições. Acrescentem em Editar.</p>'}</div>
+        <div><div class="sec-title" style="margin-top:0">Condições de venda${catEditBtn(it, 'conditions')}</div>${it.conditions ? `<p style="white-space:pre-wrap;margin:0">${esc(it.conditions)}</p>` : '<p class="faint" style="margin:0">Sem condições. Acrescentem em Editar.</p>'}</div>
       </div>
       <div class="faint" style="font-size:12px;margin-top:10px">Os preços e as condições só aparecem no link desta ficha quando estão “visíveis”. Nos catálogos partilháveis, quem decide é cada catálogo (com ou sem valores).</div></div>` : '';
   const fol = followersOf(it);
@@ -10673,22 +10674,28 @@ function viewCatItem(id){
     ${pend.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('bell')}Por aprovar <span class="chip warn">${pend.length}</span>${pend.filter(x => x.kind === 'foto').length > 1 ? `<button class="btn sm" data-act="cat-ok-photos" data-id="${it.id}" style="margin-left:auto">${icon('check')}Aprovar todas as fotografias</button>` : ''}</h3><div class="rows">${pend.map(pendRow).join('')}</div></div>` : ''}
     ${['criador', 'artista'].includes(it.kind) ? goalsCard(it) : ''}
     <div class="grid g2" style="margin-bottom:16px">
-      <div class="card"><h3>${icon('user')}Perfil</h3>
-        ${it.bio ? `<p style="white-space:pre-wrap;margin:0 0 12px">${esc(it.bio)}</p>` : '<p class="faint" style="margin:0 0 12px">Sem apresentação. Acrescentem em Editar.</p>'}
-        ${it.audience ? `<div class="sec-title">Público</div><p style="white-space:pre-wrap;margin:0 0 12px">${esc(it.audience)}</p>` : ''}
-        ${(it.socials || []).some(s => s.handle) ? `<div class="sec-title">Redes</div><div class="rows">${(it.socials || []).filter(s => s.handle).map(s => `<div class="row"><div class="t"><b>${NETS[s.network] || esc(s.network)}</b><div class="s">${s.url ? `<a class="u" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.handle)}</a>` : esc(s.handle)}</div></div><span class="money">${s.followers ? compact(s.followers) : ''}</span></div>`).join('')}</div>` : ''}
-        ${(it.works || []).length ? `<div class="sec-title">Trabalhos e marcas</div><div class="rows">${it.works.map(w => `<div class="row"><div class="t"><b>${esc(w.brand)}</b>${w.desc ? `<div class="s">${esc(w.desc)}</div>` : ''}</div></div>`).join('')}</div>` : ''}
+      <div class="card"><h3>${icon('user')}Perfil <span style="margin-left:auto"></span><button class="btn sm ghost" data-act="cat-edit-f" data-id="${it.id}" data-g="id">${icon('edit')}Nome, frase e temas</button></h3>
+        <div class="sec-title" style="margin-top:0">Apresentação${catEditBtn(it, 'bio')}</div>
+        ${it.bio ? `<p style="white-space:pre-wrap;margin:0 0 12px">${esc(it.bio)}</p>` : '<p class="faint" style="margin:0 0 12px">Sem apresentação.</p>'}
+        ${it.kind === 'criador' ? `<div class="sec-title">Público${catEditBtn(it, 'audience')}</div>${it.audience ? `<p style="white-space:pre-wrap;margin:0 0 12px">${esc(it.audience)}</p>` : '<p class="faint" style="margin:0 0 12px">Sem público.</p>'}` : ''}
+        ${['criador', 'artista'].includes(it.kind) && !(it.socials || []).some(s => s.handle) ? `<div class="sec-title">Redes${catEditBtn(it, 'socials')}</div><p class="faint" style="margin:0 0 12px">Sem redes.</p>` : ''}
+        ${(it.socials || []).some(s => s.handle) ? `<div class="sec-title">Redes${catEditBtn(it, 'socials')}</div><div class="rows">${(it.socials || []).filter(s => s.handle).map(s => `<div class="row"><div class="t"><b>${NETS[s.network] || esc(s.network)}</b><div class="s">${s.url ? `<a class="u" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.handle)}</a>` : esc(s.handle)}</div></div><span class="money">${s.followers ? compact(s.followers) : ''}</span></div>`).join('')}</div>` : ''}
+        ${!(it.works || []).length ? `<div class="sec-title">Trabalhos e marcas${catEditBtn(it, 'works')}</div><p class="faint" style="margin:0">Sem trabalhos.</p>` : ''}
+        ${(it.works || []).length ? `<div class="sec-title">Trabalhos e marcas${catEditBtn(it, 'works')}</div><div class="rows">${it.works.map(w => `<div class="row"><div class="t"><b>${esc(w.brand)}</b>${w.desc ? `<div class="s">${esc(w.desc)}</div>` : ''}</div></div>`).join('')}</div>` : ''}
       </div>
       <div class="card"><h3>${icon('star')}Interno <span class="chip" style="margin-left:auto">${isCr ? 'contactos e notas nunca aparecem' : 'nunca aparece no kit'}</span></h3>
-        ${it.contact_name || it.contact_email || it.contact_phone ? `<div class="sec-title" style="margin-top:0">Contacto</div><p style="margin:0 0 10px">${esc(it.contact_name || '')}${it.contact_email ? `<br><a class="u" href="mailto:${esc(it.contact_email)}">${esc(it.contact_email)}</a>` : ''}${it.contact_phone ? `<br><a class="u" href="tel:${esc(String(it.contact_phone).replace(/[^+0-9]/g, ''))}">${esc(it.contact_phone)}</a>` : ''}</p>` : ''}
+        <div class="sec-title" style="margin-top:0">Contacto${catEditBtn(it, 'contact')}</div>${!(it.contact_name || it.contact_email || it.contact_phone) ? '<p class="faint" style="margin:0 0 10px">Sem contacto.</p>' : ''}${it.contact_name || it.contact_email || it.contact_phone ? `<p style="margin:0 0 10px">${esc(it.contact_name || '')}${it.contact_email ? `<br><a class="u" href="mailto:${esc(it.contact_email)}">${esc(it.contact_email)}</a>` : ''}${it.contact_phone ? `<br><a class="u" href="tel:${esc(String(it.contact_phone).replace(/[^+0-9]/g, ''))}">${esc(it.contact_phone)}</a>` : ''}</p>` : ''}
         ${isCr ? `<div style="margin-bottom:6px">${visChip('show_prices', it.show_prices, 'Preços')}</div>` : ''}
-        ${(it.prices || []).length ? `<div class="sec-title">${isShow ? 'Valores internos (cachê, custos)' : 'Preços'}</div><div class="rows">${it.prices.map(p => `<div class="row"><div class="t">${esc(p.label)}</div><span class="money">${esc(p.value)}</span></div>`).join('')}</div>` : '<p class="faint" style="margin:0 0 10px">Sem preços registados.</p>'}
-        ${it.internal_notes ? `<div class="sec-title">Notas</div><p style="white-space:pre-wrap;margin:0">${esc(it.internal_notes)}</p>` : ''}
+        <div class="sec-title">${isShow ? 'Valores internos (cachê, custos)' : 'Preços'}${catEditBtn(it, 'prices')}</div>${(it.prices || []).length ? `<div class="rows">${it.prices.map(p => `<div class="row"><div class="t">${esc(p.label)}</div><span class="money">${esc(p.value)}</span></div>`).join('')}</div>` : '<p class="faint" style="margin:0 0 10px">Sem preços registados.</p>'}
+        <div class="sec-title">Notas${catEditBtn(it, 'notes')}</div>${it.internal_notes ? `<p style="white-space:pre-wrap;margin:0">${esc(it.internal_notes)}</p>` : '<p class="faint" style="margin:0">Sem notas.</p>'}
       </div>
     </div>
-    ${(it.sections || []).length ? `<div class="card" style="margin-bottom:16px"><h3>${icon('doc')}Conteúdo da página <button class="btn sm" data-act="cat-edit" data-id="${it.id}" style="margin-left:auto">${icon('edit')}Editar</button></h3>
-      ${it.sections.map(x => `<div class="sec-title">${esc(x.title || '')}</div>${x.text ? `<p style="white-space:pre-wrap;margin:0 0 6px">${esc(x.text)}</p>` : ''}${(x.items || []).length ? `<ol style="margin:0 0 6px;padding-left:20px">${x.items.map(i => `<li><b>${esc(i.t)}</b>${i.d ? ` — ${esc(i.d)}` : ''}</li>`).join('')}</ol>` : ''}`).join('')}
-      ${it.cta_url ? `<div class="faint" style="font-size:12.5px;margin-top:8px">Botão: <a class="u" href="${esc(it.cta_url)}" target="_blank" rel="noopener">${esc(it.cta_label || 'Saber mais')}</a></div>` : ''}</div>` : ''}
+    ${(it.sections || []).length || ['campanha', 'projeto', 'servico'].includes(it.kind) ? `<div class="card" style="margin-bottom:16px"><h3>${icon('doc')}Conteúdo da página <span style="margin-left:auto"></span><button class="btn sm ghost" data-act="cat-edit-f" data-id="${it.id}" data-g="sections" title="Editar todos os blocos de uma vez">Todos os blocos</button><button class="btn sm" data-act="cat-sec-edit" data-id="${it.id}" data-i="-1">${icon('plus')}Bloco</button></h3>
+      ${(it.sections || []).length ? '' : '<div class="empty">Sem blocos.</div>'}
+      ${(it.sections || []).map((x, si, all) => `<div class="sec-title" style="display:flex;align-items:center;gap:4px">${esc(x.title || '(sem título)')}${x.type ? ` <span class="chip" style="font-size:10.5px">${esc(x.type)}</span>` : ''}<span style="margin-left:auto"></span>
+        <button class="icon-btn" data-act="cat-sec-move" data-id="${it.id}" data-i="${si}" data-dir="-1" title="Subir"${si === 0 ? ' disabled' : ''}>▲</button><button class="icon-btn" data-act="cat-sec-move" data-id="${it.id}" data-i="${si}" data-dir="1" title="Descer"${si === all.length - 1 ? ' disabled' : ''}>▼</button>
+        <button class="icon-btn" data-act="cat-sec-edit" data-id="${it.id}" data-i="${si}" title="Editar este bloco">${icon('edit')}</button><button class="icon-btn danger" data-act="cat-sec-del" data-id="${it.id}" data-i="${si}" title="Retirar este bloco">✕</button></div>${x.text ? `<p style="white-space:pre-wrap;margin:0 0 6px">${esc(x.text)}</p>` : ''}${(x.items || []).length ? `<ol style="margin:0 0 6px;padding-left:20px">${x.items.map(i => `<li><b>${esc(i.t)}</b>${i.d ? ` — ${esc(i.d)}` : ''}</li>`).join('')}</ol>` : ''}`).join('')}
+      <div class="faint" style="font-size:12.5px;margin-top:8px">Botão: ${it.cta_url ? `<a class="u" href="${esc(it.cta_url)}" target="_blank" rel="noopener">${esc(it.cta_label || 'Saber mais')}</a>` : 'sem botão'}${catEditBtn(it, 'cta')}</div></div>` : ''}
     ${filmsCard(it)}${showCard}${insCard}
     ${isCr ? `<div class="card" style="margin-bottom:16px"><h3>${icon('chart')}Estatísticas por publicação <button class="btn sm" data-act="cat-stat-new" data-id="${it.id}" style="margin-left:auto">${icon('plus')}Estatística</button></h3>
       ${stats.length ? statTables : '<div class="empty">Ainda sem estatísticas aprovadas. O criador envia-as pelo link, ou acrescentem aqui.</div>'}
@@ -10717,7 +10724,64 @@ function catPhotosCard(it, photos){
     <div class="faint" style="font-size:12px;margin-top:12px">◀ ▶ mudam a ordem dentro da secção · ${icon('user')} foto principal · ◉ esconde do documento sem apagar · ✕ remove. Os criadores e artistas não escolhem secção nem ordem: isso fica com a equipa.</div></div>`;
 }
 
-function catItemForm(it, kind){
+// edição por campo: cada grupo grava só as suas colunas
+const CAT_GROUPS = {
+  id: { t: 'Identificação', f: ['kind', 'status', 'name', 'tagline', 'city', 'tags_txt', 'category', 'hero_pos'], k: ['kind', 'status', 'name', 'tagline', 'city', 'tags', 'category', 'hero_pos'] },
+  bio: { t: 'Apresentação', f: ['bio'], k: ['bio'] },
+  audience: { t: 'Público', f: ['audience'], k: ['audience'] },
+  socials: { t: 'Redes', f: Object.keys(NETS).flatMap(n => [n + '_h', n + '_f']), k: ['socials'] },
+  works: { t: 'Trabalhos e marcas', f: ['works_txt'], k: ['works'] },
+  formats: { t: 'Formatos e preços', f: ['formats_txt'], k: ['formats'] },
+  videos: { t: 'Ouvir / ver', f: ['videos_txt'], k: ['videos'] },
+  sections: { t: 'Blocos da página', f: ['sections_txt'], k: ['sections'] },
+  cta: { t: 'Botão principal', f: ['cta_label', 'cta_url'], k: ['cta_label', 'cta_url'] },
+  conditions: { t: 'Condições de venda', f: ['conditions'], k: ['conditions'] },
+  contact: { t: 'Contacto interno', f: ['contact_name', 'contact_email', 'contact_phone'], k: ['contact_name', 'contact_email', 'contact_phone'] },
+  prices: { t: 'Preços / valores internos', f: ['prices_txt', 'prices_txt2'], k: ['prices'] },
+  notes: { t: 'Notas internas', f: ['internal_notes'], k: ['internal_notes'] },
+};
+// antes de editar, lê a versão mais recente (para não gravar por cima de alterações feitas noutro sítio)
+async function catFresh(id){
+  const { data, error } = await sb.from('catalog_items').select('*').eq('id', id).single();
+  if(error) throw error;
+  const i = state.catalog_items.findIndex(r => r.id === id); if(i >= 0) state.catalog_items[i] = data;
+  return data;
+}
+const catEditBtn = (it, g, lbl) => `<button class="icon-btn" data-act="cat-edit-f" data-id="${it.id}" data-g="${g}" title="Editar ${esc(lbl || CAT_GROUPS[g].t.toLowerCase())}" style="margin-left:6px">${icon('edit')}</button>`;
+function catSectionForm(it, idx){
+  const list = (it.sections || []).slice(), cur = idx >= 0 ? list[idx] : null;
+  openForm({
+    title: cur ? `Bloco · ${cur.title || 'sem título'}` : 'Novo bloco', submitLabel: cur ? 'Guardar' : 'Acrescentar',
+    intro: 'Só este bloco é gravado; os outros ficam como estão.',
+    values: { title: cur?.title || '', text: cur?.text || '', items: (cur?.items || []).map(i => `${i.t}${i.d ? ' — ' + i.d : ''}`).join(NL) },
+    fields: [
+      { name:'title', label:'Título', placeholder:'Ex.: Como funciona' },
+      { name:'text', label:'Texto', type:'textarea' },
+      { name:'items', label:'Pontos (um por linha)', type:'textarea', placeholder:'Questionário — A empresa preenche um questionário simples', hint:'Opcional. Título — descrição.' },
+    ],
+    onSubmit: async x => {
+      const fresh = await catFresh(it.id), arr = (fresh.sections || []).slice();
+      const items = String(x.items || '').split(NL).map(l => l.trim().replace(/^[-•*]\s+/, '')).filter(Boolean).map(l => { const m = l.match(/^(.*?)\s+[—–]\s+(.*)$/); return m ? { t: m[1].trim(), d: m[2].trim() } : { t: l, d: '' }; });
+      const nb = { ...(cur || {}), title: String(x.title || '').trim(), text: String(x.text || '').trim(), items };
+      if(cur){ const j = arr.findIndex(s => JSON.stringify(s) === JSON.stringify(cur)); arr[j >= 0 ? j : idx] = nb; } else arr.push(nb);
+      await save('catalog_items', { sections: arr, updated_at: new Date().toISOString() }, it.id);
+    },
+    okMsg: cur ? 'Bloco guardado.' : 'Bloco acrescentado.',
+  });
+}
+async function catSectionMove(id, idx, dir){
+  const fresh = await catFresh(id), arr = (fresh.sections || []).slice(), j = idx + dir;
+  if(j < 0 || j >= arr.length) return;
+  [arr[idx], arr[j]] = [arr[j], arr[idx]];
+  await save('catalog_items', { sections: arr, updated_at: new Date().toISOString() }, id);
+}
+async function catSectionDel(id, idx){
+  const fresh = await catFresh(id), arr = (fresh.sections || []).slice();
+  if(!arr[idx] || !confirm(`Retirar o bloco “${arr[idx].title || 'sem título'}” da página?`)) return false;
+  arr.splice(idx, 1);
+  await save('catalog_items', { sections: arr, updated_at: new Date().toISOString() }, id); return true;
+}
+function catItemForm(it, kind, only){
   const so = n => (it?.socials || []).find(s => s.network === n) || {};
   const v = it ? { ...it } : { kind: kind || 'criador', status: 'ativo' };
   Object.keys(NETS).forEach(n => { v[n + '_h'] = so(n).handle || ''; v[n + '_f'] = so(n).followers ?? ''; v[n + '_u'] = so(n).url || ''; });
@@ -10730,10 +10794,8 @@ function catItemForm(it, kind){
   v.sections_txt = sectionsToText(it?.sections);
   if(!it){ v.show_prices = false; v.show_conditions = false; v.priced = false; }
   const isSoc = x => ['criador', 'artista'].includes(x.kind);
-  openForm({
-    title: it ? `Editar · ${it.name}` : 'Novo no catálogo', submitLabel: it ? 'Guardar' : 'Criar',
-    values: v,
-    fields: [
+  const grp = only && CAT_GROUPS[only];
+  const allFields = [
       { name:'kind', label:'Tipo', type:'select', options: CAT_KINDS.map(([k, , l]) => [k, l]), half:true },
       { name:'status', label:'Estado', type:'select', options: [['ativo', 'Ativo'], ['inativo', 'Inativo']], half:true },
       { name:'name', label:'Nome', required:true },
@@ -10764,8 +10826,15 @@ function catItemForm(it, kind){
       { name:'prices_txt', label:'Preços', type:'textarea', placeholder:'Uma linha por formato. Ex.: Reel Instagram — 900 €', hint:'Só aparecem no media kit se ativarem “Mostrar preços no kit”.', showIf: x => !isShowKind(x.kind) },
       { name:'prices_txt2', label:'Valores internos (cachê do artista, custos)', type:'textarea', placeholder:'Ex.: Cachê — 3000 €', hint:'Nunca aparecem fora da plataforma.', showIf: x => isShowKind(x.kind) },
       { name:'internal_notes', label:'Notas internas', type:'textarea' },
-    ],
-    onSubmit: async x => {
+    ];
+  const fields = grp ? allFields.filter(f => grp.f.some(g => g.endsWith('*') ? f.name.startsWith(g.slice(0, -1)) : f.name === g)).map(f => ({ ...f, showIf: undefined })) : allFields;
+  openForm({
+    title: grp ? `${grp.t} · ${it.name}` : it ? `Editar · ${it.name}` : 'Novo no catálogo', submitLabel: it ? 'Guardar' : 'Criar',
+    intro: grp ? 'Só este campo é gravado; o resto da ficha fica como está.' : undefined,
+    values: v,
+    fields,
+    onSubmit: async x0 => {
+      const x = { ...v, ...x0 };
       const urlOf = (n, h) => { const u = String(h || '').trim().replace(/^@/, ''); if(!u) return null; if(/^https?:/.test(u)) return u; return n === 'instagram' ? `https://instagram.com/${u}` : n === 'tiktok' ? `https://tiktok.com/@${u}` : null; };
       const socials = Object.keys(NETS).map(n => ({ network: n, handle: String(x[n + '_h'] || '').trim(), followers: x[n + '_f'] != null ? Math.round(num(x[n + '_f'])) : null, url: urlOf(n, x[n + '_h']) })).filter(s => s.handle || s.followers);
       const lines = t => String(t || '').split(NL).map(l => l.trim()).filter(Boolean);
@@ -10783,7 +10852,8 @@ function catItemForm(it, kind){
         works: lines(x.works_txt).map(l => { const [brand, desc] = split(l); return { brand, desc }; }),
         prices: lines(show ? x.prices_txt2 : x.prices_txt).map(l => { const [label, value] = split(l); return { label, value }; }),
         contact_name: x.contact_name || null, contact_email: x.contact_email || null, contact_phone: x.contact_phone || null, internal_notes: x.internal_notes || null, updated_at: new Date().toISOString() };
-      const r = await save('catalog_items', row, it?.id);
+      const out = grp ? Object.fromEntries([...grp.k, 'updated_at'].map(k => [k, row[k]])) : row;
+      const r = await save('catalog_items', out, it?.id);
       if(!it) location.hash = `#/catalogo/${r.id}`;
     },
     okMsg: it ? 'Guardado.' : 'Criado. Agora podem ativar o link para o criador carregar fotografias e estatísticas.',
@@ -11735,7 +11805,11 @@ const ACTIONS = {
   'cat-vis': d => { const it = byId('catalog_items', d.id); if(it && ['show_prices', 'show_conditions'].includes(d.k)) act(() => save('catalog_items', { [d.k]: !it[d.k], updated_at: new Date().toISOString() }, it.id), `${d.k === 'show_prices' ? 'Preços' : 'Condições'} ${it[d.k] ? 'ocultos' : 'visíveis'} no kit.`); },
   'cat-insights': d => { const it = byId('catalog_items', d.id); if(it) catInsightsForm(it); },
   'cat-rider-off': d => { const it = byId('catalog_items', d.id); if(it && confirm('Retirar o rider desta ficha?')) act(() => save('catalog_items', { rider_path: null, rider_name: null }, it.id), 'Rider retirado.'); },
-  'cat-edit': d => catItemForm(byId('catalog_items', d.id)),
+  'cat-edit': d => act(async () => catItemForm(await catFresh(d.id))),
+  'cat-edit-f': d => act(async () => catItemForm(await catFresh(d.id), null, d.g)),
+  'cat-sec-edit': d => act(async () => catSectionForm(await catFresh(d.id), +d.i)),
+  'cat-sec-move': d => act(() => catSectionMove(d.id, +d.i, +d.dir)),
+  'cat-sec-del': d => act(async () => { if(await catSectionDel(d.id, +d.i)) toast('Bloco retirado.'); }),
   'col-dup': d => { const c = (state.catalog_collections || []).find(x => x.id === d.id); if(c) act(() => save('catalog_collections', { name: c.name + ' (cópia)', title: c.title, intro: c.intro, kinds: c.kinds, item_ids: c.item_ids, show_prices: c.show_prices, show_conditions: c.show_conditions, conditions: c.conditions, share_enabled: c.share_enabled }), 'Catálogo duplicado (com link novo).'); },
   'cat-dup': d => { const it = byId('catalog_items', d.id); if(it) catDuplicate(it); },
   'cat-del': d => { const it = byId('catalog_items', d.id); if(it) act(() => catSoftDelete(it), 'Apagada. Podem recuperá-la em Catálogo › Apagados.'); },
