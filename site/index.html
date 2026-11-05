@@ -142,9 +142,10 @@ dialog.gsdlg{width:min(640px,calc(100vw - 24px));padding:0;margin-top:10vh;align
 
 /* ---------- layout ---------- */
 .app{display:grid;grid-template-columns:236px 1fr;min-height:100vh}
-.side{background:rgba(13,13,16,.82);backdrop-filter:blur(10px);border-right:1px solid var(--line);padding:22px 14px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh}
+.side{background:rgba(13,13,16,.82);backdrop-filter:blur(10px);border-right:1px solid var(--line);padding:22px 14px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh;height:100dvh;min-height:0}
 .side .brand{padding:0 10px}
-.nav{display:flex;flex-direction:column;gap:2px}
+.nav{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:0 -6px;padding:0 6px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.nav::-webkit-scrollbar{width:6px}.nav::-webkit-scrollbar-thumb{background:var(--line);border-radius:6px}
 .nav a{display:flex;align-items:center;gap:11px;padding:9px 14px;border-radius:100px;color:var(--body);font-weight:500}
 .nav a:hover{background:var(--card);color:var(--text)}
 .nav a.on{background:var(--accent-soft);color:var(--accent)}
