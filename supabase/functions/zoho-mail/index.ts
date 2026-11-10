@@ -7,7 +7,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const APP = "https://projetosab.areandbe.pt";
 const DEFAULT_ACCOUNTS = "https://accounts.zoho.eu";
 // o Zoho Calendar (só leitura) vai na mesma autorização: a agenda de cada pessoa aparece n'O meu dia
-const SCOPES = "ZohoMail.accounts.READ,ZohoMail.messages.CREATE,ZohoCalendar.calendar.READ,ZohoCalendar.event.READ";
+// mensagens (ler, criar rascunhos, mover e etiquetar), pastas e etiquetas: para a arrumação automática do email (sem apagar nada)
+const SCOPES = "ZohoMail.accounts.READ,ZohoMail.messages.CREATE,ZohoMail.messages.READ,ZohoMail.messages.UPDATE,ZohoMail.folders.ALL,ZohoMail.tags.ALL,ZohoCalendar.calendar.READ,ZohoCalendar.event.READ";
+const SCOPES_V = 2; // sobe quando as permissões pedidas mudam; quem ligou com uma versão anterior vê o aviso para voltar a ligar
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -71,7 +73,7 @@ Deno.serve(async (req) => {
       if (!r.ok || !acc?.accountId) throw new Error(`Não foi possível ler a conta de email (${r.status}).`);
       await setTok(t.user_id, { refresh_token: j.refresh_token, access_token: j.access_token, access_expires: new Date(Date.now() + (Number(j.expires_in) || 3600) * 1000).toISOString(),
         accounts_server: server, api_domain: apiDomain, account_id: String(acc.accountId), email: acc.primaryEmailAddress || acc.mailboxAddress || acc.incomingUserName || null,
-        display_name: acc.displayName || acc.accountDisplayName || null, connected_at: new Date().toISOString(), state_nonce: null, state_expires: null, last_error: null });
+        display_name: acc.displayName || acc.accountDisplayName || null, connected_at: new Date().toISOString(), state_nonce: null, state_expires: null, last_error: null, scopes_v: SCOPES_V });
       return page("Zoho ligado", `O teu Zoho Mail${acc.primaryEmailAddress ? ` (${acc.primaryEmailAddress})` : ""} e o teu Zoho Calendar ficaram ligados. Podes fechar esta janela.`, true);
     } catch (e) {
       await setTok(t.user_id, { last_error: String((e as Error).message || e).slice(0, 400) });
@@ -91,7 +93,7 @@ Deno.serve(async (req) => {
   try {
     if (body.action === "status") {
       const t = await tok(uid);
-      return json({ configured: !!(c.mail_client_id && c.mail_client_secret), connected: !!t?.refresh_token, email: t?.email || null, last_error: t?.last_error || null, redirect_uri: REDIRECT, is_admin: prof?.role === "admin" });
+      return json({ configured: !!(c.mail_client_id && c.mail_client_secret), connected: !!t?.refresh_token, email: t?.email || null, last_error: t?.last_error || null, redirect_uri: REDIRECT, is_admin: prof?.role === "admin", scopes_ok: (t?.scopes_v || 1) >= SCOPES_V });
     }
     if (body.action === "setup") {
       if (prof?.role !== "admin") return json({ error: "Só administradores." }, 403);
@@ -132,7 +134,7 @@ Deno.serve(async (req) => {
         }
       }
       events.sort((a, b) => String(a.start).localeCompare(String(b.start)));
-      return json({ connected: true, events });
+      return json({ connected: true, events, scopes_ok: (t.scopes_v || 1) >= SCOPES_V });
     }
     if (body.action === "disconnect") {
       await setTok(uid, { refresh_token: null, access_token: null, access_expires: null, account_id: null, email: null, connected_at: null });

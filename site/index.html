@@ -1733,7 +1733,9 @@ function agendaBox(){
   const evs = (d.events || []).map(e => ({ ...e, s: agFmt(e.start), e2: agFmt(e.end) }));
   const day = (iso, lbl) => { const list = evs.filter(e => e.allday ? (e.s.d <= iso && (e.e2.d || e.s.d) >= iso) : e.s.d === iso);
     return `<div class="ag-day"><div class="ag-lbl">${lbl}</div>${list.length ? list.map(e => `<div class="ag-ev"><span class="ag-t">${e.allday ? 'Dia todo' : esc(e.s.t) + (e.e2.t ? '–' + esc(e.e2.t) : '')}</span><span class="ag-n">${e.url ? `<a class="u" href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.title)}</a>` : esc(e.title)}${e.location ? ` <span class="faint">· ${esc(e.location)}</span>` : ''}</span></div>`).join('') : '<div class="faint" style="font-size:13px">Sem eventos.</div>'}</div>`; };
-  return head + `<div class="ag-days">${day(t, 'Hoje')}${day(tm, 'Amanhã')}</div></div>`;
+  // novas permissões do Zoho (arrumação automática do email: mover, criar pastas e etiquetar, sem apagar)
+  const up = d.scopes_ok === false ? `<div class="zm setup" style="margin:10px 0 0">${icon('mail')}<span>Para a plataforma arrumar o teu email em pastas e etiquetas, volta a ligar a tua conta Zoho e aceita as novas permissões. Nada é apagado e os envios continuam a funcionar.</span><button class="btn sm primary" data-act="oc-zcon" style="margin-left:auto">Voltar a ligar o Zoho</button></div>` : '';
+  return head + `<div class="ag-days">${day(t, 'Hoje')}${day(tm, 'Amanhã')}</div>${up}</div>`;
 }
 /* ---------- Ligar hoje: quem abriu várias vezes ou clicou nos meus envios e ainda não respondeu (só com telefone),
    mais as chamadas que outra pessoa me passou (envios comerciais ou newsletter) ---------- */
