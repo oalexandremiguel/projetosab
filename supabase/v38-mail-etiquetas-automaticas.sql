@@ -54,6 +54,7 @@ language sql immutable as $$
     case when s ~* '\mberg\M' then 'Berg' end,
     case when s ~* 'peculiar' then 'Peculiar' end,
     case when s ~* 'lu[ií]s sequeira' then 'Luís Sequeira' end,
+    case when s ~* 'mulheres em concerto' then 'Mulheres em Concerto' end,
     -- serviços
     case when s ~* '(streaming|transmiss|em direto|\mlive\M|assembleia)' then 'Streaming' end,
     case when s ~* '(som (e|&) luz|sonoriza|ilumina|t[eé]cnico de som|backline|equipamento de som|som e imagem)' then 'Som e Luz' end,
