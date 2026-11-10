@@ -1,0 +1,95 @@
+// Are&Be · Plataforma interna — arrumação do Zoho Mail de uma pessoa da equipa (pastas e etiquetas). Nunca apaga emails.
+// Chamado apenas pelo servidor (chave privada em app_secrets 'mail_draft_key'). Usa os tokens de zoho_mail_tokens (permissões v2).
+// POST { key, user_email, op, ... }
+//   op=folders                                   → lista as pastas (id, nome, caminho)
+//   op=labels                                    → lista as etiquetas
+//   op=create_folder { name, parent_id? }        → cria uma pasta (devolve o id; se já existir com o mesmo caminho, devolve essa)
+//   op=create_label { name, color? }              → cria uma etiqueta (se já existir com o mesmo nome, devolve essa)
+//   op=list { folder_id, start?, limit? }        → lista emails de uma pasta (id, assunto, remetente, data)
+//   op=move  { ids: [], to_folder_id }           → move emails para uma pasta
+//   op=label { ids: [], label_id }               → aplica uma etiqueta
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
+
+async function accessToken(t: any) {
+  if (t.access_token && t.access_expires && new Date(t.access_expires).getTime() > Date.now() + 60000) return t.access_token as string;
+  const { data: c } = await admin.from("zoho_config").select("mail_client_id,mail_client_secret").eq("id", 1).single();
+  const r = await fetch(`${t.accounts_server || "https://accounts.zoho.eu"}/oauth/v2/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "refresh_token", client_id: c!.mail_client_id, client_secret: c!.mail_client_secret, refresh_token: t.refresh_token }) });
+  const j = await r.json().catch(() => ({}));
+  if (!j.access_token) throw new Error("Zoho: " + JSON.stringify(j).slice(0, 200));
+  await admin.from("zoho_mail_tokens").update({ access_token: j.access_token, access_expires: new Date(Date.now() + (Number(j.expires_in) || 3600) * 1000).toISOString() }).eq("user_id", t.user_id);
+  return j.access_token as string;
+}
+
+Deno.serve(async (req) => {
+  let b: any = {}; try { b = await req.json(); } catch { /* vazio */ }
+  const { data: k } = await admin.from("app_secrets").select("value").eq("name", "mail_draft_key").maybeSingle();
+  if (!k?.value || b.key !== k.value) return json({ error: "no" }, 403);
+  try {
+    const { data: p } = await admin.from("profiles").select("id").ilike("email", String(b.user_email || "")).maybeSingle();
+    if (!p) return json({ error: "pessoa não encontrada" }, 404);
+    const { data: t } = await admin.from("zoho_mail_tokens").select("*").eq("user_id", p.id).maybeSingle();
+    if (!t?.refresh_token || !t.account_id) return json({ error: "Zoho Mail não ligado" }, 400);
+    if ((t.scopes_v || 1) < 2) return json({ error: "Falta voltar a ligar o Zoho com as permissões de arrumação." }, 400);
+    const access = await accessToken(t);
+    const api = `${t.api_domain || "https://mail.zoho.eu"}/api/accounts/${t.account_id}`;
+    const H = { Authorization: `Zoho-oauthtoken ${access}`, "Content-Type": "application/json" };
+    const call = async (method: string, path: string, body?: unknown) => {
+      const r = await fetch(api + path, { method, headers: H, body: body ? JSON.stringify(body) : undefined });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(`Zoho ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
+      return j?.data;
+    };
+    const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter((x: string) => /^\d+$/.test(x)).slice(0, 500);
+    switch (b.op) {
+      case "folders": {
+        const d = await call("GET", "/folders");
+        return json({ ok: true, data: (d || []).map((f: any) => ({ id: f.folderId, name: f.folderName, path: f.path, type: f.folderType, parent: f.parentFolderId || null })) });
+      }
+      case "labels": {
+        const d = await call("GET", "/labels");
+        return json({ ok: true, data: (d || []).map((l: any) => ({ id: l.labelId, name: l.displayName, color: l.color })) });
+      }
+      case "create_folder": {
+        const name = String(b.name || "").trim();
+        if (!name || name.length > 60) return json({ error: "nome inválido" }, 400);
+        const all = await call("GET", "/folders");
+        const parent = b.parent_id ? (all || []).find((f: any) => String(f.folderId) === String(b.parent_id)) : null;
+        const path = (parent ? parent.path : "") + "/" + name;
+        const ex = (all || []).find((f: any) => String(f.path).toLowerCase() === path.toLowerCase());
+        if (ex) return json({ ok: true, data: { id: ex.folderId, path: ex.path, existed: true } });
+        const d = await call("POST", "/folders", { folderName: name, ...(parent ? { parentFolderId: String(parent.folderId) } : {}) });
+        return json({ ok: true, data: { id: d?.folderId, path: d?.path || path, existed: false } });
+      }
+      case "create_label": {
+        const name = String(b.name || "").trim();
+        if (!name || name.length > 40) return json({ error: "nome inválido" }, 400);
+        const all = await call("GET", "/labels");
+        const ex = (all || []).find((l: any) => String(l.displayName).toLowerCase() === name.toLowerCase());
+        if (ex) return json({ ok: true, data: { id: ex.labelId, name: ex.displayName, existed: true } });
+        const color = /^#[0-9a-fA-F]{6}$/.test(String(b.color || "")) ? String(b.color) : "#FCCB00";
+        const d = await call("POST", "/labels", { displayName: name, color });
+        return json({ ok: true, data: { id: d?.labelId, name, existed: false } });
+      }
+      case "list": {
+        const q = new URLSearchParams({ folderId: String(b.folder_id || ""), start: String(Number(b.start) || 1), limit: String(Math.min(Number(b.limit) || 200, 200)) });
+        const d = await call("GET", `/messages/view?${q}`);
+        return json({ ok: true, data: (d || []).map((m: any) => ({ id: m.messageId, from: m.fromAddress, sender: m.sender, subject: m.subject, t: m.receivedTime, folder: m.folderId })) });
+      }
+      case "move": {
+        if (!ids.length || !/^\d+$/.test(String(b.to_folder_id || ""))) return json({ error: "faltam ids ou pasta" }, 400);
+        await call("PUT", "/updatemessage", { mode: "moveMessage", messageId: ids, destfolderId: String(b.to_folder_id) });
+        return json({ ok: true, moved: ids.length });
+      }
+      case "label": {
+        if (!ids.length || !/^\d+$/.test(String(b.label_id || ""))) return json({ error: "faltam ids ou etiqueta" }, 400);
+        await call("PUT", "/updatemessage", { mode: "applyLabel", messageId: ids, labelId: [String(b.label_id)] });
+        return json({ ok: true, labeled: ids.length });
+      }
+      default: return json({ error: "op desconhecida" }, 400);
+    }
+  } catch (e) { return json({ error: String((e as Error).message || e) }, 500); }
+});
