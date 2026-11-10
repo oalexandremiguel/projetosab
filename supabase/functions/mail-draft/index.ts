@@ -1,6 +1,6 @@
 // Are&Be · Plataforma interna — rascunho de resposta no Zoho Mail de uma pessoa da equipa (sem enviar)
 // Chamado apenas pelo servidor: a chave está na tabela privada app_secrets ('mail_draft_key'), sem acesso pelo browser. Usa os tokens de zoho_mail_tokens (ZohoMail.messages.CREATE).
-// POST { key, user_email, to, cc?, subject, html, in_reply_to?, ref_header?, replace_draft_id?, drafts_folder_id?, delete_only? } → cria o rascunho em "Rascunhos", na conversa certa
+// POST { key, user_email, to, cc?, subject, html, in_reply_to?, ref_header?, replace_draft_id?, drafts_folder_id?, delete_only?, update_draft_id? } → cria o rascunho em "Rascunhos", na conversa certa
 // replace_draft_id: apaga um rascunho anterior da mesma pessoa (só dentro da pasta Rascunhos), depois de criado o novo
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -34,7 +34,9 @@ Deno.serve(async (req) => {
     if (b.cc) msg.ccAddress = String(b.cc);
     if (b.in_reply_to) msg.inReplyTo = String(b.in_reply_to);
     if (b.ref_header) msg.refHeader = String(b.ref_header);
-    const r = await fetch(`${t.api_domain || "https://mail.zoho.eu"}/api/accounts/${t.account_id}/messages`, { method: "POST", headers: { Authorization: `Zoho-oauthtoken ${access}`, "Content-Type": "application/json" }, body: JSON.stringify(msg) });
+    // update_draft_id: tenta gravar por cima do rascunho existente (sem criar outro)
+    const url = `${t.api_domain || "https://mail.zoho.eu"}/api/accounts/${t.account_id}/messages` + (b.update_draft_id ? `/${encodeURIComponent(String(b.update_draft_id))}` : "");
+    const r = await fetch(url, { method: b.update_draft_id ? "PUT" : "POST", headers: { Authorization: `Zoho-oauthtoken ${access}`, "Content-Type": "application/json" }, body: JSON.stringify(msg) });
     rj = await r.json().catch(() => ({}));
     if (!r.ok) return json({ error: `Zoho ${r.status}: ${JSON.stringify(rj).slice(0, 300)}` }, 400);
     }
