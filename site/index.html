@@ -1044,7 +1044,7 @@ const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persi
 
 let me = null, booted = false, lastLoad = 0, signingUp = false;
 const UI_KEY = 'areandbe-interno-ui';
-const UI_SAVED = ['teamTab','impPer','tkF','budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
+const UI_SAVED = ['teamTab','impPer','tkF','budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','taskKind','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
@@ -1052,7 +1052,7 @@ const state = {
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
   email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[], service_sheets:[], project_ticket_sales:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
-  ui:{ budView:'lado', crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
+  ui:{ budView:'lado', crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', taskKind:'dia', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
 try{ const s = JSON.parse(localStorage.getItem(UI_KEY)||'{}'); UI_SAVED.forEach(k => { if(typeof s[k]==='string') state.ui[k] = s[k]; }); }catch(e){}
 // secções que abrem e fecham (ex.: "Restantes tarefas" n'O meu dia): o estado fica guardado
@@ -1655,12 +1655,15 @@ function updateNav(page){
 }
 
 /* ---------- componentes ---------- */
+// tarefas recorrentes: as da cadência semanal (criadas automaticamente todas as semanas)
+const isRecurTask = t => /^Cadência\s*·/.test(t?.title || '');
+const recurTitle = t => String(t.title || '').replace(/^Cadência\s*·\s*/, '');
 function taskRow(t, opt={}){
   const p = project(t.project_id); const done = t.status === 'feito';
   return `<div class="row ${done?'done':''}">
     <input type="checkbox" class="check" data-act="toggle-task" data-id="${t.id}" ${done?'checked':''} aria-label="Concluir">
     <span class="prio ${t.priority}" title="Prioridade ${esc(label(PRIORITY,t.priority))}"></span>
-    <div class="t"><button class="link" data-act="edit-task" data-id="${t.id}">${esc(t.title)}</button>
+    <div class="t"><button class="link" data-act="edit-task" data-id="${t.id}">${esc(opt.short ? recurTitle(t) : t.title)}</button>
       <div class="s">${opt.project!==false && p?`<a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a>`:''}${opt.project!==false && !p?'<span>Sem projeto</span>':''}${t.status==='em_curso'?'<span class="chip info">Em curso</span>':''}${t.assign_all?'<span class="chip">Todos</span>':''}</div></div>
     ${taskCounter(t)}
     ${dueChip(t.due_date, done)}
@@ -1818,7 +1821,11 @@ function callBox(){
 function viewHoje(){
   const t = todayISO(), wk = addDays(t,7), h = new Date().getHours();
   const greet = h < 5 ? 'Boa noite' : h < 13 ? 'Bom dia' : h < 20 ? 'Boa tarde' : 'Boa noite';
-  const mine = state.tasks.filter(x => isMine(x) && x.status !== 'feito');
+  const mineAll = state.tasks.filter(x => isMine(x) && x.status !== 'feito');
+  const mine = mineAll.filter(x => !isRecurTask(x));
+  // recorrentes (cadência): só as desta semana e as que ficaram por fechar
+  const recNow = mineAll.filter(x => isRecurTask(x) && (!x.due_date || x.due_date <= addDays(weekStart(t), 6))).sort((a,b) => (a.due_date||'9').localeCompare(b.due_date||'9'));
+  const recLate = recNow.filter(x => x.due_date && x.due_date < weekStart(t));
   const late = mine.filter(x => x.due_date && x.due_date < t);
   const today = mine.filter(x => x.due_date === t);
   const soon = mine.filter(x => x.due_date > t && x.due_date <= wk);
@@ -1893,6 +1900,10 @@ function viewHoje(){
         ${soon.length?`<div class="sec-title">Próximos 7 dias</div>${rowsOrEmpty(soon, mineRow,'')}`:''}
         ${later.length?`<div class="sec-title">Mais tarde / sem data</div>${rowsOrEmpty(later.slice(0,8), mineRow,'')}${later.length > 8 ? `<a class="link u" href="#/tarefas" style="font-size:13px">Ver as outras ${later.length - 8} em Tarefas</a>` : ''}`:''}
       </details>` : ''}
+    </div>
+    <div class="card"><h3>${icon('refresh')}Recorrentes desta semana<button class="btn sm ghost" data-act="tasks-rec">Ver todas</button></h3>
+      ${recLate.length?`<div class="sec-title bad">Semanas anteriores · ${recLate.length}</div>${rowsOrEmpty(recLate, x => taskRow(x, { short: true, project: false, assignee: !!x.assign_all }),'')}`:''}
+      ${rowsOrEmpty(recNow.filter(x => !recLate.includes(x)), x => taskRow(x, { short: true, project: false, assignee: !!x.assign_all }), 'Cadência desta semana em dia.')}
     </div>
     <div class="card"><h3>${icon('cal')}Próximos eventos <span class="faint" style="font-weight:500">· 3 semanas</span></h3>
       ${rowsOrEmpty(events, p => {
@@ -2186,9 +2197,24 @@ function viewTarefas(){
   if(ui.taskWho === 'minhas') list = list.filter(isMine);
   else if(ui.taskWho !== 'todas') list = list.filter(t => t.assign_all || t.assignee_id === ui.taskWho);
   if(ui.taskProj) list = list.filter(t => (ui.taskProj === 'none' ? !t.project_id : t.project_id === ui.taskProj));
+  const rec = list.filter(isRecurTask), recOpen = rec.filter(t => t.status !== 'feito');
+  list = list.filter(t => !isRecurTask(t));
+  const dayOpen = list.filter(t => t.status !== 'feito').length;
+  const kind = ui.taskKind === 'rec' ? 'rec' : 'dia';
 
   let body;
-  if(ui.taskView === 'projeto'){
+  if(kind === 'rec'){
+    // por semana: semanas anteriores ainda por fechar, esta semana e as seguintes; as feitas ficam no fim
+    const ws = weekStart(), byW = new Map();
+    recOpen.forEach(t => { const k = t.due_date ? weekStart(t.due_date) : 'sem'; if(!byW.has(k)) byW.set(k, []); byW.get(k).push(t); });
+    const keys = [...byW.keys()].sort();
+    const wLabel = k => k === 'sem' ? 'Sem data' : k === ws ? `Esta semana · ${fmtShort(k)} a ${fmtShort(addDays(k, 6))}` : k === addDays(ws, 7) ? `Próxima semana · ${fmtShort(k)} a ${fmtShort(addDays(k, 6))}` : k < ws ? `Semana de ${fmtShort(k)} · por fechar` : `Semana de ${fmtShort(k)}`;
+    const doneRec = rec.filter(t => t.status === 'feito').sort((a, b) => (b.completed_at || '').localeCompare(a.completed_at || '')).slice(0, 15);
+    body = `<div class="groups">${keys.length ? keys.map(k => { const ts = byW.get(k).sort((a, b) => (a.due_date || '9').localeCompare(b.due_date || '9') || (a.priority === 'alta' ? -1 : 1));
+        return `<div class="card"><div class="gtitle"><strong style="font-family:var(--display)">${esc(wLabel(k))}</strong><span class="faint">${ts.length} por fazer</span>${k !== 'sem' && k < ws ? '<span class="chip danger">Atrasada</span>' : ''}</div>
+          ${rowsOrEmpty(ts, t => taskRow(t, { short: true, project: false }), '')}</div>`; }).join('') : '<div class="card"><div class="empty">Tudo feito nas tarefas recorrentes.</div></div>'}
+      ${doneRec.length ? `<details class="card hoje-mais"><summary>Últimas recorrentes concluídas · ${doneRec.length}</summary>${rowsOrEmpty(doneRec, t => taskRow(t, { short: true, project: false }), '')}</details>` : ''}</div>`;
+  } else if(ui.taskView === 'projeto'){
     const groups = new Map();
     list.forEach(t => { const k = t.project_id || 'none'; if(!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
     const keys = [...groups.keys()].sort((a,b) => {
@@ -2224,10 +2250,11 @@ function viewTarefas(){
     }).join('')}</div>`;
   }
   return `
-  <div class="top"><div><h1>Tarefas</h1><div class="sub">${ui.taskView==='projeto'?'Agrupadas por projeto.':'Arrasta os cartões entre colunas.'}</div></div><span class="sp"></span>${dupBtn('tarefas')}
+  <div class="top"><div><h1>Tarefas</h1><div class="sub">${kind==='rec'?'A cadência comercial de cada semana: reunião, prospeção, envios, publicações e números. Criadas automaticamente todas as semanas.':ui.taskView==='projeto'?'Agrupadas por projeto.':'Arrasta os cartões entre colunas.'}</div></div><span class="sp"></span>${dupBtn('tarefas')}
     <button class="btn primary" data-act="new-task">${icon('plus')}Nova tarefa</button></div>
   <div class="bar">
-    ${seg('taskView', [['quadro',`${icon('board')} Quadro`],['projeto',`${icon('list')} Por projeto`]])}
+    ${seg('taskKind', [['dia', `Do dia a dia · ${dayOpen}`], ['rec', `Recorrentes · ${recOpen.length}`]])}
+    ${kind === 'dia' ? seg('taskView', [['quadro',`${icon('board')} Quadro`],['projeto',`${icon('list')} Por projeto`]]) : ''}
     ${seg('taskWho', [['minhas','As minhas'],['todas','Todas'], ...activePeople().filter(p=>p.id!==me.id).map(p=>[p.id, esc(firstName(p.full_name)||p.email)])])}
     <select class="plain" data-uisel="taskProj" aria-label="Filtrar por projeto"><option value="">Todos os projetos</option><option value="none" ${ui.taskProj==='none'?'selected':''}>Sem projeto</option>
       ${state.projects.filter(p=>p.status!=='cancelado').map(p=>`<option value="${p.id}" ${ui.taskProj===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
@@ -12453,6 +12480,7 @@ document.addEventListener('scroll', e => {
   const b = btns[i], bar = b?.parentElement; if(b && bar){ if(b.offsetLeft - bar.offsetLeft < bar.scrollLeft) bar.scrollLeft = b.offsetLeft - bar.offsetLeft - 8; else if(b.offsetLeft - bar.offsetLeft + b.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = b.offsetLeft - bar.offsetLeft + b.offsetWidth - bar.clientWidth + 8; }
 }, { capture: true, passive: true });
 const ACTIONS = {
+  'tasks-rec': () => { state.ui.taskKind = 'rec'; persistUI(); if(location.hash === '#/tarefas') render(); else location.hash = '#/tarefas'; },
   logout: () => sb.auth.signOut(),
   refresh: () => act(async () => { await loadAll(); render(); loadUnread(); }, 'Atualizado.'),
   notif: () => notifDialog(),
