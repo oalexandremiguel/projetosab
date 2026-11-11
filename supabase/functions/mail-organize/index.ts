@@ -4,6 +4,7 @@
 //   op=folders                                   → lista as pastas (id, nome, caminho)
 //   op=labels                                    → lista as etiquetas
 //   op=create_folder { name, parent_id? }        → cria uma pasta (devolve o id; se já existir com o mesmo caminho, devolve essa)
+//   op=rename_folder { folder_id, name }        → muda o nome de uma pasta
 //   op=create_label { name, color? }              → cria uma etiqueta (se já existir com o mesmo nome, devolve essa)
 //   op=list { folder_id, start?, limit? }        → lista emails de uma pasta (id, assunto, remetente, data)
 //   op=content { folder_id, id, max? }          → texto de um email (sem HTML), para ler antes de arrumar
@@ -64,6 +65,12 @@ Deno.serve(async (req) => {
         if (ex) return json({ ok: true, data: { id: ex.folderId, path: ex.path, existed: true } });
         const d = await call("POST", "/folders", { folderName: name, ...(parent ? { parentFolderId: String(parent.folderId) } : {}) });
         return json({ ok: true, data: { id: d?.folderId, path: d?.path || path, existed: false } });
+      }
+      case "rename_folder": {
+        const name = String(b.name || "").trim();
+        if (!name || name.length > 60 || !/^\d+$/.test(String(b.folder_id || ""))) return json({ error: "faltam pasta ou nome" }, 400);
+        await call("PUT", `/folders/${b.folder_id}`, { mode: "rename", folderName: name });
+        return json({ ok: true, data: { id: String(b.folder_id), name } });
       }
       case "create_label": {
         const name = String(b.name || "").trim();
