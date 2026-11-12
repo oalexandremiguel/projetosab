@@ -179,7 +179,8 @@ body.is-cp{background:#08080a}
 .cp-stamp{position:absolute;left:-26px;bottom:42px;background:var(--y);color:var(--ink);font-family:var(--display);font-weight:800;font-size:15px;padding:12px 20px;border-radius:12px;transform:rotate(-6deg);box-shadow:0 14px 30px rgba(0,0,0,.45)}
 @keyframes cpIn{from{opacity:0;transform:scale(.94) rotate(2deg)}to{opacity:1;transform:none}}
 .cp-band{background:var(--y);color:var(--ink);padding:16px 0;transform:rotate(-1.5deg);margin:10px -20px 40px;overflow:hidden}
-.cp-track{display:flex;width:max-content;animation:cpMarq 38s linear infinite}
+.cp-track{display:flex;width:max-content;animation:cpMarq var(--dur,38s) linear infinite;will-change:transform;backface-visibility:hidden}
+.cp-grp{display:flex;flex:none}
 .cp-track span{font-family:var(--display);font-weight:800;font-size:22px;letter-spacing:-.02em;padding:0 26px;white-space:nowrap}
 @keyframes cpMarq{to{transform:translateX(-50%)}}
 .cp-sec{padding:64px 0}
@@ -275,7 +276,7 @@ body.is-cp{background:#08080a}
 @media (prefers-reduced-motion:reduce){.cp-title>span>span,.cp-hphoto,.cp-track,.cp-live i{animation:none!important}}
 @media print{
   .cp-bar{position:static;background:none}.cp-title>span>span,.cp-hphoto,.cp-track{animation:none!important}
-  .cp-band{transform:none;margin:0 0 6mm}.cp-track{flex-wrap:wrap;width:auto}.cp-track span:nth-child(n+9){display:none}
+  .cp-band{transform:none;margin:0 0 6mm}.cp-track{flex-wrap:wrap;width:auto}.cp-grp{flex-wrap:wrap}.cp-grp+.cp-grp{display:none}.cp-grp span:nth-child(n+9){display:none}
   .cp-sec{padding:7mm 0;break-inside:avoid}.cp-hero{padding:4mm 0 8mm}.cp-title{font-size:72px}.cp-hphoto{aspect-ratio:4/4.4}
   .cp-strip{display:none}.cp-end{padding:12mm 0;break-inside:avoid}.cp-end h2{font-size:54px}.cp-in{padding:0 12mm}
   .wrap{padding:0}
@@ -764,7 +765,7 @@ function campaignHTML(d){
       </div>
       ${cover ? `<figure class="cp-hphoto"><img src="${esc(img(cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${(d.tags || [])[0] ? `<span class="cp-stamp">${esc(d.tags[0])}</span>` : ''}</figure>` : ''}
     </div></section>
-    ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1, 2, 3].map(() => band.map(t => `<span>${esc(t)}</span>`).join('')).join('')}</div></div>` : ''}
+    ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1].map(() => `<div class="cp-grp">${band.map(t => `<span>${esc(t)}</span>`).join('')}</div>`).join('')}</div></div>` : ''}
     ${vidsHTML}${stripHTML(by('video'))}
     ${d.bio && introVid ? `<section class="cp-sec" id="video"><div class="cp-in cp-introvid"><div class="cp-intro">${String(d.bio).split(/\n{2,}/).map((p, k) => pLink(p, k === 0 ? 'cp-quote' : '')).join('')}</div>
       <div><button type="button" class="cp-video${/[/]shorts[/]/.test(introVid.url) ? ' vert' : ''}" data-yt="${esc(ytId(introVid.url))}" aria-label="Ver o vídeo${vtitle(introVid) ? ': ' + esc(vtitle(introVid)) : ''}"><img src="https://i.ytimg.com/vi/${esc(ytId(introVid.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(introVid.url))}/hqdefault.jpg'" alt="" loading="eager"><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
@@ -839,7 +840,7 @@ function talentHTML(d){
       </div>
       ${cover ? `<figure class="cp-hphoto"><img src="${esc(img(cover))}" alt="${esc(d.name)}"${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${stamp ? `<span class="cp-stamp">${esc(stamp)}</span>` : ''}</figure>` : ''}
     </div></section>
-    ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1, 2, 3].map(() => band.map(t => `<span>${esc(t)}</span>`).join('')).join('')}</div></div>` : ''}
+    ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1].map(() => `<div class="cp-grp">${band.map(t => `<span>${esc(t)}</span>`).join('')}</div>`).join('')}</div></div>` : ''}
     ${big.length ? `<section class="cp-sec" id="numeros"><div class="cp-in"><h2 class="cp-h">${esc(first)} em números</h2><div class="cp-big">${big.slice(0, 5).map(b => `<div><b data-count="${b.v}">${esc(compact(b.v))}</b><span>${esc(b.l)}${b.dl ? ` <i>${esc(b.dl)}</i>` : ''}</span></div>`).join('')}</div></div></section>` : ''}${stripHTML(by('numeros'))}
     ${d.bio ? `<section class="cp-sec"><div class="cp-in ${aboutPhoto ? 'cp-person' : ''}">${aboutPhoto ? `<figure><img src="${esc(img(aboutPhoto))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}<div class="cp-intro"><h2 class="cp-h">Quem é ${esc(who)}</h2>${para(d.bio)}
       ${d.audience ? `<div class="cp-aud"><b>Quem ${isCr ? 'segue' : 'ouve'}</b>${esc(d.audience)}</div>` : ''}</div></div></section>` : ''}${PP.manual ? stripHTML(by('sobre').slice(d.bio ? 1 : 0)) : ''}
@@ -1266,7 +1267,20 @@ function render(d){
   app.innerHTML = talentHTML(d);
   afterRender();
 }
+// barra amarela: um grupo de itens sempre mais largo do que a barra, repetido 2 vezes (loop sem vazios),
+// e velocidade constante; evita faixas gigantes que alguns browsers (Safari) deixam de desenhar
+function fitBands(){
+  document.querySelectorAll('.cp-band').forEach(band => { const tr = band.querySelector('.cp-track'); if(!tr) return;
+    const grps = tr.querySelectorAll('.cp-grp'); if(grps.length < 2) return;
+    const g = grps[0], base = band.__base || (band.__base = [...g.children].map(c => c.textContent));
+    g.innerHTML = base.map(t => `<span>${esc(t)}</span>`).join('');
+    for(let i = 0; g.scrollWidth < band.offsetWidth + 40 && i < 20; i++) g.insertAdjacentHTML('beforeend', base.map(t => `<span>${esc(t)}</span>`).join(''));
+    grps[1].innerHTML = g.innerHTML;
+    tr.style.setProperty('--dur', Math.max(12, Math.round(g.scrollWidth / 110)) + 's'); });
+}
 function afterRender(){
+  fitBands(); document.fonts?.ready?.then(fitBands);
+  if(!window.__bandRs){ window.__bandRs = true; let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(fitBands, 200); }); }
   document.querySelectorAll('[data-yt]').forEach(b => b.addEventListener('click', () => { b.outerHTML = `<div class="${b.className}"><iframe src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?autoplay=1&rel=0&playsinline=1" title="Vídeo" allow="autoplay; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`; }));
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const nums = [...document.querySelectorAll('[data-count]')];
