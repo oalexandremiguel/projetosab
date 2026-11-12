@@ -601,6 +601,16 @@ const secKey = (x, k) => { const t = String((x && x.title) || '').toLowerCase().
 // blocos de texto próprios da página (não aparecem como secção): {fecho} = título e texto do bloco final; {marcas} = título do bloco de marcas
 const SEC_META = ['fecho', 'marcas', 'opcoes'];
 const metaSec = (d, ty) => (d.sections || []).find(x => x && x.type === ty) || null;
+// cartão em destaque (amarelo) nas opções: sem bloco {opcoes}, o último com o selo "A mais completa";
+// com bloco {opcoes}, só se o bloco disser "- destaque — 2" (número ou nome do cartão) e, se quiserem, "- selo — texto"
+function optTop(d, fm, venue){
+  const op = metaSec(d, 'opcoes');
+  if(!op) return venue || fm.length < 2 ? { k: -1, flag: '' } : { k: fm.length - 1, flag: 'A mais completa' };
+  const c = Object.fromEntries((op.items || []).map(i => [String(i.t || '').toLowerCase().trim(), String(i.d || '').trim()]));
+  const dst = c.destaque || '', nn = parseInt(dst, 10);
+  const k = !dst ? -1 : nn >= 1 && nn <= fm.length ? nn - 1 : fm.findIndex(f => String(f.name || '').toLowerCase().includes(dst.toLowerCase()));
+  return { k, flag: k >= 0 ? (c.selo || '') : '' };
+}
 function photoPlan(d){
   const ph = (d.media || []).filter(m => m.kind === 'foto');
   const cover = d.cover_path || ph[0]?.path;
@@ -750,8 +760,9 @@ function campaignHTML(d){
       ${ytAll.map((v, k) => `${k ? `<h3 class="cp-vh">${esc(vtitle(v) || 'Mais um vídeo')}</h3>` : ''}<button type="button" class="cp-video${/[/]shorts[/]/.test(v.url) ? ' vert' : ''}" data-yt="${esc(ytId(v.url))}" aria-label="Ver o vídeo${vtitle(v) ? ': ' + esc(vtitle(v)) : ''}"><img src="https://i.ytimg.com/vi/${esc(ytId(v.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(v.url))}/hqdefault.jpg'" alt="" loading="${k ? 'lazy' : 'eager'}"><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
       <p style="text-align:center;margin:12px 0 0;font-size:14px"><a href="${esc(v.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.8">Não abre? Ver no YouTube ↗</a></p>`).join('')}
       ${vids.filter(v => !ytAll.includes(v) && v !== soc0).length ? `<div class="cp-acts" style="margin-top:18px">${vids.filter(v => !ytAll.includes(v) && v !== soc0).map(v => `<a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(vtitle(v) || 'Ver o vídeo')}</a>`).join('')}</div>` : ''}</div></section>` : '';
+  const OT = optTop(d, fm, venue);
   const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${opSec && opSec.title ? esc(opSec.title) : d.kind === 'servico' ? 'Formatos' : venue ? 'Como trabalhamos' : fm.length === 1 ? 'O que inclui' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>${opSec && opSec.text ? `<div class="cp-sub"><p>${esc(opSec.text)}</p></div>` : ''}
-      <div class="cp-opts">${fm.map((f, k) => `<article class="${!venue && !opSec && k === fm.length - 1 && fm.length > 1 ? 'top' : ''}">${!venue && !opSec && k === fm.length - 1 && fm.length > 1 ? '<span class="cp-flag">A mais completa</span>' : ''}<h3>${esc(f.name)}</h3>
+      <div class="cp-opts">${fm.map((f, k) => `<article class="${OT.k === k ? 'top' : ''}">${OT.k === k && OT.flag ? `<span class="cp-flag">${esc(OT.flag)}</span>` : ''}<h3>${esc(f.name)}</h3>
         <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${priceTag(d, f)}</article>`).join('')}</div>
       ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}${legalHTML(d)}</div></section>` : '';
   return `<div class="cp cp-camp">
@@ -892,7 +903,7 @@ function printHTML(d){
   const bm = new Map(); (d.works || []).forEach(w => w.brand && bm.set(w.brand.toLowerCase(), w.brand)); stats.forEach(s => s.brand && bm.set(s.brand.toLowerCase(), bm.get(s.brand.toLowerCase()) || s.brand));
   const brands = [...bm.values()];
   // formatos / opções
-  const fmH = fm.length ? `<div class="pk-grid">${fm.map((f, k) => { const top = isCp ? k === fm.length - 1 && fm.length > 1 : k === 0 && fm.length > 1;
+  const fmH = fm.length ? `<div class="pk-grid">${fm.map((f, k) => { const top = isCp ? optTop(d, fm, false).k === k : k === 0 && fm.length > 1;
     const items = [f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean);
     return `<div class="pk-card${top ? ' top' : ''}"><h3>${esc(f.name)}</h3>${items.length ? `<ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="pk-tag"><small>Valor</small>${eurf(f.price)}</div>` : f.note ? `<div class="pk-tag"><small>Valor</small>${esc(f.note)}</div>` : '') : ''}</div>`; }).join('')}</div>${d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : ''}${hasPrices(d) ? `<p class="pk-legal">${IVA_TXT}</p>` : ''}` : (d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : '');
   // secções das campanhas
