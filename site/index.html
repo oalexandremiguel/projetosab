@@ -11379,6 +11379,7 @@ function viewCatItem(id){
       <button class="btn" data-act="cat-status" data-id="${it.id}">${it.status === 'ativo' ? 'Passar a inativo' : 'Reativar'}</button>
       <button class="btn" data-act="cat-edit" data-id="${it.id}">${icon('edit')}Editar</button>
       <button class="btn" data-act="cat-dup" data-id="${it.id}" title="Criar uma cópia desta ficha">${icon('copy')}Duplicar</button>
+      ${['campanha', 'projeto', 'servico'].includes(it.kind) ? `<button class="btn" data-act="cat-import-kit" data-id="${it.id}" title="Trazer fotografias, marcas e números de um media kit do catálogo">${icon('download')}Importar do media kit</button>` : ''}
       <button class="icon-btn danger" data-act="cat-del" data-id="${it.id}" title="Apagar (pode ser recuperada)">${icon('trash')}</button>
       ${canUpload ? `<button class="btn" data-act="cat-uplink" data-id="${it.id}">${icon('users')}Link para ${isCr ? 'o criador' : 'o artista'}</button>` : ''}
       <button class="btn primary" data-act="cat-share" data-id="${it.id}">${icon('send')}${isCr ? 'Partilhar media kit' : 'Partilhar ficha'}</button></div>
@@ -11424,7 +11425,7 @@ function viewCatItem(id){
 }
 
 function catPhotosCard(it, photos){
-  const head = `<h3>${icon('folder')}Fotografias <span class="faint" style="font-weight:500">${photos.length}</span><label class="btn sm" style="margin-left:auto;cursor:pointer">${icon('plus')}Carregar<input type="file" accept="image/*" multiple hidden data-catphotos="${it.id}"></label></h3>`;
+  const head = `<h3>${icon('folder')}Fotografias <span class="faint" style="font-weight:500">${photos.length}</span>${['campanha', 'projeto', 'servico'].includes(it.kind) ? `<button class="btn sm ghost" data-act="cat-import-kit" data-id="${it.id}" style="margin-left:auto">${icon('download')}Do media kit</button>` : ''}<label class="btn sm" style="${['campanha', 'projeto', 'servico'].includes(it.kind) ? '' : 'margin-left:auto;'}cursor:pointer">${icon('plus')}Carregar<input type="file" accept="image/*" multiple hidden data-catphotos="${it.id}"></label></h3>`;
   if(!photos.length) return `<div class="card">${head}<div class="empty">Ainda sem fotografias aprovadas.</div></div>`;
   const secs = catPhotoSecs(it), ids = new Set(secs.map(x => x[0]));
   const cover = catCoverOf(it, photos);
@@ -11685,6 +11686,93 @@ async function catPhotosUpload(itemId, files){
   render();
 }
 
+/* ---------- campanhas: importar do media kit de um criador ou artista (sem voltar a carregar o mesmo) ----------
+   As fotografias são as mesmas do media kit (mesmo ficheiro, não se duplica nada no armazenamento);
+   na campanha podem depois mudar a ordem, a secção, esconder ou retirar, sem mexer no media kit. */
+const catKitPhotos = id => catMedia(id).filter(m => m.kind === 'foto' && m.status === 'aprovada' && !m.hidden && m.file_path).sort((a, b) => num(a.position) - num(b.position));
+function catKitNumbers(src){
+  const items = [], socials = (src.socials || []).filter(x => num(x.followers) > 0), fol = socials.reduce((a, x) => a + num(x.followers), 0);
+  const netsTxt = socials.map(x => NETS[x.network] || x.network);
+  if(fol) items.push({ t: '+' + compact(fol), d: netsTxt.length > 1 ? `pessoas na comunidade entre ${netsTxt.slice(0, -1).join(', ')} e ${netsTxt.slice(-1)}` : `seguidores no ${netsTxt[0]}` });
+  for(const ins of (src.insights || [])){ const net = NETS[ins.network] || ins.network, per = ins.period ? ` (${ins.period})` : '';
+    (ins.metrics || []).slice(0, 2).forEach(m => items.push({ t: compact(m.value), d: `${String(m.label || '').toLowerCase()} no ${net}${per}${m.delta ? ` · ${m.delta}` : ''}` }));
+    (ins.groups || []).forEach(g => { const top = [...(g.rows || [])].sort((a, b) => num(b.pct) - num(a.pct))[0]; if(!top) return;
+      const pct = String(Math.round(num(top.pct))) + '%';
+      if(/et[áa]ria|idade/i.test(g.title)) items.push({ t: pct, d: `do público do ${net} tem ${String(top.label).toLowerCase()}` });
+      else if(/g[ée]nero/i.test(g.title)) items.push({ t: pct, d: `do público do ${net}: ${String(top.label).toLowerCase()}` }); }); }
+  return items.slice(0, 5);
+}
+function catImportKit(it){
+  const srcs = state.catalog_items.filter(x => ['criador', 'artista'].includes(x.kind) && x.status !== 'apagado' && !x.deleted_at && x.id !== it.id)
+    .sort((a, b) => (a.status === 'ativo' ? 0 : 1) - (b.status === 'ativo' ? 0 : 1) || String(a.name).localeCompare(String(b.name), 'pt'));
+  if(!srcs.length) return toast('Ainda não há media kits de criadores ou artistas no catálogo.', 'error');
+  const guess = srcs.find(x => norm(`${it.name} ${it.tagline || ''}`).includes(norm(x.name))) || srcs[0];
+  const has = new Set(catMedia(it.id).filter(m => m.kind === 'foto').map(m => m.file_path));
+  const plan = v => { const src = byId('catalog_items', v.src); if(!src) return null;
+    const photos = catKitPhotos(src.id), fresh = photos.filter(p => !has.has(p.file_path));
+    const brands = new Set((it.works || []).map(w => norm(w.brand))), newWorks = (src.works || []).filter(w => w.brand && !brands.has(norm(w.brand)));
+    const nums = catKitNumbers(src), secs = it.sections || [];
+    const numIx = secs.findIndex(x => x.type === 'numeros' && norm(x.title).includes(norm(src.name)));
+    const hasBio = secs.some(x => !x.type && norm(x.title).includes(norm(src.name)));
+    return { src, photos, fresh, newWorks, nums, numIx, hasBio };
+  };
+  const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+  // escolha das fotografias: miniaturas com visto; por defeito, as que estão em destaque no media kit
+  let formRef = null, gridSrc = null;
+  const gridHTML = P => { if(!P.photos.length) return '<div class="faint" style="font-size:12.5px">Este media kit ainda não tem fotografias aprovadas.</div>';
+    const feat = P.fresh.filter(p => p.featured), pre = new Set((feat.length ? feat : P.fresh.slice(0, 8)).map(p => p.id));
+    return `<div style="display:flex;align-items:center;gap:8px;margin:2px 0 8px;font-size:12.5px"><b>Fotografias a trazer</b><span class="faint">${P.photos.length} no media kit · marcadas: as que estão em destaque</span><span style="margin-left:auto"></span><button type="button" class="btn sm ghost" data-kitall="1">Todas</button><button type="button" class="btn sm ghost" data-kitall="0">Nenhuma</button></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:8px;max-height:300px;overflow:auto;padding:2px">${P.photos.map(p => { const on = has.has(p.file_path);
+        return `<label style="position:relative;display:block;cursor:${on ? 'default' : 'pointer'};opacity:${on ? .45 : 1}" title="${on ? 'Já está nesta página' : esc(p.caption || '')}"><img src="${esc(catImg(p.file_path))}" alt="" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block"><input type="checkbox" data-kitph="${p.id}"${pre.has(p.id) ? ' checked' : ''}${on ? ' disabled' : ''} style="position:absolute;top:6px;left:6px;width:18px;height:18px">${on ? '<span style="position:absolute;bottom:4px;left:4px;font-size:10.5px;background:rgba(0,0,0,.7);color:#fff;border-radius:6px;padding:1px 6px">Já está</span>' : ''}</label>`; }).join('')}</div>`; };
+  openForm({
+    title: `Importar do media kit · ${it.name}`, submitLabel: 'Importar',
+    intro: 'Traz para esta página o que já está no media kit, sem voltar a carregar nada. Na página podem depois mudar a ordem, escolher a secção de cada foto ou retirá-las; o media kit não muda.',
+    values: { src: guess.id, photos: true, cover: !it.cover_path, works: true, nums: guess.kind === 'criador', bio: false },
+    fields: [
+      { name:'src', label:'Media kit', type:'select', options: srcs.map(x => [x.id, `${x.name}${x.kind === 'artista' ? ' · artista' : ''}${x.status !== 'ativo' ? ' (inativo)' : ''}`]) },
+      { name:'photos', label:'Fotografias (escolham em baixo)', type:'checkbox' },
+      { name:'cover', label:'Usar a foto principal do media kit como foto principal desta página', type:'checkbox' },
+      { name:'works', label:'Marcas e trabalhos', type:'checkbox' },
+      { name:'nums', label:'Bloco de números (seguidores, alcance, público)', type:'checkbox' },
+      { name:'bio', label:'Bloco de apresentação (“Quem é”)', type:'checkbox' },
+    ],
+    calc: v => { const P = plan(v); if(!P) return '';
+      const L = [];
+      if(v.photos && P.photos.length && !P.fresh.length) L.push('As fotografias do media kit já estão todas nesta página.');
+      if(v.cover) L.push(P.src.cover_path ? 'Foto principal: a do media kit' : 'O media kit não tem foto principal');
+      if(v.works) L.push(P.newWorks.length ? `${pl(P.newWorks.length, 'marca nova', 'marcas novas')}: ${P.newWorks.slice(0, 6).map(w => esc(w.brand)).join(', ')}${P.newWorks.length > 6 ? '…' : ''}` : 'As marcas do media kit já estão todas nesta página.');
+      if(v.nums) L.push(P.nums.length ? `Bloco “${esc(P.src.name)} em números” ${P.numIx >= 0 ? 'atualizado' : 'novo'}: ${P.nums.map(x => esc(x.t)).join(' · ')}` : 'O media kit ainda não tem seguidores nem estatísticas.');
+      if(v.bio) L.push(P.hasBio ? `Já existe um bloco sobre ${esc(P.src.name)} (fica como está).` : P.src.bio ? `Bloco “Quem é: ${esc(P.src.name)}” novo` : 'O media kit não tem apresentação.');
+      return L.length ? `<div class="note" style="margin-top:4px">${L.map(x => `<div>· ${x}</div>`).join('')}</div>` : ''; },
+    onChange: (form, v) => { formRef = form;
+      let box = form.querySelector('[data-kitgrid]');
+      if(!box){ form.querySelector('.fields').insertAdjacentHTML('beforeend', '<div data-kitgrid style="width:100%;grid-column:1/-1;flex-basis:100%"></div>'); box = form.querySelector('[data-kitgrid]');
+        box.addEventListener('click', e => { const b = e.target.closest('[data-kitall]'); if(b) box.querySelectorAll('[data-kitph]:not(:disabled)').forEach(c => { c.checked = b.dataset.kitall === '1'; }); }); }
+      if(gridSrc !== v.src){ gridSrc = v.src; const P = plan(v); box.innerHTML = P ? gridHTML(P) : ''; }
+      box.hidden = !v.photos; },
+    onSubmit: async v => {
+      const P = plan(v); if(!P) throw new Error('Escolham um media kit.');
+      const cur = await catFresh(it.id), patch = {};
+      const pick = new Set([...(formRef?.querySelectorAll('[data-kitph]:checked') || [])].map(c => c.dataset.kitph)), chosen = P.fresh.filter(p => pick.has(p.id));
+      if(v.photos && chosen.length){ let pos = catNextPos(it.id), now = new Date().toISOString();
+        const rows = chosen.map(p => ({ item_id: it.id, kind: 'foto', file_path: p.file_path, file_name: p.file_name, mime: p.mime, size: p.size, caption: p.caption || null, source: 'interno', status: 'aprovada', position: pos++, reviewed_by: me.id, reviewed_at: now }));
+        const { data, error } = await sb.from('catalog_media').insert(rows).select(); if(error) throw error; state.catalog_media.push(...data); }
+      if(v.cover && P.src.cover_path){ patch.cover_path = P.src.cover_path; if(P.src.hero_pos && !cur.hero_pos) patch.hero_pos = P.src.hero_pos; }
+      if(v.works){ const b = new Set((cur.works || []).map(w => norm(w.brand))), add = (P.src.works || []).filter(w => w.brand && !b.has(norm(w.brand)));
+        if(add.length) patch.works = [...(cur.works || []), ...add.map(w => ({ brand: w.brand, desc: w.desc || '' }))]; }
+      let secs = [...(cur.sections || [])], touched = false;
+      const insertAt = () => { const k = secs.findIndex(x => !x.type && norm(x.title).includes(norm(P.src.name))); if(k >= 0) return k + 1; const m = secs.findIndex(x => ['marcas', 'fecho'].includes(x.type)); return m >= 0 ? m : secs.length; };
+      if(v.bio && P.src.bio && !secs.some(x => !x.type && norm(x.title).includes(norm(P.src.name)))){ secs.splice(insertAt(), 0, { title: `Quem é: ${P.src.name}`, text: P.src.bio, items: [] }); touched = true; }
+      if(v.nums && P.nums.length){ const when = P.src.updated_at ? new Date(P.src.updated_at).toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' }) : '';
+        const sec = { type: 'numeros', title: `${P.src.name} em números`, text: `Dados do media kit de ${P.src.name} na Are&Be${when ? `, atualizados em ${when}` : ''}.`, items: P.nums };
+        const k = secs.findIndex(x => x.type === 'numeros' && norm(x.title).includes(norm(P.src.name)));
+        if(k >= 0) secs[k] = { ...secs[k], items: P.nums, text: secs[k].text || sec.text }; else secs.splice(insertAt(), 0, sec); touched = true; }
+      if(touched) patch.sections = secs;
+      if(Object.keys(patch).length) await save('catalog_items', patch, it.id); else render();
+    },
+    okMsg: 'Importado do media kit.',
+  });
+}
 
 /* ---------- cadência comercial: plano da semana, metas, ligar agora ---------- */
 const CAD_GOALS = { seq: 40, calls: 15, meet: 3, prop: 5, won: 2 };
@@ -12540,6 +12628,7 @@ const ACTIONS = {
   'cat-sec-del': d => act(async () => { if(await catSectionDel(d.id, +d.i)) toast('Bloco retirado.'); }),
   'col-dup': d => { const c = (state.catalog_collections || []).find(x => x.id === d.id); if(c) act(() => save('catalog_collections', { name: c.name + ' (cópia)', title: c.title, intro: c.intro, kinds: c.kinds, item_ids: c.item_ids, show_prices: c.show_prices, show_conditions: c.show_conditions, conditions: c.conditions, share_enabled: c.share_enabled }), 'Catálogo duplicado (com link novo).'); },
   'cat-dup': d => { const it = byId('catalog_items', d.id); if(it) catDuplicate(it); },
+  'cat-import-kit': d => act(async () => catImportKit(await catFresh(d.id))),
   'cat-del': d => { const it = byId('catalog_items', d.id); if(it) act(() => catSoftDelete(it), 'Apagada. Podem recuperá-la em Catálogo › Apagados.'); },
   'cat-restore': d => act(() => catRestore(d.id), 'Recuperada (fica inativa até a reativarem).'),
   'film-new': d => filmForm(null, d.id),
