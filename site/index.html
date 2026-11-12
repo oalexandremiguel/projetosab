@@ -1228,7 +1228,8 @@ async function loadAll(){
   const q = [
     sb.from('profiles').select('*').order('full_name'),
     sb.from('projects').select('*').order('event_date', { ascending:true, nullsFirst:false }),
-    sb.from('tasks').select('*').order('due_date', { ascending:true, nullsFirst:false }),
+    // as recorrentes de semanas já fechadas ficam só no registo da reunião (não voltam às listas)
+    sb.from('tasks').select('*').is('week_closed_at', null).order('due_date', { ascending:true, nullsFirst:false }),
     sb.from('feedback').select('*').order('created_at', { ascending:false }),
     fetchAll(() => sb.from('clients').select('*').order('name').order('id')),
     fetchAll(() => sb.from('client_contacts').select('*').order('name').order('id')),
@@ -9719,6 +9720,12 @@ function meetSince({ newDeals, moves, meets, props, won, lostM, dn }){
     ${rows.filter(Boolean).length ? `<div class="rows">${rows.join('')}</div>` : `<div class="empty">${empty}</div>`}</div>`;
 }
 const meetTask = id => state.tasks.find(t => t.id === id);
+// registo da cadência da semana (guardado quando a semana fecha, à segunda-feira): o que foi feito e o que ficou por fazer
+function cadRecord(m, open = false){
+  const c = m?.snapshot?.cadence; if(!c || !(c.tasks || []).length) return '';
+  const rows = c.tasks.map(t => `<div class="row"><span class="sdot" style="background:${t.done ? 'var(--ok)' : 'var(--danger)'}"></span><div class="t">${esc(t.title)}<div class="s">${t.done ? '<b style="color:var(--ok)">feita</b>' : '<b style="color:var(--danger)">ficou por fazer</b>'}${t.target ? ` · ${num(t.progress)}/${t.target}` : ''}${t.due ? ' · até ' + esc(fmtShort(t.due)) : ''}</div></div></div>`).join('');
+  return `<details class="mt-prevn" ${open ? 'open' : ''}><summary>Cadência da semana · ${c.done}/${c.total} feitas</summary><div class="rows">${rows}</div></details>`;
+}
 // Tipo de reunião: início de semana (planear) ou fecho de semana (balanço). Por omissão, quinta a domingo = fecho.
 const MEET_KIND = { inicio: 'Início de semana', fecho: 'Fecho de semana' };
 const meetKindDefault = (d = todayISO()) => [0, 4, 5, 6].includes(new Date(d + 'T12:00:00').getDay()) ? 'fecho' : 'inicio';
@@ -9727,7 +9734,9 @@ const commitOk = c => { const t = c.task_id && meetTask(c.task_id); return t ? t
 // Balanço da semana: vendido desde segunda vs o ritmo semanal necessário para o objetivo (calculado no início da semana)
 // Números reais desde a última reunião: faturado (faturas registadas nos projetos e vendas registadas), recebido, adjudicado e pago a fornecedores
 function meetReal(prev){
-  const today = todayISO(), since = prev ? prev.meeting_date : addDays(today, -7), cut = prev?.closed_at ? new Date(prev.closed_at) : null;
+  const today = todayISO(), cut = prev?.closed_at ? new Date(prev.closed_at) : null;
+  // conta a partir do dia em que a reunião anterior foi fechada (se foi fechada depois, ex.: no fim da semana)
+  const since = prev ? (cut && dOf(prev.closed_at) > prev.meeting_date ? dOf(prev.closed_at) : prev.meeting_date) : addDays(today, -7);
   // datas sem hora: conta o que é depois do dia da reunião; no próprio dia, só o que foi registado depois de a fechar
   const inR = (d, created) => { d = d && String(d).slice(0, 10); if(!d || d > today) return false; if(d > since) return true; return d === since && !!cut && !!created && new Date(created) > cut; };
   const fat = state.client_payments.filter(x => ['faturado', 'recebido'].includes(x.status) && inR(x.invoice_date, x.created_at));
@@ -9829,6 +9838,7 @@ function comMeeting(){
       ${meetSince({ newDeals, moves, meets, props, won, lostM, dn })}</div>
     <div class="card"><h3>${icon('check')}3 · Compromissos da reunião anterior${prev ? ` <span class="faint" style="font-family:var(--mono);font-size:11.5px;font-weight:400">${esc(prevLbl)}</span>` : ''}</h3>
       ${prev?.notes ? `<details class="mt-prevn" ${kind === 'inicio' ? 'open' : ''}><summary>Notas dessa reunião</summary><p>${esc(prev.notes)}</p></details>` : ''}
+      ${cadRecord(prev, kind === 'inicio')}
       ${prevC.length ? `<div class="rows">${prevC.map((c, i) => commitRow(c, i, false)).join('')}</div><p class="faint" style="font-size:12.5px;margin:8px 0 0">${prevC.filter(c => { const t = c.task_id && meetTask(c.task_id); return t ? t.status === 'feito' : c.done; }).length} de ${prevC.length} cumpridos.</p>` : '<div class="empty">Sem compromissos registados.</div>'}</div>
     <div class="card"><h3>${icon('bell')}4 · Precisa de atenção <span class="chip ${alerts.length ? 'warn' : ''}">${alerts.length}</span></h3>
       ${alerts.length ? `<div class="rows">${alerts.slice(0, 6).map(([lv, d, msg]) => `<div class="row"><span class="sdot" style="background:${lv > 1 ? 'var(--danger)' : 'var(--accent)'}"></span><div class="t"><button class="link" data-act="edit-deal" data-id="${d.id}">${esc(d.name)}</button><div class="s">${esc(msg)}</div></div><span class="money">${num(d.value_estimate) ? eur(d.value_estimate) : ''}</span></div>`).join('')}</div>` : '<div class="empty">Tudo em dia.</div>'}
@@ -9847,8 +9857,9 @@ function comMeeting(){
       <div class="stack">${agenda}</div>
       <div class="stack">${side}
         ${hist.length ? `<div class="card"><h3>${icon('list')}Reuniões anteriores</h3>${hist.slice(0, 12).map(m => { const c = m.commitments || [], ok = c.filter(x => { const t = x.task_id && meetTask(x.task_id); return t ? t.status === 'feito' : x.done; }).length;
-          return `<details class="mh"><summary><b>${esc(fmtDate(m.meeting_date))}</b><span class="chip ${meetKind(m) === 'fecho' ? 'ok' : ''}">${MEET_KIND[meetKind(m)]}</span><span class="faint">${m.snapshot?.real ? `faturado ${eur(m.snapshot.real.fat)} · recebido ${eur(m.snapshot.real.rec)}${m.snapshot.real.monthGoal ? ` · mês ${eur(m.snapshot.real.monthDone)} de ${eur(m.snapshot.real.monthGoal)}` : ''} · ` : ''}${m.snapshot?.week ? `semana ${eur(m.snapshot.week.sold)}${m.snapshot.week.need != null ? ' de ' + eur(m.snapshot.week.need) : ''} · ` : ''}${c.length ? `${ok}/${c.length} compromissos` : 'sem compromissos'}${m.snapshot?.total != null ? ` · vendido ${eur(m.snapshot.total)}` : ''}</span></summary>
-            ${m.notes ? `<p style="white-space:pre-wrap;font-size:13.5px">${esc(m.notes)}</p>` : ''}${c.length ? `<div class="rows">${c.map((x, i) => commitRow(x, i, false)).join('')}</div>` : ''}</details>`; }).join('')}</div>` : ''}
+          return `<details class="mh"><summary><b>${esc(fmtDate(m.meeting_date))}</b><span class="chip ${meetKind(m) === 'fecho' ? 'ok' : ''}">${MEET_KIND[meetKind(m)]}</span><span class="faint">${m.snapshot?.real ? `faturado ${eur(m.snapshot.real.fat)} · recebido ${eur(m.snapshot.real.rec)}${m.snapshot.real.monthGoal ? ` · mês ${eur(m.snapshot.real.monthDone)} de ${eur(m.snapshot.real.monthGoal)}` : ''} · ` : ''}${m.snapshot?.week ? `semana ${eur(m.snapshot.week.sold)}${m.snapshot.week.need != null ? ' de ' + eur(m.snapshot.week.need) : ''} · ` : ''}${m.snapshot?.cadence ? `cadência ${m.snapshot.cadence.done}/${m.snapshot.cadence.total} · ` : ''}${c.length ? `${ok}/${c.length} compromissos` : 'sem compromissos'}${m.snapshot?.total != null ? ` · vendido ${eur(m.snapshot.total)}` : ''}</span></summary>
+            <div class="f" style="margin-top:8px"><label for="mhN-${m.id}">Notas e decisões</label><textarea id="mhN-${m.id}" rows="5" placeholder="Notas desta reunião">${esc(m.notes || '')}</textarea><button class="btn sm" data-act="meet-hsave" data-id="${m.id}" style="margin-top:6px">${icon('check')}Guardar notas</button></div>
+            ${cadRecord(m)}${c.length ? `<div class="sec-title">Compromissos</div><div class="rows">${c.map((x, i) => commitRow(x, i, false)).join('')}</div>` : ''}</details>`; }).join('')}</div>` : ''}
       </div></div>`;
 }
 async function meetPatch(id, patch){
@@ -12796,6 +12807,7 @@ const ACTIONS = {
     const c = (cur.commitments || [])[+d.i]; if(!c) return;
     act(async () => { await meetPatch(cur.id, { commitments: cur.commitments.filter((_, i) => i !== +d.i) }); if(c.task_id && meetTask(c.task_id)?.status !== 'feito') await remove('tasks', c.task_id); }, 'Compromisso removido.');
   },
+  'meet-hsave': d => { const v = document.getElementById('mhN-' + d.id)?.value.trim() || null; act(() => meetPatch(d.id, { notes: v }), 'Notas da reunião atualizadas.'); },
   'meet-save': d => { const v = document.getElementById('meetNotes')?.value.trim() || null, m = byId('sales_meetings', d.id); act(() => meetPatch(d.id, { notes: v }), 'Notas guardadas.'); },
   'meet-close': d => { const N = comNumbers(), nt = document.getElementById('meetNotes'); act(() => meetPatch(d.id, { ...(nt ? { notes: nt.value.trim() || null } : {}), closed_at: new Date().toISOString(), kind: meetKind(byId('sales_meetings', d.id)), snapshot: { real: (() => { const ms = [...state.sales_meetings].filter(m => m.id !== d.id && m.closed_at).sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at))); const R = meetReal(ms[0]), G = monthGoal(); return { since: R.since, fat: R.fatV, rec: R.recV, won: R.wonV, pago: R.pagoV, month: G.m, monthDone: G.done, monthGoal: G.goal }; })(), total: N.total ?? null, amt: N.amt ?? null, gap: N.gap ?? null, forecast: N.forecast, open: N.open.length, ...(meetKind(byId('sales_meetings', d.id)) === 'fecho' ? { week: (({ sold, need, props, won, cOk, cN }) => ({ sold, need, props, won, cOk, cN }))(weekBalance(N, (() => { const ms = [...state.sales_meetings].filter(m => m.id !== d.id && m.closed_at).sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at))); return ms[0]?.commitments || []; })())) } : {}) } }), 'Reunião fechada. Os números ficaram guardados.'); },
   'ps-tpl': d => { const p = project(d.id); if(!p) return; templateDialog({ project: p, kind: d.k, onSent: d.k === 'satisfacao' ? () => act(() => markFeedbackSent(p)) : d.k === 'referencia' ? () => act(() => save('projects', { postsale: { ...(p.postsale || {}), referral_at: todayISO() } }, p.id)) : null }); },

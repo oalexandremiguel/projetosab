@@ -159,7 +159,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
       const nextDays = dow === 5 ? 3 : 1, nextLbl = dow === 5 ? "para segunda" : "para amanhã";
       const tomorrow = new Date(Date.parse(today + "T12:00:00Z") + nextDays * 864e5).toISOString().slice(0, 10);
       const { data: people } = await admin.from("profiles").select("id,status").eq("status", "ativo");
-      const { data: tasks } = await admin.from("tasks").select("id,title,due_date,assignee_id,assign_all,status").neq("status", "feito").not("due_date", "is", null).lte("due_date", tomorrow);
+      const { data: tasks } = await admin.from("tasks").select("id,title,due_date,assignee_id,assign_all,status").neq("status", "feito").is("week_closed_at", null).not("due_date", "is", null).lte("due_date", tomorrow);
       const { data: deals } = await admin.from("deals").select("id,name,next_step,next_step_date,owner_id,owner_all,stage").not("next_step_date", "is", null).lte("next_step_date", today)
         .in("stage", ["por_contactar", "contactado", "follow_up", "em_conversa", "reuniao_agendada", "proposta", "negociacao"]);
       const rows: any[] = [];
