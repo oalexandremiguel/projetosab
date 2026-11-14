@@ -3999,10 +3999,132 @@ function acqSection(){
   return `<h2 class="ind-h">Angariação e valor do cliente <span class="faint">CAC, LTV e relação LTV : CAC</span><span class="sp" style="flex:1"></span>${ys.length > 1 ? seg('cacY', ys.map(y => [String(y), String(y)])) : ''}<button class="btn sm" data-act="kpi-cfg">${icon('edit')}Configurar</button></h2>
     <div class="kpis ind-g">
       ${indTile(`CAC · custo de angariação${a.partial ? ` · ${sel} até agora` : ` · ${sel}`}`, a.cac != null ? eur(a.cac) : '—', `${eur(a.spend)} ÷ ${newTxt}`, `Investimento em angariar clientes ÷ novos clientes do ano. O investimento é ${spendTxt}. As refeições (restauração) nunca contam. Mudem as linhas incluídas, a percentagem dos vencimentos ou o número de novos clientes em Configurar.`)}
-      ${indTile(`LTV · valor do cliente`, a.ltv != null ? eur(a.ltv) : '—', a.ltv != null ? `${eur(a.arpa)} por ano × ${pct(a.gm * 100)} de margem × ${a.life.toFixed(1).replace('.', ',')} ${a.life === 1 ? 'ano' : 'anos'}` : 'faltam dados de faturação por cliente', `Faturação média por cliente no ano (sem IVA; ${a.clientsN} clientes, ${eur(a.revC)}) × margem bruta (faturação − fornecedores ÷ faturação${a.gmFrom && a.gmFrom !== sel ? `, de ${a.gmFrom}` : ''}) × duração média da relação. ${a.lifeManual ? 'A duração foi indicada em Configurar.' : a.R ? `A duração é 1 ÷ (1 − retenção): ${a.R.kept} de ${a.R.of} clientes de ${a.R.from} voltaram a comprar em ${a.R.to} (${pct(a.R.rate * 100)})${a.R.to === nowY ? ', e o ano ainda não acabou' : ''}. Limitada entre 1 e 10 anos.` : 'Sem dois anos seguidos com clientes identificados, conta 1 ano. Podem indicar outra duração em Configurar.'}`, 'hl')}
+      ${indTile(`LTV · lucro bruto`, a.ltv != null ? eur(a.ltv) : '—', a.ltv != null ? `${eur(a.arpa)} por ano × ${pct(a.gm * 100)} de margem × ${a.life.toFixed(1).replace('.', ',')} ${a.life === 1 ? 'ano' : 'anos'}` : 'faltam dados de faturação por cliente', `Faturação média por cliente no ano (sem IVA; ${a.clientsN} clientes, ${eur(a.revC)}) × margem bruta (faturação − fornecedores ÷ faturação${a.gmFrom && a.gmFrom !== sel ? `, de ${a.gmFrom}` : ''}) × duração média da relação. ${a.lifeManual ? 'A duração foi indicada em Configurar.' : a.R ? `A duração é 1 ÷ (1 − retenção): ${a.R.kept} de ${a.R.of} clientes de ${a.R.from} voltaram a comprar em ${a.R.to} (${pct(a.R.rate * 100)})${a.R.to === nowY ? ', e o ano ainda não acabou' : ''}. Limitada entre 1 e 10 anos.` : 'Sem dois anos seguidos com clientes identificados, conta 1 ano. Podem indicar outra duração em Configurar.'}`, 'hl')}
       ${indTile('LTV : CAC', ratioTxt(a.ratio), ratioSub(a.ratio), 'Quantas vezes o valor de um cliente (LTV) cobre o custo de o angariar (CAC). Referência: 3 : 1 ou mais é saudável; entre 1 e 3 a angariação é cara para o que o cliente rende; abaixo de 1 perde-se dinheiro em cada cliente novo.', ratioCls(a.ratio))}
     </div>
     ${tbl}`;
+}
+
+/* ---------- Funil e angariação por período (mês, trimestre, ano): MQL, SQL, conversões, CAC, LTV, LTV lucro bruto e LTV : CAC ---------- */
+const SQL_STAGES = ['reuniao_agendada', 'proposta', 'negociacao', 'adjudicado'];
+const ACQ_FIELDS = [['meta', 'Meta Ads'], ['google', 'Google Ads'], ['other', 'Outros custos de angariação']];
+const acqCosts = () => state.company?.kpi_config?.acqCosts || {};
+const acqHourCost = () => num(state.company?.kpi_config?.hourCost) || 0;
+const ymOf = d => String(d).slice(0, 7);
+function acqMonthSpend(ym){
+  const c = acqCosts()[ym];
+  if(c){ const hc = c.hourCost != null && c.hourCost !== '' ? num(c.hourCost) : acqHourCost(), time = num(c.hours) * hc;
+    return { v: num(c.meta) + num(c.google) + num(c.other) + time, manual: true, ads: num(c.meta) + num(c.google), time, other: num(c.other) }; }
+  const a = acqYear(+ym.slice(0, 4)); if(!a || !a.yf?.months) return { v: null, manual: false };
+  if(+ym.slice(5, 7) > a.yf.months) return { v: null, manual: false };
+  return { v: a.spend / a.yf.months, manual: false };
+}
+function funPeriods(per){
+  const t = todayISO(), y = +t.slice(0, 4), m = +t.slice(5, 7), out = [];
+  const iso = (yy, mm, dd) => `${yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+  const last = (yy, mm) => new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+  if(per === 'ano'){ const ys = compYears(); ys.forEach(yy => out.push({ k: String(yy), lbl: String(yy), from: iso(yy, 1, 1), to: yy === y ? t : iso(yy, 12, 31), y: yy, months: Array.from({ length: yy === y ? m : 12 }, (_, i) => iso(yy, i + 1, 1).slice(0, 7)) })); return out; }
+  if(per === 'tri'){ let q = Math.floor((m - 1) / 3), yy = y; for(let i = 0; i < 8; i++){ const m0 = q * 3 + 1, m2 = m0 + 2; out.unshift({ k: `${yy}-T${q + 1}`, lbl: `${q + 1}.º trim. ${yy}`, from: iso(yy, m0, 1), to: yy === y && m2 >= m ? t : iso(yy, m2, last(yy, m2)), y: yy, months: [m0, m0 + 1, m2].filter(x => !(yy === y && x > m)).map(x => iso(yy, x, 1).slice(0, 7)) }); if(--q < 0){ q = 3; yy--; } } return out; }
+  let yy = y, mm = m; for(let i = 0; i < 12; i++){ out.unshift({ k: iso(yy, mm, 1).slice(0, 7), lbl: `${MONTHS_S[mm - 1]} ${String(yy).slice(2)}`, from: iso(yy, mm, 1), to: yy === y && mm === m ? t : iso(yy, mm, last(yy, mm)), y: yy, months: [iso(yy, mm, 1).slice(0, 7)] }); if(--mm < 1){ mm = 12; yy--; } }
+  return out;
+}
+function funnelData(per){
+  const P = funPeriods(per), live = state.deals.filter(d => !isImported(d));
+  const start = live.map(d => dOf(d.created_at)).sort()[0] || null;
+  const reachedSQL = d => SQL_STAGES.includes(d.stage) || !!d.won_at && d.stage === 'adjudicado' || state.deal_stage_log.some(l => l.deal_id === d.id && SQL_STAGES.includes(l.to_stage)) || (state.proposals || []).some(p => p.deal_id === d.id && !p.draft);
+  // clientes já conhecidos antes da plataforma: faturas e orçamentos importados + adjudicações importadas (datas aproximadas)
+  const known = new Set(), keyN = n => 'nm:' + normCo(n);
+  histYears().forEach(y => yearClients(y).map.forEach((o, k) => { known.add(k); if(o.id) known.add(o.id); if(o.name) known.add(keyN(o.name)); }));
+  (state.fin_invoices_hist || []).forEach(i => { if(i.client_id) known.add(i.client_id); if(i.client) known.add(keyN(i.client)); });
+  const works = clientWorks(true);
+  works.filter(w => w.imported).forEach(w => { known.add(w.client); known.add(keyN(w.name)); });
+  const firstLive = new Map();
+  works.filter(w => !w.imported).sort((a, b) => a.date.localeCompare(b.date)).forEach(w => { if(known.has(w.client) || known.has(keyN(w.name))) return; const k = w.client.startsWith('n:') ? keyN(w.name) : w.client; if(!firstLive.has(k)) firstLive.set(k, w); });
+  const newLive = [...firstLive.values()];
+  return P.map(p => {
+    const funnelOk = start && p.to >= start;
+    const mql = live.filter(d => { const c = dOf(d.created_at); return c >= p.from && c <= p.to; });
+    const sql = mql.filter(reachedSQL), won = sql.filter(d => d.stage === 'adjudicado'), lost = sql.filter(d => d.stage === 'recusado');
+    const sp = p.months.map(acqMonthSpend), spend = sp.some(x => x.v != null) ? sp.reduce((s, x) => s + num(x.v), 0) : null, manual = sp.filter(x => x.manual).length;
+    let newN, newSrc;
+    if(per === 'ano'){ const a = acqYear(p.y); newN = a ? a.newN : null; newSrc = 'ano'; }
+    else { newN = start && p.to >= start ? newLive.filter(w => w.date >= p.from && w.date <= p.to).length : null; newSrc = 'plat'; }
+    const a = acqYear(p.y), life = a?.life ?? null, arpa = a?.arpa ?? null, gm = a?.gm ?? null;
+    const ltv = arpa != null && life != null ? arpa * life : null, ltvGP = ltv != null && gm != null ? ltv * gm : null;
+    const cac = spend != null && newN ? spend / newN : null;
+    return { ...p, funnelOk, mql: mql.length, sql: sql.length, won: won.length, lost: lost.length, open: sql.length - won.length - lost.length,
+      mqlSql: funnelOk && mql.length ? sql.length / mql.length * 100 : null, sqlWon: funnelOk && sql.length ? won.length / sql.length * 100 : null,
+      spend, manual, nMonths: p.months.length, newN, newSrc, cac, ltv, ltvGP, gm, ratio: ltvGP != null && cac ? ltvGP / cac : null };
+  });
+}
+function funnelSection(){
+  const per = ['mes', 'tri', 'ano'].includes(state.ui.funPer) ? state.ui.funPer : 'mes';
+  const D = funnelData(per), cur = D[D.length - 1];
+  const perLbl = { mes: 'este mês', tri: 'este trimestre', ano: 'este ano' }[per];
+  const na = '<span class="faint">—</span>', n = v => v == null ? na : v;
+  const pc = v => v == null ? na : pctTxt(v), e = v => v == null ? na : eur(v);
+  const hc = acqHourCost();
+  const tbl = `<div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Por ${per === 'mes' ? 'mês' : per === 'tri' ? 'trimestre' : 'ano'}</h3><div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th></th><th class="r">Leads (MQL)</th><th class="r">SQL</th><th class="r">MQL → SQL</th><th class="r">Adjudicadas</th><th class="r">SQL → adjudicado</th><th class="r">Investimento</th><th class="r">Novos clientes</th><th class="r">CAC</th><th class="r">LTV</th><th class="r">LTV lucro bruto</th><th class="r">LTV : CAC</th>${per === 'mes' ? '<th></th>' : ''}</tr></thead><tbody>
+    ${D.map(x => `<tr${x === cur ? ' class="cur"' : ''}><td>${x.lbl}</td>
+      <td class="r">${x.funnelOk ? x.mql : na}</td><td class="r">${x.funnelOk ? x.sql : na}</td><td class="r">${pc(x.mqlSql)}</td>
+      <td class="r">${x.funnelOk ? x.won + (x.open > 0 ? ` <span class="faint">· ${x.open} em aberto</span>` : '') : na}</td><td class="r">${pc(x.sqlWon)}</td>
+      <td class="r money">${e(x.spend)}${x.spend != null && x.manual < x.nMonths ? `<span class="faint" title="${x.manual ? 'Parte dos meses estimada' : 'Estimado'} a partir da configuração do CAC"> *</span>` : ''}</td>
+      <td class="r">${n(x.newN)}</td><td class="r money">${e(x.cac)}</td><td class="r money">${e(x.ltv)}</td><td class="r money">${e(x.ltvGP)}</td>
+      <td class="r">${x.ratio == null ? na : `<b class="${x.ratio >= 3 ? 'okc' : 'badc'}">${ratioTxt(x.ratio)}</b>`}</td>
+      ${per === 'mes' ? `<td><button class="btn sm ghost" data-act="acq-edit" data-m="${x.k}" title="Indicar o investimento deste mês">${icon('edit')}</button></td>` : ''}</tr>`).join('')}
+    </tbody></table></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">* Investimento estimado: nos meses sem valores indicados, conta a média mensal do ano calculada em Configurar (linhas de despesa + parte dos vencimentos). ${per === 'mes' ? 'Usem o lápis de cada mês para indicar o que gastaram em anúncios, o tempo dedicado a vendas e outros custos.' : 'Para indicar valores reais, mudem para a vista por mês e usem o lápis de cada mês.'} As leads só contam a partir de ${D.find(x => x.funnelOk)?.lbl || 'o início da plataforma'}, quando o CRM passou a registar as oportunidades novas.</div></div>`;
+  return `<h2 class="ind-h">Funil e angariação <span class="faint">leads, conversões, CAC e LTV · ${perLbl} e períodos anteriores</span><span class="sp" style="flex:1"></span>${seg('funPer', [['mes', 'Mensal'], ['tri', 'Trimestral'], ['ano', 'Anual']])}<button class="btn sm" data-act="acq-hour">${icon('edit')}Custo por hora: ${hc ? eur(hc) : 'por definir'}</button></h2>
+    <div class="kpis ind-g">
+      ${indTile(`Leads (MQL) · ${perLbl}`, cur.funnelOk ? String(cur.mql) : '—', D.length > 1 && D[D.length - 2].funnelOk ? `${D[D.length - 2].mql} no período anterior` : '', 'Oportunidades novas que entram no CRM no período: pedidos pelo formulário, respostas aos envios comerciais, pedidos por email, WhatsApp, referências, etc. Não contam as oportunidades importadas do histórico.', 'hl')}
+      ${indTile('Conversão MQL → SQL', pctTxt(cur.mqlSql), cur.funnelOk ? `${cur.sql} de ${cur.mql} leads já são SQL` : '', 'Das leads que entraram no período, quantas passaram a oportunidade qualificada para venda (SQL): chegaram a reunião agendada, proposta, negociação ou adjudicação, ou têm uma proposta enviada. Conta pela data de entrada da lead, por isso o período atual ainda vai subir.')}
+      ${indTile('Conversão SQL → adjudicado', pctTxt(cur.sqlWon), cur.funnelOk ? `${cur.won} de ${cur.sql} SQL adjudicadas${cur.open ? ` · ${cur.open} em aberto` : ''}` : '', 'Das SQL que vieram das leads do período, quantas foram adjudicadas. As que ainda estão em aberto contam como não adjudicadas até fecharem, por isso nos períodos recentes o valor ainda vai subir.')}
+      ${indTile(`CAC · ${perLbl}`, cur.cac != null ? eur(cur.cac) : '—', cur.spend != null ? `${eur(cur.spend)} ÷ ${cur.newN ?? 0} novo${cur.newN === 1 ? '' : 's'} cliente${cur.newN === 1 ? '' : 's'}${cur.manual < cur.nMonths ? ' · investimento estimado' : ''}` : '', `Investimento em angariar clientes no período ÷ clientes novos (que nunca tinham comprado) adjudicados no período. O investimento é o que indicarem em cada mês: anúncios (Meta e Google), horas dedicadas a vendas × custo por hora${hc ? ` (${eur(hc)})` : ''} e outros custos. Nos meses sem valores, usa a estimativa da configuração anual (linhas de despesa e parte dos vencimentos).`)}
+      ${indTile('LTV · valor do cliente', cur.ltv != null ? eur(cur.ltv) : '—', cur.ltv != null ? `faturação média por cliente × duração da relação (${cur.y})` : '', 'Quanto um cliente fatura, em média, ao longo de toda a relação connosco: faturação média por cliente num ano × duração média da relação em anos (pela retenção de um ano para o outro, ou o valor indicado em Configurar). Sem IVA.')}
+      ${indTile('LTV · lucro bruto', cur.ltvGP != null ? eur(cur.ltvGP) : '—', cur.ltvGP != null ? `LTV × ${pct(cur.gm * 100)} de margem bruta` : '', 'A parte do LTV que fica realmente para nós: LTV × margem bruta (faturação − fornecedores ÷ faturação). É este valor que se compara com o CAC.', 'hl')}
+      ${indTile('LTV : CAC', ratioTxt(cur.ratio), ratioSub(cur.ratio), 'LTV lucro bruto ÷ CAC: quantas vezes o lucro bruto de um cliente cobre o custo de o angariar. 3 : 1 ou mais é saudável; entre 1 e 3 a angariação é cara; abaixo de 1 perde-se dinheiro em cada cliente novo.', ratioCls(cur.ratio))}
+    </div>
+    ${tbl}`;
+}
+function acqEditDialog(ym){
+  const c = acqCosts()[ym] || {}, hc = acqHourCost(), [yy, mm] = ym.split('-');
+  const auto = (() => { const a = acqYear(+yy); return a && a.yf?.months ? a.spend / a.yf.months : null; })();
+  openForm({
+    title: `Investimento em angariação · ${MONTHS[+mm - 1]} ${yy}`, submitLabel: 'Guardar',
+    intro: `Valores sem IVA. ${auto != null ? `Sem valores indicados, o mês conta com a estimativa de ${eur(auto)} (média mensal da configuração do CAC).` : ''} Deixem tudo vazio para voltar à estimativa.`,
+    values: { meta: c.meta ?? '', google: c.google ?? '', hours: c.hours ?? '', hourCost: c.hourCost ?? '', other: c.other ?? '', note: c.note ?? '' },
+    fields: [
+      { name: 'meta', label: 'Meta Ads (€)', type: 'number', step: '0.01', half: true },
+      { name: 'google', label: 'Google Ads (€)', type: 'number', step: '0.01', half: true },
+      { name: 'hours', label: 'Horas dedicadas a vendas', type: 'number', step: '0.5', half: true, hint: 'Prospeção, envios, chamadas, reuniões e propostas, somando as duas pessoas.' },
+      { name: 'hourCost', label: 'Custo por hora (€)', type: 'number', step: '0.01', half: true, hint: hc ? `Vazio = ${eur(hc)} (valor geral)` : 'Ou definam o valor geral no botão "Custo por hora".' },
+      { name: 'other', label: 'Outros custos de angariação (€)', type: 'number', step: '0.01', hint: 'Ex.: deslocações a reuniões comerciais, ferramentas de prospeção, brindes.' },
+      { name: 'note', label: 'Notas', type: 'text' },
+    ],
+    onSubmit: async v => {
+      const kc = { ...(state.company?.kpi_config || {}) }, all = { ...(kc.acqCosts || {}) };
+      const empty = ['meta', 'google', 'hours', 'hourCost', 'other'].every(k => v[k] == null) && !v.note;
+      if(empty) delete all[ym]; else all[ym] = { meta: v.meta, google: v.google, hours: v.hours, hourCost: v.hourCost, other: v.other, note: v.note };
+      kc.acqCosts = all;
+      const { error } = await sb.from('company_settings').update({ kpi_config: kc }).eq('id', 1); if(error) throw error;
+      state.company = { ...(state.company || {}), kpi_config: kc }; setTimeout(render, 0);
+    },
+    okMsg: 'Investimento guardado.',
+  });
+}
+function acqHourDialog(){
+  openForm({
+    title: 'Custo por hora em vendas', submitLabel: 'Guardar',
+    intro: 'Valor usado para converter as horas dedicadas a vendas em custo, nos meses em que não indicarem outro. Ex.: vencimento mensal com encargos ÷ horas de trabalho por mês.',
+    values: { hourCost: acqHourCost() || '' },
+    fields: [{ name: 'hourCost', label: 'Custo por hora (€)', type: 'number', step: '0.01' }],
+    onSubmit: async v => {
+      const kc = { ...(state.company?.kpi_config || {}), hourCost: v.hourCost };
+      const { error } = await sb.from('company_settings').update({ kpi_config: kc }).eq('id', 1); if(error) throw error;
+      state.company = { ...(state.company || {}), kpi_config: kc }; setTimeout(render, 0);
+    },
+    okMsg: 'Custo por hora guardado.',
+  });
 }
 
 function kpiCfgDialog(){
@@ -4022,7 +4144,7 @@ function kpiCfgDialog(){
       ...ys.map(y => ({ name: 'n' + y, label: `Novos clientes em ${y}`, type: 'number', step: '1', half: true, hint: `Vazio = automático (${acqYear(y)?.autoNew ?? 0})` })),
     ],
     onSubmit: async v => {
-      const kc = { cacLines: opts.filter((l, i) => v['l' + i]), salaryShare: num(v.salaryShare), lifetime: v.lifetime ? num(v.lifetime) : null, newClients: {} };
+      const kc = { ...(state.company?.kpi_config || {}), cacLines: opts.filter((l, i) => v['l' + i]), salaryShare: num(v.salaryShare), lifetime: v.lifetime ? num(v.lifetime) : null, newClients: {} };
       ys.forEach(y => { if(v['n' + y] != null) kc.newClients[y] = num(v['n' + y]); });
       const { error } = await sb.from('company_settings').update({ kpi_config: kc }).eq('id', 1); if(error) throw error;
       state.company = { ...(state.company || {}), kpi_config: kc }; setTimeout(render, 0);
@@ -11020,6 +11142,7 @@ function comIndicators(){
     </div>
     ${byLine.length > 1 ? `<div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Ticket médio por linha de negócio</h3><div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Linha</th><th class="r">Vendas</th><th class="r">Ticket médio</th></tr></thead><tbody>${byLine.map(x => `<tr><td>${esc(x.l)}</td><td class="r">${x.n}</td><td class="r money">${eur(x.avg)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
     ${marginsSection(R)}
+    ${funnelSection()}
     ${acqSection()}
     <h2 class="ind-h">Retenção e carteira <span class="faint">últimos 12 meses comparados com os 12 anteriores</span></h2>
     <div class="kpis ind-g">
@@ -12603,6 +12726,8 @@ const ACTIONS = {
   copy: d => copyText(d.text),
   search: () => { setMenu(false); openSearch(); },
   'kpi-cfg': () => kpiCfgDialog(),
+  'acq-edit': d => acqEditDialog(d.m),
+  'acq-hour': () => acqHourDialog(),
   'ebitda-cfg': () => ebitdaCfgDialog(),
   dups: d => dupDialog(d.area || 'crm'),
   'utm-save': () => utmSave(),
