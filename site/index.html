@@ -896,6 +896,9 @@ dialog.modal.dupdlg{width:min(760px,calc(100vw - 24px));max-width:none}.dupdlg .
 .ind-h{font-family:var(--display);font-size:16px;margin:18px 0 10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.ind-h .faint{font-family:var(--mono);font-size:11.5px;font-weight:400}
 .kpi.ind .how{margin-top:8px}.kpi.ind .how summary{font-family:var(--mono);font-size:11px;color:var(--muted);cursor:pointer;list-style:none}.kpi.ind .how summary::-webkit-details-marker{display:none}.kpi.ind .how summary::before{content:"ⓘ ";}
 .kpi.ind .how p{font-size:12.5px;color:var(--body);margin:6px 0 0;line-height:1.45}.kpi.ind.warn strong{color:var(--danger)}
+/* pedidos de reunião: no telemóvel os botões passam para baixo, para o texto (data, hora, formato) ocupar a linha toda */
+.row.bkrow{flex-wrap:wrap}.row.bkrow .t{flex:1 1 260px}.bk-act{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.bk-act .btn{flex:none}
+@media (max-width:760px){.row.bkrow .bk-act{flex-basis:100%}}
 .row.texp .btn{flex:none}.row.texp.recusada .t{opacity:.7}
 @media (max-width:600px){ .row.texp{flex-wrap:wrap} .row.texp .t{flex:1 1 100%} }
 dialog.modal.wide{width:min(780px,calc(100vw - 24px))}
@@ -10640,8 +10643,8 @@ function bkRow(r, actions = true){
     ? `<button class="btn sm primary" data-act="bk-accept" data-id="${r.id}">${icon('check')}Aceitar</button><button class="btn sm" data-act="bk-propose" data-id="${r.id}">Outro horário</button><button class="btn sm ghost danger" data-act="bk-decline" data-id="${r.id}">Recusar</button>`
     : r.status === 'interno' ? `${r.format === 'Videochamada' ? `<span class="chip ${r.video_link ? 'ok' : 'warn'}">${r.video_link ? 'link pronto' : 'falta o link'}</span>` : r.format === 'Presencial' ? `<span class="chip ${bkPlace(r) ? 'ok' : 'warn'}">${bkPlace(r) ? 'local definido' : 'falta o local'}</span>` : ''}<button class="btn sm primary" data-act="bk-confirm" data-id="${r.id}">${icon('send')}Confirmar ao cliente</button>`
     : `<span class="chip ${cls}">${esc(st)}</span>`;
-  return `<div class="row"><div class="t"><button class="link" data-act="bk-open" data-id="${r.id}">${esc(r.name)}${r.company ? ` · ${esc(r.company)}` : ''}</button>
-    <div class="s">${esc(when)} · ${bkDur(r)} min${r.format ? ` · ${esc(r.format)}` : ''}${r.topic ? ` · ${esc(r.topic)}` : ''}${deal ? ` · <a class="u" href="#/oportunidade/${deal.id}">oportunidade</a>` : ''}${r.zoho_error && r.status === 'aceite' ? ` · <span style="color:var(--danger)">não foi para o Zoho</span>` : ''}${r.status === 'aceite' && r.format === 'Videochamada' && !bkLink(r) && Date.parse(r.ends_at) > Date.now() ? ` · <button class="link" data-act="bk-link" data-id="${r.id}" style="color:var(--danger)">falta o link da videochamada</button>` : ''}${r.email_error ? ` · <span style="color:var(--danger)">email não enviado</span>` : ''}</div></div>${btns}</div>`;
+  return `<div class="row bkrow"><div class="t"><button class="link" data-act="bk-open" data-id="${r.id}">${esc(r.name)}${r.company ? ` · ${esc(r.company)}` : ''}</button>
+    <div class="s">${esc(when)} · ${bkDur(r)} min${r.format ? ` · ${esc(r.format)}` : ''}${r.topic ? ` · ${esc(r.topic)}` : ''}${deal ? ` · <a class="u" href="#/oportunidade/${deal.id}">oportunidade</a>` : ''}${r.zoho_error && r.status === 'aceite' ? ` · <span style="color:var(--danger)">não foi para o Zoho</span>` : ''}${r.status === 'aceite' && r.format === 'Videochamada' && !bkLink(r) && Date.parse(r.ends_at) > Date.now() ? ` · <button class="link" data-act="bk-link" data-id="${r.id}" style="color:var(--danger)">falta o link da videochamada</button>` : ''}${r.email_error ? ` · <span style="color:var(--danger)">email não enviado</span>` : ''}</div></div>${btns ? `<div class="bk-act">${btns}</div>` : ''}</div>`;
 }
 function bookingBox(){
   const L = state.booking_requests || [], now = Date.now();
