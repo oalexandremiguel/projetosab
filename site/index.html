@@ -897,6 +897,7 @@ dialog.modal.dupdlg{width:min(760px,calc(100vw - 24px));max-width:none}.dupdlg .
 .kpi.ind .how{margin-top:8px}.kpi.ind .how summary{font-family:var(--mono);font-size:11px;color:var(--muted);cursor:pointer;list-style:none}.kpi.ind .how summary::-webkit-details-marker{display:none}.kpi.ind .how summary::before{content:"ⓘ ";}
 .kpi.ind .how p{font-size:12.5px;color:var(--body);margin:6px 0 0;line-height:1.45}.kpi.ind.warn strong{color:var(--danger)}
 /* pedidos de reunião: no telemóvel os botões passam para baixo, para o texto (data, hora, formato) ocupar a linha toda */
+.tk-files{display:flex;flex-direction:column;gap:6px;margin-top:6px}.tk-file{display:flex;align-items:center;gap:8px;font-size:13.5px}.tk-file .link{display:inline-flex;align-items:center;gap:6px;overflow-wrap:anywhere;text-align:left}.tk-file .icon-btn{width:24px;height:24px;font-size:12px}
 .row.bkrow{flex-wrap:wrap}.row.bkrow .t{flex:1 1 260px}.bk-act{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.bk-act .btn{flex:none}
 @media (max-width:760px){.row.bkrow .bk-act{flex-basis:100%}}
 .row.texp .btn{flex:none}.row.texp.recusada .t{opacity:.7}
@@ -2531,7 +2532,7 @@ function ticketsView(){
   const n = s => all.filter(x => x.status === s).length;
   const row = x => { const [, sl, sc] = tkSt(x);
     return `<div class="row tk-row ${tkOpen(x) ? '' : 'done'}"><div class="t"><button class="link" data-act="tk-edit" data-id="${x.id}">${x.number ? `<span class="faint mono">#${x.number}</span> ` : ''}${esc(x.title)}</button>
-      <div class="s"><span>${esc(label(TK_KIND, x.kind))}</span>${x.area ? `<span>${esc(x.area)}</span>` : ''}<span>${esc(profName(x.created_by) || '—')} · ${esc(fmtShort(String(x.created_at).slice(0, 10)))}</span>${x.priority === 'alta' ? '<span class="chip danger">prioridade alta</span>' : ''}</div>
+      <div class="s"><span>${esc(label(TK_KIND, x.kind))}</span>${x.area ? `<span>${esc(x.area)}</span>` : ''}<span>${esc(profName(x.created_by) || '—')} · ${esc(fmtShort(String(x.created_at).slice(0, 10)))}</span>${tkFiles(x).length ? `<span>📎 ${tkFiles(x).length} anexo${tkFiles(x).length > 1 ? 's' : ''}</span>` : ''}${x.priority === 'alta' ? '<span class="chip danger">prioridade alta</span>' : ''}</div>
       ${x.response ? `<div class="tk-resp">${icon('check')}<span>${esc(x.response)}</span></div>` : ''}</div>
       ${isAdmin() ? `<select class="ci-st ${sc}" data-tk-status="${x.id}" aria-label="Estado do ticket #${x.number}">${TK_STATUS.map(([v, l]) => `<option value="${v}" ${v === x.status ? 'selected' : ''}>${l}</option>`).join('')}</select>` : `<span class="chip ${sc}">${esc(sl)}</span>`}</div>`; };
   return `<div class="kpis">
@@ -2544,17 +2545,52 @@ function ticketsView(){
     <div class="card"><div class="rows">${list.length ? list.map(row).join('') : `<div class="empty">${f === 'abertos' && !q ? 'Sem tickets em aberto. Tens uma ideia ou algo que podia funcionar melhor? Carrega em "Novo ticket".' : 'Nada encontrado.'}</div>`}</div></div>
     <div class="faint" style="font-size:12px;margin-top:10px">Cada ticket fica registado com quem o pediu e quando. Os administradores recebem uma notificação quando entra um ticket novo, e quem o pediu é avisado quando o estado muda.</div>`;
 }
+// anexos dos tickets (bucket privado "tickets", pasta = id do ticket)
+const tkFiles = x => Array.isArray(x?.attachments) ? x.attachments : [];
+const tkFileIcon = f => /^image\//.test(f.mime || '') || /[.](png|jpe?g|gif|webp|heic)$/i.test(f.name || '') ? 'eye' : 'doc';
+function tkFilesHTML(x, canDel){
+  const L = tkFiles(x); if(!L.length) return '';
+  return `<div class="tk-files">${L.map((f, i) => `<span class="tk-file"><button type="button" class="link" data-act="tk-file" data-id="${x.id}" data-i="${i}">${icon(tkFileIcon(f))}${esc(f.name)}</button>${f.size ? `<span class="faint">${(f.size / 1048576 >= 1 ? (f.size / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB')}</span>` : ''}${canDel ? `<button type="button" class="icon-btn" data-act="tk-file-del" data-id="${x.id}" data-i="${i}" title="Retirar anexo" aria-label="Retirar ${esc(f.name)}">✕</button>` : ''}</span>`).join('')}</div>`;
+}
+async function tkUpload(t, files){
+  files = [...(files || [])]; if(!files.length) return t;
+  const big = files.find(f => f.size > 25 * 1048576); if(big) throw new Error(`"${big.name}" tem mais de 25 MB.`);
+  const add = [];
+  for(const f of files){
+    const path = `${t.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeFileName(f.name || 'print.png')}`;
+    const { error } = await sb.storage.from('tickets').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
+    if(error) throw error;
+    add.push({ path, name: (f.name || 'print.png').slice(0, 200), size: f.size, mime: f.type || null, by: me.id, at: new Date().toISOString() });
+  }
+  const fresh = (await sb.from('tickets').select('attachments').eq('id', t.id).single()).data;
+  return save('tickets', { attachments: [...tkFiles(fresh || t), ...add] }, t.id);
+}
+async function tkOpenFile(x, i){
+  const f = tkFiles(x)[i]; if(!f) return;
+  if(inApp()) return docViewer({ path: f.path, name: f.name, bucket: 'tickets' });
+  const w = window.open('', '_blank');
+  const { data, error } = await sb.storage.from('tickets').createSignedUrl(f.path, 300);
+  if(error){ w?.close(); throw error; }
+  if(w) w.location = data.signedUrl; else location.href = data.signedUrl;
+}
+async function tkDelFile(x, i){
+  const f = tkFiles(x)[i]; if(!f) return;
+  const L = tkFiles(x).filter((_, k) => k !== i);
+  await save('tickets', { attachments: L }, x.id);
+  await sb.storage.from('tickets').remove([f.path]).catch(() => {});
+}
 function ticketForm(x){
   const mine = !x || x.created_by === me.id, admin = isAdmin(), canEdit = admin || mine;
   openForm({
     title: x ? `Ticket #${x.number}` : 'Novo ticket', submitLabel: x ? 'Guardar' : 'Registar ticket',
-    intro: x ? `Pedido por ${esc(profName(x.created_by) || '—')} a ${esc(fmtDate(String(x.created_at).slice(0, 10)))}.${x.done_at ? ` Fechado a ${esc(fmtDate(String(x.done_at).slice(0, 10)))}.` : ''}` : 'Descreve a sugestão, melhoria ou problema. Quanto mais concreto (onde, o que fazes e o que esperavas), mais rápido se resolve.',
+    intro: x ? `Pedido por ${esc(profName(x.created_by) || '—')} a ${esc(fmtDate(String(x.created_at).slice(0, 10)))}.${x.done_at ? ` Fechado a ${esc(fmtDate(String(x.done_at).slice(0, 10)))}.` : ''}${tkFiles(x).length ? `<div style="margin-top:10px"><b>Anexos</b>${tkFilesHTML(x, isAdmin() || x.created_by === me.id)}</div>` : ''}` : 'Descreve a sugestão, melhoria ou problema. Quanto mais concreto (onde, o que fazes e o que esperavas), mais rápido se resolve.',
     values: x ? { ...x } : { kind: 'melhoria', priority: 'normal', status: 'novo', area: (() => { const pg = (location.hash.split('/')[1] || ''); return { hoje: 'O meu dia', projetos: 'Projetos', projeto: 'Projetos', tarefas: 'Tarefas', crm: 'CRM', oportunidade: 'CRM', comercial: 'Comercial', financeiro: 'Financeiro', tour: 'Tour', catalogo: 'Catálogo', marketing: 'Marketing' }[pg] || 'Geral'; })() },
     fields: [
       { name: 'title', label: 'Resumo', required: true, placeholder: 'Ex.: Resumo mensal nas despesas' },
       { name: 'kind', label: 'Tipo', type: 'select', options: TK_KIND, half: true },
       { name: 'area', label: 'Onde na plataforma', type: 'select', options: TK_AREAS.map(a => [a, a]), half: true },
       { name: 'description', label: 'Descrição', type: 'textarea', rows: 6, placeholder: 'O que acontece hoje, o que gostavas que acontecesse e porquê.' },
+      ...(canEdit ? [{ name: 'files', label: x && tkFiles(x).length ? 'Juntar mais anexos' : 'Anexos (prints, PDFs ou outros documentos)', type: 'file', multiple: true, hint: 'Podem escolher vários ficheiros de uma vez, até 25 MB cada. No computador também podem colar um print aqui (Ctrl+V / Cmd+V).' }] : []),
       { name: 'priority', label: 'Prioridade', type: 'select', options: TK_PRIO, half: true },
       ...(admin ? [{ name: 'status', label: 'Estado', type: 'select', options: TK_STATUS.map(s => [s[0], s[1]]), half: true }, { name: 'response', label: 'Resposta / o que foi feito', type: 'textarea', rows: 3 }] : []),
     ],
@@ -2562,11 +2598,25 @@ function ticketForm(x){
       if(!canEdit) throw new Error('Só quem pediu o ticket ou um administrador o pode alterar.');
       const row = { title: v.title, kind: v.kind, area: v.area, description: v.description, priority: v.priority, updated_at: new Date().toISOString() };
       if(admin){ row.status = v.status || 'novo'; row.response = v.response || null; row.done_at = ['feito', 'recusado'].includes(row.status) ? (x?.done_at || new Date().toISOString()) : null; }
-      await save('tickets', row, x?.id);
+      const fl = document.querySelector('dialog[open] input[name=files]'), files = [...(fl?.files || []), ...(fl?._pasted || [])];
+      const t = await save('tickets', row, x?.id);
+      if(files.length) await tkUpload(t, files);
     },
-    onDelete: x && admin ? async () => { await remove('tickets', x.id); } : null,
+    onDelete: x && admin ? async () => { const paths = tkFiles(x).map(f => f.path); await remove('tickets', x.id); if(paths.length) await sb.storage.from('tickets').remove(paths).catch(() => {}); } : null,
     okMsg: x ? 'Ticket guardado.' : 'Ticket registado. Obrigado!',
   });
+  // colar prints (Ctrl+V / Cmd+V) em qualquer ponto do formulário
+  const dlg = [...document.querySelectorAll('dialog[open]')].pop(), fl = dlg?.querySelector('input[name=files]');
+  if(fl){
+    fl._pasted = [];
+    const info = document.createElement('div'); info.className = 'faint'; info.style.cssText = 'font-size:12.5px;margin-top:4px'; fl.after(info);
+    dlg.addEventListener('paste', e => {
+      const imgs = [...(e.clipboardData?.files || [])]; if(!imgs.length) return;
+      e.preventDefault();
+      imgs.forEach((f, k) => { const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg'); fl._pasted.push(new File([f], f.name && f.name !== 'image.png' ? f.name : `print-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}${k ? '-' + k : ''}.${ext}`, { type: f.type })); });
+      info.textContent = `${fl._pasted.length} print${fl._pasted.length > 1 ? 's' : ''} colado${fl._pasted.length > 1 ? 's' : ''}: ${fl._pasted.map(f => f.name).join(', ')}`;
+    });
+  }
 }
 
 /* ---------- Equipa › Objetivos e impacto (só administradores) ---------- */
@@ -2769,7 +2819,7 @@ function fieldHTML(f, values){
     input = `<div class="combo"><input id="${id}" name="${f.name}" value="${esc(v??'')}" autocomplete="off" placeholder="${esc(f.placeholder||'Escreve para procurar…')}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}_list">
       <input type="hidden" name="${f.idField}" value="${esc(values?.[f.idField]??'')}"><div class="combo-list" id="${id}_list" role="listbox" hidden></div></div>`;
   } else {
-    input = `<input id="${id}" name="${f.name}" type="${f.type||'text'}" value="${esc(v??'')}" placeholder="${esc(f.placeholder||'')}" ${f.type==='number'?`step="${f.step||'0.01'}" min="${f.min??'0'}" inputmode="decimal"`:''} ${f.list?`list="${f.list}"`:''}>`;
+    input = `<input id="${id}" name="${f.name}" type="${f.type||'text'}" value="${esc(v??'')}" placeholder="${esc(f.placeholder||'')}" ${f.type==='number'?`step="${f.step||'0.01'}" min="${f.min??'0'}" inputmode="decimal"`:''} ${f.list?`list="${f.list}"`:''} ${f.multiple?'multiple':''} ${f.accept?`accept="${esc(f.accept)}"`:''}>`;
   }
   return `<div class="${cls}"><label for="${id}">${esc(f.label)}${req}</label>${input}${f.hint?`<span class="hint">${esc(f.hint)}</span>`:''}</div>`;
 }
@@ -12852,6 +12902,8 @@ const ACTIONS = {
   'copy-book': () => copyText(BOOK_PAGE, `Link copiado: ${BOOK_PAGE.replace('https://', '')} · cola-o no email ou no WhatsApp.`),
   'tk-new': () => ticketForm(null),
   'tk-edit': d => { const x = byId('tickets', d.id); if(x) ticketForm(x); },
+  'tk-file': d => { const x = byId('tickets', d.id); if(x) act(() => tkOpenFile(x, +d.i)); },
+  'tk-file-del': d => { const x = byId('tickets', d.id), f = x && tkFiles(x)[+d.i]; if(!f || !confirm(`Retirar o anexo "${f.name}"?`)) return; document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); }); act(() => tkDelFile(x, +d.i), 'Anexo retirado.'); },
   'ci-new': d => ciForm(null, { project: d.project, kind: d.kind }),
   'ci-edit': d => { const x = byId('campaign_items', d.id); if(x) ciForm(x); },
   'ci-export': d => openCampaign(d.id),
