@@ -8,6 +8,7 @@
 //   op=create_label { name, color? }              → cria uma etiqueta (se já existir com o mesmo nome, devolve essa)
 //   op=list { folder_id, start?, limit? }        → lista emails de uma pasta (id, assunto, remetente, data)
 //   op=content { folder_id, id, max? }          → texto de um email (sem HTML), para ler antes de arrumar
+//   op=header { folder_id, id }                 → Message-ID e References de um email (para responder na mesma conversa)
 //   op=move  { ids: [], to_folder_id }           → move emails para uma pasta
 //   op=label { ids: [], label_id }               → aplica uma etiqueta
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -92,6 +93,13 @@ Deno.serve(async (req) => {
         const d = await call("GET", `/folders/${b.folder_id}/messages/${b.id}/content`);
         const txt = String(d?.content || "").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
         return json({ ok: true, data: { id: String(b.id), text: txt.slice(0, Math.min(Number(b.max) || 1500, 4000)) } });
+      }
+      case "header": {
+        if (!/^\d+$/.test(String(b.folder_id || "")) || !/^\d+$/.test(String(b.id || ""))) return json({ error: "faltam pasta ou id" }, 400);
+        const d = await call("GET", `/folders/${b.folder_id}/messages/${b.id}/header`);
+        const raw = String(d?.headerContent || "").replace(/\r?\n[ \t]+/g, " ");
+        const get = (n: string) => (raw.match(new RegExp(`^${n}:\\s*(.*)$`, "im")) || [])[1]?.trim() || null;
+        return json({ ok: true, data: { message_id: get("Message-ID"), references: get("References"), in_reply_to: get("In-Reply-To"), cc: get("Cc"), from: get("From"), to: get("To"), date: get("Date") } });
       }
       case "move": {
         if (!ids.length || !/^\d+$/.test(String(b.to_folder_id || ""))) return json({ error: "faltam ids ou pasta" }, 400);
