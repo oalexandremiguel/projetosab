@@ -656,7 +656,7 @@ function photoPlan(d){
   return { cover, rest: rest.map(m => m.path), manual, by: k => rest.filter(m => m.section === k).map(m => m.path), loose: rest.filter(m => !m.section).map(m => m.path) };
 }
 // vídeos do YouTube carregados na galeria (por link): entram na galeria final, ao lado das fotografias
-const galVids = d => (d.media || []).filter(m => m.kind === 'video' && ytId(m.url));
+const galVids = d => (d.media || []).filter(m => m.kind === 'video' && ytId(m.url) && ytId(m.url) !== ytId(d.hero_video));
 const vidTile = m => { const id = ytId(m.url), vert = /[/]shorts[/]/.test(m.url); return `<button type="button" class="cp-video sv${vert ? ' vert' : ''}" data-yt="${esc(id)}" aria-label="Ver o vídeo${m.caption ? ': ' + esc(m.caption) : ''}"><img src="https://i.ytimg.com/vi/${esc(id)}/${vert ? 'oar2' : 'hqdefault'}.jpg" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(id)}/hqdefault.jpg'" alt="" loading="lazy"><span class="cp-play">▶</span></button>`; };
 const stripHTML = (ps, vs = []) => ps.length || vs.length ? `<div class="cp-strip">${ps.map(p => `<img src="${esc(img(p))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}">`).join('')}${autoPdf ? '' : vs.map(vidTile).join('')}</div>` : '';
 // vídeo na foto principal: corre sozinho, sem som e em repetição (a fotografia fica por baixo, como capa, e no PDF)
