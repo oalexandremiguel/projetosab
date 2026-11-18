@@ -1422,7 +1422,7 @@ function projFin(pid){
   const lv = state.fin_entries.filter(e => e.kind === 'venda' && entryProjId(e) === pid), ld = state.fin_entries.filter(e => e.kind === 'despesa' && e.project_id === pid);
   const repl = new Set(ld.map(e => e.supplier_payment_id).filter(Boolean));
   const tk = isTicketed(pr) ? tkSum(pr) : null;
-  const rev = tk ? tk.net + (lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net')) : lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net'), cost = sum(sp.filter(x => !repl.has(x.id)),'amount_net') + sum(ld,'amount_net') + (tk ? tk.fees + tk.clientPart : 0);
+  const rev = tk ? tk.net + (lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net')) : lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net'), cost = sum(sp.filter(x => !repl.has(x.id)),'amount_net') + sum(ld,'amount_net') + (tk ? tk.fees + tk.clientPart - tk.clientCosts : 0);
   return { sp, cp, bi, bPrice, bCost, bMargin:bPrice-bCost, bPct: bPrice ? (bPrice-bCost)/bPrice*100 : null, lv, ld, repl,
     rev, cost, margin:rev-cost, pct: rev ? (rev-cost)/rev*100 : null,
     received: sum(cp.filter(x=>x.status==='recebido'),'total'), receivable: sum(cp.filter(x=>x.status!=='recebido'),'total'),
@@ -2040,7 +2040,7 @@ function budgetCard(p, f, mode){
     return `<tr class="${l.excluded ? 'off' : ''}">
       <td class="bx"><button class="icon-btn" data-act="bud-excl" data-id="${l.id}" title="${l.excluded ? 'Fora do cálculo · clica para voltar a incluir' : 'Incluído no cálculo · clica para tirar e comparar'}" aria-label="${l.excluded ? 'Incluir no cálculo' : 'Tirar do cálculo'}">${icon(l.excluded ? 'eyeoff' : 'eye')}</button></td>
       <td><button class="link" data-act="edit-budget" data-id="${l.id}">${esc(l.description)}</button>
-        <div class="tsm">${[l.category, l.staff_id ? 'Técnico próprio · ' + (pname(l.staff_id) || '') : s?.name || (num(l.cost_total)?'Sem fornecedor':''), l.commission_pct != null && l.gross_unit != null ? `comissão ${num(l.commission_pct)}% de ${eur(l.gross_unit)}` : ''].filter(Boolean).map(esc).join(' · ')}</div></td>
+        <div class="tsm">${[l.category, l.staff_id ? 'Técnico próprio · ' + (pname(l.staff_id) || '') : s?.name || (num(l.cost_total)?'Sem fornecedor':''), l.commission_pct != null && l.gross_unit != null ? `comissão ${num(l.commission_pct)}% de ${eur(l.gross_unit)}` : ''].filter(Boolean).map(esc).join(' · ')}${tkd && l.charged_to === 'cliente' ? ` <span class="chip warn" style="font-size:11px">a cargo de ${esc(tkParty(p))}</span>` : ''}</div></td>
       <td class="r tsm">${num(l.quantity)!==1?`${num(l.quantity).toLocaleString('pt-PT')} ×`:''}</td>
       <td class="r tsm">${num(l.quantity)!==1?eur(l.unit_cost):''}</td>
       <td class="r"><span class="money">${eur(l.cost_total)}</span></td>
@@ -2095,9 +2095,11 @@ function budgetCard(p, f, mode){
       ${needPay.length?`<div class="note">${needPay.length} linha${needPay.length>1?'s':''} com fornecedor ainda sem pagamento criado.<button class="btn sm primary" data-act="budget-pay-all" data-project="${p.id}">Criar pagamento${needPay.length>1?'s':''}</button></div>`:''}`
     : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
     ${tkd ? `<div class="bcalc"><div class="bc-row cr"><span>Total de custos${lines.some(l => l.excluded) ? ` <small class="faint">sem ${lines.filter(l => l.excluded).length} fora do cálculo</small>` : ''}</span><b class="money">${eur(f.bCost)}</b></div>
+      ${tkSum(p).clientCosts ? `<div class="bc-row"><span>· a cargo da Are&amp;Be</span><b class="money">${eur(f.bCost - tkSum(p).clientCosts)}</b></div><div class="bc-row"><span>· a cargo de ${esc(tkSum(p).party)} <small class="faint">descontados da parte dele</small></span><b class="money">${eur(tkSum(p).clientCosts)}</b></div>` : ''}
       <div class="bc-row"><span>Receita de bilheteira sem IVA, menos comissões</span><b class="money">${eur(tkSum(p).netAfter)}</b></div>
       ${tkSum(p).share < 100 ? `<div class="bc-row"><span>Parte de ${esc(tkSum(p).party)} (${tkPct(100 - tkSum(p).share)}${tkSum(p).fees ? tkSum(p).feesBy === 'arebe' ? ', comissões pagas pela Are&amp;Be' : tkSum(p).feesBy === 'cliente' ? ', menos as comissões' : ', depois das comissões' : ''})</span><b class="money">− ${eur(tkSum(p).clientPart)}</b></div><div class="bc-row"><span>Fica para a Are&amp;Be (${tkPct(tkSum(p).share)})</span><b class="money">${eur(tkSum(p).arebe)}</b></div>` : ''}
-      <div class="bc-res ${tkSum(p).arebe - f.bCost < 0 ? 'bad' : ''}"><div class="cr"><span>Resultado até agora</span><strong>${eur(tkSum(p).arebe - f.bCost)}</strong></div></div>
+      ${tkSum(p).clientCosts || tkSum(p).share < 100 ? `<div class="bc-row"><span>${tkSum(p).toClient >= 0 ? `A entregar a ${esc(tkSum(p).party)}` : `A receber de ${esc(tkSum(p).party)}`}${tkSum(p).clientCosts ? ` <small class="faint">parte dele menos os custos a cargo dele</small>` : ''}</span><b class="money">${eur(Math.abs(tkSum(p).toClient))}</b></div>` : ''}
+      <div class="bc-res ${tkSum(p).arebe - (f.bCost - tkSum(p).clientCosts) < 0 ? 'bad' : ''}"><div class="cr"><span>Resultado da Are&amp;Be até agora</span><strong>${eur(tkSum(p).arebe - (f.bCost - tkSum(p).clientCosts))}</strong></div></div>
       <div class="faint" style="font-size:12px;margin-top:6px">Espetáculo com bilheteira: a receita vem das vendas de bilhetes (em cima), não de faturação ao cliente.</div></div>` : calcBox}
     ${tkd ? '' : clientLinesBox(p, T, lines)}
     ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button> ${approvalChip(x)}<div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <button type="button" class="chip ok" data-act="prop-accepted" data-id="${x.id}" title="Ver o que o cliente preencheu">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}</button>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : x.viewed_at ? ` · <span class="chip">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</span>` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span>${x.accept_token && propOk(x) ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}${x.draft && (!canApprove() || mineProp(x)) ? `<button class="btn sm primary" data-act="prop-submit" data-id="${x.id}">${icon('send')}Enviar para validação</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
@@ -3404,10 +3406,11 @@ const p_margin_bad = v => v >= 100 && document.querySelector('[data-bud="budget_
 const lastMargin = () => { const xs = state.projects.filter(x => x.budget_margin_pct != null).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at))); return xs.length ? num(xs[0].budget_margin_pct) : 30; };
 function budgetForm(line, projectId, dealId){
   const s0 = supplier(line?.supplier_id);
+  const tkProj = (() => { const pp = project(line?.project_id || projectId); return pp && isTicketed(pp) ? pp : null; })();
   openForm({
     title: line ? 'Editar linha do orçamento' : 'Nova linha do orçamento',
     intro: 'Cada linha é um custo do projeto (sem IVA). O preço ao cliente é calculado no fim do orçamento, com a margem definida. Com fornecedor, a linha gera o pagamento num clique.',
-    values: line ? { ...line, supplier_name: s0?.name || '', who: line.staff_id ? 'proprio' : 'fornecedor', cost_mode: line.gross_unit != null && line.commission_pct != null ? 'comissao' : 'fixo' } : { quantity:1, cost_mode:'fixo', commission_pct: 30, who: 'fornecedor' },
+    values: line ? { ...line, supplier_name: s0?.name || '', who: line.staff_id ? 'proprio' : 'fornecedor', cost_mode: line.gross_unit != null && line.commission_pct != null ? 'comissao' : 'fixo', charged_to: line.charged_to === 'cliente' ? 'cliente' : 'arebe' } : { quantity:1, cost_mode:'fixo', commission_pct: 30, who: 'fornecedor', charged_to: 'arebe' },
     fields: [
       { name:'description', label:'Descrição', required:true, placeholder:'Ex.: Sistema de som para 300 pessoas' },
       { name:'category', label:'Categoria', type:'select', empty:'—', options:BUDGET_CATS.map(c=>[c,c]), half:true, hint:'Define a linha do Financeiro: Som, Luz e Streaming → Fornecedores · Audiovisual; Vídeo, Fotografia e Comunicação → Fornecedores · Comunicação; Combustível, Viaturas, Refeições e Alojamento → linhas próprias.' },
@@ -3419,6 +3422,7 @@ function budgetForm(line, projectId, dealId){
       { name:'unit_cost', label:'Custo unitário (€)', type:'number', half:true, hint:'O que pagamos (sem IVA)', showIf: v => v.cost_mode !== 'comissao' },
       { name:'gross_unit', label:'Valor cobrado ao cliente por unidade (€)', type:'number', half:true, hint:'Ex.: 900 € por menção (sem IVA)', showIf: v => v.cost_mode === 'comissao' },
       { name:'commission_pct', label:'Comissão da Are&Be (%)', type:'number', step:'0.5', half:true, hint:'O resto é o custo (o que paga ao artista/fornecedor)', showIf: v => v.cost_mode === 'comissao' },
+      ...(tkProj ? [{ name:'charged_to', label:'A cargo de', type:'select', options:[['arebe','Are&Be'],['cliente', `${tkParty(tkProj)} (descontado da parte dele na bilheteira)`]], hint:'Espetáculo com bilheteira: um custo a cargo do cliente é descontado do que lhe é entregue e não pesa no resultado da Are&Be.' }] : []),
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     calc: calcBudget,
@@ -3430,6 +3434,7 @@ function budgetForm(line, projectId, dealId){
       const vals = { project_id: pid, deal_id: did, description:v.description, category:v.category, supplier_id: s?.id || null, staff_id: own ? (v.staff_id || null) : null,
         quantity: v.quantity ?? 1, unit_cost: lineUnitCost(v), unit_price: line ? num(line.unit_price) : 0, notes:v.notes,
         gross_unit: v.cost_mode === 'comissao' ? num(v.gross_unit) : null, commission_pct: v.cost_mode === 'comissao' ? num(v.commission_pct) : null };
+      if(tkProj) vals.charged_to = v.charged_to === 'cliente' ? 'cliente' : null;
       if(!line) vals.position = Math.max(0, ...state.budget_items.filter(b => pid ? b.project_id === pid : b.deal_id === did).map(b => b.position||0)) + 1;
       const r = await save('budget_items', vals, line?.id);
       const pay = state.supplier_payments.find(x => x.budget_item_id === r.id);
@@ -3854,6 +3859,13 @@ function tkFinItems(year){
     if(/\bBOL\b/i.test(String(x.channel || ''))) return; // as vendas da BOL entram pelas faturas do Moloni (série BOL), numa linha à parte
     if(gross) out.push({ kind: 'venda', id: x.id, date: x.sale_date, net, vat: Math.round((gross - net) * 100) / 100, total: gross, desc: `Bilhetes · ${num(x.qty)}× ${x.ticket_type || 'bilhete'}`, party: x.channel || 'Bilheteira', p });
     if(num(x.fees)) out.push({ kind: 'despesa', id: x.id, date: x.sale_date, net: num(x.fees), vat: Math.round(num(x.fees) * 0.23 * 100) / 100, total: Math.round(num(x.fees) * 1.23 * 100) / 100, desc: `Comissão de bilheteira · ${num(x.qty)} bilhetes`, party: x.channel || 'Bilheteira', p });
+  });
+  // ticket #23: custos a cargo do cliente (pagos pela Are&Be e descontados da parte dele): entram a abater, na data do espetáculo
+  (state.projects || []).filter(p => isTicketed(p)).forEach(p => {
+    const cc = tkClientCosts(p.id); if(!cc) return;
+    const d = p.event_date || (tkSales(p.id)[0]?.sale_date) || String(p.created_at || '').slice(0, 10);
+    if(!String(d).startsWith(y)) return;
+    out.push({ kind: 'despesa', id: p.id + ':custos-cliente', part: true, date: d, net: -cc, vat: 0, total: -cc, desc: `Custos a cargo de ${tkParty(p)} (descontados da parte dele)`, party: tkParty(p), p });
   });
   return out;
 }
@@ -10232,6 +10244,7 @@ const tkFeesBy = p => ['arebe', 'cliente'].includes(p?.ticket_fees_by) ? p.ticke
 const tkClientPart = (p, net, fees) => { const sh = tkShare(p); if(sh >= 100) return 0; const by = tkFeesBy(p);
   const v = by === 'arebe' ? net * (100 - sh) / 100 : by === 'cliente' ? net * (100 - sh) / 100 - fees : (net - fees) * (100 - sh) / 100;
   return Math.round(v * 100) / 100; };
+const tkClientCosts = pid => Math.round((state.budget_items || []).filter(b => b.project_id === pid && !b.excluded && b.charged_to === 'cliente').reduce((t, b) => t + num(b.cost_total), 0) * 100) / 100;
 const tkParty = p => String(p?.ticket_share_party || '').trim() || p?.client_name || (p?.client_id && byId('clients', p.client_id)?.name) || 'Cliente';
 function tkSum(p){
   const L = tkSales(p.id), vat = num(p.ticket_vat_rate ?? 6);
@@ -10241,12 +10254,14 @@ function tkSum(p){
   const netAfter = Math.round((net - fees) * 100) / 100;
   // ticket #21: a Are&Be pode ficar só com uma percentagem da bilheteira (sem IVA, depois das comissões); o resto é do cliente
   const share = tkShare(p), clientPart = tkClientPart(p, net, fees), feesBy = tkFeesBy(p);
-  return { L, vat, qty, paidQty, gross, fees, net, netAfter, share, clientPart, arebe: Math.round((netAfter - clientPart) * 100) / 100, feesBy, party: tkParty(p), cap: p.ticket_capacity ? num(p.ticket_capacity) : null };
+  // ticket #23: custos do orçamento a cargo do cliente (descontados do que lhe é entregue)
+  const clientCosts = tkClientCosts(p.id), toClient = Math.round((clientPart - clientCosts) * 100) / 100;
+  return { L, vat, qty, paidQty, gross, fees, net, netAfter, share, clientPart, clientCosts, toClient, arebe: Math.round((netAfter - clientPart) * 100) / 100, feesBy, party: tkParty(p), cap: p.ticket_capacity ? num(p.ticket_capacity) : null };
 }
 function ticketsCard(p){
   const t = tkSum(p), types = p.ticket_types || [], admin = isAdmin();
   const by = key => { const m = {}; t.L.forEach(x => { const k = x[key] || '—'; m[k] = m[k] || { q: 0, v: 0 }; m[k].q += num(x.qty); m[k].v += num(x.amount); }); return Object.entries(m).sort((a, b) => b[1].q - a[1].q); };
-  const f = admin ? projFin(p.id) : null, costs = f ? Math.round((f.bCost || 0) * 100) / 100 : 0;
+  const f = admin ? projFin(p.id) : null, costs = f ? Math.round(((f.bCost || 0) - t.clientCosts) * 100) / 100 : 0;
   const avgNet = t.paidQty ? (t.netAfter) / t.paidQty : (types.filter(x => num(x.price) > 0).length ? types.filter(x => num(x.price) > 0).reduce((s, x) => s + num(x.price), 0) / types.filter(x => num(x.price) > 0).length / (1 + t.vat / 100) : null);
   const be = admin && costs && avgNet && t.share ? Math.ceil(costs / (avgNet * t.share / 100)) : null;
   const pctCap = t.cap ? Math.min(100, t.qty / t.cap * 100) : null;
@@ -10255,7 +10270,7 @@ function ticketsCard(p){
     <div class="kpis" style="margin-bottom:12px">
       <div class="kpi hl"><span>Bilhetes</span><strong>${t.qty.toLocaleString('pt-PT')}${t.cap ? ` <small style="font-size:14px;font-weight:500">/ ${t.cap.toLocaleString('pt-PT')}</small>` : ''}</strong><small class="fk">${t.cap ? `${pctTxt(pctCap)} da lotação · ${Math.max(0, t.cap - t.qty).toLocaleString('pt-PT')} por vender` : 'definam a lotação'}${t.qty - t.paidQty ? ` · ${t.qty - t.paidQty} convite${t.qty - t.paidQty === 1 ? '' : 's'}` : ''}</small>${t.cap ? `<div class="bar-mini" style="margin-top:6px"><i style="width:${pctCap}%"></i></div>` : ''}</div>
       <div class="kpi"><span>Receita de bilheteira · com IVA</span><strong>${eur(t.gross)}</strong><small class="fk">${eur(t.net)} sem IVA (${t.vat}%)</small></div>
-      ${t.share < 100 ? `<div class="kpi"><span>Para a Are&amp;Be · ${tkPct(t.share)}</span><strong>${eur(t.arebe)}</strong><small class="fk">${t.fees ? `comissões (${eur(t.fees)}) ${t.feesBy === 'arebe' ? 'saem da parte da Are&amp;Be' : t.feesBy === 'cliente' ? `saem da parte de ${esc(t.party)}` : 'saem antes da divisão'}` : 'sem comissões registadas'} · ${esc(t.party)} fica com ${tkPct(100 - t.share)}: <b>${eur(t.clientPart)}</b></small></div>`
+      ${t.share < 100 ? `<div class="kpi"><span>Para a Are&amp;Be · ${tkPct(t.share)}</span><strong>${eur(t.arebe)}</strong><small class="fk">${t.fees ? `comissões (${eur(t.fees)}) ${t.feesBy === 'arebe' ? 'saem da parte da Are&amp;Be' : t.feesBy === 'cliente' ? `saem da parte de ${esc(t.party)}` : 'saem antes da divisão'}` : 'sem comissões registadas'} · ${esc(t.party)} fica com ${tkPct(100 - t.share)}: <b>${eur(t.clientPart)}</b>${t.clientCosts ? ` · menos ${eur(t.clientCosts)} de custos a cargo dele: <b>${t.toClient >= 0 ? 'a entregar ' + eur(t.toClient) : 'a receber dele ' + eur(-t.toClient)}</b>` : ''}</small></div>`
         : `<div class="kpi"><span>Líquido para a Are&amp;Be</span><strong>${eur(t.netAfter)}</strong><small class="fk">sem IVA e ${t.fees ? `menos ${eur(t.fees)} de comissões` : 'sem comissões registadas'}</small></div>`}
       ${admin ? `<div class="kpi"><span>Ponto de equilíbrio</span><strong>${be != null ? be.toLocaleString('pt-PT') + ' bilh.' : '—'}</strong><small class="fk">${be != null ? `para cobrir ${eur(costs)} de custos${t.paidQty >= be ? ' · <span class="pos">atingido</span>' : ` · faltam ${(be - t.paidQty).toLocaleString('pt-PT')}`}` : 'acrescentem os custos no orçamento'}</small></div>` : ''}
     </div>
