@@ -217,6 +217,21 @@ body.is-cp{background:#08080a}
 .cp-pills{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
 .cp-pills span{border:2px solid var(--y);color:var(--text);border-radius:99px;padding:14px 24px;font-family:var(--display);font-weight:600;font-size:17px}
 .cp-pills span:nth-child(odd){background:var(--y);color:var(--ink)}
+/* perguntas frequentes: abrir a pergunta para ler a resposta */
+.cp-faq{margin-top:26px;border-top:1px solid var(--line);max-width:900px}
+.cp-faq details{border-bottom:1px solid var(--line)}
+.cp-faq summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:18px;padding:22px 4px;font-family:var(--display);font-weight:600;font-size:19px;color:var(--text);line-height:1.35}
+.cp-faq summary::-webkit-details-marker{display:none}
+.cp-faq summary::after{content:"+";margin-left:auto;flex:none;width:36px;height:36px;border-radius:50%;background:var(--y);color:var(--ink);display:grid;place-items:center;font-size:22px;font-weight:700;transition:transform .25s}
+.cp-faq details[open] summary::after{transform:rotate(45deg)}
+.cp-faq summary:hover{color:var(--y)}
+.cp-faq summary:focus-visible{outline:2px solid var(--y);outline-offset:4px;border-radius:6px}
+.cp-faq .a{padding:0 60px 22px 4px;color:var(--body);font-size:16.5px;line-height:1.6}
+.cp-faq .a p{margin:0 0 10px}
+.cp-faq details[open] .a{animation:faqIn .25s ease}
+@keyframes faqIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (max-width:640px){.cp-faq summary{font-size:16.5px;padding:18px 2px}.cp-faq summary::after{width:30px;height:30px;font-size:19px}.cp-faq .a{padding:0 8px 18px 2px;font-size:15.5px}}
+@media print{.cp-faq summary::after{display:none}.cp-faq summary{padding:8px 0;font-size:13px}.cp-faq .a{padding:0 0 8px;font-size:12px}}
 .cp-opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;margin-top:30px;align-items:stretch}
 .cp-opts article{background:var(--card);border:1px solid var(--line);border-radius:26px;padding:34px;position:relative}
 .cp-opts article.top{background:var(--y);color:var(--ink);border-color:var(--y)}
@@ -733,6 +748,9 @@ function campaignHTML(d){
     if(x.type === 'calculadora') return calcHTML(x) + stripHTML(own);
     const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
     const para = t => String(t || '').split(/\n{2,}/).map(p => pLink(p)).join('');
+    // perguntas frequentes: cada pergunta abre e fecha (no PDF ficam todas abertas)
+    if(x.type === 'faq') return `<section class="cp-sec"><div class="cp-in">${x.title ? `<h2 class="cp-h">${esc(x.title)}</h2>` : ''}${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}
+      <div class="cp-faq">${its.map(i => `<details${autoPdf ? ' open' : ''}><summary>${esc(i.t)}</summary><div class="a">${String(i.d || '').split(/\n{2,}/).map(p => pLink(p)).join('')}</div></details>`).join('')}</div></div></section>${stripHTML(own)}`;
     // bloco com vídeo do YouTube (ex.: testemunho de um cliente): texto de um lado, pré-visualização do vídeo do outro
     const yv = ytId(x.video);
     if(yv) return `<section class="cp-sec"><div class="cp-in cp-introvid"><div>${x.title ? `<h2 class="cp-h">${esc(x.title)}</h2>` : ''}${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}${its.length ? `<div class="cp-pills">${its.map(i => `<span>${esc(i.t)}</span>`).join('')}</div>` : ''}</div>
@@ -1320,6 +1338,7 @@ function afterRender(){
     upd();
   });
   document.getElementById('pdfBtn')?.addEventListener('click', () => window.print());
+  window.addEventListener('beforeprint', () => document.querySelectorAll('.cp-faq details').forEach(d => { d.open = true; }));
   document.getElementById('backBtn')?.addEventListener('click', () => { if(history.length > 1) history.back(); else location.href = './#/catalogo'; });
   if(autoPdf){
     const imgs = [...document.images];

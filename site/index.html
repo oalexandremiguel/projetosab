@@ -11284,7 +11284,7 @@ const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embe
 // "# Título {opcoes}" põe o bloco das opções nesse ponto da página (com esse título e texto);
 // no bloco {opcoes}: "- destaque — 2" pinta esse cartão a amarelo (número ou nome) e "- selo — texto" põe-lhe um selo
 const catYtId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/])([A-Za-z0-9_-]{11})/) || [])[1];
-const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas', 'opcoes'];
+const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas', 'opcoes', 'faq'];
 const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}${x.type ? ` {${x.type}}` : ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`), x.video ? `vídeo: ${x.video}` : ''].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
 function textToSections(t){
   const out = []; let cur = null;
@@ -11711,11 +11711,12 @@ function catSectionForm(it, idx){
   openForm({
     title: cur ? `Bloco · ${cur.title || 'sem título'}` : 'Novo bloco', submitLabel: cur ? 'Guardar' : 'Acrescentar',
     intro: 'Só este bloco é gravado; os outros ficam como estão.',
-    values: { title: cur?.title || '', text: cur?.text || '', items: (cur?.items || []).map(i => `${i.t}${i.d ? ' — ' + i.d : ''}`).join(NL), video: cur?.video || '' },
+    values: { title: cur?.title || '', text: cur?.text || '', items: (cur?.items || []).map(i => `${i.t}${i.d ? ' — ' + i.d : ''}`).join(NL), video: cur?.video || '', faq: cur?.type === 'faq' },
     fields: [
       { name:'title', label:'Título', placeholder:'Ex.: Como funciona' },
       { name:'text', label:'Texto', type:'textarea' },
       { name:'items', label:'Pontos (um por linha)', type:'textarea', placeholder:'Questionário — A empresa preenche um questionário simples', hint:'Opcional. Título — descrição.' },
+      { name:'faq', label:'Perguntas frequentes: cada ponto é uma pergunta que abre para mostrar a resposta (Pergunta — resposta)', type:'checkbox', showIf: () => !cur?.type || cur.type === 'faq' },
       { name:'video', label:'Vídeo do YouTube (opcional)', type:'url', placeholder:'https://www.youtube.com/watch?v=…', hint:'Fica ao lado do texto, com a pré-visualização do vídeo (ex.: o testemunho de um cliente). Funciona com links de vídeos, Shorts e youtu.be.' },
     ],
     validate: x => x.video && !catYtId(x.video) ? 'O link do vídeo não parece ser do YouTube.' : (!x.title && !x.text && !x.video ? 'Escreve um título, um texto ou indica um vídeo.' : null),
@@ -11724,6 +11725,7 @@ function catSectionForm(it, idx){
       const items = String(x.items || '').split(NL).map(l => l.trim().replace(/^[-•*]\s+/, '')).filter(Boolean).map(l => { const m = l.match(/^(.*?)\s+[—–]\s+(.*)$/); return m ? { t: m[1].trim(), d: m[2].trim() } : { t: l, d: '' }; });
       const nb = { ...(cur || {}), title: String(x.title || '').trim(), text: String(x.text || '').trim(), items }; const vu = String(x.video || '').trim();
       if(vu) nb.video = vu; else delete nb.video;
+      if(!cur?.type || cur.type === 'faq'){ if(x.faq) nb.type = 'faq'; else delete nb.type; }
       if(cur){ const j = arr.findIndex(s => JSON.stringify(s) === JSON.stringify(cur)); arr[j >= 0 ? j : idx] = nb; } else arr.push(nb);
       await save('catalog_items', { sections: arr, updated_at: new Date().toISOString() }, it.id);
     },
