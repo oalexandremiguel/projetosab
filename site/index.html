@@ -10749,8 +10749,9 @@ function bookingBox(){
   const prop = L.filter(r => r.status === 'proposto');
   const intl = L.filter(r => r.status === 'interno' && Date.parse(r.ends_at) > now).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   const next = L.filter(r => r.status === 'aceite' && Date.parse(r.ends_at) > now && Date.parse(r.starts_at) < now + 14 * 864e5).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-  if(!pend.length && !prop.length && !next.length && !intl.length) return '';
-  return `<div class="card" style="margin-bottom:16px;${pend.length ? 'border-color:var(--accent-line)' : ''}"><h3>${icon('cal')}Reuniões marcadas pelo site ${pend.length ? `<span class="chip warn" style="margin-left:6px">${pend.length} por responder</span>` : ''}${intl.length ? `<span class="chip warn" style="margin-left:6px">${intl.length} por confirmar ao cliente</span>` : ''}<button class="btn sm ghost" data-act="bk-all">Ver todas</button></h3>
+  const newBtn = `<button class="btn sm" data-act="bk-new">${icon('plus')}Nova reunião</button>`;
+  if(!pend.length && !prop.length && !next.length && !intl.length) return `<div class="card" style="margin-bottom:16px"><h3>${icon('cal')}Reuniões<span style="margin-left:auto"></span>${newBtn}<button class="btn sm ghost" data-act="bk-all">Ver todas</button></h3><div class="faint" style="font-size:13px">Sem reuniões nas próximas 2 semanas.</div></div>`;
+  return `<div class="card" style="margin-bottom:16px;${pend.length ? 'border-color:var(--accent-line)' : ''}"><h3>${icon('cal')}Reuniões ${pend.length ? `<span class="chip warn" style="margin-left:6px">${pend.length} por responder</span>` : ''}${intl.length ? `<span class="chip warn" style="margin-left:6px">${intl.length} por confirmar ao cliente</span>` : ''}<span style="margin-left:auto"></span>${newBtn}<button class="btn sm ghost" data-act="bk-all">Ver todas</button></h3>
     ${pend.length ? `<div class="rows">${pend.map(r => bkRow(r)).join('')}</div>` : ''}
     ${intl.length ? `<div class="sec-title">Aceites pela equipa · falta confirmar ao cliente · ${intl.length}</div><div class="rows">${intl.map(r => bkRow(r)).join('')}</div>` : ''}
     ${prop.length ? `<div class="sec-title">À espera da resposta do cliente · ${prop.length}</div><div class="rows">${prop.map(r => bkRow(r, false)).join('')}</div>` : ''}
@@ -10759,7 +10760,7 @@ function bookingBox(){
 function bkAllDialog(){
   const L = [...(state.booking_requests || [])].sort((a, b) => b.starts_at.localeCompare(a.starts_at));
   const dlg = document.createElement('dialog'); dlg.className = 'modal';
-  dlg.innerHTML = `<form method="dialog"><header><h2>Reuniões marcadas pelo site</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+  dlg.innerHTML = `<form method="dialog"><header><h2>Reuniões</h2><button type="button" class="btn sm" data-act="bk-new" style="margin-left:auto;margin-right:8px">${icon('plus')}Nova reunião</button><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
     <div class="body">${L.length ? `<div class="rows">${L.map(r => bkRow(r, r.status === 'pendente' || (r.status === 'interno' && Date.parse(r.ends_at) > Date.now()))).join('')}</div>` : '<div class="empty">Ainda não há pedidos.</div>'}</div></form>`;
   document.body.append(dlg);
   const close = () => { dlg.close(); dlg.remove(); };
@@ -10779,14 +10780,15 @@ function bkOpen(r){
     : r.status === 'proposto' ? btn('bk-cancel', 'Cancelar', 'ghost danger') + btn('bk-propose', 'Propor outro') + btn('bk-accept', 'Aceitar o horário inicial')
     : r.status === 'aceite' && Date.parse(r.ends_at) > Date.now() ? btn('bk-cancel', 'Cancelar a reunião', 'ghost danger') + btn('bk-propose', 'Mudar de horário') + (r.format === 'Videochamada' ? btn('bk-link', r.video_link ? 'Editar link da videochamada' : 'Acrescentar link da videochamada', r.video_link ? '' : 'primary') : '') + (r.zoho_error ? btn('bk-accept-again', 'Tentar de novo no Zoho') : '')
     : '';
+  const editBtn = !['cancelado', 'recusado'].includes(r.status) ? btn('bk-edit', icon('edit') + 'Editar', 'ghost') : '';
   dlg.innerHTML = `<form method="dialog"><header><h2>${esc(r.name)}${r.company ? ` · ${esc(r.company)}` : ''}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
     <div class="body"><span class="chip ${cls}">${esc(st)}</span>
       <dl class="bk-dl">${dl('Pedido', esc(fmtDate(bkParts(r.starts_at).date)) + ' às ' + esc(bkParts(r.starts_at).time) + ` · ${bkDur(r)} min`)}${r.proposed_starts_at ? dl('Proposto', esc(fmtDate(bkParts(r.proposed_starts_at).date)) + ' às ' + esc(bkParts(r.proposed_starts_at).time)) : ''}
-      ${dl('Formato', esc(r.format))}${r.format === 'Presencial' ? dl('Local', bkPlace(r) ? esc(bkPlace(r)) : '<span class="faint">ainda sem local</span>') : ''}${r.format === 'Videochamada' ? dl('Videochamada', bkLink(r) ? `<a class="u" href="${esc(bkLink(r))}" target="_blank" rel="noopener">${esc(bkLink(r))}</a>` : '<span class="faint">ainda sem link</span>') : ''}${dl('Email', `<a class="u" href="mailto:${esc(r.email)}">${esc(r.email)}</a>`)}${dl('Telefone', r.phone ? `<a class="u" href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : '')}${dl('Assunto', esc(r.topic))}${dl('Mensagem', esc(r.message || '').replace(/\n/g, '<br>'))}
-      ${dl('Resposta', esc(r.response_note))}${dl('Origem', esc([r.source, r.campaign].filter(Boolean).join(' · ')))}${dl('CRM', deal ? `<a class="u" href="#/oportunidade/${deal.id}" data-close>${esc(deal.name)}</a>` : '<span class="faint">liga-se a uma oportunidade quando a reunião for aceite</span>')}</dl>
+      ${dl('Formato', esc(r.format))}${r.format === 'Presencial' ? dl('Local', bkPlace(r) ? esc(bkPlace(r)) : '<span class="faint">ainda sem local</span>') : ''}${r.format === 'Videochamada' ? dl('Videochamada', bkLink(r) ? `<a class="u" href="${esc(bkLink(r))}" target="_blank" rel="noopener">${esc(bkLink(r))}</a>` : '<span class="faint">ainda sem link</span>') : ''}${(r.email ? dl('Email', `<a class="u" href="mailto:${esc(r.email)}">${esc(r.email)}</a>`) : '')}${dl('Telefone', r.phone ? `<a class="u" href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : '')}${dl('Assunto', esc(r.topic))}${dl('Mensagem', esc(r.message || '').replace(/\n/g, '<br>'))}
+      ${dl('Resposta', esc(r.response_note))}${dl('Origem', esc([r.source, r.campaign].filter(Boolean).join(' · ')))}${dl('CRM', deal ? `<a class="u" href="#/oportunidade/${deal.id}" data-close>${esc(deal.name)}</a>` : (r.source === 'equipa' ? '<span class="faint">sem oportunidade (podes ligá-la em Editar)</span>' : '<span class="faint">liga-se a uma oportunidade quando a reunião for aceite</span>'))}</dl>
       ${r.zoho_error ? `<div class="note" style="margin-top:10px">Zoho Calendar: ${esc(r.zoho_error)}</div>` : ''}${r.email_error ? `<div class="note" style="margin-top:10px">Email ao cliente: ${esc(r.email_error)}</div>` : ''}
       ${log ? `<details style="margin-top:12px"><summary class="faint">Histórico</summary><ul class="faint" style="font-size:12.5px;margin:6px 0 0;padding-left:18px">${log}</ul></details>` : ''}</div>
-    <footer><span class="sp"></span>${actions}</footer></form>`;
+    <footer>${editBtn}<span class="sp"></span>${actions}</footer></form>`;
   document.body.append(dlg);
   const close = () => { if(dlg.open) dlg.close(); dlg.remove(); };
   dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
@@ -10837,6 +10839,66 @@ function dealMeetForm(d){
       await bkReload(); await loadDealsQuiet(); render();
       const warn = [x.zoho_error && `não foi possível criar no Zoho Calendar (${x.zoho_error})`, x.email_error && `o email ao cliente falhou (${x.email_error})`].filter(Boolean);
       toast(warn.length ? `Reunião marcada, mas ${warn.join(' e ')}.` : x.internal ? 'Reunião marcada para a equipa (já está no Zoho Calendar). Quando tiveres o link ou o local, carrega em "Confirmar ao cliente".' : 'Reunião marcada e confirmada ao cliente.', warn.length ? 'error' : undefined);
+    },
+  });
+}
+// ticket #20: a equipa marca as suas próprias reuniões e edita qualquer reunião (vai sempre para o Zoho Calendar)
+function bkMeetFields(mode, r){
+  const durs = (state.booking_config?.durations || [30, 60]).map(Number);
+  const open = (state.deals || []).filter(d => !['adjudicado', 'recusado'].includes(d.stage) || d.id === r?.deal_id).sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt'));
+  const fmts = [...bkFormats(r || {}), ['', 'Outro / interna']];
+  return [
+    { name: 'topic', label: 'Assunto', placeholder: 'Ex.: Reunião de planeamento · Proposta Repsol', required: mode === 'new' },
+    { name: 'name', label: 'Com quem', required: true, half: true, placeholder: 'Nome da pessoa ou "Equipa Are&Be"' },
+    { name: 'company', label: 'Entidade (opcional)', half: true },
+    { name: 'email', label: 'Email (opcional)', type: 'email', half: true, hint: 'Sem email, a reunião fica só para a equipa.' },
+    { name: 'phone', label: 'Telefone (opcional)', half: true },
+    { name: 'date', label: 'Dia', type: 'date', required: true, half: true },
+    { name: 'time', label: 'Hora', type: 'time', required: true, half: true },
+    { name: 'duration', label: 'Duração', type: 'select', options: [...new Set([...durs, 15, 30, 45, 60, 90, 120, 180, 240])].sort((a, b) => a - b).map(n => [String(n), n < 60 || n % 60 ? `${n} min` : `${n / 60} h`]), half: true },
+    { name: 'format', label: 'Formato', type: 'select', options: fmts, half: true },
+    { name: 'video_link', label: 'Link da videochamada', type: 'url', placeholder: 'https://meeting.zoho.eu/…', hint: BK_LINK_HINT, showIf: v => v.format === 'Videochamada' },
+    { name: 'location', label: 'Local', placeholder: 'Morada ou nome do local', showIf: v => v.format === 'Presencial' },
+    { name: 'deal_id', label: 'Oportunidade no CRM (opcional)', type: 'select', options: [['', '— nenhuma —'], ...open.map(d => [d.id, d.name])] },
+    { name: 'message', label: 'Notas (vão para o evento do Zoho Calendar)', type: 'textarea' },
+    { name: 'notify', label: mode === 'new' ? 'Enviar a confirmação ao cliente por email (com o convite)' : 'Avisar o cliente por email da alteração (com o convite atualizado)', type: 'checkbox', showIf: v => !!v.email && (mode === 'new' || r?.status === 'aceite') },
+  ];
+}
+const bkMeetCheck = v => !bkLinkOk(v) ? 'O link tem de começar por https:// e não pode ter espaços.'
+  : v.notify && v.email && v.format === 'Videochamada' && !v.video_link && !state.booking_config?.video_link ? 'Para avisar o cliente, falta o link da videochamada (ou tira o aviso).'
+  : v.notify && v.email && v.format === 'Presencial' && !v.location ? 'Para avisar o cliente, falta o local (ou tira o aviso).' : null;
+const bkMeetPayload = v => ({ topic: v.topic || '', name: v.name || '', company: v.company || '', email: v.email || '', phone: v.phone || '', date: v.date, time: v.time, duration: Number(v.duration), format: v.format || '', video_link: v.format === 'Videochamada' ? v.video_link || '' : '', location: v.format === 'Presencial' ? v.location || '' : '', deal_id: v.deal_id || '', message: v.message || '' });
+const bkMeetWarn = x => [x.zoho_error && `o Zoho Calendar não foi atualizado (${x.zoho_error})`, x.email_error && `o email ao cliente falhou (${x.email_error})`].filter(Boolean);
+function bkNewForm(pre = {}){
+  const durs = (state.booking_config?.durations || [30, 60]).map(Number);
+  openForm({
+    title: 'Nova reunião', submitLabel: 'Marcar',
+    intro: 'Entra logo no Zoho Calendar da equipa, com os outros administradores como convidados. Se a ligares a uma oportunidade, aparece também no CRM.',
+    values: { topic: '', name: '', company: '', email: '', phone: '', date: addDays(todayISO(), 1), time: '10:00', duration: String(durs.includes(30) ? 30 : durs[0]), format: (bkFormats({})[0] || ['Videochamada'])[0], video_link: '', location: state.booking_config?.address || '', deal_id: '', message: '', notify: false, ...pre },
+    fields: bkMeetFields('new'),
+    validate: bkMeetCheck,
+    onSubmit: async v => {
+      const x = await bkCall({ action: 'create', ...bkMeetPayload(v), notify: !!(v.notify && v.email) });
+      await bkReload(); await loadDealsQuiet(); render();
+      const w = bkMeetWarn(x);
+      toast(w.length ? `Reunião marcada, mas ${w.join(' e ')}.` : v.notify && v.email ? 'Reunião marcada: está no Zoho Calendar e o cliente recebeu a confirmação.' : 'Reunião marcada: já está no Zoho Calendar.', w.length ? 'error' : undefined);
+    },
+  });
+}
+function bkEditForm(r){
+  const p = bkParts(r.starts_at);
+  const inZoho = ['aceite', 'interno'].includes(r.status);
+  openForm({
+    title: `Editar reunião · ${r.name}`, submitLabel: 'Guardar',
+    intro: inZoho ? 'As alterações vão também para o evento do Zoho Calendar.' : 'Esta reunião ainda não foi aceite: as alterações ficam guardadas e vão para o Zoho Calendar quando a aceitarem.',
+    values: { topic: r.topic || '', name: r.name || '', company: r.company || '', email: r.email || '', phone: r.phone || '', date: p.date, time: p.time, duration: String(bkDur(r)), format: r.format || '', video_link: r.video_link || '', location: r.location || '', deal_id: r.deal_id || '', message: r.message || '', notify: false },
+    fields: bkMeetFields('edit', r),
+    validate: bkMeetCheck,
+    onSubmit: async v => {
+      const x = await bkCall({ action: 'edit', id: r.id, fields: bkMeetPayload(v), notify: !!(v.notify && v.email) });
+      await bkReload(); await loadDealsQuiet(); render();
+      const w = bkMeetWarn(x);
+      toast(!x.changed?.length ? 'Sem alterações.' : w.length ? `Guardado, mas ${w.join(' e ')}.` : inZoho ? 'Reunião atualizada, também no Zoho Calendar.' : 'Reunião atualizada.', w.length ? 'error' : undefined);
     },
   });
 }
@@ -12986,6 +13048,8 @@ const ACTIONS = {
   'bk-link': d => { const r = byId('booking_requests', d.id); if(r) bkLinkForm(r); },
   'bk-confirm': d => { const r = byId('booking_requests', d.id); if(r) bkConfirm(r); },
   'bk-all': () => bkAllDialog(),
+  'bk-new': () => bkNewForm(),
+  'bk-edit': d => { const r = byId('booking_requests', d.id); if(r) bkEditForm(r); },
   'bk-save': () => bkSave(),
   'bk-test': (d, el) => { el.disabled = true; act(async () => { try{ await bkCall({ action: 'test_email' }); }finally{ el.disabled = false; } }, 'Email de teste enviado para o teu email.'); },
   'bk-block-new': () => bkBlockForm(),
