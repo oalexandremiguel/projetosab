@@ -593,6 +593,12 @@ body.is-cp{background:#08080a}
 .cp-strip .cp-video.sv img{width:100%;height:100%;object-fit:cover;border-radius:0}
 @media (max-width:760px){.cp-strip .cp-video.sv{height:260px}}
 @media print{.cp-hvid{display:none}}
+.cp-vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px;margin-top:10px}
+.cp-vgrid figure{margin:0;display:flex;flex-direction:column;gap:8px}
+.cp-vgrid .cp-video{margin:0;box-shadow:0 16px 34px rgba(0,0,0,.4);border-radius:18px}.cp-vgrid .cp-video.vert{max-width:none}
+.cp-vgrid figcaption{font-family:var(--display);font-weight:600;font-size:15px;line-height:1.3;color:var(--text)}
+.cp-vgrid a{font-size:12.5px;color:inherit;opacity:.65}
+.cp-vgrid .cp-play{width:54px;height:54px;margin:-27px 0 0 -27px;font-size:18px}
 mark.hl{background:none;color:var(--accent);font-weight:inherit}
 </style>
 </head>
@@ -812,12 +818,18 @@ function campaignHTML(d){
   const fm = (d.formats || []).filter(f => f && f.name);
   // vídeo da campanha (ex.: uma Vistoria já feita): logo a seguir ao título, é a melhor prova
   // páginas de projeto/campanha (não de salas) com texto de abertura: o 1.º vídeo do YouTube fica ao lado desse texto
-  const allVids = (d.videos || []).filter(v => v && v.url), introVid = !venue && d.bio ? allVids.find(v => ytId(v.url)) || null : null;
+  const allVids = (d.videos || []).filter(v => v && v.url), introVid = !venue && d.bio && allVids.filter(v => ytId(v.url)).length === 1 ? allVids.find(v => ytId(v.url)) : null;
   const vids = allVids.filter(v => v !== introVid), vid0 = vids.find(v => ytId(v.url)), soc0 = vid0 ? null : vids.find(v => socEmbed(v.url)), soc = soc0 && socEmbed(soc0.url);
   const vtitle = v => v.title && !['Ouvir', 'Ver'].includes(v.title) ? v.title : '';
   // todos os vídeos do YouTube ficam visíveis na página (o 1.º dá o título à secção; os outros têm título próprio)
   const ytAll = vids.filter(v => ytId(v.url));
-  const vidsHTML = vids.length ? `<section class="cp-sec cp-dark" id="video"><div class="cp-in"><h2 class="cp-h">${esc((vid0 && vtitle(vid0)) || (soc0 && vtitle(soc0)) || 'Vejam em ação')}</h2>
+  // 2 ou mais vídeos do YouTube: lado a lado, mais pequenos, cada um com a sua legenda (título comum antes de "|" vira o título do bloco)
+  const vgrid = !soc && ytAll.length >= 2 && ytAll.length === vids.length;
+  const vparts = ytAll.map(v => String(vtitle(v) || '').split('|').map(t => t.trim()));
+  const vhead = vgrid && vparts.every(p => p.length > 1 && p[0] === vparts[0][0]) ? vparts[0][0] : '';
+  const vgridHTML = vgrid ? `<section class="cp-sec cp-dark" id="video"><div class="cp-in"><h2 class="cp-h">${fx(vhead || 'Vejam em ação')}</h2>
+      <div class="cp-vgrid">${ytAll.map((v, k) => { const id = ytId(v.url), cap = vhead ? vparts[k].slice(1).join(' | ') : vtitle(v); return `<figure><button type="button" class="cp-video${/[/]shorts[/]/.test(v.url) ? ' vert' : ''}" data-yt="${esc(id)}" aria-label="Ver o vídeo${cap ? ': ' + esc(cap) : ''}"><img src="https://i.ytimg.com/vi/${esc(id)}/hqdefault.jpg" alt="" loading="lazy"><span class="cp-play">▶</span></button>${cap ? `<figcaption>${fx(cap)}</figcaption>` : ''}<a class="noprint" href="${esc(v.url)}" target="_blank" rel="noopener">Não abre? Ver no YouTube ↗</a></figure>`; }).join('')}</div></div></section>` : '';
+  const vidsHTML = vgrid ? vgridHTML : vids.length ? `<section class="cp-sec cp-dark" id="video"><div class="cp-in"><h2 class="cp-h">${esc((vid0 && vtitle(vid0)) || (soc0 && vtitle(soc0)) || 'Vejam em ação')}</h2>
        ${soc ? `<div class="cp-video soc ${soc.net === 'TikTok' ? 'tt' : 'ig'}"><iframe src="${esc(soc.src)}" referrerpolicy="strict-origin-when-cross-origin" title="${esc(vtitle(soc0) || 'Vídeo')}" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen scrolling="no"></iframe></div>
        <p style="text-align:center;margin:12px 0 0;font-size:14px"><a href="${esc(soc0.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.8">Não abre? Ver no ${soc.net} ↗</a></p>` : ''}
       ${ytAll.map((v, k) => `${k ? `<h3 class="cp-vh">${esc(vtitle(v) || 'Mais um vídeo')}</h3>` : ''}<button type="button" class="cp-video${/[/]shorts[/]/.test(v.url) ? ' vert' : ''}" data-yt="${esc(ytId(v.url))}" aria-label="Ver o vídeo${vtitle(v) ? ': ' + esc(vtitle(v)) : ''}"><img src="https://i.ytimg.com/vi/${esc(ytId(v.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(v.url))}/hqdefault.jpg'" alt="" loading="${k ? 'lazy' : 'eager'}"><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
@@ -837,7 +849,7 @@ function campaignHTML(d){
         ${d.tagline ? `<p class="cp-lede">${fx(d.tagline)}</p>` : ''}
         <div class="cp-acts noprint">${cta}${allVids.length ? `<a class="cp-btn ghost" href="#video">▶ Ver o vídeo</a>` : venue ? `<a class="cp-btn ghost" href="#calculadora">Fazer as contas</a>` : fm.length ? `<a class="cp-btn ghost" href="#opcoes">Ver as opções</a>` : ''}</div>
       </div>
-      ${cover || ytId(d.hero_video) ? `<figure class="cp-hphoto${ytId(d.hero_video) ? ' hv' + (/[/]shorts[/]/.test(d.hero_video) ? ' hvv' : '') : ''}"><img src="${esc(heroPoster(d, cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${autoPdf ? '' : heroVidHTML(d, cover)}${(d.tags || [])[0] ? `<span class="cp-stamp">${esc(d.tags[0])}</span>` : ''}</figure>` : ''}
+      ${cover || ytId(d.hero_video) ? `<figure class="cp-hphoto${ytId(d.hero_video) ? ' hv' + (/[/]shorts[/]/.test(d.hero_video) ? ' hvv' : '') : ''}"><img src="${esc(heroPoster(d, cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${autoPdf ? '' : heroVidHTML(d, cover)}${(d.tags || [])[0] && (autoPdf || !ytId(d.hero_video)) ? `<span class="cp-stamp">${esc(d.tags[0])}</span>` : ''}</figure>` : ''}
     </div></section>
     ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1].map(() => `<div class="cp-grp">${band.map(t => `<span>${esc(t)}</span>`).join('')}</div>`).join('')}</div></div>` : ''}
     ${vidsHTML}${stripHTML(by('video'))}
@@ -912,7 +924,7 @@ function talentHTML(d){
         ${lede ? `<p class="cp-lede">${esc(lede)}</p>` : ''}
         <div class="cp-acts noprint">${cta}${isCr ? (big.length ? `<a class="cp-btn ghost" href="#numeros">Ver os números</a>` : '') : vids.length ? `<a class="cp-btn ghost" href="#ouvir">${vid0 ? 'Ouvir' : 'Ver'}</a>` : ''}</div>
       </div>
-      ${cover || ytId(d.hero_video) ? `<figure class="cp-hphoto${ytId(d.hero_video) ? ' hv' + (/[/]shorts[/]/.test(d.hero_video) ? ' hvv' : '') : ''}"><img src="${esc(heroPoster(d, cover))}" alt="${esc(d.name)}"${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${autoPdf ? '' : heroVidHTML(d, cover)}${stamp ? `<span class="cp-stamp">${esc(stamp)}</span>` : ''}</figure>` : ''}
+      ${cover || ytId(d.hero_video) ? `<figure class="cp-hphoto${ytId(d.hero_video) ? ' hv' + (/[/]shorts[/]/.test(d.hero_video) ? ' hvv' : '') : ''}"><img src="${esc(heroPoster(d, cover))}" alt="${esc(d.name)}"${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${autoPdf ? '' : heroVidHTML(d, cover)}${stamp && (autoPdf || !ytId(d.hero_video)) ? `<span class="cp-stamp">${esc(stamp)}</span>` : ''}</figure>` : ''}
     </div></section>
     ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1].map(() => `<div class="cp-grp">${band.map(t => `<span>${esc(t)}</span>`).join('')}</div>`).join('')}</div></div>` : ''}
     ${big.length ? `<section class="cp-sec" id="numeros"><div class="cp-in"><h2 class="cp-h">${esc(first)} em números</h2><div class="cp-big">${big.slice(0, 5).map(b => `<div><b data-count="${b.v}">${esc(compact(b.v))}</b><span>${esc(b.l)}${b.dl ? ` <i>${esc(b.dl)}</i>` : ''}</span></div>`).join('')}</div></div></section>` : ''}${stripHTML(by('numeros'))}
