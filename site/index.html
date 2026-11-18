@@ -936,7 +936,7 @@ const LINES = ['Audiovisual','Comunicação Digital','Agenciamento de Artistas',
 const CLIENT_TYPES = ['Setor público','Privado','Agência de eventos','Agência de marketing de influência','Outro'];
 const BUDGET_CATS = ['Som','Luz','Streaming','Vídeo','Fotografia','Comunicação','Artista / Talento','Produção','Combustível e portagens','Viaturas e deslocações','Refeições','Alojamento','Outro'];
 // Plano de contas: cada categoria de custo de projeto aponta para uma linha do Financeiro (sub-linha de Fornecedores ou linha própria)
-const FORN_SUB = ['Audiovisual','Comunicação','Artistas e talentos','Produção','Tours','Comissões de bilheteira','Sem categoria','Valor real (sem detalhe)'];
+const FORN_SUB = ['Audiovisual','Comunicação','Artistas e talentos','Produção','Tours','Comissões de bilheteira','Parte do cliente (bilheteira)','Sem categoria','Valor real (sem detalhe)'];
 const COST2FIN = { 'Som':'Audiovisual', 'Luz':'Audiovisual', 'Streaming':'Audiovisual', 'Vídeo':'Comunicação', 'Fotografia':'Comunicação', 'Comunicação':'Comunicação', 'Artista / Talento':'Artistas e talentos', 'Produção':'Produção',
   'Combustível e portagens':'fixo:Combustível, portagens e carregamentos', 'Viaturas e deslocações':'fixo:Viaturas e deslocações', 'Refeições':'fixo:Restauração', 'Alojamento':'fixo:Alojamento' };
 const costFin = cat => COST2FIN[cat] || (FIXED_CATS.includes(cat) ? 'fixo:' + cat : 'Sem categoria');
@@ -1422,7 +1422,7 @@ function projFin(pid){
   const lv = state.fin_entries.filter(e => e.kind === 'venda' && entryProjId(e) === pid), ld = state.fin_entries.filter(e => e.kind === 'despesa' && e.project_id === pid);
   const repl = new Set(ld.map(e => e.supplier_payment_id).filter(Boolean));
   const tk = isTicketed(pr) ? tkSum(pr) : null;
-  const rev = tk ? tk.net + (lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net')) : lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net'), cost = sum(sp.filter(x => !repl.has(x.id)),'amount_net') + sum(ld,'amount_net') + (tk ? tk.fees : 0);
+  const rev = tk ? tk.net + (lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net')) : lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net'), cost = sum(sp.filter(x => !repl.has(x.id)),'amount_net') + sum(ld,'amount_net') + (tk ? tk.fees + tk.clientPart : 0);
   return { sp, cp, bi, bPrice, bCost, bMargin:bPrice-bCost, bPct: bPrice ? (bPrice-bCost)/bPrice*100 : null, lv, ld, repl,
     rev, cost, margin:rev-cost, pct: rev ? (rev-cost)/rev*100 : null,
     received: sum(cp.filter(x=>x.status==='recebido'),'total'), receivable: sum(cp.filter(x=>x.status!=='recebido'),'total'),
@@ -2096,7 +2096,8 @@ function budgetCard(p, f, mode){
     : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
     ${tkd ? `<div class="bcalc"><div class="bc-row cr"><span>Total de custos${lines.some(l => l.excluded) ? ` <small class="faint">sem ${lines.filter(l => l.excluded).length} fora do cálculo</small>` : ''}</span><b class="money">${eur(f.bCost)}</b></div>
       <div class="bc-row"><span>Receita de bilheteira sem IVA, menos comissões</span><b class="money">${eur(tkSum(p).netAfter)}</b></div>
-      <div class="bc-res ${tkSum(p).netAfter - f.bCost < 0 ? 'bad' : ''}"><div class="cr"><span>Resultado até agora</span><strong>${eur(tkSum(p).netAfter - f.bCost)}</strong></div></div>
+      ${tkSum(p).share < 100 ? `<div class="bc-row"><span>Parte de ${esc(tkSum(p).party)} (${tkPct(100 - tkSum(p).share)})</span><b class="money">− ${eur(tkSum(p).clientPart)}</b></div><div class="bc-row"><span>Fica para a Are&amp;Be (${tkPct(tkSum(p).share)})</span><b class="money">${eur(tkSum(p).arebe)}</b></div>` : ''}
+      <div class="bc-res ${tkSum(p).arebe - f.bCost < 0 ? 'bad' : ''}"><div class="cr"><span>Resultado até agora</span><strong>${eur(tkSum(p).arebe - f.bCost)}</strong></div></div>
       <div class="faint" style="font-size:12px;margin-top:6px">Espetáculo com bilheteira: a receita vem das vendas de bilhetes (em cima), não de faturação ao cliente.</div></div>` : calcBox}
     ${tkd ? '' : clientLinesBox(p, T, lines)}
     ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button> ${approvalChip(x)}<div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <button type="button" class="chip ok" data-act="prop-accepted" data-id="${x.id}" title="Ver o que o cliente preencheu">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}</button>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : x.viewed_at ? ` · <span class="chip">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</span>` : ''}</div></div><span class="money">${eur(x.net)}</span><span class="faint tsm">${eur(x.total)} c/ IVA</span>${x.accept_token && propOk(x) ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}${x.draft && (!canApprove() || mineProp(x)) ? `<button class="btn sm primary" data-act="prop-submit" data-id="${x.id}">${icon('send')}Enviar para validação</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
@@ -3846,8 +3847,11 @@ function tkFinItems(year){
   const y = String(year), out = [];
   (state.project_ticket_sales || []).filter(x => String(x.sale_date).startsWith(y)).forEach(x => {
     const p = project(x.project_id); if(!p) return;
-    if(/\bBOL\b/i.test(String(x.channel || ''))) return; // as vendas da BOL entram pelas faturas do Moloni (série BOL), numa linha à parte
     const vat = num(p.ticket_vat_rate ?? 6), gross = num(x.amount), net = Math.round(gross / (1 + vat / 100) * 100) / 100;
+    // ticket #21: a parte do cliente (quando a Are&Be fica só com uma % da bilheteira) entra como custo, também nas vendas da BOL
+    const sh = tkShare(p), cPart = sh < 100 ? Math.round((net - num(x.fees)) * (100 - sh)) / 100 : 0;
+    if(cPart > 0) out.push({ kind: 'despesa', id: x.id + ':parte', part: true, date: x.sale_date, net: cPart, vat: 0, total: cPart, desc: `Parte de ${tkParty(p)} da bilheteira (${tkPct(100 - sh)}) · ${num(x.qty)} bilhetes`, party: tkParty(p), p });
+    if(/\bBOL\b/i.test(String(x.channel || ''))) return; // as vendas da BOL entram pelas faturas do Moloni (série BOL), numa linha à parte
     if(gross) out.push({ kind: 'venda', id: x.id, date: x.sale_date, net, vat: Math.round((gross - net) * 100) / 100, total: gross, desc: `Bilhetes · ${num(x.qty)}× ${x.ticket_type || 'bilhete'}`, party: x.channel || 'Bilheteira', p });
     if(num(x.fees)) out.push({ kind: 'despesa', id: x.id, date: x.sale_date, net: num(x.fees), vat: Math.round(num(x.fees) * 0.23 * 100) / 100, total: Math.round(num(x.fees) * 1.23 * 100) / 100, desc: `Comissão de bilheteira · ${num(x.qty)} bilhetes`, party: x.channel || 'Bilheteira', p });
   });
@@ -3918,7 +3922,7 @@ function finReal(year){
     else { if(closed.d[m]) return; fornecedores[m] += it.net; fornSub['Tours'][m] += it.net; } });
   tkFinItems(year).forEach(it => { const m = +String(it.date).slice(5,7) - 1;
     if(it.kind === 'venda'){ if(closed.v[m]) return; vendas[m] += it.net; src.bilh[m] += it.net; }
-    else { if(closed.d[m]) return; fornecedores[m] += it.net; fornSub['Comissões de bilheteira'][m] += it.net; } });
+    else { if(closed.d[m]) return; fornecedores[m] += it.net; fornSub[it.part ? 'Parte do cliente (bilheteira)' : 'Comissões de bilheteira'][m] += it.net; } });
   state.fixed_costs.forEach(fc => {
     const cat = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros';
     fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !closed.d[m] && !(E[m] != null && VAR_CATS.includes(cat))) fixos[cat][m] += v; });
@@ -10219,29 +10223,36 @@ const isTicketed = p => p?.project_type === 'bilheteira';
 const ptLabel = p => isCampaign(p) ? 'Campanha de criadores' : isTicketed(p) ? 'Espetáculo com bilheteira' : 'Evento';
 const TK_CHANNELS = ['Bilheteira da sala', 'BOL', 'Ticketline', 'Online (site Are&Be)', 'Porta (no dia)', 'Venda direta', 'Convites'];
 const tkSales = pid => (state.project_ticket_sales || []).filter(x => x.project_id === pid).sort((a, b) => String(b.sale_date).localeCompare(String(a.sale_date)) || String(b.created_at).localeCompare(String(a.created_at)));
+const tkPct = v => String(Math.round(num(v) * 10) / 10).replace('.', ',') + '%';
+const tkShare = p => p?.ticket_share_pct == null || p.ticket_share_pct === '' ? 100 : Math.min(100, Math.max(0, num(p.ticket_share_pct)));
+const tkParty = p => String(p?.ticket_share_party || '').trim() || p?.client_name || (p?.client_id && byId('clients', p.client_id)?.name) || 'Cliente';
 function tkSum(p){
   const L = tkSales(p.id), vat = num(p.ticket_vat_rate ?? 6);
   const qty = L.reduce((t, x) => t + num(x.qty), 0), paidQty = L.filter(x => num(x.amount) > 0).reduce((t, x) => t + num(x.qty), 0);
   const gross = Math.round(L.reduce((t, x) => t + num(x.amount), 0) * 100) / 100, fees = Math.round(L.reduce((t, x) => t + num(x.fees), 0) * 100) / 100;
   const net = Math.round(gross / (1 + vat / 100) * 100) / 100;
-  return { L, vat, qty, paidQty, gross, fees, net, netAfter: Math.round((net - fees) * 100) / 100, cap: p.ticket_capacity ? num(p.ticket_capacity) : null };
+  const netAfter = Math.round((net - fees) * 100) / 100;
+  // ticket #21: a Are&Be pode ficar só com uma percentagem da bilheteira (sem IVA, depois das comissões); o resto é do cliente
+  const share = tkShare(p), clientPart = Math.round(netAfter * (100 - share)) / 100;
+  return { L, vat, qty, paidQty, gross, fees, net, netAfter, share, clientPart, arebe: Math.round((netAfter - clientPart) * 100) / 100, party: tkParty(p), cap: p.ticket_capacity ? num(p.ticket_capacity) : null };
 }
 function ticketsCard(p){
   const t = tkSum(p), types = p.ticket_types || [], admin = isAdmin();
   const by = key => { const m = {}; t.L.forEach(x => { const k = x[key] || '—'; m[k] = m[k] || { q: 0, v: 0 }; m[k].q += num(x.qty); m[k].v += num(x.amount); }); return Object.entries(m).sort((a, b) => b[1].q - a[1].q); };
   const f = admin ? projFin(p.id) : null, costs = f ? Math.round((f.bCost || 0) * 100) / 100 : 0;
   const avgNet = t.paidQty ? (t.netAfter) / t.paidQty : (types.filter(x => num(x.price) > 0).length ? types.filter(x => num(x.price) > 0).reduce((s, x) => s + num(x.price), 0) / types.filter(x => num(x.price) > 0).length / (1 + t.vat / 100) : null);
-  const be = admin && costs && avgNet ? Math.ceil(costs / avgNet) : null;
+  const be = admin && costs && avgNet && t.share ? Math.ceil(costs / (avgNet * t.share / 100)) : null;
   const pctCap = t.cap ? Math.min(100, t.qty / t.cap * 100) : null;
   const split = (lbl, rows) => rows.length ? `<div><div class="sec-title" style="margin-top:0">${lbl}</div><div class="rows">${rows.map(([k, v]) => `<div class="row"><div class="t">${esc(k)}</div><span class="faint" style="font-size:12.5px">${v.q} bilhete${v.q === 1 ? '' : 's'}</span><span class="money" style="min-width:90px;text-align:right">${eur(v.v)}</span></div>`).join('')}</div></div>` : '';
   return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('ticket')}Vendas de bilhetes <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm ghost" data-act="bil-setup" data-id="${p.id}">${icon('edit')}Bilhetes e lotação</button><button class="btn sm primary" data-act="bil-new" data-id="${p.id}">${icon('plus')}Venda</button></span></h3>
     <div class="kpis" style="margin-bottom:12px">
       <div class="kpi hl"><span>Bilhetes</span><strong>${t.qty.toLocaleString('pt-PT')}${t.cap ? ` <small style="font-size:14px;font-weight:500">/ ${t.cap.toLocaleString('pt-PT')}</small>` : ''}</strong><small class="fk">${t.cap ? `${pctTxt(pctCap)} da lotação · ${Math.max(0, t.cap - t.qty).toLocaleString('pt-PT')} por vender` : 'definam a lotação'}${t.qty - t.paidQty ? ` · ${t.qty - t.paidQty} convite${t.qty - t.paidQty === 1 ? '' : 's'}` : ''}</small>${t.cap ? `<div class="bar-mini" style="margin-top:6px"><i style="width:${pctCap}%"></i></div>` : ''}</div>
       <div class="kpi"><span>Receita de bilheteira · com IVA</span><strong>${eur(t.gross)}</strong><small class="fk">${eur(t.net)} sem IVA (${t.vat}%)</small></div>
-      <div class="kpi"><span>Líquido para a Are&amp;Be</span><strong>${eur(t.netAfter)}</strong><small class="fk">sem IVA e ${t.fees ? `menos ${eur(t.fees)} de comissões` : 'sem comissões registadas'}</small></div>
+      ${t.share < 100 ? `<div class="kpi"><span>Para a Are&amp;Be · ${tkPct(t.share)}</span><strong>${eur(t.arebe)}</strong><small class="fk">de ${eur(t.netAfter)} sem IVA${t.fees ? ` e sem ${eur(t.fees)} de comissões` : ''} · ${esc(t.party)} fica com ${tkPct(100 - t.share)}: <b>${eur(t.clientPart)}</b></small></div>`
+        : `<div class="kpi"><span>Líquido para a Are&amp;Be</span><strong>${eur(t.netAfter)}</strong><small class="fk">sem IVA e ${t.fees ? `menos ${eur(t.fees)} de comissões` : 'sem comissões registadas'}</small></div>`}
       ${admin ? `<div class="kpi"><span>Ponto de equilíbrio</span><strong>${be != null ? be.toLocaleString('pt-PT') + ' bilh.' : '—'}</strong><small class="fk">${be != null ? `para cobrir ${eur(costs)} de custos${t.paidQty >= be ? ' · <span class="pos">atingido</span>' : ` · faltam ${(be - t.paidQty).toLocaleString('pt-PT')}`}` : 'acrescentem os custos no orçamento'}</small></div>` : ''}
     </div>
-    ${types.length ? `<div class="faint" style="font-size:12.5px;margin:-2px 0 10px">Bilhetes: ${types.map(x => `${esc(x.name)} ${num(x.price) ? eur(x.price) : 'grátis'}`).join(' · ')}</div>` : ''}
+    ${types.length || t.share < 100 ? `<div class="faint" style="font-size:12.5px;margin:-2px 0 10px">${types.length ? `Bilhetes: ${types.map(x => `${esc(x.name)} ${num(x.price) ? eur(x.price) : 'grátis'}`).join(' · ')}` : ''}${types.length && t.share < 100 ? ' · ' : ''}${t.share < 100 ? `Divisão da bilheteira: <b>${tkPct(t.share)} Are&amp;Be</b> · ${tkPct(100 - t.share)} ${esc(t.party)}` : ''}</div>` : ''}
     ${t.L.length ? `<div class="grid g2" style="margin-bottom:12px">${split('Por canal', by('channel'))}${split('Por tipo de bilhete', by('ticket_type'))}</div>
       <div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Canal</th><th>Bilhete</th><th class="r">Qtd</th><th class="r">Valor c/ IVA</th><th class="r">Comissão</th></tr></thead><tbody>
       ${t.L.map(x => `<tr><td><button class="link" data-act="bil-edit" data-id="${x.id}">${esc(fmtShort(x.sale_date))}</button></td><td>${esc(x.channel || '—')}${x.notes ? `<div class="tsm">${esc(x.notes)}</div>` : ''}</td><td class="tsm">${esc(x.ticket_type || '')}</td><td class="r">${num(x.qty)}</td><td class="r"><span class="money">${eur(x.amount)}</span></td><td class="r tsm">${num(x.fees) ? eur(x.fees) : ''}</td></tr>`).join('')}
@@ -10250,18 +10261,23 @@ function ticketsCard(p){
 }
 function tkSetupForm(p){
   openForm({
-    title: `Bilhetes e lotação · ${p.name}`, submitLabel: 'Guardar',
-    values: { ticket_capacity: p.ticket_capacity ?? '', ticket_vat_rate: p.ticket_vat_rate ?? 6, types: (p.ticket_types || []).map(x => `${x.name} | ${x.price ?? 0}`).join(NL) },
+    title: `Bilhetes, lotação e divisão · ${p.name}`, submitLabel: 'Guardar',
+    values: { ticket_capacity: p.ticket_capacity ?? '', ticket_vat_rate: p.ticket_vat_rate ?? 6, types: (p.ticket_types || []).map(x => `${x.name} | ${x.price ?? 0}`).join(NL), ticket_share_pct: p.ticket_share_pct ?? 100, ticket_share_party: p.ticket_share_party || '' },
     fields: [
       { name: 'ticket_capacity', label: 'Lotação da sala', type: 'number', step: '1', half: true },
       { name: 'ticket_vat_rate', label: 'IVA dos bilhetes', type: 'select', options: [[6, '6% (espetáculos)'], [13, '13%'], [23, '23%'], [0, 'Isento']], half: true },
       { name: 'types', label: 'Tipos de bilhete e preço com IVA', type: 'textarea', placeholder: 'Normal | 15\nEstudante / sénior | 12\nConvite | 0', hint: 'Um por linha: nome | preço.' },
+      { name: 'ticket_share_pct', label: 'A Are&Be fica com (% da bilheteira)', type: 'number', step: '0.5', half: true, hint: '100% se a bilheteira é toda da Are&Be. A percentagem aplica-se à receita sem IVA, depois das comissões das bilheteiras.' },
+      { name: 'ticket_share_party', label: 'O resto fica para', half: true, placeholder: tkParty({ ...p, ticket_share_party: '' }), showIf: v => num(v.ticket_share_pct) < 100 },
     ],
+    calc: v => num(v.ticket_share_pct) < 100 ? `Divisão: <b>${tkPct(Math.max(0, num(v.ticket_share_pct)))} Are&amp;Be</b> · ${tkPct(Math.max(0, 100 - num(v.ticket_share_pct)))} ${esc(String(v.ticket_share_party || '').trim() || tkParty({ ...p, ticket_share_party: '' }))}` : 'A bilheteira é toda da Are&amp;Be.',
+    validate: v => v.ticket_share_pct !== '' && v.ticket_share_pct != null && (num(v.ticket_share_pct) < 0 || num(v.ticket_share_pct) > 100) ? 'A percentagem tem de estar entre 0 e 100.' : null,
     onSubmit: async v => {
       const types = String(v.types || '').split(NL).map(l => l.trim()).filter(Boolean).map(l => { const [n, pr] = l.split('|').map(x => (x || '').trim()); return { name: n, price: num(String(pr || '0').replace(',', '.').replace(/[€\s]/g, '')) }; }).filter(x => x.name);
-      await save('projects', { ticket_capacity: v.ticket_capacity === '' || v.ticket_capacity == null ? null : Math.round(num(v.ticket_capacity)), ticket_vat_rate: num(v.ticket_vat_rate), ticket_types: types }, p.id);
+      const sh = v.ticket_share_pct === '' || v.ticket_share_pct == null ? null : Math.min(100, Math.max(0, num(v.ticket_share_pct)));
+      await save('projects', { ticket_capacity: v.ticket_capacity === '' || v.ticket_capacity == null ? null : Math.round(num(v.ticket_capacity)), ticket_vat_rate: num(v.ticket_vat_rate), ticket_types: types, ticket_share_pct: sh === 100 ? null : sh, ticket_share_party: sh != null && sh < 100 ? (String(v.ticket_share_party || '').trim() || null) : null }, p.id);
     },
-    okMsg: 'Bilhetes e lotação guardados.',
+    okMsg: 'Bilhetes, lotação e divisão da bilheteira guardados.',
   });
 }
 function tkSaleForm(p, x){
