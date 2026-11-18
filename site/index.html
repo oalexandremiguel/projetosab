@@ -905,6 +905,7 @@ dialog.modal.dupdlg{width:min(760px,calc(100vw - 24px));max-width:none}.dupdlg .
 dialog.modal.wide{width:min(780px,calc(100vw - 24px))}
 .tmonth th,.tmonth td{font-size:12.5px;white-space:nowrap}.tsales .fbar{height:8px}.showres tr.fut td{opacity:.75}
 .fmtbar{display:flex;gap:6px;margin:0 0 6px}.fmtbar .btn{padding:3px 10px}
+.catvids{display:grid;gap:8px;margin-top:6px}.catvid{display:flex;align-items:center;gap:10px;padding:6px;border:1px solid var(--line);border-radius:12px}.catvid.off{opacity:.5}.catvid img{width:96px;height:54px;object-fit:cover;border-radius:8px;flex:none}.catvid .t{display:flex;flex-direction:column;min-width:0}.catvid .t a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:320px}.catvid .sp{flex:1}
 </style>
 </head>
 <body>
@@ -11353,13 +11354,13 @@ const catLink = it => `${location.origin}${location.pathname.replace(/[^/]*$/, '
 const colLink = c => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}catalogo.html?t=${c.share_token}`;
 const isShowKind = k => ['artista', 'espetaculo', 'servico', 'campanha', 'projeto'].includes(k);
 const eur0 = v => v == null || v === '' ? '' : String(Math.round(num(v))).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €';
-const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/])([A-Za-z0-9_-]{11})/) || [])[1];
+const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/]|live[/])([A-Za-z0-9_-]{11})/) || [])[1];
 // blocos de conteúdo (campanhas e serviços) ⇄ texto editável
 // blocos especiais: "# Título {numeros}", "{resultados}" ou "{calculadora}" (páginas para salas);
 // "# Título {fecho}" muda o título e o texto do bloco final, "# Título {marcas}" o título do bloco de marcas
 // "# Título {opcoes}" põe o bloco das opções nesse ponto da página (com esse título e texto);
 // no bloco {opcoes}: "- destaque — 2" pinta esse cartão a amarelo (número ou nome) e "- selo — texto" põe-lhe um selo
-const catYtId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/])([A-Za-z0-9_-]{11})/) || [])[1];
+const catYtId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/]|live[/])([A-Za-z0-9_-]{11})/) || [])[1];
 const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas', 'opcoes', 'faq', 'testemunhos'];
 const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}${x.type ? ` {${x.type}}` : ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`), x.video ? `vídeo${x.video_side === 'esquerda' ? ' à esquerda' : ''}: ${x.video}` : '', ...(x.videos || []).map(v => `vídeo: ${v.url}${v.title ? ' — ' + v.title : ''}`)].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
 function textToSections(t){
@@ -11741,8 +11742,11 @@ function viewCatItem(id){
 }
 
 function catPhotosCard(it, photos){
-  const head = `<h3>${icon('folder')}Fotografias <span class="faint" style="font-weight:500">${photos.length}</span>${['campanha', 'projeto', 'servico'].includes(it.kind) ? `<button class="btn sm ghost" data-act="cat-import-kit" data-id="${it.id}" style="margin-left:auto">${icon('download')}Do media kit</button>` : ''}<label class="btn sm" style="${['campanha', 'projeto', 'servico'].includes(it.kind) ? '' : 'margin-left:auto;'}cursor:pointer">${icon('plus')}Carregar<input type="file" accept="image/*" multiple hidden data-catphotos="${it.id}"></label></h3>`;
-  if(!photos.length) return `<div class="card">${head}<div class="empty">Ainda sem fotografias aprovadas.</div></div>`;
+  const head = `<h3>${icon('folder')}Fotografias <span class="faint" style="font-weight:500">${photos.length}</span>${['campanha', 'projeto', 'servico'].includes(it.kind) ? `<button class="btn sm ghost" data-act="cat-import-kit" data-id="${it.id}" style="margin-left:auto">${icon('download')}Do media kit</button>` : ''}<label class="btn sm" style="${['campanha', 'projeto', 'servico'].includes(it.kind) ? '' : 'margin-left:auto;'}cursor:pointer">${icon('plus')}Carregar<input type="file" accept="image/*" multiple hidden data-catphotos="${it.id}"></label><button class="btn sm ghost" data-act="cat-vid-add" data-id="${it.id}" title="Acrescentar um vídeo do YouTube à galeria (por link)">▶ Vídeo (link)</button></h3>`;
+  const vids = catMedia(it.id).filter(x => x.kind === 'video' && x.status === 'aprovada'), vid = it.hero_video ? catYtId(it.hero_video) : null;
+  const vidsHTML = `${vid ? `<div class="cat-cover-row"><img src="https://i.ytimg.com/vi/${esc(vid)}/hqdefault.jpg" alt=""><div><b>Vídeo principal</b><div class="faint" style="font-size:12.5px">Corre sozinho no topo da página, sem som e em repetição. A foto principal fica por baixo, como capa (e no PDF).</div><button class="btn sm ghost" data-act="cat-vid-hero-off" data-id="${it.id}" style="margin-top:6px">Voltar a mostrar só a foto</button></div></div>` : ''}
+    ${vids.length ? `<div class="subhead" style="margin-top:14px">Vídeos na galeria <span class="faint">${vids.length}</span></div><div class="catvids">${vids.map(x => { const y = catYtId(x.post_url); return `<div class="catvid${x.hidden ? ' off' : ''}"><img src="https://i.ytimg.com/vi/${esc(y || '')}/hqdefault.jpg" alt=""><div class="t"><b>${esc(x.caption || 'Vídeo do YouTube')}</b><a href="${esc(x.post_url)}" target="_blank" rel="noopener" class="faint" style="font-size:12px">${esc(x.post_url)}</a>${it.hero_video === x.post_url ? '<span class="chip ok" style="margin-left:6px">Principal</span>' : ''}</div><span class="sp"></span><button class="btn sm ghost" data-act="cat-vid-hero" data-id="${x.id}">${it.hero_video === x.post_url ? 'Tirar de principal' : 'Usar como principal'}</button><button class="icon-btn" data-act="cat-vis-photo" data-id="${x.id}" title="${x.hidden ? 'Mostrar no documento' : 'Esconder do documento (não apaga)'}">${x.hidden ? '◌' : '◉'}</button><button class="icon-btn" data-act="cat-hide" data-id="${x.id}" title="Remover">✕</button></div>`; }).join('')}</div>` : ''}`;
+  if(!photos.length) return `<div class="card">${head}${vidsHTML}${vids.length || vid ? '' : '<div class="empty">Ainda sem fotografias aprovadas.</div>'}</div>`;
   const secs = catPhotoSecs(it), ids = new Set(secs.map(x => x[0]));
   const cover = catCoverOf(it, photos);
   const placed = photos.filter(p => p !== cover), manual = placed.some(p => p.section);
@@ -11752,7 +11756,7 @@ function catPhotosCard(it, photos){
         <button class="icon-btn" data-act="cat-cover" data-id="${p.id}" title="Usar como foto principal">${icon('user')}</button><button class="icon-btn" data-act="cat-vis-photo" data-id="${p.id}" title="${p.hidden ? 'Mostrar no documento' : 'Esconder do documento (não apaga)'}">${p.hidden ? '◌' : '◉'}</button><button class="icon-btn" data-act="cat-hide" data-id="${p.id}" title="Remover">✕</button></figcaption></div>${opts(p)}</figure>`;
   const group = (lbl, list, hint) => `<div class="subhead" style="margin-top:14px">${esc(lbl)} <span class="faint">${list.length || ''}</span></div>${list.length ? `<div class="catgal">${list.map((p, k) => fig(p, k, list.length)).join('')}</div>` : `<div class="faint" style="font-size:12.5px">${hint || 'Sem fotografias nesta secção.'}</div>`}`;
   const lost = placed.filter(p => p.section && !ids.has(p.section));
-  return `<div class="card">${head}
+  return `<div class="card">${head}${vidsHTML}
     ${cover ? `<div class="cat-cover-row"><img src="${esc(catImg(cover.file_path))}" alt="" data-act="cat-shot" data-id="${cover.id}"><div><b>Foto principal</b><div class="faint" style="font-size:12.5px">Abre o ${it.kind === 'criador' ? 'media kit' : 'documento'} e o PDF. Para trocar, carreguem em ${icon('user')} noutra fotografia.</div></div></div>` : ''}
     ${manual ? '' : `<div class="note" style="margin-top:12px">As fotografias ainda estão em distribuição automática. Escolham a secção de cada uma (em baixo de cada foto) e a ordem com ◀ ▶: a partir da primeira escolha, o ${it.kind === 'criador' ? 'media kit' : 'documento'} mostra cada foto no sítio e pela ordem que definirem, também no PDF.</div>`}
     ${secs.map(([k, l]) => group(l, placed.filter(p => p.section === k))).join('')}
@@ -12979,6 +12983,19 @@ const ACTIONS = {
     if(!x.hidden && it && it.cover_path === x.file_path) return toast('Esta é a foto principal. Escolham outra como principal antes de a esconder.', 'error');
     act(() => save('catalog_media', { hidden: !x.hidden }, x.id), x.hidden ? 'Fotografia visível no documento.' : 'Fotografia escondida (continua guardada).'); },
   'cat-feat': d => { const x = byId('catalog_media', d.id); if(x) act(() => save('catalog_media', { featured: !x.featured }, x.id)); },
+  'cat-vid-add': d => { const it = byId('catalog_items', d.id); if(!it) return; openForm({
+    title: 'Vídeo na galeria', submitLabel: 'Acrescentar', intro: 'Vídeos do YouTube (vídeos normais, Shorts ou diretos). Ficam na galeria final, ao lado das fotografias, e abrem na própria página.',
+    values: { url: '', caption: '', hero: !it.hero_video }, fields: [
+      { name:'url', label:'Link do YouTube', type:'url', required:true, placeholder:'https://youtube.com/shorts/…' },
+      { name:'caption', label:'Legenda (opcional)', placeholder:'Ex.: Transmissão da assembleia de Pinhal Novo' },
+      { name:'hero', label:'Usar como principal: o vídeo corre sozinho no topo da página, sem som e em repetição, no lugar da foto principal', type:'checkbox' } ],
+    validate: x => catYtId(x.url) ? null : 'O link não parece ser do YouTube.',
+    onSubmit: async x => {
+      await save('catalog_media', { item_id: it.id, kind: 'video', network: 'youtube', post_url: x.url, caption: x.caption || null, status: 'aprovada', source: 'interno', position: catNextPos(it.id), reviewed_by: me.id, reviewed_at: new Date().toISOString() });
+      if(x.hero) await save('catalog_items', { hero_video: x.url, updated_at: new Date().toISOString() }, it.id);
+    }, okMsg: 'Vídeo acrescentado.' }); },
+  'cat-vid-hero': d => { const x = byId('catalog_media', d.id); if(!x) return; const it = byId('catalog_items', x.item_id); act(async () => { if(x.hidden) await save('catalog_media', { hidden: false }, x.id); await save('catalog_items', { hero_video: it?.hero_video === x.post_url ? null : x.post_url, updated_at: new Date().toISOString() }, x.item_id); }, 'Vídeo principal atualizado.'); },
+  'cat-vid-hero-off': d => act(() => save('catalog_items', { hero_video: null, updated_at: new Date().toISOString() }, d.id), 'A página volta a abrir com a foto principal.'),
   'cat-cover': d => { const x = byId('catalog_media', d.id); if(x) act(async () => { if(x.hidden) await save('catalog_media', { hidden: false }, x.id); await save('catalog_items', { cover_path: x.file_path }, x.item_id); }, 'Foto principal escolhida.'); },
   'cat-hide': d => { const x = byId('catalog_media', d.id); if(x && confirm('Tirar esta fotografia do media kit?')) act(async () => { await save('catalog_media', { status: 'recusada', reject_reason: 'Retirada do media kit' }, x.id); state.catalog_media = state.catalog_media.filter(m => m.id !== x.id); }, 'Fotografia retirada.'); },
   kjump: (d, el) => { const k = el?.closest('.kjump')?.nextElementSibling, col = k?.children[+d.i]; if(col) k.scrollTo({ left: col.offsetLeft - k.offsetLeft, behavior: 'smooth' }); },
