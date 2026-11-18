@@ -192,7 +192,9 @@ body.is-cp{background:#08080a}
 .cp-introvid .cp-video{margin-top:0}
 .cp-introvid .cp-quote{max-width:none}
 .cp-vcap{margin:12px 0 0;font-size:14px;color:var(--body)}
-@media (max-width:860px){.cp-introvid{grid-template-columns:1fr;gap:26px}}
+/* bloco com vídeo à esquerda (no telemóvel o texto fica sempre primeiro) */
+.cp-vleft>:first-child{order:2}
+@media (max-width:860px){.cp-introvid{grid-template-columns:1fr;gap:26px}.cp-vleft>:first-child{order:0}}
 .cp-quote{font-family:var(--display);font-weight:600;font-size:clamp(21px,2.5vw,30px);line-height:1.22;letter-spacing:-.02em;color:var(--text);margin:0 0 26px;max-width:28ch}
 .cp-intro p:not(.cp-quote){color:var(--body);font-size:18px;max-width:62ch;margin:0 0 12px;columns:1}
 .cp-split{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
@@ -753,7 +755,7 @@ function campaignHTML(d){
       <div class="cp-faq">${its.map(i => `<details${autoPdf ? ' open' : ''}><summary>${esc(i.t)}</summary><div class="a">${String(i.d || '').split(/\n{2,}/).map(p => pLink(p)).join('')}</div></details>`).join('')}</div></div></section>${stripHTML(own)}`;
     // bloco com vídeo do YouTube (ex.: testemunho de um cliente): texto de um lado, pré-visualização do vídeo do outro
     const yv = ytId(x.video);
-    if(yv) return `<section class="cp-sec"><div class="cp-in cp-introvid"><div>${x.title ? `<h2 class="cp-h">${esc(x.title)}</h2>` : ''}${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}${its.length ? `<div class="cp-pills">${its.map(i => `<span>${esc(i.t)}</span>`).join('')}</div>` : ''}</div>
+    if(yv) return `<section class="cp-sec"><div class="cp-in cp-introvid${x.video_side === 'esquerda' ? ' cp-vleft' : ''}"><div>${x.title ? `<h2 class="cp-h">${esc(x.title)}</h2>` : ''}${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}${its.length ? `<div class="cp-pills">${its.map(i => `<span>${esc(i.t)}</span>`).join('')}</div>` : ''}</div>
       <div><button type="button" class="cp-video${/[/]shorts[/]/.test(x.video) ? ' vert' : ''}" data-yt="${esc(yv)}" aria-label="Ver o vídeo${x.title ? ': ' + esc(x.title) : ''}"><img src="https://i.ytimg.com/vi/${esc(yv)}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(yv)}/hqdefault.jpg'" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
       <p class="noprint" style="margin:6px 0 0;font-size:13px"><a href="${esc(x.video)}" target="_blank" rel="noopener" style="color:inherit;opacity:.7">Não abre? Ver no YouTube ↗</a></p></div></div></section>${stripHTML(own)}`;
     // página para salas: o primeiro bloco de passos leva uma foto larga do espetáculo (ex.: o ecrã com o nome da cidade)
