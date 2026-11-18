@@ -904,6 +904,7 @@ dialog.modal.dupdlg{width:min(760px,calc(100vw - 24px));max-width:none}.dupdlg .
 @media (max-width:600px){ .row.texp{flex-wrap:wrap} .row.texp .t{flex:1 1 100%} }
 dialog.modal.wide{width:min(780px,calc(100vw - 24px))}
 .tmonth th,.tmonth td{font-size:12.5px;white-space:nowrap}.tsales .fbar{height:8px}.showres tr.fut td{opacity:.75}
+.fmtbar{display:flex;gap:6px;margin:0 0 6px}.fmtbar .btn{padding:3px 10px}
 </style>
 </head>
 <body>
@@ -2814,7 +2815,7 @@ function fieldHTML(f, values){
   if(f.type === 'select'){
     input = `<select id="${id}" name="${f.name}">${f.empty!==undefined?`<option value="">${esc(f.empty)}</option>`:''}${f.options.map(([ov,ol]) => `<option value="${esc(ov)}" ${String(v??'')===String(ov)?'selected':''}>${esc(ol)}</option>`).join('')}</select>`;
   } else if(f.type === 'textarea'){
-    input = `<textarea id="${id}" name="${f.name}" placeholder="${esc(f.placeholder||'')}"${f.rows ? ` rows="${f.rows}" style="min-height:${f.rows * 22}px"` : ''}>${esc(v??'')}</textarea>`;
+    input = `${f.fmt ? `<div class="fmtbar"><button type="button" class="btn sm ghost" data-fmtw="**" data-for="${id}" title="Negrito no texto selecionado"><b>N</b> Negrito</button><button type="button" class="btn sm ghost" data-fmtw="==" data-for="${id}" title="Pôr o texto selecionado a amarelo"><span style="color:#FCCB00;font-weight:700">A</span> Amarelo</button></div>` : ''}<textarea id="${id}" name="${f.name}" placeholder="${esc(f.placeholder||'')}"${f.rows ? ` rows="${f.rows}" style="min-height:${f.rows * 22}px"` : ''}>${esc(v??'')}</textarea>`;
   } else if(f.type === 'combo'){
     input = `<div class="combo"><input id="${id}" name="${f.name}" value="${esc(v??'')}" autocomplete="off" placeholder="${esc(f.placeholder||'Escreve para procurar…')}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}_list">
       <input type="hidden" name="${f.idField}" value="${esc(values?.[f.idField]??'')}"><div class="combo-list" id="${id}_list" role="listbox" hidden></div></div>`;
@@ -2823,7 +2824,20 @@ function fieldHTML(f, values){
   }
   return `<div class="${cls}"><label for="${id}">${esc(f.label)}${req}</label>${input}${f.hint?`<span class="hint">${esc(f.hint)}</span>`:''}</div>`;
 }
+// formatação nos textos do Catálogo: **negrito** e ==amarelo== (seleciona e carrega no botão; volta a carregar para tirar)
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-fmtw]'); if(!b) return;
+  const ta = document.getElementById(b.dataset.for); if(!ta) return;
+  const m = b.dataset.fmtw, s = ta.selectionStart ?? 0, en = ta.selectionEnd ?? s;
+  if(en <= s){ toast('Seleciona primeiro as palavras.'); ta.focus(); return; }
+  const sel = ta.value.slice(s, en), core = sel.replace(/\s+$/, ''), tail = sel.slice(core.length);
+  const on = core.length > 2 * m.length && core.startsWith(m) && core.endsWith(m);
+  const rep = (on ? core.slice(m.length, -m.length) : `${m}${core.trim()}${m}`) + tail;
+  ta.value = ta.value.slice(0, s) + rep + ta.value.slice(en); ta.focus(); ta.setSelectionRange(s, s + rep.length);
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+});
 function openForm(o){
+  if(o.fmt) o.fields.forEach(f => { if(f.type === 'textarea' && f.fmt !== false) f.fmt = true; });
   const dlg = document.createElement('dialog'); dlg.className = 'modal';
   dlg.innerHTML = `<form novalidate>
     <header><h2>${esc(o.title)}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
@@ -11346,20 +11360,23 @@ const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embe
 // "# Título {opcoes}" põe o bloco das opções nesse ponto da página (com esse título e texto);
 // no bloco {opcoes}: "- destaque — 2" pinta esse cartão a amarelo (número ou nome) e "- selo — texto" põe-lhe um selo
 const catYtId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/])([A-Za-z0-9_-]{11})/) || [])[1];
-const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas', 'opcoes', 'faq'];
-const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}${x.type ? ` {${x.type}}` : ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`), x.video ? `vídeo${x.video_side === 'esquerda' ? ' à esquerda' : ''}: ${x.video}` : ''].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
+const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas', 'opcoes', 'faq', 'testemunhos'];
+const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}${x.type ? ` {${x.type}}` : ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`), x.video ? `vídeo${x.video_side === 'esquerda' ? ' à esquerda' : ''}: ${x.video}` : '', ...(x.videos || []).map(v => `vídeo: ${v.url}${v.title ? ' — ' + v.title : ''}`)].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
 function textToSections(t){
   const out = []; let cur = null;
   String(t || '').split(/\r?\n/).forEach(raw => { const l = raw.trim();
     if(l.startsWith('#')){ let ti = l.replace(/^#+/, '').trim(); const m = ti.match(/\s*\{([a-z]+)\}\s*$/); const ty = m && SEC_TYPES.includes(m[1]) ? m[1] : null; if(ty) ti = ti.slice(0, m.index).trim();
       cur = { title: ti, text: '', items: [] }; if(ty) cur.type = ty; out.push(cur); return; }
     if(!cur){ if(!l) return; cur = { title: '', text: '', items: [] }; out.push(cur); }
-    { const vm = l.match(/^v[ií]deo(\s+[àa]\s+(esquerda|direita))?:\s*(https?:\/\/\S+)$/i); if(vm && catYtId(vm[3])){ cur.video = vm[3]; if(/esquerda/i.test(vm[2] || '')) cur.video_side = 'esquerda'; return; } }
+    { const vm = l.match(/^v[ií]deo(\s+[àa]\s+(esquerda|direita))?:\s*(https?:\/\/\S+)(?:\s+[—–]\s+(.*))?$/i); if(vm && catYtId(vm[3])){
+        // testemunhos: vários vídeos no mesmo bloco (link — legenda)
+        if(cur.type === 'testemunhos'){ (cur.videos = cur.videos || []).push(vm[4] ? { url: vm[3], title: vm[4].trim() } : { url: vm[3] }); return; }
+        cur.video = vm[3]; if(/esquerda/i.test(vm[2] || '')) cur.video_side = 'esquerda'; return; } }
     if(/^[-•*]\s+/.test(l)){ const b = l.replace(/^[-•*]\s+/, ''), m = b.match(/^(.*?)\s+[—–]\s+(.*)$/); cur.items.push(m ? { t: m[1].trim(), d: m[2].trim() } : { t: b, d: '' }); return; }
     cur.text = cur.text ? cur.text + (l ? NL + l : NL) : l;
   });
   out.forEach(x => { x.text = x.text.replace(/\n{3,}/g, NL + NL).trim(); });
-  return out.filter(x => x.title || x.text || x.items.length || x.video);
+  return out.filter(x => x.title || x.text || x.items.length || x.video || (x.videos || []).length);
 }
 // visão geral por rede ⇄ texto editável
 function insightsToText(x){
@@ -11770,25 +11787,30 @@ async function catFresh(id){
 const catEditBtn = (it, g, lbl) => `<button class="icon-btn" data-act="cat-edit-f" data-id="${it.id}" data-g="${g}" title="Editar ${esc(lbl || CAT_GROUPS[g].t.toLowerCase())}" style="margin-left:6px">${icon('edit')}</button>`;
 function catSectionForm(it, idx){
   const list = (it.sections || []).slice(), cur = idx >= 0 ? list[idx] : null;
-  openForm({
+  openForm({ fmt: true,
     title: cur ? `Bloco · ${cur.title || 'sem título'}` : 'Novo bloco', submitLabel: cur ? 'Guardar' : 'Acrescentar',
     intro: 'Só este bloco é gravado; os outros ficam como estão.',
-    values: { title: cur?.title || '', text: cur?.text || '', items: (cur?.items || []).map(i => `${i.t}${i.d ? ' — ' + i.d : ''}`).join(NL), video: cur?.video || '', video_side: cur?.video_side === 'esquerda' ? 'esquerda' : 'direita', faq: cur?.type === 'faq' },
+    values: { title: cur?.title || '', text: cur?.text || '', items: (cur?.items || []).map(i => `${i.t}${i.d ? ' — ' + i.d : ''}`).join(NL), video: cur?.video || '', video_side: cur?.video_side === 'esquerda' ? 'esquerda' : 'direita', faq: cur?.type === 'faq', tests: cur?.type === 'testemunhos', tvids: (cur?.videos || []).map(v => `${v.url}${v.title ? ' — ' + v.title : ''}`).join(NL) },
     fields: [
       { name:'title', label:'Título', placeholder:'Ex.: Como funciona' },
       { name:'text', label:'Texto', type:'textarea' },
       { name:'items', label:'Pontos (um por linha)', type:'textarea', placeholder:'Questionário — A empresa preenche um questionário simples', hint:'Opcional. Título — descrição.' },
-      { name:'faq', label:'Perguntas frequentes: cada ponto é uma pergunta que abre para mostrar a resposta (Pergunta — resposta)', type:'checkbox', showIf: () => !cur?.type || cur.type === 'faq' },
-      { name:'video', label:'Vídeo do YouTube (opcional)', type:'url', placeholder:'https://www.youtube.com/watch?v=…', hint:'Fica ao lado do texto, com a pré-visualização do vídeo (ex.: o testemunho de um cliente). Funciona com links de vídeos, Shorts e youtu.be.' },
-      { name:'video_side', label:'Posição do vídeo', type:'select', options:[['direita','Vídeo à direita, texto à esquerda'],['esquerda','Vídeo à esquerda, texto à direita']], showIf: v => !!String(v.video || '').trim() },
+      { name:'faq', label:'Perguntas frequentes: cada ponto é uma pergunta que abre para mostrar a resposta (Pergunta — resposta)', type:'checkbox', showIf: v => (!cur?.type || cur.type === 'faq') && !v.tests },
+      { name:'tests', label:'Testemunhos: cada ponto é uma citação (Quem — citação) e os vídeos de testemunho ficam no mesmo bloco, lado a lado', type:'checkbox', showIf: v => (!cur?.type || cur.type === 'testemunhos') && !v.faq },
+      { name:'tvids', label:'Vídeos de testemunho (um por linha)', type:'textarea', fmt: false, placeholder:'https://youtube.com/shorts/… — Presidente da Junta de Freguesia de Pinhal Novo', hint:'Link do YouTube e, depois de um travessão, quem fala (opcional).', showIf: v => !!v.tests },
+      { name:'video', label:'Vídeo do YouTube (opcional)', type:'url', placeholder:'https://www.youtube.com/watch?v=…', hint:'Fica ao lado do texto, com a pré-visualização do vídeo (ex.: o testemunho de um cliente). Funciona com links de vídeos, Shorts e youtu.be.', showIf: v => !v.tests },
+      { name:'video_side', label:'Posição do vídeo', type:'select', options:[['direita','Vídeo à direita, texto à esquerda'],['esquerda','Vídeo à esquerda, texto à direita']], showIf: v => !v.tests && !!String(v.video || '').trim() },
     ],
-    validate: x => x.video && !catYtId(x.video) ? 'O link do vídeo não parece ser do YouTube.' : (!x.title && !x.text && !x.video ? 'Escreve um título, um texto ou indica um vídeo.' : null),
+    validate: x => !x.tests && x.video && !catYtId(x.video) ? 'O link do vídeo não parece ser do YouTube.' : (!x.title && !x.text && !x.video ? 'Escreve um título, um texto ou indica um vídeo.' : null),
     onSubmit: async x => {
       const fresh = await catFresh(it.id), arr = (fresh.sections || []).slice();
       const items = String(x.items || '').split(NL).map(l => l.trim().replace(/^[-•*]\s+/, '')).filter(Boolean).map(l => { const m = l.match(/^(.*?)\s+[—–]\s+(.*)$/); return m ? { t: m[1].trim(), d: m[2].trim() } : { t: l, d: '' }; });
       const nb = { ...(cur || {}), title: String(x.title || '').trim(), text: String(x.text || '').trim(), items }; const vu = String(x.video || '').trim();
       if(vu){ nb.video = vu; if(x.video_side === 'esquerda') nb.video_side = 'esquerda'; else delete nb.video_side; } else { delete nb.video; delete nb.video_side; }
-      if(!cur?.type || cur.type === 'faq'){ if(x.faq) nb.type = 'faq'; else delete nb.type; }
+      if(!cur?.type || cur.type === 'faq' || cur.type === 'testemunhos'){
+        if(x.tests){ nb.type = 'testemunhos'; nb.videos = String(x.tvids || '').split(NL).map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(\S+)(?:\s+[—–-]\s+(.*))?$/); return m && catYtId(m[1]) ? (m[2] ? { url: m[1], title: m[2].trim() } : { url: m[1] }) : null; }).filter(Boolean); }
+        else { delete nb.videos; if(x.faq) nb.type = 'faq'; else delete nb.type; }
+      }
       if(cur){ const j = arr.findIndex(s => JSON.stringify(s) === JSON.stringify(cur)); arr[j >= 0 ? j : idx] = nb; } else arr.push(nb);
       await save('catalog_items', { sections: arr, updated_at: new Date().toISOString() }, it.id);
     },
@@ -11854,7 +11876,7 @@ function catItemForm(it, kind, only){
       { name:'internal_notes', label:'Notas internas', type:'textarea' },
     ];
   const fields = grp ? allFields.filter(f => grp.f.some(g => g.endsWith('*') ? f.name.startsWith(g.slice(0, -1)) : f.name === g)).map(f => ({ ...f, showIf: undefined })) : allFields;
-  openForm({
+  openForm({ fmt: true,
     title: grp ? `${grp.t} · ${it.name}` : it ? `Editar · ${it.name}` : 'Novo no catálogo', submitLabel: it ? 'Guardar' : 'Criar',
     intro: grp ? 'Só este campo é gravado; o resto da ficha fica como está.' : undefined,
     values: v,

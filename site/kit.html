@@ -574,6 +574,18 @@ body.is-cp{background:#08080a}
 .fl-thumbs img.bd-av{width:38px;height:38px;aspect-ratio:auto;border-radius:50%}
 @media (max-width:900px){.bd-hero .cp-in{grid-template-columns:1fr}.bd-mosaic{max-width:520px}}
 @media (max-width:620px){.bd .fl-chips{flex:1 1 100%!important}.bd-mosaic figcaption{display:none}.fl-thumbs img.bd-av{display:none}}
+.cp-tests{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;justify-content:safe center;align-items:stretch;padding:8px 2px 22px;margin-top:8px}
+.cp-tcard{flex:0 0 280px;scroll-snap-align:start;margin:0;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:12px;display:flex;flex-direction:column;gap:12px}
+.cp-tcard.v .cp-video{margin:0;max-width:none;box-shadow:none;border-radius:16px}
+.cp-tcard.q{padding:26px 24px;justify-content:space-between}
+.cp-tcard.q blockquote{margin:0;color:var(--text);font-size:16px;line-height:1.55}
+.cp-tcard.q blockquote::before{content:"“";display:block;font-family:var(--display);font-weight:700;font-size:56px;line-height:.7;color:var(--accent);margin-bottom:8px}
+.cp-tcard figcaption{font-family:var(--mono);font-size:12px;line-height:1.45;color:var(--muted);padding:0 4px 2px}
+.cp-tcard.q figcaption{padding:0;color:var(--accent)}
+@media (max-width:600px){.cp-tcard{flex-basis:78vw}}
+@media print{.cp-tests{flex-wrap:wrap;overflow:visible;justify-content:flex-start}.cp-tcard{flex:0 0 46%;break-inside:avoid}}
+.cp-strip.auto{scroll-snap-type:none;justify-content:flex-start;scrollbar-width:none}.cp-strip.auto::-webkit-scrollbar{display:none}
+mark.hl{background:none;color:var(--accent);font-weight:inherit}
 </style>
 </head>
 <body>
@@ -609,7 +621,7 @@ function insightsHTML(d){
 function sectionsHTML(d){
   return (d.sections || []).filter(x => x && (x.title || x.text || (x.items || []).length)).map(x => { const its = (x.items || []).filter(i => i && i.t), num = its.some(i => i.d);
     return `<section><h2>${esc(x.title || '')}</h2>${x.text ? `<p class="txt" style="max-width:760px">${esc(x.text)}</p>` : ''}
-      ${its.length ? (num ? `<div class="steps">${its.map((i, k) => `<div class="stp"><span>${String(k + 1).padStart(2, '0')}</span><b>${esc(i.t)}</b><p>${esc(i.d)}</p></div>`).join('')}</div>`
+      ${its.length ? (num ? `<div class="steps">${its.map((i, k) => `<div class="stp"><span>${String(k + 1).padStart(2, '0')}</span><b>${fx(i.t)}</b><p>${fx(i.d)}</p></div>`).join('')}</div>`
         : `<div class="chk">${its.map((i, k) => `<div><span>${String(k + 1).padStart(2, '0')}</span>${esc(i.t)}</div>`).join('')}</div>`) : ''}</section>`; }).join('');
 }
 /* ---------- fotografias por secção (escolhidas pela equipa na plataforma) ----------
@@ -659,8 +671,10 @@ function showHTML(d){
 const img = p => p ? `${(CFG.SUPABASE_URL || '').replace(/[/]$/, '')}/storage/v1/object/public/catalog/${String(p).split('/').map(encodeURIComponent).join('/')}` : '';
 // Um parágrafo só com [Texto](https://…) vira botão (no PDF fica um link com o endereço)
 const LNK = /^\[([^\]\n]{1,80})\]\((https?:\/\/[^\s)]+)\)$/;
-const pLink = (p, cls = '') => { const m = String(p).trim().match(LNK); return m ? `<p class="cp-lnk"><a class="cp-btn y" href="${esc(m[2])}" target="_blank" rel="noopener">${esc(m[1])}</a></p>` : `<p${cls ? ` class="${cls}"` : ''}>${esc(p)}</p>`; };
-const pLinkPrint = p => { const m = String(p).trim().match(LNK); return m ? `<p><a href="${esc(m[2])}">${esc(m[1])}</a>: ${esc(m[2])}</p>` : `<p>${esc(p)}</p>`; };
+// texto com formatação simples: **negrito** e ==amarelo== (o resto é escapado)
+const fx = v => esc(v).replace(/\*\*([^*\n]+?)\*\*/g, '<b>$1</b>').replace(/==([^=\n]+?)==/g, '<mark class="hl">$1</mark>');
+const pLink = (p, cls = '') => { const m = String(p).trim().match(LNK); return m ? `<p class="cp-lnk"><a class="cp-btn y" href="${esc(m[2])}" target="_blank" rel="noopener">${esc(m[1])}</a></p>` : `<p${cls ? ` class="${cls}"` : ''}>${fx(p)}</p>`; };
+const pLinkPrint = p => { const m = String(p).trim().match(LNK); return m ? `<p><a href="${esc(m[2])}">${esc(m[1])}</a>: ${esc(m[2])}</p>` : `<p>${fx(p)}</p>`; };
 const n = v => Number(v) || 0;
 const compact = v => { v = n(v); if(v >= 1e6) return (v / 1e6).toFixed(v >= 1e7 ? 0 : 1).replace('.', ',') + 'M'; if(v >= 1e5) return Math.round(v / 1e3) + 'K'; if(v >= 1e3) return (v / 1e3).toFixed(1).replace('.', ',').replace(/,0$/, '') + 'K'; return String(Math.round(v)); };
 const avg = (rows, k) => { const v = rows.map(r => r[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + n(b), 0) / v.length : null; };
@@ -709,15 +723,15 @@ function othersHTML(d){
 const kv = x => Object.fromEntries((x.items || []).map(i => [String(i.t || '').toLowerCase().trim(), String(i.d || '').trim()]));
 const pctOf = t => { const m = String(t).match(/(\d+(?:[.,]\d+)?)\s*%/); return m ? Number(m[1].replace(',', '.')) : null; };
 function numbersHTML(x){ const its = (x.items || []).filter(i => i && i.t);
-  return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub"><p>${esc(x.text)}</p></div>` : ''}
-    <div class="cp-big">${its.map(i => `<div><b>${esc(i.t)}</b><span>${esc(i.d)}</span></div>`).join('')}</div></div></section>`; }
+  return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${fx(x.title)}</h2>${x.text ? `<div class="cp-sub"><p>${esc(x.text)}</p></div>` : ''}
+    <div class="cp-big">${its.map(i => `<div><b>${fx(i.t)}</b><span>${fx(i.d)}</span></div>`).join('')}</div></div></section>`; }
 function resultsHTML(x){ const its = (x.items || []).filter(i => i && i.t);
-  return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub"><p>${esc(x.text)}</p></div>` : ''}
+  return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${fx(x.title)}</h2>${x.text ? `<div class="cp-sub"><p>${esc(x.text)}</p></div>` : ''}
     <div class="cp-res">${its.map(i => { const p = pctOf(i.d), parts = String(i.d).split('·').map(t => t.trim()), last = parts.pop();
-      return `<div><span><b>${esc(i.t)}</b>${parts.length ? `<em>${esc(parts.join(' · '))}</em>` : ''}</span><strong>${esc(last)}</strong>${p != null ? `<i style="--w:${Math.min(100, p)}%"></i>` : ''}</div>`; }).join('')}</div></div></section>`; }
+      return `<div><span><b>${fx(i.t)}</b>${parts.length ? `<em>${esc(parts.join(' · '))}</em>` : ''}</span><strong>${esc(last)}</strong>${p != null ? `<i style="--w:${Math.min(100, p)}%"></i>` : ''}</div>`; }).join('')}</div></div></section>`; }
 function calcHTML(x){ const c = kv(x), occ = n(c.ocupacao) || 70, cap = n(c.lotacao) || 200, price = n(c.bilhete) || 12;
   const presets = [[50, 'Prudente · 50%'], [occ, `${c.rotulo || 'Média da tour'} · ${occ}%`], [100, 'Esgotado · 100%']];
-  return `<section class="cp-sec" id="calculadora"><div class="cp-in"><h2 class="cp-h">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub"><p>${esc(x.text)}</p></div>` : ''}
+  return `<section class="cp-sec" id="calculadora"><div class="cp-in"><h2 class="cp-h">${fx(x.title)}</h2>${x.text ? `<div class="cp-sub"><p>${esc(x.text)}</p></div>` : ''}
     <div class="cp-calc" data-calc data-occ="${occ}"><form onsubmit="return false">
       <label>Lugares na vossa sala<input type="number" name="cap" min="20" max="5000" step="1" value="${cap}" inputmode="numeric"></label>
       <label>Preço do bilhete (€)<input type="number" name="price" min="1" max="200" step="0.5" value="${price}" inputmode="decimal"></label>
@@ -743,7 +757,7 @@ function campaignHTML(d){
   const words = String(d.name || '').split(/\s+/);
   const fecho = metaSec(d, 'fecho'), marcas = metaSec(d, 'marcas');
   const opSec = metaSec(d, 'opcoes');
-  const secs = (d.sections || []).map((x, k) => x && x.type === 'opcoes' ? '<!--OPCOES-->' : x && !SEC_META.includes(x.type) && (x.title || x.text || (x.items || []).length || ytId(x.video)) ? secHTML(x, by(secKey(x, k))) : '').join('');
+  const secs = (d.sections || []).map((x, k) => x && x.type === 'opcoes' ? '<!--OPCOES-->' : x && !SEC_META.includes(x.type) && (x.title || x.text || (x.items || []).length || ytId(x.video) || (x.videos || []).length) ? secHTML(x, by(secKey(x, k))) : '').join('');
   function secHTML(x, own){
     if(x.type === 'numeros') return numbersHTML(x) + stripHTML(own);
     if(x.type === 'resultados') return resultsHTML(x) + stripHTML(own);
@@ -751,25 +765,34 @@ function campaignHTML(d){
     const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
     const para = t => String(t || '').split(/\n{2,}/).map(p => pLink(p)).join('');
     // perguntas frequentes: cada pergunta abre e fecha (no PDF ficam todas abertas)
-    if(x.type === 'faq') return `<section class="cp-sec"><div class="cp-in">${x.title ? `<h2 class="cp-h">${esc(x.title)}</h2>` : ''}${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}
-      <div class="cp-faq">${its.map(i => `<details${autoPdf ? ' open' : ''}><summary>${esc(i.t)}</summary><div class="a">${String(i.d || '').split(/\n{2,}/).map(p => pLink(p)).join('')}</div></details>`).join('')}</div></div></section>${stripHTML(own)}`;
+    if(x.type === 'faq') return `<section class="cp-sec"><div class="cp-in">${x.title ? `<h2 class="cp-h">${fx(x.title)}</h2>` : ''}${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}
+      <div class="cp-faq">${its.map(i => `<details${autoPdf ? ' open' : ''}><summary>${fx(i.t)}</summary><div class="a">${String(i.d || '').split(/\n{2,}/).map(p => pLink(p)).join('')}</div></details>`).join('')}</div></div></section>${stripHTML(own)}`;
+    // testemunhos: citações e vídeos de clientes no mesmo bloco, lado a lado (desliza na horizontal quando não cabem)
+    if(x.type === 'testemunhos'){
+      const tv = (x.videos || []).map(v => typeof v === 'string' ? { url: v } : v).filter(v => v && ytId(v.url));
+      const unq = t => String(t || '').trim().replace(/^["“”«]+|["“”»]+$/g, '').trim();
+      const cards = [
+        ...tv.map(v => { const id = ytId(v.url); return `<figure class="cp-tcard v"><button type="button" class="cp-video${/[/]shorts[/]/.test(v.url) ? ' vert' : ''}" data-yt="${esc(id)}" aria-label="Ver o testemunho${v.title ? ': ' + esc(v.title) : ''}"><img src="https://i.ytimg.com/vi/${esc(id)}/${/[/]shorts[/]/.test(v.url) ? 'oar2' : 'maxresdefault'}.jpg" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(id)}/hqdefault.jpg'" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"><span class="cp-play">▶</span></button>${v.title ? `<figcaption>${fx(v.title)}</figcaption>` : ''}</figure>`; }),
+        ...its.map(i => `<figure class="cp-tcard q"><blockquote>${fx(unq(i.d || i.t))}</blockquote>${i.d ? `<figcaption>${fx(i.t)}</figcaption>` : ''}</figure>`)];
+      return `<section class="cp-sec"><div class="cp-in">${x.title ? `<h2 class="cp-h">${fx(x.title)}</h2>` : ''}${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}<div class="cp-tests">${cards.join('')}</div></div></section>${stripHTML(own)}`;
+    }
     // bloco com vídeo do YouTube (ex.: testemunho de um cliente): texto de um lado, pré-visualização do vídeo do outro
     const yv = ytId(x.video);
-    if(yv) return `<section class="cp-sec"><div class="cp-in cp-introvid${x.video_side === 'esquerda' ? ' cp-vleft' : ''}"><div>${x.title ? `<h2 class="cp-h">${esc(x.title)}</h2>` : ''}${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}${its.length ? `<div class="cp-pills">${its.map(i => `<span>${esc(i.t)}</span>`).join('')}</div>` : ''}</div>
+    if(yv) return `<section class="cp-sec"><div class="cp-in cp-introvid${x.video_side === 'esquerda' ? ' cp-vleft' : ''}"><div>${x.title ? `<h2 class="cp-h">${fx(x.title)}</h2>` : ''}${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}${its.length ? `<div class="cp-pills">${its.map(i => `<span>${fx(i.t)}</span>`).join('')}</div>` : ''}</div>
       <div><button type="button" class="cp-video${/[/]shorts[/]/.test(x.video) ? ' vert' : ''}" data-yt="${esc(yv)}" aria-label="Ver o vídeo${x.title ? ': ' + esc(x.title) : ''}"><img src="https://i.ytimg.com/vi/${esc(yv)}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(yv)}/hqdefault.jpg'" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
       <p class="noprint" style="margin:6px 0 0;font-size:13px"><a href="${esc(x.video)}" target="_blank" rel="noopener" style="color:inherit;opacity:.7">Não abre? Ver no YouTube ↗</a></p></div></div></section>${stripHTML(own)}`;
     // página para salas: o primeiro bloco de passos leva uma foto larga do espetáculo (ex.: o ecrã com o nome da cidade)
     const wide = PP.manual ? (steps && venue ? own[0] : null) : steps && venue && !wideUsed ? rest[photoIx] : null; if(wide && !PP.manual){ wideUsed = true; photoIx++; }
     const more = stripHTML(own.slice(wide && PP.manual ? 1 : 0));
-    if(steps) return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}
-      <ol class="cp-steps" style="--n:${its.length}">${its.map(i => `<li><b>${esc(i.t)}</b><p>${esc(i.d)}</p></li>`).join('')}</ol>
+    if(steps) return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${fx(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}
+      <ol class="cp-steps" style="--n:${its.length}">${its.map(i => `<li><b>${fx(i.t)}</b><p>${fx(i.d)}</p></li>`).join('')}</ol>
       ${wide ? `<figure class="cp-wide"><img src="${esc(img(wide))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}</div></section>${more}`;
     if(its.length){ listsSeen++;
-      if(listsSeen === 1) return `<section class="cp-sec"><div class="cp-in cp-split"><div><h2 class="cp-h big">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}</div>
-        <ul class="cp-ticket">${its.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul></div></section>${more}`;
-      return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${esc(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}<div class="cp-pills">${its.map(i => `<span>${esc(i.t)}</span>`).join('')}</div></div></section>${more}`; }
+      if(listsSeen === 1) return `<section class="cp-sec"><div class="cp-in cp-split"><div><h2 class="cp-h big">${fx(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}</div>
+        <ul class="cp-ticket">${its.map(i => `<li>${fx(i.t)}</li>`).join('')}</ul></div></section>${more}`;
+      return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${fx(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}<div class="cp-pills">${its.map(i => `<span>${fx(i.t)}</span>`).join('')}</div></div></section>${more}`; }
     const ph = PP.manual ? own[0] : rest[photoIx++];
-    return `<section class="cp-sec cp-dark"><div class="cp-in ${ph ? 'cp-person' : ''}">${ph ? `<figure><img src="${esc(img(ph))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}<div><h2 class="cp-h">${esc(x.title)}</h2><div class="cp-body">${para(x.text)}</div></div></div></section>${PP.manual ? stripHTML(own.slice(1)) : ''}`;
+    return `<section class="cp-sec cp-dark"><div class="cp-in ${ph ? 'cp-person' : ''}">${ph ? `<figure><img src="${esc(img(ph))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}<div><h2 class="cp-h">${fx(x.title)}</h2><div class="cp-body">${para(x.text)}</div></div></div></section>${PP.manual ? stripHTML(own.slice(1)) : ''}`;
   }
   const fm = (d.formats || []).filter(f => f && f.name);
   // vídeo da campanha (ex.: uma Vistoria já feita): logo a seguir ao título, é a melhor prova
@@ -786,9 +809,9 @@ function campaignHTML(d){
       <p style="text-align:center;margin:12px 0 0;font-size:14px"><a href="${esc(v.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.8">Não abre? Ver no YouTube ↗</a></p>`).join('')}
       ${vids.filter(v => !ytAll.includes(v) && v !== soc0).length ? `<div class="cp-acts" style="margin-top:18px">${vids.filter(v => !ytAll.includes(v) && v !== soc0).map(v => `<a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(vtitle(v) || 'Ver o vídeo')}</a>`).join('')}</div>` : ''}</div></section>` : '';
   const OT = optTop(d, fm, venue);
-  const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${opSec && opSec.title ? esc(opSec.title) : d.kind === 'servico' ? 'Formatos' : venue ? 'Como trabalhamos' : fm.length === 1 ? 'O que inclui' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>${opSec && opSec.text ? `<div class="cp-sub"><p>${esc(opSec.text)}</p></div>` : ''}
+  const opts = fm.length ? `<section class="cp-sec" id="opcoes"><div class="cp-in"><h2 class="cp-h">${opSec && opSec.title ? esc(opSec.title) : d.kind === 'servico' ? 'Formatos' : venue ? 'Como trabalhamos' : fm.length === 1 ? 'O que inclui' : 'Duas formas de o levar à vossa empresa'.replace('Duas', fm.length === 2 ? 'Duas' : fm.length + '')}</h2>${opSec && opSec.text ? `<div class="cp-sub"><p>${fx(opSec.text)}</p></div>` : ''}
       <div class="cp-opts">${fm.map((f, k) => `<article class="${OT.k === k ? 'top' : ''}">${OT.k === k && OT.flag ? `<span class="cp-flag">${esc(OT.flag)}</span>` : ''}<h3>${esc(f.name)}</h3>
-        <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${priceTag(d, f)}</article>`).join('')}</div>
+        <ul>${String(f.desc || '').split(';').map(t => t.trim()).filter(Boolean).map(t => `<li>${fx(t)}</li>`).join('')}</ul>${priceTag(d, f)}</article>`).join('')}</div>
       ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}${legalHTML(d)}</div></section>` : '';
   return `<div class="cp cp-camp">
     <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span>${cta ? cta.replace('cp-btn y', 'cp-btn y noprint sm') : ''}</header>
@@ -796,7 +819,7 @@ function campaignHTML(d){
       <div class="cp-hcopy">
         ${d.category ? `<span class="cp-live"><i></i>${esc(d.category)}</span>` : ''}
         <h1 class="cp-title${String(d.name || '').length > 22 ? ' long' : ''}">${words.map((w, k) => `<span style="--d:${k}"><span>${esc(w)}</span></span>`).join(' ')}</h1>
-        ${d.tagline ? `<p class="cp-lede">${esc(d.tagline)}</p>` : ''}
+        ${d.tagline ? `<p class="cp-lede">${fx(d.tagline)}</p>` : ''}
         <div class="cp-acts noprint">${cta}${allVids.length ? `<a class="cp-btn ghost" href="#video">▶ Ver o vídeo</a>` : venue ? `<a class="cp-btn ghost" href="#calculadora">Fazer as contas</a>` : fm.length ? `<a class="cp-btn ghost" href="#opcoes">Ver as opções</a>` : ''}</div>
       </div>
       ${cover ? `<figure class="cp-hphoto"><img src="${esc(img(cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${(d.tags || [])[0] ? `<span class="cp-stamp">${esc(d.tags[0])}</span>` : ''}</figure>` : ''}
@@ -857,7 +880,7 @@ function talentHTML(d){
   const bestHTML = best.length ? `<section><h2>Os conteúdos que mais renderam</h2><div class="best">${best.map(s => `<div class="bc">${s.path ? `<img src="${esc(img(s.path))}" alt="">` : ''}<div><b>${compact(s.views || s.reach)} ${s.views != null ? 'visualizações' : 'de alcance'}</b><span>${[s.brand, `${NETS[s.network]} · ${({ publicacao: 'Publicação', reel: 'Reel', story: 'Story', mencao: 'Menção' })[s.format] || ''}`, fmtD(s.post_date)].filter(Boolean).map(esc).join(' · ')}</span></div></div>`).join('')}</div></section>` : '';
   const optsHTML = fm.length ? `<section class="cp-sec" id="formatos"><div class="cp-in"><h2 class="cp-h">${fm.length > 1 ? 'Escolham o formato' : 'Em palco'}</h2>
       <div class="cp-opts">${fm.map((f, k) => `<article class="${k === 0 ? 'top' : ''}"><h3>${esc(f.name)}</h3>
-        <ul>${[f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('') || `<li>${esc(d.category || 'Espetáculo ao vivo')}</li>`}</ul>${priceTag(d, f, true)}</article>`).join('')}</div>
+        <ul>${[f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean).map(t => `<li>${fx(t)}</li>`).join('') || `<li>${esc(d.category || 'Espetáculo ao vivo')}</li>`}</ul>${priceTag(d, f, true)}</article>`).join('')}</div>
       ${d.conditions ? `<p class="cp-note">${esc(d.conditions)}</p>` : ''}${legalHTML(d)}
       ${d.rider_path ? `<div class="cp-acts" style="margin-top:20px"><a class="cp-btn ghost" href="${esc(img(d.rider_path))}" target="_blank" rel="noopener">Descarregar rider técnico</a></div>` : ''}</div></section>`
     : d.conditions ? `<section class="cp-sec"><div class="cp-in"><p class="cp-note">${esc(d.conditions)}</p></div></section>` : '';
@@ -930,10 +953,10 @@ function printHTML(d){
   // formatos / opções
   const fmH = fm.length ? `<div class="pk-grid">${fm.map((f, k) => { const top = isCp ? optTop(d, fm, false).k === k : k === 0 && fm.length > 1;
     const items = [f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '', ...String(f.desc || '').split(';')].map(t => String(t).trim()).filter(Boolean);
-    return `<div class="pk-card${top ? ' top' : ''}"><h3>${esc(f.name)}</h3>${items.length ? `<ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="pk-tag"><small>Valor</small>${eurf(f.price)}</div>` : f.note ? `<div class="pk-tag"><small>Valor</small>${esc(f.note)}</div>` : '') : ''}</div>`; }).join('')}</div>${d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : ''}${hasPrices(d) ? `<p class="pk-legal">${IVA_TXT}</p>` : ''}` : (d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : '');
+    return `<div class="pk-card${top ? ' top' : ''}"><h3>${esc(f.name)}</h3>${items.length ? `<ul>${items.map(t => `<li>${fx(t)}</li>`).join('')}</ul>` : ''}${d.show_prices ? (f.price != null && f.price !== '' ? `<div class="pk-tag"><small>Valor</small>${eurf(f.price)}</div>` : f.note ? `<div class="pk-tag"><small>Valor</small>${esc(f.note)}</div>` : '') : ''}</div>`; }).join('')}</div>${d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : ''}${hasPrices(d) ? `<p class="pk-legal">${IVA_TXT}</p>` : ''}` : (d.conditions ? `<p class="pk-note">${esc(d.conditions)}</p>` : '');
   // secções das campanhas
   const secsH = (d.sections || []).map((x, k) => x && x.type !== 'calculadora' && !SEC_META.includes(x.type) && (x.title || x.text || (x.items || []).length) ? x : null).map((x, k) => { if(!x) return ''; const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
-    return sec(esc(x.title || ''), `${x.text ? `<div class="pk-txt">${paras(x.text)}</div>` : ''}${its.length ? (steps ? `<ol class="pk-steps">${its.map(i => `<li><b>${esc(i.t)}</b>${esc(i.d || '')}</li>`).join('')}</ol>` : `<ul class="pk-ul">${its.map(i => `<li>${esc(i.t)}</li>`).join('')}</ul>`) : ''}${pkPhotos(by(secKey(x, k)))}`); }).join('');
+    return sec(esc(x.title || ''), `${x.text ? `<div class="pk-txt">${paras(x.text)}</div>` : ''}${its.length ? (steps ? `<ol class="pk-steps">${its.map(i => `<li><b>${fx(i.t)}</b>${fx(i.d || '')}</li>`).join('')}</ol>` : `<ul class="pk-ul">${its.map(i => `<li>${fx(i.t)}</li>`).join('')}</ul>`) : ''}${pkPhotos(by(secKey(x, k)))}`); }).join('');
   const prices = isCr && d.show_prices && (d.prices || []).length ? `<div class="pk-kv" style="max-width:120mm">${d.prices.map(x => `<span>${esc(x.label)}</span><b>${esc(x.value)}</b>`).join('')}</div>` : '';
   const linksH = vids.length || d.rider_path ? `<div class="pk-links">${vids.map(v => `<div>▶ ${esc(v.title || 'Vídeo')}: <a href="${esc(v.url)}">${esc(v.url)}</a></div>`).join('')}${d.rider_path ? `<div>Rider técnico: <a href="${esc(img(d.rider_path))}">descarregar</a></div>` : ''}</div>` : '';
   const os = (d.others || []).filter(o => o && o.name);
@@ -1093,7 +1116,7 @@ function filmsHTML(d){
     <section class="fl-hero"><div class="fl-wall" aria-hidden="true">${rows}</div><div class="cp-in">
       <span class="cp-live"><i></i>${esc(d.category || 'Catálogo de filmes')}</span>
       <h1 class="cp-title">${words.map((w, k) => `<span style="--d:${k}"><span>${esc(w)}</span></span>`).join(' ')}</h1>
-      ${d.tagline ? `<p class="cp-lede">${esc(d.tagline)}</p>` : ''}
+      ${d.tagline ? `<p class="cp-lede">${fx(d.tagline)}</p>` : ''}
       <div class="fl-stats"><div><b>${all.length}</b><span>filmes à escolha</span></div>${nFam ? `<div><b>${nFam}</b><span>para famílias</span></div>` : ''}${nNew ? `<div><b>${nNew}</b><span>estreias recentes</span></div>` : ''}<div><b>${genres.length}</b><span>géneros</span></div></div>
       <div class="cp-acts noprint">${feat.length ? `<a class="cp-btn y" href="#preferidos">Os mais pedidos</a>` : ''}<a class="cp-btn ghost" href="#filmes">Ver todos os filmes</a></div>
     </div></section>
@@ -1250,7 +1273,7 @@ function boardHTML(d){
       <div class="cp-hcopy">
         <span class="cp-live"><i></i>${esc(d.category || 'Criadores de conteúdo')}</span>
         <h1 class="cp-title">${words.map((w, k) => `<span style="--d:${k}"><span>${esc(w)}</span></span>`).join(' ')}</h1>
-        ${d.tagline ? `<p class="cp-lede">${esc(d.tagline)}</p>` : ''}
+        ${d.tagline ? `<p class="cp-lede">${fx(d.tagline)}</p>` : ''}
         <div class="fl-stats"><div><b>${all.length}</b><span>criadores</span></div>${total ? `<div><b>${compact(total)}</b><span>seguidores no total</span></div>` : ''}<div><b>${nets.length}</b><span>${nets.map(x => NETS[x] || x).join(' e ') || 'redes'}</span></div></div>
         <div class="cp-acts noprint"><a class="cp-btn y" href="#criadores">Conhecer os criadores</a>${cta2.replace('cp-btn line', 'cp-btn ghost')}</div>
       </div>
@@ -1314,8 +1337,36 @@ function fitBands(){
     grps[1].innerHTML = g.innerHTML;
     tr.style.setProperty('--dur', Math.max(12, Math.round(g.scrollWidth / 110)) + 's'); });
 }
+// galerias (faixas de fotos) em carrossel: rolam sozinhas quando não cabem no ecrã; param com o rato por cima ou ao tocar
+function autoStrips(){
+  if(autoPdf || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  document.querySelectorAll('.cp-strip:not([data-auto])').forEach(st => {
+    const imgs = [...st.querySelectorAll('img')]; if(imgs.length < 2) return;
+    const go = () => {
+      if(st.dataset.auto || st.scrollWidth <= st.clientWidth + 24) return;
+      st.dataset.auto = '1'; st.classList.add('auto');
+      imgs.forEach(im => { const c = im.cloneNode(); c.alt = ''; c.setAttribute('aria-hidden', 'true'); c.loading = 'eager'; st.append(c); });
+      let paused = false, rt = 0, last = 0, acc = 0; const speed = 0.035; // px por ms
+      const pause = () => { paused = true; clearTimeout(rt); }, resume = (ms = 2500) => { clearTimeout(rt); rt = setTimeout(() => { paused = false; }, ms); };
+      st.addEventListener('pointerenter', e => { if(e.pointerType === 'mouse') pause(); });
+      st.addEventListener('pointerleave', e => { if(e.pointerType === 'mouse') resume(400); });
+      st.addEventListener('touchstart', pause, { passive: true }); st.addEventListener('touchend', () => resume(), { passive: true });
+      st.addEventListener('wheel', () => { pause(); resume(); }, { passive: true });
+      let vis = true; if('IntersectionObserver' in window) new IntersectionObserver(es => { vis = es[0].isIntersecting; }).observe(st);
+      const step = t => {
+        const dt = last ? Math.min(64, t - last) : 0; last = t;
+        if(!paused && vis && !document.hidden){ acc += dt * speed; const px = Math.floor(acc); if(px){ acc -= px; st.scrollLeft += px; } }
+        const half = st.scrollWidth / 2; if(st.scrollLeft >= half) st.scrollLeft -= half;
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    imgs.forEach(im => im.addEventListener('load', go)); go();
+    if('IntersectionObserver' in window){ const io = new IntersectionObserver(es => { if(es[0].isIntersecting){ go(); if(st.dataset.auto) io.disconnect(); } }); io.observe(st); }
+  });
+}
 function afterRender(){
-  fitBands(); document.fonts?.ready?.then(fitBands);
+  fitBands(); autoStrips(); document.fonts?.ready?.then(fitBands);
   if(!window.__bandRs){ window.__bandRs = true; let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(fitBands, 200); }); }
   document.querySelectorAll('[data-yt]').forEach(b => b.addEventListener('click', () => { b.outerHTML = `<div class="${b.className}"><iframe src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?autoplay=1&rel=0&playsinline=1" title="Vídeo" allow="autoplay; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`; }));
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
