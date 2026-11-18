@@ -5706,7 +5706,7 @@ const NOTIF_KINDS = [
   ['project', 'Novo projeto criado ou atribuído a mim'],
   ['digest', 'Resumo diário às 9h: tarefas em atraso, de hoje e de amanhã'],
   ['crm', 'Resumo diário às 9h: próximos passos do CRM para hoje'],
-  ['feedback', 'Avaliação recebida de uma sala da tour'],
+  ['feedback', 'Avaliação recebida: formulário de satisfação de um projeto ou de uma sala da tour'],
   ['weekly', 'Resumo à segunda às 9h: follow-ups da semana, propostas sem resposta, pagamentos e vendas da tour'],
   ['upload', 'Documento enviado por um cliente pelo link externo'],
   ['approval', 'Orçamentos: pedido de validação e resposta às minhas propostas'],
@@ -6064,7 +6064,7 @@ async function proposalPdf(x){
 }
 const blobB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
 const downloadBlob = (b, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); };
-const mailHtml = txt => `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${htmlOfMd(txt)}</div>`;
+const mailHtml = txt => `${MAIL_DARK}${mailBodyHtml(txt)}`;
 async function zohoMail(body){
   const { data, error } = await sb.functions.invoke('zoho-mail', { body });
   if(error){ let m = error.message; try{ const j = await error.context.json(); m = j.error || m; }catch(x){} throw new Error(m); }
@@ -6417,6 +6417,7 @@ async function brevoEditor(n){
         <span class="sp"></span>
         <button type="button" class="btn sm ghost" data-ins="{{ contact.NOME }}" title="Primeiro nome de cada contacto">+ Nome</button>
         <button type="button" class="btn sm ghost" data-ins='<a href="{{ unsubscribe }}">Cancelar subscrição</a>'>+ Cancelar subscrição</button>
+        ${ocSigOf(me.id) ? `<button type="button" class="btn sm ghost" data-ins="${esc(ocSigOf(me.id))}" title="A tua assinatura padrão (logótipo, nome, cargo e telefones)">+ Assinatura</button>` : ''}
         <button type="button" class="btn sm ghost" data-tpl>Modelo Are&amp;Be</button>
       </div>
       <div class="msplit">
@@ -8006,35 +8007,65 @@ function ocPreviewHTML(c, r){
   return `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:12px 14px;background:#fff}</style></head><body><div style="${MAIL_TXT}">${h}</div>${c.include_optout ? `<div style="margin-top:18px;font-family:Arial,Helvetica,sans-serif;font-size:8pt;line-height:1.4;color:#8c8c8c">${esc(OC_OPTOUT)}</div>` : ''}</body></html>`;
 }
 const ocFrame = (html, h = 300) => `<iframe sandbox="" title="Pré-visualização do email" style="width:100%;height:${h}px;border:1px solid var(--line);border-radius:10px;background:#fff" srcdoc="${esc(html)}"></iframe>`;
-function ocSigDefault(){
-  const name = me.full_name || '', tel = String(me.phone || '').replace(/\s+/g, '');
-  const role = /^mariana\.morado@/i.test(me.email || '') ? 'Partner &amp; Head of Communication' : '';
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;color:#000000"><tr><td style="vertical-align:top;padding:2px 12px 0 0"><img src="${location.origin}/apple-touch-icon.png" width="65" height="65" alt="Are&amp;Be" style="display:block;width:65px;height:65px;border:0;border-radius:6px"></td><td style="vertical-align:top;font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.5;color:#000000">Muito obrigada e até breve,<br><b>${esc(name)}</b>${role ? `<br><i style="font-size:8pt">${role}</i>` : ''}${tel ? `<br><span style="font-size:8pt;color:#a0a0a0"><b>T</b>: ${esc(tel)}</span>` : ''}</td></tr></table>`;
+/* ---------- assinatura padrão dos emails (ticket #15): agradecimento, logótipo, barra amarela, nome, cargo, telefones e site ---------- */
+const sigPhone = v => { const d = String(v || '').replace(/[^\d+]/g, ''); const m = /^(\+351)?(\d{3})(\d{3})(\d{3})$/.exec(d); return m ? `${m[1] ? '+351 ' : ''}${m[2]} ${m[3]} ${m[4]}` : String(v || '').trim(); };
+function sigHtmlOf(p){
+  const F = 'font-family:Arial,Helvetica,sans-serif;font-size:10pt', chip = l => `<span style="background-color:#FFD400;color:#111111;font-weight:bold;padding:0 4px">${l}</span>`;
+  const agr = String(p?.mail_signoff || '').trim(), role = String(p?.job_title || '').trim();
+  const tels = [p?.phone, p?.phone2].map(sigPhone).filter(Boolean).map(esc).join('<span style="color:#bbbbbb">&nbsp;|&nbsp;</span>');
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;color:#111111">`
+    + (agr ? `<tr><td colspan="3" style="padding:0 0 12px 0;${F};color:#333333">${esc(agr)}</td></tr>` : '')
+    + `<tr><td style="padding:0 14px 0 0;vertical-align:middle"><a href="https://areandbe.pt" target="_blank" style="text-decoration:none"><img src="https://projetosab.areandbe.pt/apple-touch-icon.png" width="65" height="65" alt="Are&amp;Be" style="display:block;width:65px;height:65px;border:0;border-radius:6px"></a></td>`
+    + `<td style="width:3px;background-color:#FFD400;font-size:0;line-height:0">&nbsp;</td>`
+    + `<td style="padding:0 0 0 14px;vertical-align:middle;${F};color:#111111">`
+    + `<div style="${F};font-weight:bold;color:#111111;line-height:1.4">${esc(p?.full_name || '')}</div>`
+    + (role ? `<div style="${F};color:#555555;text-transform:uppercase;letter-spacing:1px;line-height:1.5;padding-bottom:4px">${esc(role)}</div>` : '')
+    + (tels ? `<div style="${F};color:#111111;line-height:1.6">${chip('T')}&nbsp; ${tels}</div>` : '')
+    + `<div style="${F};line-height:1.6">${chip('W')}&nbsp; <a href="https://areandbe.pt" target="_blank" style="color:#111111;text-decoration:none;font-weight:bold">areandbe.pt</a></div>`
+    + `</td></tr></table>`;
+}
+// texto do modelo → HTML: o fecho "Nome / Are&Be" (e a despedida curta logo antes, ex.: "Com os melhores cumprimentos,") dá lugar à assinatura padrão
+function mailBodyHtml(md, uid = me?.id){
+  const p = state.profiles.find(x => x.id === uid) || (uid === me?.id ? me : null), sig = String(p?.mail_signature || '').trim(), name = String(p?.full_name || '').trim();
+  const wrap = t => `<div class="arebe-mail" style="${MAIL_TXT}">${htmlOfMd(t)}</div>`;
+  if(!sig || !name) return wrap(md);
+  const L = String(md || '').split(NL);
+  for(let i = L.length - 2; i >= 0; i--){
+    if(L[i].trim() !== name || !/^Are\s*&\s*Be$/i.test(L[i + 1].trim())) continue;
+    const prev = (L[i - 1] || '').trim(), start = prev && prev.length <= 60 && /[,!]$/.test(prev) ? i - 1 : i;
+    const before = L.slice(0, start).join(NL).replace(/\s+$/, ''), after = L.slice(i + 2).join(NL).trim();
+    return (before ? wrap(before + NL) : '') + `<div class="arebe-sig" style="margin-top:6px">${sig}</div>` + (after ? `<div style="height:12px"></div>` + wrap(after) : '');
+  }
+  return wrap(md);
 }
 function ocSigDialog(){
-  const cur = ocSigOf(me.id), V = { html: cur || ocSigDefault() };
+  const P = state.profiles.find(p => p.id === me.id) || me, isM = /^mariana\.morado@/i.test(me.email || '');
+  const V = { mail_signoff: P.mail_signoff || (isM ? 'Muito obrigada e até breve,' : 'Muito obrigado e até breve,'), job_title: P.job_title || '', phone: P.phone || '', phone2: P.phone2 || '' };
   const dlg = document.createElement('dialog'); dlg.className = 'modal'; document.body.append(dlg);
   const close = () => { dlg.close(); dlg.remove(); };
+  const fld = (k, l, ph) => `<div class="f half"><label>${l}</label><input data-k="${k}" value="${esc(V[k])}" placeholder="${esc(ph || '')}"></div>`;
   dlg.innerHTML = `<form novalidate><header><h2>A minha assinatura</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
-    <div class="body">${cur ? '' : '<div class="intro">Preparei esta assinatura a partir da que usas no Zoho Mail (logótipo, despedida, nome, cargo e telefone). Confirma e guarda: é a que vai no fim dos envios comerciais, no lugar de {assinatura}.</div>'}
+    <div class="body"><div class="intro">É a assinatura de todos os emails que saem da plataforma: envios comerciais e follow-ups, propostas, modelos do CRM (follow-up, pedido de avaliação…) e newsletters (botão “+ Assinatura”). O desenho é o mesmo para toda a equipa; aqui só mudam os teus dados.</div>
+      <div class="fields">${fld('mail_signoff', 'Agradecimento', 'Muito obrigada e até breve,')}${fld('job_title', 'Cargo', 'Partner & Head of …')}${fld('phone', 'Telemóvel', '+351 9xx xxx xxx')}${fld('phone2', 'Segundo telefone (opcional)', '+351 9xx xxx xxx')}</div>
       <div class="f"><label>Pré-visualização</label><div data-sp></div></div>
-      <details style="margin-top:10px"><summary class="faint" style="cursor:pointer;font-size:13px">Editar o código da assinatura (HTML)</summary>
-        <textarea data-h rows="8" spellcheck="false" style="width:100%;margin-top:8px;font-family:ui-monospace,monospace;font-size:12px">${esc(V.html)}</textarea>
-        <span class="hint">Podes colar aqui a assinatura copiada do Zoho (Definições › Assinatura › código fonte). As imagens têm de estar num endereço público (https://…).</span></details>
     </div><div class="ferr" data-err></div>
-    <footer>${cur ? '<button type="button" class="btn ghost danger" data-clear>Remover</button>' : ''}<span class="sp"></span><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn primary">Guardar assinatura</button></footer></form>`;
-  const sp = dlg.querySelector('[data-sp]'), ta = dlg.querySelector('[data-h]');
-  const draw = () => { sp.innerHTML = ocFrame(`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:12px 14px;background:#fff}</style></head><body>${V.html}</body></html>`, 140); };
-  ta.addEventListener('input', () => { V.html = ta.value; draw(); });
+    <footer><span class="sp"></span><button type="button" class="btn ghost" data-close>Cancelar</button><button type="submit" class="btn primary">Guardar assinatura</button></footer></form>`;
+  const sp = dlg.querySelector('[data-sp]');
+  const draw = () => { sp.innerHTML = ocFrame(`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:12px 14px;background:#fff}</style></head><body>${sigHtmlOf({ ...P, ...V })}</body></html>`, 150); };
+  dlg.querySelectorAll('[data-k]').forEach(i => i.addEventListener('input', () => { V[i.dataset.k] = i.value; draw(); }));
   dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
-  const saveSig = async val => { const { data, error } = await sb.from('profiles').update({ mail_signature: val }).eq('id', me.id).select().single(); if(error) throw error; const i = state.profiles.findIndex(p => p.id === me.id); if(i >= 0) state.profiles[i] = { ...state.profiles[i], ...data }; me.mail_signature = data.mail_signature; };
-  dlg.querySelector('[data-clear]')?.addEventListener('click', () => act(async () => { await saveSig(null); close(); render(); }, 'Assinatura removida.'));
   dlg.querySelector('form').addEventListener('submit', async e => {
     e.preventDefault(); const err = dlg.querySelector('[data-err]'); err.textContent = '';
-    if(!V.html.trim()){ err.textContent = 'A assinatura está vazia.'; return; }
-    if(/<script|\son[a-z]+=/i.test(V.html)){ err.textContent = 'A assinatura não pode ter código (scripts).'; return; }
-    try{ await saveSig(V.html.trim()); close(); render(); toast('Assinatura guardada. Vai no fim de todos os teus envios comerciais.'); }catch(ex){ err.textContent = errMsg(ex); }
+    const v = Object.fromEntries(Object.entries(V).map(([k, x]) => [k, String(x || '').trim() || null]));
+    if(!v.job_title){ err.textContent = 'Falta o cargo.'; return; }
+    if(!v.phone){ err.textContent = 'Falta o telemóvel.'; return; }
+    v.phone = sigPhone(v.phone); if(v.phone2) v.phone2 = sigPhone(v.phone2);
+    try{
+      const { data, error } = await sb.from('profiles').update({ ...v, mail_signature: sigHtmlOf({ ...P, ...v }) }).eq('id', me.id).select().single(); if(error) throw error;
+      const i = state.profiles.findIndex(p => p.id === me.id); if(i >= 0) state.profiles[i] = { ...state.profiles[i], ...data }; Object.assign(me, data);
+      close(); render(); toast('Assinatura guardada. Vai no fim de todos os teus emails da plataforma.');
+    }catch(ex){ err.textContent = errMsg(ex); }
   });
   draw(); dlg.showModal();
 }
@@ -9232,7 +9263,7 @@ function htmlOfMd(s){
   }).map(l => `<span style="color:#000000;font-family:Arial,Helvetica,sans-serif;font-size:10pt">${l || '&nbsp;'}</span>`).join('<br>');
 }
 async function copyRich(md, okMsg){
-  const html = `<div class="arebe-mail" style="${MAIL_TXT}">${htmlOfMd(md)}</div>`, plain = textOfMd(md);
+  const html = mailBodyHtml(md), plain = textOfMd(md);
   try{
     if(!window.ClipboardItem || !navigator.clipboard?.write) throw new Error('sem suporte');
     await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([plain], { type: 'text/plain' }) })]);
@@ -9801,10 +9832,10 @@ function approvalBanner(d){
       : `<div class="card" style="margin-bottom:16px;border-color:var(--line-strong)"><h3>${icon('edit')}Rascunho <span class="chip" style="margin-left:6px">${esc(x.number)}</span></h3><p style="margin:0 0 10px">Proposta de <b>${eur(x.net)}</b> s/ IVA guardada como rascunho. ${canApprove() ? `${esc(otherAdmins().join(' e ') || 'O outro administrador')} só é avisado quando a enviares para validação.` : 'Os administradores só são avisados quando a enviarem para validação.'}</p>${x.approval_note ? `<div class="faint" style="font-size:13px;margin:-4px 0 10px">Último pedido de alterações: ${esc(x.approval_note)}</div>` : ''}<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="open-proposal" data-id="${x.id}">${icon('edit')}Continuar a editar</button><button class="btn sm primary" data-act="prop-submit" data-id="${x.id}">${icon('send')}Enviar para validação</button></div></div>`)
     : x.approval_status === 'pendente'
     ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('bell')}Orçamento por validar <span class="chip warn" style="margin-left:6px">${esc(x.number)}</span></h3>
-        <p style="margin:0 0 10px">${esc(profName(x.submitted_by) || 'Um membro')} preparou a proposta de <b>${eur(x.net)}</b> s/ IVA${x.submitted_at ? ` a ${esc(fmtShort(String(x.submitted_at).slice(0, 10)))}` : ''}. ${(() => { const f = dealFin(d.id); return f && f.bCost > 0 && num(x.net) > 0 ? `Custos do orçamento: ${eur(f.bCost)} · margem ${Math.round((num(x.net) - f.bCost) / num(x.net) * 100)}%.` : ''; })()}</p>
+        <p style="margin:0 0 10px">${esc(profName(x.submitted_by) || 'Um membro')} preparou a proposta de <b>${eur(x.net)}</b> s/ IVA${x.submitted_at ? ` a ${esc(fmtShort(String(x.submitted_at).slice(0, 10)))}` : ''}.${/^Alteração (feita|ignorada)/.test(x.approval_note || '') ? ` <b>${esc(x.approval_note)}</b>` : ''} ${(() => { const f = dealFin(d.id); return f && f.bCost > 0 && num(x.net) > 0 ? `Custos do orçamento: ${eur(f.bCost)} · margem ${Math.round((num(x.net) - f.bCost) / num(x.net) * 100)}%.` : ''; })()}</p>
         ${canValidate(x) ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="prop-review" data-id="${x.id}">${icon('eye')}Ver proposta como foi feita</button><button class="btn sm primary" data-act="prop-approve" data-id="${x.id}">${icon('check')}Validar</button><button class="btn sm ghost danger" data-act="prop-reject" data-id="${x.id}">Pedir alterações</button></div>`
           : `<div class="faint" style="font-size:13px">${canApprove() ? `À espera de validação de ${esc(otherAdmins().join(' ou ') || 'outro administrador')}.` : 'Um administrador vai rever.'} Até lá, o PDF, o email e o link para o cliente ficam bloqueados.</div>`}</div>`
-    : `<div class="card" style="margin-bottom:16px;border-color:var(--danger)"><h3>${icon('edit')}Alterações pedidas <span class="chip danger" style="margin-left:6px">${esc(x.number)}</span></h3><p style="margin:0 0 10px">${esc(x.approval_note || 'Revejam o orçamento.')}</p><button class="btn sm" data-act="open-proposal" data-id="${x.id}">${icon('edit')}Abrir e corrigir</button></div>`).join('');
+    : `<div class="card" style="margin-bottom:16px;border-color:var(--danger)"><h3>${icon('edit')}Alterações pedidas <span class="chip danger" style="margin-left:6px">${esc(x.number)}</span></h3><p style="margin:0 0 10px">${esc(x.approval_note || 'Revejam o orçamento.')}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="open-proposal" data-id="${x.id}">${icon('edit')}Abrir e corrigir</button><button class="btn sm ghost" data-act="prop-fixed" data-id="${x.id}">${icon('check')}Já foi alterado</button><button class="btn sm ghost" data-act="prop-ignore" data-id="${x.id}">Ignorar alteração</button></div></div>`).join('');
 }
 const toValidate = () => (state.proposals || []).filter(x => x.approval_status === 'pendente' && !x.draft && canValidate(x));
 function approvalsBox(){
@@ -9816,7 +9847,7 @@ function approvalsBox(){
   return `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('bell')}Orçamentos ${toValidate().length ? `<span class="chip warn" style="margin-left:6px">${toValidate().length} por validar</span>` : ''}</h3>
     <div class="rows">${list.map(({ x, mode }) => `<div class="row"><div class="t"><a class="u" href="${href(x)}">${esc(name(x))}</a>
       <div class="s">${esc(x.number)} · ${eur(x.net)} s/ IVA · ${mode === 'validar' ? `enviada por ${esc(profName(x.submitted_by) || '—')}${x.submitted_at ? ' · ' + esc(relDate(String(x.submitted_at).slice(0, 10))).toLowerCase() : ''}` : mode === 'espera' ? 'à espera de validação' : 'alterações pedidas' + (x.approval_note ? ': ' + esc(x.approval_note) : '')}</div></div>
-      ${mode === 'validar' ? `<button class="btn sm primary" data-act="prop-review" data-id="${x.id}">${icon('eye')}Rever e validar</button>` : mode === 'corrigir' ? `<a class="btn sm" href="${href(x)}">${icon('edit')}Corrigir</a>` : '<span class="chip">enviada</span>'}</div>`).join('')}</div></div>`;
+      ${mode === 'validar' ? `<button class="btn sm primary" data-act="prop-review" data-id="${x.id}">${icon('eye')}Rever e validar</button>` : mode === 'corrigir' ? `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn sm" href="${href(x)}">${icon('edit')}Corrigir</a><button class="btn sm ghost" data-act="prop-fixed" data-id="${x.id}" title="A alteração já está feita: volta a validação">Já foi alterado</button><button class="btn sm ghost" data-act="prop-ignore" data-id="${x.id}">Ignorar</button></div>` : '<span class="chip">enviada</span>'}</div>`).join('')}</div></div>`;
 }
 function propReview(x){
   const dl = x.deal_id && byId('deals', x.deal_id), pj = x.project_id && project(x.project_id), src = pj || dl;
@@ -9843,6 +9874,22 @@ function propDecide(id, ok){
     fields: [{ name: 'approval_note', label: 'O que é preciso mudar', type: 'textarea', required: true, placeholder: 'Ex.: margem abaixo de 25%; faltam os custos de transporte; rever o preço do som' }],
     onSubmit: async v => { await save('proposals', { approval_status: 'recusado', approval_note: v.approval_note, approved_by: null, approved_at: null }, x.id); },
     okMsg: 'Pedido de alterações enviado.' });
+}
+// ticket #17: resposta a um pedido de alterações sem abrir o orçamento
+function propChangeAnswer(id, mode){
+  const x = state.proposals.find(y => y.id === id); if(!x || x.approval_status !== 'recusado') return;
+  const req = x.approval_note || '';
+  if(mode === 'fixed') return act(async () => {
+    await save('proposals', { approval_status: 'pendente', draft: false, submitted_by: x.submitted_by || me.id, submitted_at: new Date().toISOString(), approval_note: req ? `Alteração feita (pedido: ${req})`.slice(0, 1000) : 'Alteração feita' }, x.id);
+  }, 'Marcado como alterado. Voltou a validação.');
+  openForm({ title: `Ignorar alteração · ${x.number}`, submitLabel: 'Ignorar e voltar a validação', values: {},
+    intro: `Pedido: <b>${esc(req || '—')}</b><br>O orçamento volta a validação tal como está, com o motivo à vista de quem valida. Basta depois um clique em “Validar” para seguir para o cliente.`,
+    fields: [{ name: 'why', label: 'Porque não se altera (opcional)', type: 'textarea', placeholder: 'Ex.: o cliente já aceitou este valor; a margem foi acertada por telefone' }],
+    onSubmit: async v => {
+      const note = `Alteração ignorada${v.why ? ': ' + v.why : ''}${req ? ` (pedido: ${req})` : ''}`.slice(0, 1000);
+      await save('proposals', { approval_status: 'pendente', draft: false, submitted_by: x.submitted_by || me.id, submitted_at: new Date().toISOString(), approval_note: note }, x.id);
+    },
+    okMsg: 'Alteração ignorada. Voltou a validação.' });
 }
 async function afterDealProposal(deal, saved){
   const patch = {};
@@ -11236,19 +11283,21 @@ const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embe
 // "# Título {fecho}" muda o título e o texto do bloco final, "# Título {marcas}" o título do bloco de marcas
 // "# Título {opcoes}" põe o bloco das opções nesse ponto da página (com esse título e texto);
 // no bloco {opcoes}: "- destaque — 2" pinta esse cartão a amarelo (número ou nome) e "- selo — texto" põe-lhe um selo
+const catYtId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/])([A-Za-z0-9_-]{11})/) || [])[1];
 const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas', 'opcoes'];
-const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}${x.type ? ` {${x.type}}` : ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`)].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
+const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}${x.type ? ` {${x.type}}` : ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`), x.video ? `vídeo: ${x.video}` : ''].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
 function textToSections(t){
   const out = []; let cur = null;
   String(t || '').split(/\r?\n/).forEach(raw => { const l = raw.trim();
     if(l.startsWith('#')){ let ti = l.replace(/^#+/, '').trim(); const m = ti.match(/\s*\{([a-z]+)\}\s*$/); const ty = m && SEC_TYPES.includes(m[1]) ? m[1] : null; if(ty) ti = ti.slice(0, m.index).trim();
       cur = { title: ti, text: '', items: [] }; if(ty) cur.type = ty; out.push(cur); return; }
     if(!cur){ if(!l) return; cur = { title: '', text: '', items: [] }; out.push(cur); }
+    { const vm = l.match(/^v[ií]deo:\s*(https?:\/\/\S+)$/i); if(vm && catYtId(vm[1])){ cur.video = vm[1]; return; } }
     if(/^[-•*]\s+/.test(l)){ const b = l.replace(/^[-•*]\s+/, ''), m = b.match(/^(.*?)\s+[—–]\s+(.*)$/); cur.items.push(m ? { t: m[1].trim(), d: m[2].trim() } : { t: b, d: '' }); return; }
     cur.text = cur.text ? cur.text + (l ? NL + l : NL) : l;
   });
   out.forEach(x => { x.text = x.text.replace(/\n{3,}/g, NL + NL).trim(); });
-  return out.filter(x => x.title || x.text || x.items.length);
+  return out.filter(x => x.title || x.text || x.items.length || x.video);
 }
 // visão geral por rede ⇄ texto editável
 function insightsToText(x){
@@ -11279,7 +11328,7 @@ const catSecKey = (x, k) => { const t = String((x && x.title) || '').toLowerCase
 function catPhotoSecs(it){
   const fms = (it.formats || []).some(f => f && f.name), vids = (it.videos || []).some(v => v && v.url), works = (it.works || []).some(w => w && w.brand);
   if(['campanha', 'projeto', 'servico'].includes(it.kind)) return [['sobre', 'Apresentação'], ...(vids ? [['video', 'Vídeo']] : []),
-    ...(it.sections || []).map((x, k) => x && !['board', 'fecho', 'marcas', 'opcoes'].includes(x.type) && (x.title || x.text || (x.items || []).length) ? [catSecKey(x, k), x.title || `Secção ${k + 1}`] : null).filter(Boolean),
+    ...(it.sections || []).map((x, k) => x && !['board', 'fecho', 'marcas', 'opcoes'].includes(x.type) && (x.title || x.text || (x.items || []).length || x.video) ? [catSecKey(x, k), x.title || `Secção ${k + 1}`] : null).filter(Boolean),
     ...(fms ? [['opcoes', 'Opções']] : []), ...(works ? [['clientes', 'Já trabalhámos com']] : [])];
   const isCr = it.kind === 'criador';
   return [['sobre', isCr ? 'Quem é' : 'Apresentação'], ...(isCr ? [['numeros', 'Em números']] : []), ...(vids ? [['ouvir', 'Ouvir e ver']] : []), ...(fms ? [['formatos', 'Formatos']] : []), ...(isCr ? [['dados', 'Resultados e estatísticas']] : []), ['marcas', isCr ? 'Marcas' : 'Já passou por']];
@@ -11603,7 +11652,7 @@ function viewCatItem(id){
       ${(it.sections || []).length ? '' : '<div class="empty">Sem blocos.</div>'}
       ${(it.sections || []).map((x, si, all) => `<div class="sec-title" style="display:flex;align-items:center;gap:4px">${esc(x.title || '(sem título)')}${x.type ? ` <span class="chip" style="font-size:10.5px">${esc(x.type)}</span>` : ''}<span style="margin-left:auto"></span>
         <button class="icon-btn" data-act="cat-sec-move" data-id="${it.id}" data-i="${si}" data-dir="-1" title="Subir"${si === 0 ? ' disabled' : ''}>▲</button><button class="icon-btn" data-act="cat-sec-move" data-id="${it.id}" data-i="${si}" data-dir="1" title="Descer"${si === all.length - 1 ? ' disabled' : ''}>▼</button>
-        <button class="icon-btn" data-act="cat-sec-edit" data-id="${it.id}" data-i="${si}" title="Editar este bloco">${icon('edit')}</button><button class="icon-btn danger" data-act="cat-sec-del" data-id="${it.id}" data-i="${si}" title="Retirar este bloco">✕</button></div>${x.text ? `<p style="white-space:pre-wrap;margin:0 0 6px">${esc(x.text)}</p>` : ''}${(x.items || []).length ? `<ol style="margin:0 0 6px;padding-left:20px">${x.items.map(i => `<li><b>${esc(i.t)}</b>${i.d ? ` — ${esc(i.d)}` : ''}</li>`).join('')}</ol>` : ''}`).join('')}
+        <button class="icon-btn" data-act="cat-sec-edit" data-id="${it.id}" data-i="${si}" title="Editar este bloco">${icon('edit')}</button><button class="icon-btn danger" data-act="cat-sec-del" data-id="${it.id}" data-i="${si}" title="Retirar este bloco">✕</button></div>${x.text ? `<p style="white-space:pre-wrap;margin:0 0 6px">${esc(x.text)}</p>` : ''}${catYtId(x.video) ? `<div style="display:flex;gap:10px;align-items:center;margin:0 0 8px"><img src="https://i.ytimg.com/vi/${esc(catYtId(x.video))}/mqdefault.jpg" alt="" width="128" height="72" style="border-radius:6px;object-fit:cover"><a class="u" href="${esc(x.video)}" target="_blank" rel="noopener" style="font-size:13px">▶ Vídeo do YouTube</a></div>` : ''}${(x.items || []).length ? `<ol style="margin:0 0 6px;padding-left:20px">${x.items.map(i => `<li><b>${esc(i.t)}</b>${i.d ? ` — ${esc(i.d)}` : ''}</li>`).join('')}</ol>` : ''}`).join('')}
       <div class="faint" style="font-size:12.5px;margin-top:8px">Botão: ${it.cta_url ? `<a class="u" href="${esc(it.cta_url)}" target="_blank" rel="noopener">${esc(it.cta_label || 'Saber mais')}</a>` : 'sem botão'}${catEditBtn(it, 'cta')}</div></div>` : ''}
     ${filmsCard(it)}${showCard}${insCard}
     ${isCr ? `<div class="card" style="margin-bottom:16px"><h3>${icon('chart')}Estatísticas por publicação <button class="btn sm" data-act="cat-stat-new" data-id="${it.id}" style="margin-left:auto">${icon('plus')}Estatística</button></h3>
@@ -11662,16 +11711,19 @@ function catSectionForm(it, idx){
   openForm({
     title: cur ? `Bloco · ${cur.title || 'sem título'}` : 'Novo bloco', submitLabel: cur ? 'Guardar' : 'Acrescentar',
     intro: 'Só este bloco é gravado; os outros ficam como estão.',
-    values: { title: cur?.title || '', text: cur?.text || '', items: (cur?.items || []).map(i => `${i.t}${i.d ? ' — ' + i.d : ''}`).join(NL) },
+    values: { title: cur?.title || '', text: cur?.text || '', items: (cur?.items || []).map(i => `${i.t}${i.d ? ' — ' + i.d : ''}`).join(NL), video: cur?.video || '' },
     fields: [
       { name:'title', label:'Título', placeholder:'Ex.: Como funciona' },
       { name:'text', label:'Texto', type:'textarea' },
       { name:'items', label:'Pontos (um por linha)', type:'textarea', placeholder:'Questionário — A empresa preenche um questionário simples', hint:'Opcional. Título — descrição.' },
+      { name:'video', label:'Vídeo do YouTube (opcional)', type:'url', placeholder:'https://www.youtube.com/watch?v=…', hint:'Fica ao lado do texto, com a pré-visualização do vídeo (ex.: o testemunho de um cliente). Funciona com links de vídeos, Shorts e youtu.be.' },
     ],
+    validate: x => x.video && !catYtId(x.video) ? 'O link do vídeo não parece ser do YouTube.' : (!x.title && !x.text && !x.video ? 'Escreve um título, um texto ou indica um vídeo.' : null),
     onSubmit: async x => {
       const fresh = await catFresh(it.id), arr = (fresh.sections || []).slice();
       const items = String(x.items || '').split(NL).map(l => l.trim().replace(/^[-•*]\s+/, '')).filter(Boolean).map(l => { const m = l.match(/^(.*?)\s+[—–]\s+(.*)$/); return m ? { t: m[1].trim(), d: m[2].trim() } : { t: l, d: '' }; });
-      const nb = { ...(cur || {}), title: String(x.title || '').trim(), text: String(x.text || '').trim(), items };
+      const nb = { ...(cur || {}), title: String(x.title || '').trim(), text: String(x.text || '').trim(), items }; const vu = String(x.video || '').trim();
+      if(vu) nb.video = vu; else delete nb.video;
       if(cur){ const j = arr.findIndex(s => JSON.stringify(s) === JSON.stringify(cur)); arr[j >= 0 ? j : idx] = nb; } else arr.push(nb);
       await save('catalog_items', { sections: arr, updated_at: new Date().toISOString() }, it.id);
     },
@@ -13098,6 +13150,8 @@ const ACTIONS = {
   'prop-edit': d => { closeViewer(); const x = state.proposals.find(y => y.id === d.id); if(!x) return; const pj = x.project_id && project(x.project_id); const dl = x.deal_id && byId('deals', x.deal_id); proposalDialog(pj || null, x, pj ? null : dl); },
   'prop-submit': d => { const x = state.proposals.find(y => y.id === d.id); if(x) act(() => save('proposals', { draft: false }, x.id), `Proposta ${x.number} enviada para validação. Os administradores foram avisados.`); },
   'prop-reject': d => propDecide(d.id, false),
+  'prop-fixed': d => propChangeAnswer(d.id, 'fixed'),
+  'prop-ignore': d => propChangeAnswer(d.id, 'ignore'),
   'print-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x && !propGate(x)) return; const pj = (x && project(x.project_id)) || (x && byId('deals', x.deal_id)); if(x) openProposalPrint({ ...x, event_date: pj?.event_date, location: pj?.location }); },
   'del-proposal': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Apagar?'; return; } act(() => remove('proposals', d.id), 'Proposta apagada.'); },
   'bud-safety': d => act(() => save(d.tbl === 'deals' ? 'deals' : 'projects', { budget_safety_pct: +d.v }, d.id)),

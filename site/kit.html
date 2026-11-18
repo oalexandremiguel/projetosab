@@ -726,13 +726,18 @@ function campaignHTML(d){
   const words = String(d.name || '').split(/\s+/);
   const fecho = metaSec(d, 'fecho'), marcas = metaSec(d, 'marcas');
   const opSec = metaSec(d, 'opcoes');
-  const secs = (d.sections || []).map((x, k) => x && x.type === 'opcoes' ? '<!--OPCOES-->' : x && !SEC_META.includes(x.type) && (x.title || x.text || (x.items || []).length) ? secHTML(x, by(secKey(x, k))) : '').join('');
+  const secs = (d.sections || []).map((x, k) => x && x.type === 'opcoes' ? '<!--OPCOES-->' : x && !SEC_META.includes(x.type) && (x.title || x.text || (x.items || []).length || ytId(x.video)) ? secHTML(x, by(secKey(x, k))) : '').join('');
   function secHTML(x, own){
     if(x.type === 'numeros') return numbersHTML(x) + stripHTML(own);
     if(x.type === 'resultados') return resultsHTML(x) + stripHTML(own);
     if(x.type === 'calculadora') return calcHTML(x) + stripHTML(own);
     const its = (x.items || []).filter(i => i && i.t), steps = its.some(i => i.d);
     const para = t => String(t || '').split(/\n{2,}/).map(p => pLink(p)).join('');
+    // bloco com vídeo do YouTube (ex.: testemunho de um cliente): texto de um lado, pré-visualização do vídeo do outro
+    const yv = ytId(x.video);
+    if(yv) return `<section class="cp-sec"><div class="cp-in cp-introvid"><div>${x.title ? `<h2 class="cp-h">${esc(x.title)}</h2>` : ''}${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}${its.length ? `<div class="cp-pills">${its.map(i => `<span>${esc(i.t)}</span>`).join('')}</div>` : ''}</div>
+      <div><button type="button" class="cp-video${/[/]shorts[/]/.test(x.video) ? ' vert' : ''}" data-yt="${esc(yv)}" aria-label="Ver o vídeo${x.title ? ': ' + esc(x.title) : ''}"><img src="https://i.ytimg.com/vi/${esc(yv)}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(yv)}/hqdefault.jpg'" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
+      <p class="noprint" style="margin:6px 0 0;font-size:13px"><a href="${esc(x.video)}" target="_blank" rel="noopener" style="color:inherit;opacity:.7">Não abre? Ver no YouTube ↗</a></p></div></div></section>${stripHTML(own)}`;
     // página para salas: o primeiro bloco de passos leva uma foto larga do espetáculo (ex.: o ecrã com o nome da cidade)
     const wide = PP.manual ? (steps && venue ? own[0] : null) : steps && venue && !wideUsed ? rest[photoIx] : null; if(wide && !PP.manual){ wideUsed = true; photoIx++; }
     const more = stripHTML(own.slice(wide && PP.manual ? 1 : 0));
