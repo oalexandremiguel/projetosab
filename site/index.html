@@ -11404,7 +11404,8 @@ const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embe
 // "# Título {opcoes}" põe o bloco das opções nesse ponto da página (com esse título e texto);
 // no bloco {opcoes}: "- destaque — 2" pinta esse cartão a amarelo (número ou nome) e "- selo — texto" põe-lhe um selo
 const catYtId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/]|live[/])([A-Za-z0-9_-]{11})/) || [])[1];
-const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas', 'opcoes', 'faq', 'testemunhos'];
+const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas', 'opcoes', 'faq', 'testemunhos', 'destaque', 'formatos'];
+const catSocUrl = u => /instagram\.com\/(?:[^/?#]+\/)?(reels?|p|tv)\/[A-Za-z0-9_-]+|tiktok\.com\/@[^/?#]+\/video\/\d+/i.test(String(u || ''));
 const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}${x.type ? ` {${x.type}}` : ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`), x.video ? `vídeo${x.video_side === 'esquerda' ? ' à esquerda' : ''}: ${x.video}` : '', ...(x.videos || []).map(v => `vídeo: ${v.url}${v.title ? ' — ' + v.title : ''}`)].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
 function textToSections(t){
   const out = []; let cur = null;
@@ -11412,7 +11413,9 @@ function textToSections(t){
     if(l.startsWith('#')){ let ti = l.replace(/^#+/, '').trim(); const m = ti.match(/\s*\{([a-z]+)\}\s*$/); const ty = m && SEC_TYPES.includes(m[1]) ? m[1] : null; if(ty) ti = ti.slice(0, m.index).trim();
       cur = { title: ti, text: '', items: [] }; if(ty) cur.type = ty; out.push(cur); return; }
     if(!cur){ if(!l) return; cur = { title: '', text: '', items: [] }; out.push(cur); }
-    { const vm = l.match(/^v[ií]deo(\s+[àa]\s+(esquerda|direita))?:\s*(https?:\/\/\S+)(?:\s+[—–]\s+(.*))?$/i); if(vm && catYtId(vm[3])){
+    { const vm = l.match(/^v[ií]deo(\s+[àa]\s+(esquerda|direita))?:\s*(https?:\/\/\S+)(?:\s+[—–]\s+(.*))?$/i);
+      if(vm && cur.type === 'destaque' && (catYtId(vm[3]) || catSocUrl(vm[3]))){ (cur.videos = cur.videos || []).push(vm[4] ? { url: vm[3], title: vm[4].trim() } : { url: vm[3] }); return; }
+      if(vm && catYtId(vm[3])){
         // testemunhos: vários vídeos no mesmo bloco (link — legenda)
         if(cur.type === 'testemunhos'){ (cur.videos = cur.videos || []).push(vm[4] ? { url: vm[3], title: vm[4].trim() } : { url: vm[3] }); return; }
         cur.video = vm[3]; if(/esquerda/i.test(vm[2] || '')) cur.video_side = 'esquerda'; return; } }
@@ -11837,7 +11840,7 @@ function catSectionForm(it, idx){
   openForm({ fmt: true,
     title: cur ? `Bloco · ${cur.title || 'sem título'}` : 'Novo bloco', submitLabel: cur ? 'Guardar' : 'Acrescentar',
     intro: 'Só este bloco é gravado; os outros ficam como estão.',
-    values: { title: cur?.title || '', text: cur?.text || '', items: (cur?.items || []).map(i => `${i.t}${i.d ? ' — ' + i.d : ''}`).join(NL), video: cur?.video || '', video_side: cur?.video_side === 'esquerda' ? 'esquerda' : 'direita', faq: cur?.type === 'faq', tests: cur?.type === 'testemunhos', tvids: (cur?.videos || []).map(v => `${v.url}${v.title ? ' — ' + v.title : ''}`).join(NL) },
+    values: { title: cur?.title || '', text: cur?.text || '', items: (cur?.items || []).map(i => `${i.t}${i.d ? ' — ' + i.d : ''}`).join(NL), video: cur?.video || '', video_side: cur?.video_side === 'esquerda' ? 'esquerda' : 'direita', faq: cur?.type === 'faq', tests: cur?.type === 'testemunhos', tvids: (cur?.videos || []).map(v => `${v.url}${v.title ? ' — ' + v.title : ''}`).join(NL), dvids: cur?.type === 'destaque' ? (cur.videos || []).map(v => `${v.url}${v.title ? ' — ' + v.title : ''}`).join(NL) : '' },
     fields: [
       { name:'title', label:'Título', placeholder:'Ex.: Como funciona' },
       { name:'text', label:'Texto', type:'textarea' },
@@ -11845,6 +11848,7 @@ function catSectionForm(it, idx){
       { name:'faq', label:'Perguntas frequentes: cada ponto é uma pergunta que abre para mostrar a resposta (Pergunta — resposta)', type:'checkbox', showIf: v => (!cur?.type || cur.type === 'faq') && !v.tests },
       { name:'tests', label:'Testemunhos: cada ponto é uma citação (Quem — citação) e os vídeos de testemunho ficam no mesmo bloco, lado a lado', type:'checkbox', showIf: v => (!cur?.type || cur.type === 'testemunhos') && !v.faq },
       { name:'tvids', label:'Vídeos de testemunho (um por linha)', type:'textarea', fmt: false, placeholder:'https://youtube.com/shorts/… — Presidente da Junta de Freguesia de Pinhal Novo', hint:'Link do YouTube e, depois de um travessão, quem fala (opcional).', showIf: v => !!v.tests },
+      { name:'dvids', label:'Vídeos em destaque (um por linha)', type:'textarea', fmt: false, placeholder:'https://www.instagram.com/p/… — Vox pop · Vigor', hint:'Links do Instagram, TikTok ou YouTube e, depois de um travessão, a legenda. Ficam lado a lado.', showIf: () => cur?.type === 'destaque' },
       { name:'video', label:'Vídeo do YouTube (opcional)', type:'url', placeholder:'https://www.youtube.com/watch?v=…', hint:'Fica ao lado do texto, com a pré-visualização do vídeo (ex.: o testemunho de um cliente). Funciona com links de vídeos, Shorts e youtu.be.', showIf: v => !v.tests },
       { name:'video_side', label:'Posição do vídeo', type:'select', options:[['direita','Vídeo à direita, texto à esquerda'],['esquerda','Vídeo à esquerda, texto à direita']], showIf: v => !v.tests && !!String(v.video || '').trim() },
     ],
@@ -11854,6 +11858,7 @@ function catSectionForm(it, idx){
       const items = String(x.items || '').split(NL).map(l => l.trim().replace(/^[-•*]\s+/, '')).filter(Boolean).map(l => { const m = l.match(/^(.*?)\s+[—–]\s+(.*)$/); return m ? { t: m[1].trim(), d: m[2].trim() } : { t: l, d: '' }; });
       const nb = { ...(cur || {}), title: String(x.title || '').trim(), text: String(x.text || '').trim(), items }; const vu = String(x.video || '').trim();
       if(vu){ nb.video = vu; if(x.video_side === 'esquerda') nb.video_side = 'esquerda'; else delete nb.video_side; } else { delete nb.video; delete nb.video_side; }
+      if(cur?.type === 'destaque') nb.videos = String(x.dvids || '').split(NL).map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(\S+)(?:\s+[—–-]\s+(.*))?$/); return m && (catYtId(m[1]) || catSocUrl(m[1])) ? (m[2] ? { url: m[1], title: m[2].trim() } : { url: m[1] }) : null; }).filter(Boolean);
       if(!cur?.type || cur.type === 'faq' || cur.type === 'testemunhos'){
         if(x.tests){ nb.type = 'testemunhos'; nb.videos = String(x.tvids || '').split(NL).map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(\S+)(?:\s+[—–-]\s+(.*))?$/); return m && catYtId(m[1]) ? (m[2] ? { url: m[1], title: m[2].trim() } : { url: m[1] }) : null; }).filter(Boolean); }
         else { delete nb.videos; if(x.faq) nb.type = 'faq'; else delete nb.type; }

@@ -572,6 +572,23 @@ body.is-cp{background:#08080a}
 .bd-br{margin:0;font-size:13.5px;color:var(--text);line-height:1.5}.bd-br span{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-family:var(--mono)}
 .bd-card .fl-acts{margin-top:auto}.bd-card .fl-acts .cp-btn{flex:1 1 auto}
 .fl-thumbs img.bd-av{width:38px;height:38px;aspect-ratio:auto;border-radius:50%}
+.bd-fmt{margin:0;font-size:14px;line-height:1.45;color:var(--text);border-left:3px solid var(--y);padding:2px 0 2px 10px}.bd-fmt span{display:block;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-family:var(--mono)}
+/* destaque (ex.: um criador e o seu formato forte) e formatos de conteúdo */
+.bd-spot .cp-in{display:grid;grid-template-columns:.9fr 1.1fr;gap:44px;align-items:center}
+.bd-kick{display:inline-block;font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);background:var(--y);border-radius:999px;padding:5px 12px;margin-bottom:14px}
+.bd-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:20px 0}
+.bd-nums div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.bd-nums b{display:block;font-family:var(--display);font-size:26px;color:var(--y);line-height:1.1}.bd-nums span{font-size:13.5px;color:var(--body)}
+.bd-proof{margin:0 0 18px;font-size:14px;color:var(--text)}.bd-proof span{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-family:var(--mono);margin-bottom:2px}
+.bd-vids{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.bd-vids figure{margin:0;display:flex;flex-direction:column;gap:8px}
+.bd-vids .cp-video.soc.ig{height:620px;max-width:100%;border-radius:16px;overflow:hidden}
+.bd-vids .cp-video.soc.tt{max-width:100%}
+.bd-vids figcaption{font-size:14px;font-weight:600}.bd-vids a{font-size:13px;color:inherit;opacity:.7}
+.bd-fmts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;margin-top:22px}
+.bd-fmts article{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px}
+.bd-fmts h3{font-family:var(--display);font-size:18px;margin:0 0 6px}.bd-fmts p{margin:0;font-size:14.5px;color:var(--body);line-height:1.5}
+@media (max-width:900px){.bd-spot .cp-in{grid-template-columns:1fr}.bd-vids .cp-video.soc.ig{height:560px}}
 @media (max-width:900px){.bd-hero .cp-in{grid-template-columns:1fr}.bd-mosaic{max-width:520px}}
 @media (max-width:620px){.bd .fl-chips{flex:1 1 100%!important}.bd-mosaic figcaption{display:none}.fl-thumbs img.bd-av{display:none}}
 .cp-tests{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;justify-content:safe center;align-items:stretch;padding:8px 2px 22px;margin-top:8px}
@@ -1223,16 +1240,19 @@ function bdCard(c){
       ${c.followers ? `<span class="bd-fol"><b>${compact(c.followers)}</b> seguidores</span>` : ''}<span class="fl-chk" aria-hidden="true">✓</span>
       <div class="bd-name"><h3>${esc(c.name)}</h3>${c.category ? `<p>${esc(c.category)}</p>` : ''}</div></div>
     <div class="bd-body">
-      ${c.tagline ? `<p class="bd-tag">${esc(c.tagline)}</p>` : ''}
+      ${BD.note[c.name] ? `<p class="bd-fmt"><span>Formato forte</span>${fx(BD.note[c.name])}</p>` : c.tagline ? `<p class="bd-tag">${esc(c.tagline)}</p>` : ''}
       <div class="bd-soc">${(c.socials || []).map(s => `<a href="${esc(s.url || '#')}" target="_blank" rel="noopener"><span>${esc(NETS[s.network] || s.network || '')}</span><b>${esc(s.handle || '')}</b>${n(s.followers) ? `<i>${compact(s.followers)}</i>` : ''}</a>`).join('')}</div>
       ${facts ? `<ul class="bd-facts">${facts}</ul>` : ''}
       ${brands.length ? `<p class="bd-br"><span>Já trabalhou com</span> ${brands.slice(0, 4).map(esc).join(' · ')}${brands.length > 4 ? ` <small>+${brands.length - 4}</small>` : ''}</p>` : ''}
       <div class="fl-acts">${c.kit ? `<a class="cp-btn ghost sm" href="kit.html?t=${esc(c.kit)}" target="_blank" rel="noopener">Ver media kit</a>` : ''}<button type="button" class="cp-btn ghost sm fl-pick" data-bdpick="${esc(c.id)}" aria-pressed="${on}">${on ? '✓ Perfil selecionado' : 'Quero colaborar com este perfil'}</button></div>
     </div></article>`;
 }
+// ordem sugerida: os pontos do bloco board (Nome — formato forte); quem não está na lista fica no fim, por ordem alfabética
+const bdKeyN = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const bdRank = c => { const i = BD.order.indexOf(bdKeyN(c.name)); return i < 0 ? 1000 + BD.all.filter(x => !BD.order.includes(bdKeyN(x.name))).sort((a, b) => a.name.localeCompare(b.name, 'pt')).indexOf(c) : i; };
 function bdList(){
   const L = BD.all.filter(c => (!BD.cat || c.category === BD.cat) && (!BD.net || (c.socials || []).some(s => s.network === BD.net)));
-  if(BD.sort === 'az') L.sort((a, b) => a.name.localeCompare(b.name, 'pt')); else L.sort((a, b) => n(b.followers) - n(a.followers));
+  if(BD.sort === 'ordem') L.sort((a, b) => bdRank(a) - bdRank(b)); else if(BD.sort === 'az') L.sort((a, b) => a.name.localeCompare(b.name, 'pt')); else L.sort((a, b) => n(b.followers) - n(a.followers));
   return L;
 }
 function bdDraw(){
@@ -1296,15 +1316,42 @@ function bdRequest(){
   });
   d.showModal(); form.elements.name.focus();
 }
+// blocos extra numa página de board: destaque (texto + números + vídeos do Instagram/TikTok/YouTube) e formatos de conteúdo
+function bdExtraHTML(x, all){
+  const its = (x.items || []).filter(i => i && i.t), para = t => String(t || '').split(/\n{2,}/).map(p => pLink(p)).join('');
+  const head = `${x.title ? `<h2 class="cp-h">${fx(x.title)}</h2>` : ''}${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}`;
+  if(x.type === 'destaque'){
+    const who = all.find(c => x.creator && bdKeyN(c.name) === bdKeyN(x.creator)) || all.find(c => bdKeyN(String(x.title || '')).includes(bdKeyN(c.name)));
+    const vids = (x.videos || []).map(v => typeof v === 'string' ? { url: v } : v).filter(v => v && v.url).map(v => {
+      const so = socEmbed(v.url), yt = !so && ytId(v.url);
+      if(so) return `<figure><div class="cp-video soc ${so.net === 'TikTok' ? 'tt' : 'ig'}"><iframe src="${esc(so.src)}" referrerpolicy="strict-origin-when-cross-origin" title="${esc(v.title || 'Vídeo')}" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen scrolling="no"></iframe></div>${v.title ? `<figcaption>${fx(v.title)}</figcaption>` : ''}<a class="noprint" href="${esc(v.url)}" target="_blank" rel="noopener">Não abre? Ver no ${so.net} ↗</a></figure>`;
+      if(yt) return `<figure><button type="button" class="cp-video${/[/]shorts[/]/.test(v.url) ? ' vert' : ''}" data-yt="${esc(yt)}" aria-label="Ver o vídeo"><img src="https://i.ytimg.com/vi/${esc(yt)}/hqdefault.jpg" alt="" loading="lazy"><span class="cp-play">▶</span></button>${v.title ? `<figcaption>${fx(v.title)}</figcaption>` : ''}</figure>`;
+      return `<figure><a class="cp-btn ghost" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(v.title || 'Ver o vídeo')}</a></figure>`; }).join('');
+    const nums = its.filter(i => i.d), proof = its.filter(i => !i.d);
+    return `<section class="fl-sec bd-spot"><div class="cp-in"><div><span class="bd-kick">${esc(x.kicker || 'Em destaque')}</span>${head}
+      ${nums.length ? `<div class="bd-nums">${nums.map(i => `<div><b>${fx(i.t)}</b><span>${fx(i.d)}</span></div>`).join('')}</div>` : ''}
+      ${proof.length ? `<p class="bd-proof"><span>Feito para</span>${proof.map(i => fx(i.t)).join(' · ')}</p>` : ''}
+      <div class="cp-acts noprint">${who && who.kit ? `<a class="cp-btn ghost sm" href="kit.html?t=${esc(who.kit)}" target="_blank" rel="noopener">Ver o media kit</a>` : ''}${who ? `<button type="button" class="cp-btn y sm" data-bdpick="${esc(who.id)}">Quero colaborar com ${esc(who.name.split(/\s+/)[0])}</button>` : ''}</div></div>
+      ${vids ? `<div class="bd-vids">${vids}</div>` : '<div></div>'}</div></section>`;
+  }
+  if(x.type === 'formatos') return `<section class="fl-sec"><div class="cp-in">${head}<div class="bd-fmts">${its.map(i => `<article><h3>${fx(i.t)}</h3>${i.d ? `<p>${fx(i.d)}</p>` : ''}</article>`).join('')}</div></div></section>`;
+  if(!x.title && !x.text && !its.length) return '';
+  return `<section class="fl-sec"><div class="cp-in">${head}${its.length ? `<div class="bd-fmts">${its.map(i => `<article><h3>${fx(i.t)}</h3>${i.d ? `<p>${fx(i.d)}</p>` : ''}</article>`).join('')}</div>` : ''}</div></section>`;
+}
 function boardHTML(d){
   const all = (d.board || []).filter(c => c && c.name), co = d.company || {};
-  BD = { d, all, sel: new Set(bdLoadSel(all)), cat: '', net: '', sort: 'az' };
+  const secs = (d.sections || []).filter(Boolean), bIx = secs.findIndex(s => s.type === 'board'), bsec = secs[bIx] || {};
+  const order = (bsec.items || []).filter(i => i && i.t).map(i => bdKeyN(i.t)), note = {};
+  (bsec.items || []).forEach(i => { if(i && i.t && i.d){ const c = all.find(x => bdKeyN(x.name) === bdKeyN(i.t)); if(c) note[c.name] = i.d; } });
+  BD = { d, all, sel: new Set(bdLoadSel(all)), cat: '', net: '', sort: order.length ? 'ordem' : 'az', order, note };
   const total = all.reduce((s, c) => s + n(c.followers), 0);
   const cats = [...new Set(all.map(c => c.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
   const nets = [...new Set(all.flatMap(c => (c.socials || []).map(s => s.network)).filter(Boolean))];
-  const pics = all.filter(c => c.photo).sort((a, b) => a.name.localeCompare(b.name, 'pt')); // todos, por ordem alfabética: sem destaques nem preferências
+  const pics = all.filter(c => c.photo).sort((a, b) => order.length ? bdRank(a) - bdRank(b) : a.name.localeCompare(b.name, 'pt')); // por ordem alfabética, salvo se a campanha definir uma ordem
+  const xHTML = list => list.map(x => bdExtraHTML(x, all)).join('');
+  const before = xHTML(secs.slice(0, Math.max(bIx, 0)).filter(s => s.type !== 'board')), after = bIx >= 0 ? xHTML(secs.slice(bIx + 1)) : '';
   const words = String(d.name || '').split(/\s+/);
-  const sec = (d.sections || []).find(s => s && s.type === 'board') || {};
+  const sec = bsec;
   const cta2 = d.cta_url ? `<a class="cp-btn line" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || 'Marcar uma conversa')}</a>` : '';
   return `<div class="cp fl bd">
     <header class="cp-bar">${canBack ? `<button class="back noprint" type="button" id="backBtn">← Voltar</button>` : ''}<img src="${LOGO}" alt="Are&amp;Be"><span class="sp"></span><button type="button" class="cp-btn y sm noprint" data-bdreq>Pedir proposta</button></header>
@@ -1319,15 +1366,17 @@ function boardHTML(d){
       <div class="bd-mosaic${pics.length > 6 ? ' c4' : ''}" aria-hidden="true">${pics.map((c, k) => `<figure style="--k:${k}"><img src="${esc(img(c.photo))}" alt=""${c.hero_pos ? ` style="object-position:${esc(c.hero_pos)}"` : ''}><figcaption>${esc(c.name)}</figcaption></figure>`).join('')}</div>
     </div></section>
     ${d.bio ? `<section class="fl-sec" style="padding-top:40px"><div class="cp-in"><p class="bd-intro">${esc(d.bio)}</p></div></section>` : ''}
-    <section class="fl-sec" id="criadores"><div class="cp-in"><h2 class="cp-h">${esc(sec.title || 'Os nossos criadores')}</h2><p class="fl-sub">Vejam as comunidades de cada um e, quando disponível, o media kit completo.</p></div>
+    ${before}
+    <section class="fl-sec" id="criadores"><div class="cp-in"><h2 class="cp-h">${esc(sec.title || 'Os nossos criadores')}</h2><p class="fl-sub">${sec.text ? fx(sec.text) : 'Vejam as comunidades de cada um e, quando disponível, o media kit completo.'}</p></div>
       <div class="fl-filters noprint"><div class="cp-in"><div class="fl-frow">
         <div class="fl-chips" role="group" aria-label="Áreas" style="flex:1;padding:0"><button type="button" class="fl-chip" data-bdcat="" aria-pressed="true">Todos</button>${cats.map(c => `<button type="button" class="fl-chip" data-bdcat="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join('')}</div>
         ${nets.length > 1 ? nets.map(x => `<button type="button" class="fl-tog" data-bdnet="${esc(x)}" aria-pressed="false">${esc(NETS[x] || x)}</button>`).join('') : ''}
-        <select class="fl-sel" id="bdSort" aria-label="Ordenar"><option value="az">De A a Z</option><option value="seguidores">Mais seguidores</option></select></div></div></div>
+        <select class="fl-sel" id="bdSort" aria-label="Ordenar">${order.length ? '<option value="ordem" selected>Ordem sugerida</option>' : ''}<option value="az">De A a Z</option><option value="seguidores">Mais seguidores</option></select></div></div></div>
       <div class="cp-in"><p class="fl-count" id="bdCount" aria-live="polite"></p><div class="bd-grid" id="bdGrid"></div>
         <div class="fl-empty" id="bdEmpty" hidden>Nenhum criador com estes filtros.</div>
         <p class="fl-note">Seguidores e audiências segundo os dados das próprias plataformas, atualizados pelos criadores no media kit.</p></div>
     </section>
+    ${after}
     <section class="fl-sec"><div class="cp-in"><h2 class="cp-h">Como trabalhamos</h2>
       <ol class="fl-steps"><li><b>Escolham os perfis</b><p>Carreguem em “Quero colaborar com este perfil” nos criadores que encaixam na vossa marca. Podem escolher vários.</p></li>
         <li><b>Recebem a proposta</b><p>Formatos, calendário e valores à medida do objetivo da campanha.</p></li>
