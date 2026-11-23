@@ -3494,6 +3494,10 @@ const DEAL_OPEN = ['por_contactar','contactado','follow_up','em_conversa','reuni
 const DEAL_SOURCES = ['Formulário de contacto','Referência','Rede de parceiros','Fidelização','Reativação','Prospeção ativa (email)','Cold call','Newsletter','Redes sociais','Google Ads','Meta Ads','WhatsApp','Outro'];
 const stageColor = s => DEAL_STAGES.find(x => x[0] === s)?.[2] || 'var(--muted)';
 const myDeal = d => !!d.owner_all || d.owner_id === me.id;
+// Leads que chegam sozinhas (anúncios, formulários) e ainda não foram contactadas: urgentes, no topo de Por contactar
+const INBOUND_SRC = ['Meta Ads','Google Ads','Formulário de contacto'];
+const isUrgentLead = d => d.stage === 'por_contactar' && INBOUND_SRC.includes(d.source);
+const leadAge = d => { const h = Math.floor((Date.now() - new Date(d.created_at)) / 36e5); return h < 1 ? 'agora' : h < 24 ? `há ${h} h` : `há ${Math.floor(h/24)} d`; };
 
 function crmTop(){
   const nr = state.deals.filter(needsReview).length, nh = state.deals.filter(needsHist).length;
@@ -3518,7 +3522,7 @@ function viewCRM(){
   const t = todayISO();
   const cols = DEAL_STAGES.map(([s, l, c]) => {
     let items = list.filter(d => d.stage === s);
-    items.sort((a,b) => (a.next_step_date||'9999').localeCompare(b.next_step_date||'9999') || String(b.updated_at).localeCompare(String(a.updated_at)));
+    items.sort((a,b) => (isUrgentLead(b) - isUrgentLead(a)) || (isUrgentLead(a) && isUrgentLead(b) ? String(a.created_at).localeCompare(String(b.created_at)) : 0) || (a.next_step_date||'9999').localeCompare(b.next_step_date||'9999') || String(b.updated_at).localeCompare(String(a.updated_at)));
     const closed = s === 'adjudicado' || s === 'recusado';
     const shown = closed ? items.slice(0, 15) : items;
     return `<div class="kcol" data-drop="deal" data-status="${s}">
@@ -3527,7 +3531,8 @@ function viewCRM(){
       <div class="ksum">${sum(items,'value_estimate') ? eur(sum(items,'value_estimate')) : '&nbsp;'}${closed && items.length > 15 ? ' · últimas 15' : ''}</div>
       <div class="kcards">${shown.map(d => {
         const late = d.next_step_date && d.next_step_date < t && DEAL_OPEN.includes(d.stage);
-        return `<div class="kcard" draggable="true" data-drag="deal:${d.id}">
+        return `<div class="kcard" draggable="true" data-drag="deal:${d.id}"${isUrgentLead(d) ? ' style="border-color:var(--danger)"' : ''}>
+          ${isUrgentLead(d) ? `<div><span class="chip danger" title="Lead de ${esc(d.source)} por contactar: responder em 24h úteis">${icon('bell')}Urgente · ${esc(d.source)} · ${leadAge(d)}</span></div>` : ''}
           <div class="kc-top"><a class="link" href="#/oportunidade/${d.id}" style="font-weight:600;text-align:left">${esc(d.name)}</a>${ownerAv(d)}</div>
           <div class="kc-sub">${esc(d.client_name || '—')}${d.client_contact?` · ${esc(d.client_contact)}`:''}</div>
           ${d.value_estimate?`<div class="kc-calc">${eur(d.value_estimate)} s/ IVA</div>`:''}
