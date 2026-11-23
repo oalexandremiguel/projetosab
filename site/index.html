@@ -2286,10 +2286,16 @@ function clientStats(c){
   const last = ps.map(p => p.event_date).filter(Boolean).sort().pop();
   return { ps, fb, billed, last, active: ps.filter(p => ['preparacao','execucao'].includes(p.status)).length };
 }
+// origem dos contactos (ex.: recolha automática do Apify, por lotes)
+const leadBatches = () => [...new Set(state.clients.filter(c => c.lead_source === 'apify' && c.lead_batch).map(c => c.lead_batch))].sort().reverse();
+const fmtBatch = d => { const [y, m, dd] = String(d).split('-'); return `${dd}/${m}/${y}`; };
+const srcOk = (c, f) => !f || (f === 'none' ? c.lead_source !== 'apify' : f === 'apify' ? c.lead_source === 'apify' : f.startsWith('apify:') ? (c.lead_source === 'apify' && c.lead_batch === f.slice(6)) : true);
+const srcOptions = () => [['apify', 'Apify · todos os lotes'], ...leadBatches().map(b => ['apify:' + b, `Apify · lote ${fmtBatch(b)}`]), ['none', 'Sem Apify (outras origens)']];
 function viewClientes(){
   const ui = state.ui, q = norm(ui.cliQ), admin = isAdmin();
   let list = state.clients.slice();
   if(ui.cliType) list = list.filter(c => c.client_type === ui.cliType);
+  if(ui.cliSrc) list = list.filter(c => srcOk(c, ui.cliSrc));
   if(q) list = list.filter(c => norm(`${c.name} ${c.nif||''} ${c.email||''} ${contactsOf(c.id).map(x=>x.name+' '+(x.email||'')).join(' ')}`).includes(q));
   return `
   <div class="top"><div><h1>Clientes</h1><div class="sub">Entidades, pessoas de contacto e histórico de projetos.</div></div><span class="sp"></span>${dupBtn('clientes')}
@@ -2297,19 +2303,20 @@ function viewClientes(){
     <button class="btn primary" data-act="new-client">${icon('plus')}Novo cliente</button></div>
   <div class="bar">
     ${seg('cliType', [['','Todos'], ...CLIENT_TYPES.map(t=>[t,t])])}
+    <select class="plain" data-uisel="cliSrc" aria-label="Filtrar por origem"><option value="">Todas as origens</option>${srcOptions().map(([k, l]) => `<option value="${k}" ${ui.cliSrc === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
     <label class="search">${icon('search')}<input id="cliQ" data-ui="cliQ" placeholder="Nome, NIF, contacto ou email" value="${esc(ui.cliQ)}"></label>
-  </div>
+  </div>${ui.cliSrc ? `<div class="faint" style="font-size:12.5px;margin:-4px 0 8px">${list.length} cliente${list.length === 1 ? '' : 's'} com esta origem.</div>` : ''}
   <div class="plist">
     <div class="prow head" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1.4fr) 110px 110px ${admin?'120px':''}"><div>Cliente</div><div class="hide-sm">Contacto principal</div><div class="hide-sm">Projetos</div><div class="hide-sm">Satisfação</div>${admin?'<div class="hide-sm">Faturado</div>':''}</div>
     ${list.length ? list.map(c => {
       const s = clientStats(c), ct = contactsOf(c.id)[0];
       return `<a class="prow" href="#/cliente/${c.id}" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1.4fr) 110px 110px ${admin?'120px':''}">
-        <div><div class="n">${esc(c.name)}</div><div class="c">${esc(c.client_type||'—')}${c.nif?` · NIF ${esc(c.nif)}`:''}</div></div>
+        <div><div class="n">${esc(c.name)}</div><div class="c">${esc(c.client_type||'—')}${c.nif?` · NIF ${esc(c.nif)}`:''}${c.lead_source==='apify'?` <span class="chip" title="Recolhido pelo Apify${c.lead_batch?` · lote ${fmtBatch(c.lead_batch)}`:''}">Apify</span>`:''}</div></div>
         <div class="c hide-sm">${ct?`${esc(ct.name)}${ct.email?`<br>${esc(ct.email)}`:''}${ct.phone?`<br>${esc(ct.phone)}`:''}`:'—'}</div>
         <div class="c hide-sm">${s.ps.length?`${s.ps.length}${s.active?` <span class="chip warn">${s.active} ativo${s.active>1?'s':''}</span>`:''}`:'—'}</div>
         <div class="hide-sm">${s.fb.length?stars(avgOf(s.fb,'rating_overall')):'<span class="faint">—</span>'}</div>
         ${admin?`<div class="hide-sm">${s.billed?`<span class="money">${eur(s.billed)}</span>`:'<span class="faint">—</span>'}</div>`:''}
-      </a>`;}).join('') : `<div class="empty">${q||ui.cliType?'Nenhum cliente encontrado.':'Ainda sem clientes. Cria o primeiro aqui ou ao criar um projeto.'}</div>`}
+      </a>`;}).join('') : `<div class="empty">${q||ui.cliType||ui.cliSrc?'Nenhum cliente encontrado.':'Ainda sem clientes. Cria o primeiro aqui ou ao criar um projeto.'}</div>`}
   </div>`;
 }
 
@@ -8145,7 +8152,7 @@ function ocBuild(v, ctx){
   const ongoing = new Set(v.skip_ongoing ? state.deals.filter(d => OC_ONGOING.includes(d.stage) && d.client_id).map(d => d.client_id) : []);
   const ex = ctx.excl || { ids: new Set(), doms: new Set(), names: new Set() };
   // a entidade só filtra o tipo, a região, a reativação e as oportunidades; o ICP conta por pessoa (o da pessoa, senão o da entidade)
-  const okClient = cl => cl && !cl.no_reactivation && (!v.client_type || cl.client_type === v.client_type) && !ongoing.has(cl.id) && ocRegionOk(cl, v);
+  const okClient = cl => cl && !cl.no_reactivation && (!v.client_type || cl.client_type === v.client_type) && srcOk(cl, v.origem) && !ongoing.has(cl.id) && ocRegionOk(cl, v);
   const seen = new Set(), out = [], skip = { optout: 0, recent: 0, dup: 0, invalid: 0, noout: 0, cur: 0 };
   const push = (cl, ct, email, icp) => {
     const e = String(email || '').trim().toLowerCase();
@@ -8195,20 +8202,21 @@ async function ocNewForm(prev){
   const concs = [...new Set(state.clients.map(c => c.concelho).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
   const summaryOf = v => [
     ['icp1', 'icp2', 'icp3', 'icp4', 'none'].filter(k => v['icp_' + k]).map(k => k === 'none' ? 'Sem ICP' : ICPS.find(x => x[0] === k)[1].split(' · ')[0]).join(', '),
-    v.client_type, v.regiao ? (OC_REGIONS.find(r => r[0] === v.regiao)?.[1] || 'Distrito de ' + v.regiao) : '', v.concelhos ? `concelhos: ${v.concelhos}` : '',
+    v.client_type, v.origem ? (srcOptions().find(o => o[0] === v.origem)?.[1] || v.origem) : '', v.regiao ? (OC_REGIONS.find(r => r[0] === v.regiao)?.[1] || 'Distrito de ' + v.regiao) : '', v.concelhos ? `concelhos: ${v.concelhos}` : '',
     v.include_general ? 'com emails gerais' : 'só pessoas de contacto', v.skip_ongoing ? 'sem oportunidades em curso' : '', Number(v.recent_days) > 0 ? `sem quem recebeu nos últimos ${v.recent_days} dias` : '',
     v.excl_kw ? `sem os clientes atuais de "${v.excl_kw}"` : '',
   ].filter(Boolean).join(' · ');
   openForm({
     title: 'Novo envio comercial', submitLabel: 'Ver destinatários',
     intro: 'Escolhe os contactos pelos dados de Clientes. A seguir vês a lista completa e podes tirar quem quiseres antes de criar o envio.',
-    values: prev?.values || { name: '', template_id: ocTplDefault()?.id || '', icp_icp1: false, icp_icp2: false, icp_icp3: false, icp_icp4: false, icp_none: false, include_general: false, skip_ongoing: true, recent_days: 30, regiao: '', concelhos: '', sem_regiao: false, excl_kw: '' },
+    values: prev?.values || { name: '', template_id: ocTplDefault()?.id || '', icp_icp1: false, icp_icp2: false, icp_icp3: false, icp_icp4: false, icp_none: false, include_general: false, skip_ongoing: true, recent_days: 30, origem: '', regiao: '', concelhos: '', sem_regiao: false, excl_kw: '' },
     fields: [
       { name: 'name', label: 'Nome do envio', required: true, placeholder: 'Ex.: Vistoria Corporate · Câmaras · novembro' },
       { name: 'template_id', label: 'Texto do email (modelo)', type: 'select', empty: 'Em branco', options: ocTpls().map(t => [t.id, t.name]), hint: 'Podes alterar o texto a seguir, antes de enviar o teste.' },
       ...ICPS.map(([k, l]) => ({ name: 'icp_' + k, label: `${l} (${icpCount(k)} pessoas)`, type: 'checkbox', half: true })),
       { name: 'icp_none', label: `Sem ICP definido (${icpCount('none')} pessoas)`, type: 'checkbox', half: true },
       { name: 'client_type', label: 'Tipo de entidade', type: 'select', empty: 'Todos os tipos', options: types.map(t => [t, t]) },
+      { name: 'origem', label: 'Origem dos contactos', type: 'select', empty: 'Todas as origens', options: srcOptions(), hint: 'Ex.: só as empresas recolhidas pelo Apify, ou só as de um lote.' },
       { name: 'regiao', label: 'Região', type: 'select', empty: 'Todo o país', options: [...OC_REGIONS, ...dists.filter(d => !['Lisboa', 'Setúbal'].includes(d)).map(d => [d, 'Distrito de ' + d])], half: true },
       { name: 'concelhos', label: 'Só estes concelhos (opcional)', placeholder: 'Ex.: Setúbal, Sintra, Lisboa', list: 'ocConcs', half: true, hint: 'Separados por vírgulas.' },
       { name: 'sem_regiao', label: 'Incluir entidades sem concelho identificado', type: 'checkbox', showIf: v => !!(v.regiao || v.concelhos) },
