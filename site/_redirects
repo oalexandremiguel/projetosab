@@ -6,6 +6,9 @@ https://contacto.areandbe.pt/            /contacto.html  200!
 https://contacto.areandbe.pt/index.html  /contacto.html  200!
 http://contacto.areandbe.pt/*            https://contacto.areandbe.pt/:splat  301!
 
+# Política de privacidade (link dos formulários de leads da Meta)
+/privacidade  /privacidade.html  200
+
 # Página de marcação de reuniões
 /reuniao  /reuniao.html  200
 
