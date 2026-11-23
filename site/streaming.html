@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Streaming de assembleias e eventos · Are&amp;Be</title>
+<meta name="description" content="Assembleias e eventos em direto, sem falhas: várias câmaras, régie, grafismos e técnico dedicado. Marquem uma conversa com a Are&amp;Be.">
+<!-- Ligação curta para partilhar (LinkedIn, WhatsApp, email): mostra a miniatura de streaming e abre a página de reuniões -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Are&amp;Be">
+<meta property="og:url" content="https://projetosab.areandbe.pt/streaming">
+<meta property="og:title" content="Streaming de assembleias e eventos · Are&amp;Be">
+<meta property="og:description" content="A vossa reunião em direto, sem falhas. Marquem uma conversa connosco.">
+<meta property="og:image" content="https://projetosab.areandbe.pt/og-streaming.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Régie de streaming numa assembleia, com o texto: streaming. assembleias e eventos em direto">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://projetosab.areandbe.pt/og-streaming.jpg">
+<link rel="icon" type="image/png" href="favicon.png">
+<meta http-equiv="refresh" content="0; url=/reuniao?origem=linkedin-streaming&amp;utm_source=linkedin&amp;utm_medium=organic&amp;utm_campaign=streaming_eventos">
+<script>
+  // Mantém a origem de quem partilhou (ex.: /streaming?origem=whatsapp-streaming)
+  var q = new URLSearchParams(location.search);
+  if(!q.get('origem')) q.set('origem', 'linkedin-streaming');
+  if(!q.get('utm_source')) { q.set('utm_source', 'linkedin'); q.set('utm_medium', 'organic'); q.set('utm_campaign', 'streaming_eventos'); }
+  location.replace('/reuniao?' + q.toString());
+</script>
+<style>body{background:#08080a;color:#F7F5F0;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0}a{color:#FCCB00}</style>
+</head>
+<body><p>A abrir a página de reuniões… <a href="/reuniao?origem=linkedin-streaming">Carreguem aqui se não abrir.</a></p></body>
+</html>

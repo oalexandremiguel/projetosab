@@ -9,6 +9,9 @@ http://contacto.areandbe.pt/*            https://contacto.areandbe.pt/:splat  30
 # Política de privacidade (link dos formulários de leads da Meta)
 /privacidade  /privacidade.html  200
 
+# Ligação curta de partilha do streaming (miniatura própria) → página de reuniões
+/streaming  /streaming.html  200
+
 # Página de marcação de reuniões
 /reuniao  /reuniao.html  200
 
