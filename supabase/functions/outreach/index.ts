@@ -65,6 +65,18 @@ function render(c: any, r: any, senderName: string, sig?: string | null, track?:
   return { subject: fill(c.subject || "", vars).trim(), html: `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${html}</div>${optout}${pixel}` };
 }
 
+// follow-up: junta por baixo o email original citado, como numa resposta normal (a API do Zoho não o faz sozinha)
+function quoteOriginal(c: any, r: any, senderName: string, senderEmail: string, sig?: string | null) {
+  const orig = render(c, r, senderName, sig, null);
+  const when = r?.sent_at ? new Date(r.sent_at) : new Date();
+  const dia = when.toLocaleDateString("pt-PT", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const hora = when.toLocaleTimeString("pt-PT", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+  const who = esc(`${senderName || ""}${senderEmail ? ` <${senderEmail}>` : ""}`.trim());
+  return `<div style="margin-top:24px;font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#555555">No dia ${esc(dia)}, às ${esc(hora)}, ${who} escreveu:</div>`
+    + `<blockquote style="margin:8px 0 0 0;padding:0 0 0 12px;border-left:2px solid #cccccc">`
+    + `<div style="font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#555555"><b>Assunto:</b> ${esc(orig.subject)}</div>${orig.html}</blockquote>`;
+}
+
 /* ---------- hora de Lisboa ---------- */
 function lisbon(now = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, weekday: "short" })
@@ -564,7 +576,9 @@ async function tick() {
       }
       if (!fresh) continue;
       const fc = { ...c, subject: c.followup_subject || `Re: ${c.subject || ""}`, body: c.followup_body || DEFAULT_FU_BODY };
-      const msg = render(fc, fresh, await profileName(owner), await signatureFor(owner, s), fresh.track_token || null);
+      const ownerName = await profileName(owner), ownerSig = await signatureFor(owner, s);
+      const msg = render(fc, fresh, ownerName, ownerSig, fresh.track_token || null);
+      msg.html += quoteOriginal(c, fresh, ownerName, s.t.email, ownerSig);
       try {
         const id = await zohoReply(owner, s, fresh.zoho_message_id, fresh.email.trim(), msg.subject, msg.html);
         const at = new Date().toISOString();
@@ -703,7 +717,10 @@ Deno.serve(async (req) => {
       const s = await sender(uid);
       const { data: sample } = await admin.from("outreach_recipients").select("*").eq("campaign_id", c.id).order("position").limit(1).maybeSingle();
       const src = body.followup ? { ...c, subject: c.followup_subject || `Re: ${c.subject || ""}`, body: c.followup_body || DEFAULT_FU_BODY } : c;
-      const msg = render(src, sample || { first_name: (prof?.full_name || "").split(" ")[0], company: "Entidade de exemplo" }, await profileName(c.owner_id), await signatureFor(uid, s));
+      const smp = sample || { first_name: (prof?.full_name || "").split(" ")[0], company: "Entidade de exemplo" };
+      const tName = await profileName(c.owner_id), tSig = await signatureFor(uid, s);
+      const msg = render(src, smp, tName, tSig);
+      if (body.followup) msg.html += quoteOriginal(c, smp, tName, s.t.email, tSig);
       if (!msg.subject) return json({ error: "Falta o assunto do email." }, 400);
       await zohoSend(uid, s, s.t.email, `[Teste] ${msg.subject}`, msg.html);
       return json({ ok: true, to: s.t.email, sample: sample ? (sample.first_name || sample.email) : null });
