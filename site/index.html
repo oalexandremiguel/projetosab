@@ -6858,7 +6858,7 @@ const OR_STATUS = [['pendente','Pendente','var(--muted)'],['a_enviar','A enviar'
 const OC_CHIP = { rascunho:'', a_enviar:'info', pausado:'warn', concluido:'ok', cancelado:'' };
 const OC_ONGOING = ['follow_up','em_conversa','reuniao_agendada','proposta','negociacao'];
 const OC_OPTOUT = 'Se preferirem não voltar a receber emails nossos, basta responder a este email com «Remover».';
-const OC_FU_BODY = `Olá {nome}, tudo bem por aí?${'\n'}${'\n'}Volto ao email que vos enviei há uns dias, para saber se tiveram oportunidade de ver.${'\n'}${'\n'}Se fizer sentido, podemos falar **30 minutos esta semana**. [Podem escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)${'\n'}${'\n'}{assinatura}`;
+const OC_FU_BODY = `Olá {nome}, como está?${'\n'}${'\n'}Volto ao email que vos enviei há uns dias, para saber se tiveram oportunidade de ver.${'\n'}${'\n'}Se fizer sentido, podemos falar **30 minutos esta semana**. [Podem escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)${'\n'}${'\n'}{assinatura}`;
 const OUT_CHIP = { respondeu: ['Respondeu', 'ok'], reuniao: ['Reunião marcada', 'ok'], saiu: ['Pediu para sair', ''] };
 const oc = { list: null, counts: {}, recips: {}, zm: null, zmLoading: false, show: 200 };
 const ocById = id => (oc.list || []).find(c => c.id === id);
@@ -8379,7 +8379,7 @@ function ocReview(list, v, summary, keep){
     try{
       const tpl = v.template_id ? state.email_templates.find(t => t.id === v.template_id) : null;
       const { template_id, ...flt } = v;
-      const { data: c, error } = await sb.from('outreach_campaigns').insert({ name: v.name, subject: tpl?.subject || '', body: tpl?.body || `Olá {nome}, tudo bem por aí?${NL}${NL}${NL}${NL}{assinatura}`, filters: { ...flt, template: tpl?.name || null, summary: summary + (off.size ? ` · ${off.size} retirado${off.size > 1 ? 's' : ''} à mão` : ''), kept_current: keep } }).select().single();
+      const { data: c, error } = await sb.from('outreach_campaigns').insert({ name: v.name, subject: tpl?.subject || '', body: tpl?.body || `Olá {nome}, como está?${NL}${NL}${NL}${NL}{assinatura}`, filters: { ...flt, template: tpl?.name || null, summary: summary + (off.size ? ` · ${off.size} retirado${off.size > 1 ? 's' : ''} à mão` : ''), kept_current: keep } }).select().single();
       if(error) throw error;
       try{
         for(let i = 0; i < chosen.length; i += 500){
