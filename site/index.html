@@ -332,6 +332,14 @@ dl.kv dt{color:var(--muted)} dl.kv dd{margin:0;min-width:0;overflow-wrap:anywher
 /* ---------- formulários (modal) ---------- */
 dialog.modal{background:var(--card);color:var(--text);border:1px solid var(--line-strong);border-radius:var(--radius);padding:0;width:min(620px,calc(100vw - 24px));max-height:calc(100vh - 32px)}
 dialog.modal.mailed{width:min(1280px,calc(100vw - 24px));height:calc(100vh - 32px)}
+dialog.modal.wide{width:min(980px,calc(100vw - 24px))}
+.cpan{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;margin-bottom:6px}
+.cpan .box{background:var(--card2,rgba(255,255,255,.03));border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13.5px}
+.cpan .who b{font-size:16px}.cpan .tel{display:inline-flex;gap:6px;align-items:center;margin:8px 0 4px;font-size:18px;font-weight:700}
+.cpan .hist{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;max-height:160px;overflow:auto}.cpan .hist li{border-left:2px solid var(--line-strong);padding-left:8px}
+.cpan .scr{max-height:360px;overflow:auto}.cpan .scr h4{margin:10px 0 4px;font-size:13px}.cpan .scr p{margin:0 0 6px}.cpan .scr p.say{border-left:3px solid var(--accent);padding:4px 0 4px 10px;color:var(--text)}.cpan .scr .ph{color:var(--accent-2);font-family:var(--mono);font-size:.9em}.cpan .scr ul{margin:0 0 6px;padding-left:18px}
+.cpan .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+@media (max-width:760px){.cpan{grid-template-columns:minmax(0,1fr)}}
 dialog.modal.mailed form{height:100%}
 dialog.modal.mailed .body{display:flex;flex-direction:column;flex:1;min-height:0}
 .mtools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:12px 0 10px}
@@ -1769,15 +1777,15 @@ function clLoad(force){
   if(cl.loading || (!force && cl.day === t)) return;
   cl.loading = true; cl.day = t;
   (async () => {
-    const sel = 'id,campaign_id,client_id,contact_id,name,email,company,sent_at,open_count,click_count,clicked_at,opened_at,call_owner_id,call_assigned_by,call_note,call_attempts,call_retry_at';
+    const sel = 'id,campaign_id,client_id,contact_id,name,email,company,sent_at,open_count,click_count,clicked_at,opened_at,call_owner_id,call_assigned_by,call_note,call_attempts,call_retry_at,call_retry_time';
     // só os envios de quem os assina (o remetente); sem remetente definido, os de quem os criou
-    const { data: camps } = await sb.from('outreach_campaigns').select('id,name,owner_id,created_by,kind');
+    const { data: camps } = await sb.from('outreach_campaigns').select('id,name,owner_id,created_by,kind,call_script_id'); cl.camps = camps || [];
     const mineIds = (camps || []).filter(x => (x.kind || 'comercial') === 'comercial').filter(x => x.owner_id === me.id || (!x.owner_id && x.created_by === me.id)).map(x => x.id);
     const [auto, passed, nlPassed, skipped] = await Promise.all([
       mineIds.length ? sb.from('outreach_recipients').select(sel).in('campaign_id', mineIds).eq('status', 'enviado').is('outcome', null).is('called_at', null).is('call_skipped_at', null)
         .or('click_count.gt.0,open_count.gte.2').lt('sent_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).limit(500) : { data: [] },
       sb.from('outreach_recipients').select(sel).eq('call_owner_id', me.id).is('outcome', null).is('called_at', null).is('call_skipped_at', null).limit(200),
-      sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,opened_at,call_owner_id,call_assigned_by,call_note,call_attempts,call_retry_at').eq('call_owner_id', me.id).is('called_at', null).is('meeting_at', null).is('call_skipped_at', null).limit(200),
+      sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,opened_at,call_owner_id,call_assigned_by,call_note,call_attempts,call_retry_at,call_retry_time').eq('call_owner_id', me.id).is('called_at', null).is('meeting_at', null).is('call_skipped_at', null).limit(200),
       callSkippedEmails()]);
     for(const r of [auto, passed, nlPassed]) if(r.error) throw r.error;
     const cname = Object.fromEntries((camps || []).map(x => [x.id, x.name]));
@@ -1814,6 +1822,90 @@ function nextWorkday(from = todayISO()){ let d = addDays(from, 1); while([0, 6].
 const callTries = r => r.call_attempts ? `<span class="chip warn" title="Não atendeu ${r.call_attempts} vez${r.call_attempts === 1 ? '' : 'es'}">não atendeu ${r.call_attempts}×</span>` : '';
 // botões comuns a todas as listas de chamadas
 const callBtns = (src, id) => `<button class="btn sm ghost" data-act="call-noanswer" data-src="${src}" data-id="${id}" title="Volta a aparecer no dia útil seguinte">Não atendeu</button><button class="btn sm ghost" data-act="call-pass" data-src="${src}" data-id="${id}" title="Passar esta chamada a outra pessoa">Passar</button><button class="btn sm ghost" data-act="call-skip" data-src="${src}" data-id="${id}" title="Não faz sentido ligar (com motivo)">Não ligar</button>`;
+/* ---------- painel de chamada (ticket #26): telefone, script do envio e registo da conversa ---------- */
+const CALL_OBJ = ['Está caro ou não há orçamento', 'Já temos fornecedor', 'Enviem por email', 'Agora não é o momento', 'Não é a pessoa que decide', 'Já está tratado este ano'];
+const CALL_OUT = [['interessado', 'Interessado: criar oportunidade “Em conversa”'], ['reuniao', 'Marcou reunião'], ['ligar_depois', 'Ligar mais tarde'], ['sem_interesse', 'Sem interesse'], ['outro', 'Só registar a conversa']];
+const CALL_OUT_LBL = { interessado: 'interessado', reuniao: 'marcou reunião', ligar_depois: 'ligar mais tarde', sem_interesse: 'sem interesse', nao_atendeu: 'não atendeu', outro: 'conversa registada' };
+function callScriptFor(r){
+  const docs = (state.documents || []).filter(x => x.kind === 'script');
+  const own = r.src === 'nl' ? (state.newsletters || []).find(n => n.id === r.newsletter_id)?.call_script_id : (r._camp || (cl.camps || []).find(c => c.id === r.campaign_id))?.call_script_id;
+  const byTitle = t => docs.find(x => norm(x.title).includes(norm(t)));
+  return docs.find(x => x.id === own) || (r.src === 'nl' ? byTitle('newsletter') : byTitle('abertura de envios') || byTitle('follow-up sem resposta')) || docs[0] || null;
+}
+async function callPanel(d){
+  const r = callItem(d); if(!r) return;
+  const nl = d.src === 'nl', ct0 = r.contact_id ? state.client_contacts.find(x => x.id === r.contact_id) : state.client_contacts.find(x => norm(x.email) === norm(r.email));
+  const c = r.client || client(r.client_id || ct0?.client_id);
+  const cts = c ? state.client_contacts.filter(x => x.client_id === c.id) : [];
+  const phone = r.phone || ct0?.phone || c?.phone || '';
+  // histórico: chamadas anteriores a esta pessoa ou a esta entidade
+  let hist = [];
+  try{ const q = sb.from('call_logs').select('created_at,created_by,answered,spoke_with,outcome,notes,objections,callback_at').order('created_at', { ascending: false }).limit(8);
+    const { data } = c ? await q.or(`recipient_id.eq.${r.id},client_id.eq.${c.id}`) : await q.eq('recipient_id', r.id); hist = data || []; }catch(e){ console.warn(e); }
+  const scripts = (state.documents || []).filter(x => x.kind === 'script'), sc0 = callScriptFor({ ...r, src: d.src });
+  let scriptId = sc0?.id || null;
+  const fmtDT = t => new Date(t).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const intro = `<div class="cpan"><div>
+      <div class="box who"><b>${esc(r.name || r.email)}</b>${c ? ` · <a class="u" href="#/cliente/${c.id}">${esc(c.name)}</a>` : r.company ? ` · ${esc(r.company)}` : ''}
+        <div>${phone ? `<a class="tel u" href="tel:${esc(clDigits(phone))}">${icon('phone')} ${esc(phone)}</a>` : '<span class="faint">Sem telefone registado</span>'}</div>
+        <div class="faint">${[r.email, r.click_count ? `clicou ${r.click_count}×` : '', r.open_count ? `abriu ${r.open_count}×` : '', nl && r.opened_at ? 'abriu a newsletter' : '', r.camp || '', r.sent_at ? 'enviado a ' + fmtShort(String(r.sent_at).slice(0, 10)) : '', r.call_attempts ? `não atendeu ${r.call_attempts}×` : ''].filter(Boolean).map(esc).join(' · ')}</div>
+        ${r.call_note ? `<div style="margin-top:6px">Nota anterior: ${esc(r.call_note)}</div>` : ''}
+        ${hist.length ? `<ul class="hist">${hist.map(h => `<li><span class="faint">${esc(fmtDT(h.created_at))} · ${esc(firstName(pname(h.created_by)))}</span><br>${esc([h.answered ? (h.spoke_with ? 'falou com ' + h.spoke_with : 'atendeu') : 'não atendeu', CALL_OUT_LBL[h.outcome] || '', (h.objections || []).join(', '), h.notes || ''].filter(Boolean).join(' · '))}</li>`).join('')}</ul>` : ''}
+        <div class="acts"><button type="button" class="btn sm ghost" data-close data-act="call-pass" data-src="${d.src}" data-id="${r.id}">Passar a outra pessoa</button><button type="button" class="btn sm ghost" data-close data-act="call-skip" data-src="${d.src}" data-id="${r.id}">Não faz sentido ligar</button></div></div></div>
+    <div class="box"><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b style="flex:1">Script</b>${scripts.length ? `<select data-cscript style="max-width:60%">${scripts.map(x => `<option value="${x.id}" ${x.id === scriptId ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select>` : ''}</div>
+      <div class="scr">${scripts.map(x => `<div data-scr="${x.id}" ${x.id === scriptId ? '' : 'hidden'}>${mdLite(x.body)}</div>`).join('') || '<span class="faint">Ainda não há scripts na Documentação.</span>'}</div></div></div>
+    <datalist id="callWho">${cts.map(x => `<option value="${esc(x.name || '')}">${esc([x.role, x.email].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>`;
+  const same = (a, b) => !!a && !!b && norm(a) === norm(b);
+  const pickCt = v => { const n = String(v.who || '').trim(); if(!n) return null; return cts.find(x => same(x.name, n)) || (ct0 && same(ct0.name, n) ? ct0 : null); };
+  openForm({ wide: true, title: 'Chamada · ' + (c?.name || r.company || r.name || r.email), submitLabel: 'Guardar chamada', intro,
+    values: { answered: 'sim', who: r.name || ct0?.name || '', role: ct0?.role || '', outcome: 'outro', cb_date: nextWorkday(), cb_time: '' },
+    fields: [
+      { name: 'answered', label: 'Atendeu?', type: 'select', options: [['sim', 'Sim, falei com alguém'], ['nao', 'Não atendeu']], half: true },
+      { name: 'outcome', label: 'Resultado', type: 'select', options: CALL_OUT, half: true, showIf: v => v.answered === 'sim' },
+      { name: 'who', label: 'Com quem falei', list: 'callWho', placeholder: 'Nome da pessoa', half: true, showIf: v => v.answered === 'sim' },
+      { name: 'role', label: 'Cargo', placeholder: 'Ex.: apoio à presidência', half: true, showIf: v => v.answered === 'sim' },
+      { name: 'new_email', label: 'Email da pessoa (contacto novo)', type: 'email', half: true, showIf: v => v.answered === 'sim' && !!c && !!String(v.who || '').trim() && !pickCt(v) },
+      { name: 'new_phone', label: 'Telefone direto (contacto novo)', type: 'tel', half: true, showIf: v => v.answered === 'sim' && !!c && !!String(v.who || '').trim() && !pickCt(v) },
+      ...CALL_OBJ.map((o, i) => ({ name: 'obj' + i, label: o, type: 'checkbox', half: true, showIf: v => v.answered === 'sim' })),
+      { name: 'obj_other', label: 'Outra objeção', placeholder: 'Ex.: só decidem depois do orçamento municipal', showIf: v => v.answered === 'sim' },
+      { name: 'notes', label: 'Notas', type: 'textarea', placeholder: 'O que ficou combinado, o que lhes interessa, próximos passos' },
+      { name: 'cb_date', label: 'Voltar a ligar no dia', type: 'date', half: true, showIf: v => v.answered === 'nao' || v.outcome === 'ligar_depois' },
+      { name: 'cb_time', label: 'À hora (opcional)', type: 'time', half: true, showIf: v => v.answered === 'nao' || v.outcome === 'ligar_depois' },
+    ],
+    calc: v => { if(v.answered !== 'sim' || !String(v.who || '').trim()) return ''; const k = pickCt(v);
+      return `<div class="faint" style="font-size:12.5px">${k ? `Fica registado no contacto <b>${esc(k.name)}</b>${c ? ' de ' + esc(c.name) : ''}.` : c ? `Vai ser criado o contacto novo <b>${esc(String(v.who).trim())}</b> em ${esc(c.name)}.` : 'Sem entidade associada: a chamada fica registada, mas não é criado contacto.'}</div>`; },
+    onChange: (form, v, e) => { const s = e?.target?.closest?.('[data-cscript]'); if(s){ scriptId = s.value; form.querySelectorAll('[data-scr]').forEach(x => { x.hidden = x.dataset.scr !== scriptId; }); } },
+    validate: v => (v.answered === 'nao' || v.outcome === 'ligar_depois') && !v.cb_date ? 'Indica o dia para voltar a ligar.' : (v.cb_date && v.cb_date < todayISO() && (v.answered === 'nao' || v.outcome === 'ligar_depois') ? 'O dia para voltar a ligar já passou.' : null),
+    onSubmit: async v => {
+      const answered = v.answered === 'sim', outcome = answered ? v.outcome : 'nao_atendeu', later = !answered || outcome === 'ligar_depois';
+      const objections = [...CALL_OBJ.filter((o, i) => answered && v['obj' + i]), ...(answered && v.obj_other ? [v.obj_other] : [])];
+      // contacto: o mesmo (se o nome bate certo) ou um novo na mesma entidade; nunca duplica
+      let contact = answered ? pickCt(v) : (ct0 || null);
+      if(answered && c && v.who && !contact){
+        const em = String(v.new_email || '').trim().toLowerCase();
+        const dupe = (em && state.client_contacts.find(x => norm(x.email) === norm(em))) || null;
+        contact = dupe || await save('client_contacts', { client_id: c.id, name: String(v.who).trim(), role: v.role || null, email: em || null, phone: v.new_phone || null, icp: ct0?.icp || null, lead_source: 'Chamada' });
+      } else if(answered && contact && v.role && !contact.role) contact = await save('client_contacts', { role: v.role }, contact.id);
+      const note = [answered ? (v.who ? `Falei com ${v.who}${v.role ? ' (' + v.role + ')' : ''}` : 'Atendeu') : 'Não atendeu', objections.length ? 'Objeções: ' + objections.join(', ') : '', v.notes || ''].filter(Boolean).join('. ');
+      const cbAt = later && v.cb_date ? new Date(`${v.cb_date}T${v.cb_time || '09:00'}:00`).toISOString() : null;
+      // oportunidade: só se ainda não houver uma em curso para este cliente
+      let deal = null;
+      if(c && (outcome === 'interessado' || outcome === 'reuniao')){
+        deal = state.deals.find(x => x.client_id === c.id && !['adjudicado', 'recusado', 'perdido'].includes(x.stage)) || null;
+        if(!deal) deal = await save('deals', { name: `${r.camp || (nl ? 'Newsletter' : 'Envio comercial')} — ${c.name}`, client_id: c.id, client_name: c.name, stage: outcome === 'reuniao' ? 'reuniao_agendada' : 'em_conversa', source: nl ? 'Newsletter' : 'Envio comercial', owner_id: me.id, icp: c.icp || null, next_step: v.notes || (outcome === 'reuniao' ? 'Preparar a reunião' : 'Seguimento da chamada'), next_step_date: addDays(todayISO(), 3) });
+      }
+      const { error: le } = await sb.from('call_logs').insert({ src: d.src || 'out', recipient_id: r.id, campaign_id: nl ? null : r.campaign_id || null, newsletter_id: nl ? r.newsletter_id || null : null, client_id: c?.id || null, contact_id: contact?.id || null,
+        phone: phone || null, answered, spoke_with: answered ? v.who || null : null, spoke_role: answered ? v.role || null : null, objections, notes: v.notes || null, outcome, callback_at: cbAt, script_id: scriptId, deal_id: deal?.id || null });
+      if(le) throw le;
+      const patch = later
+        ? { call_note: note, call_retry_at: v.cb_date, call_retry_time: v.cb_time || null, ...(answered ? {} : { call_attempts: (r.call_attempts || 0) + 1, call_last_attempt_at: new Date().toISOString() }) }
+        : { called_at: nl ? todayISO() : new Date().toISOString(), call_note: note, ...(outcome === 'reuniao' ? (nl ? { meeting_at: new Date().toISOString() } : { outcome: 'reuniao' }) : {}), ...(deal && !nl ? { deal_id: deal.id } : {}) };
+      const { error } = await sb.from(callTable(d)).update(patch).eq('id', r.id); if(error) throw error;
+      Object.assign(r, patch); callDone(d, patch);
+      const when = v.cb_date ? (v.cb_date === addDays(todayISO(), 1) ? 'amanhã' : new Date(v.cb_date + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'numeric' })) + (v.cb_time ? ' às ' + v.cb_time : '') : '';
+      toast(later ? `Chamada registada. Volta a aparecer no “Ligar hoje” ${when}.` : outcome === 'reuniao' ? 'Chamada registada. Marca a reunião em “Reuniões” › Nova reunião.' : deal ? 'Chamada registada e oportunidade no CRM.' : 'Chamada registada.');
+    } });
+}
 function callBox(){
   clLoad();
   const list = cl.list || [];
@@ -1821,12 +1913,12 @@ function callBox(){
   const show = list.slice(0, state.ui.clAll === '1' ? 40 : 5);
   const nGiven = list.filter(r => r.call_owner_id === me.id && r.call_assigned_by && r.call_assigned_by !== me.id).length;
   return `<div class="card"><h3>${icon('phone')}Ligar hoje <span class="faint" style="font-weight:500">${list.length} chamada${list.length === 1 ? '' : 's'}${nGiven ? ` · ${nGiven} passada${nGiven === 1 ? '' : 's'} a ti` : ''}</span></h3>
-    <p class="muted" style="font-size:12.5px;margin:-4px 0 8px">Quem abriu o teu email várias vezes ou clicou num link e ainda não respondeu, mais as chamadas que te passaram. Uma chamada curta costuma converter mais do que outro email. Se a chamada não fizer sentido, carrega em “Não ligar” e indica o motivo.</p>
+    <p class="muted" style="font-size:12.5px;margin:-4px 0 8px">Quem abriu o teu email várias vezes ou clicou num link e ainda não respondeu, mais as chamadas que te passaram. Uma chamada curta costuma converter mais do que outro email. Em “Abrir chamada” tens o telefone, o script do envio e onde registar a conversa.</p>
     <div class="rows">${show.map(r => { const given = r.call_owner_id === me.id && r.call_assigned_by && r.call_assigned_by !== me.id;
       return `<div class="row" style="flex-wrap:wrap;row-gap:6px"><div class="t" style="min-width:200px"><strong>${esc(r.name || r.email)}</strong>${r.client ? ` · <a class="u" href="#/cliente/${r.client.id}">${esc(r.client.name)}</a>` : r.company ? ` · ${esc(r.company)}` : ''}${given ? ` <span class="chip warn">passada por ${esc(firstName(pname(r.call_assigned_by)))}</span>` : ''} ${callTries(r)}
       <div class="s">${[r.click_count ? `clicou ${r.click_count}×` : '', r.open_count ? `abriu ${r.open_count}×` : '', r.src === 'nl' && r.opened_at ? 'abriu a newsletter' : '', r.camp || '', r.sent_at ? 'enviado a ' + fmtShort(String(r.sent_at).slice(0, 10)) : ''].filter(Boolean).map(esc).join(' · ')}${given && r.call_note ? `<br>Nota: ${esc(r.call_note)}` : ''}</div></div>
-      ${r.phone ? `<a class="btn sm" href="tel:${esc(clDigits(r.phone))}">${icon('phone')}${esc(r.phone)}</a>` : `<a class="btn sm ghost" href="mailto:${esc(r.email)}" title="Sem telefone registado">${esc(r.email)}</a>`}
-      <button class="btn sm primary" data-act="call-done" data-src="${r.src}" data-id="${r.id}">Liguei</button>${callBtns(r.src, r.id)}</div>`; }).join('')}</div>
+      ${r.call_retry_time && String(r.call_retry_at || '').slice(0, 10) === todayISO() ? `<span class="chip warn" title="Combinado na última chamada">ligar às ${esc(r.call_retry_time)}</span>` : ''}
+      <button class="btn sm primary" data-act="call-panel" data-src="${r.src}" data-id="${r.id}">${icon('phone')}Abrir chamada</button></div>`; }).join('')}</div>
     ${list.length > 5 && state.ui.clAll !== '1' ? `<button class="btn sm ghost" data-act="ui" data-k="clAll" data-v="1" style="margin-top:8px">Ver mais (${list.length - 5})</button>` : ''}</div>`;
 }
 function viewHoje(){
@@ -2851,7 +2943,7 @@ document.addEventListener('click', e => {
 });
 function openForm(o){
   if(o.fmt) o.fields.forEach(f => { if(f.type === 'textarea' && f.fmt !== false) f.fmt = true; });
-  const dlg = document.createElement('dialog'); dlg.className = 'modal';
+  const dlg = document.createElement('dialog'); dlg.className = 'modal' + (o.wide ? ' wide' : '');
   dlg.innerHTML = `<form novalidate>
     <header><h2>${esc(o.title)}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
     <div class="body">${o.intro?`<div class="intro">${o.intro}</div>`:''}<div class="fields">${o.fields.map(f => fieldHTML(f, o.values)).join('')}${o.calc?'<div class="calc" data-calc></div>':''}</div></div>
@@ -7150,6 +7242,10 @@ function viewEnvio(id){
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="oc-test" data-fu="1" data-id="${c.id}">${icon('mail')}Enviar teste do follow-up</button></div>`
       : '<p class="muted" style="margin:0;font-size:14px">Desligado: ninguém recebe um segundo email deste envio.</p>'}
     </div>
+    ${isPr || isRc ? '' : (() => { const sc = callScriptFor({ src: 'out', campaign_id: c.id, _camp: c }); const own = (state.documents || []).find(x => x.id === c.call_script_id);
+      return `<div class="card"><h3>${icon('phone')}Script das chamadas <button class="btn sm" data-act="oc-script" data-id="${c.id}">${icon('edit')}Escolher</button></h3>
+      <p style="margin:0;font-size:14px">${own ? `<b>${esc(own.title)}</b>` : sc ? `<b>${esc(sc.title)}</b> <span class="faint">(por defeito)</span>` : '<span class="faint">Sem script escolhido.</span>'}</p>
+      <p class="faint" style="margin:6px 0 0;font-size:12.5px">Aparece no painel de chamada do “Ligar hoje” a quem abriu ou clicou neste envio.</p></div>`; })()}
   </div>
   ${isPr ? prCampCards(c, all) : ''}
   <div class="bar" style="margin-top:14px">
@@ -8482,6 +8578,13 @@ const OC_ACTIONS = {
   'oc-zsetup': () => ocZohoSetup(),
   'oc-zcon': () => { const w = window.open('', 'zohomail', 'width=560,height=720'); act(async () => { try{ const r = await zohoMail({ action: 'authurl' }); if(w) w.location.href = r.url; else location.href = r.url; }catch(ex){ if(w) w.close(); throw ex; } }); },
   'oc-edit': d => ocEditor(ocById(d.id)),
+  'oc-script': d => { const c = ocById(d.id); if(!c) return; const docs = (state.documents || []).filter(x => x.kind === 'script');
+    if(!docs.length) return toast('Ainda não há scripts na Documentação.', 'error');
+    openForm({ title: 'Script das chamadas · ' + (c.name || ''), submitLabel: 'Guardar', values: { sid: c.call_script_id || '' },
+      fields: [{ name: 'sid', label: 'Script', type: 'select', empty: '— por defeito (Follow Up Chamada) —', options: docs.map(x => [x.id, `${x.title}${x.phase ? ' · ' + x.phase : ''}`]) }],
+      onSubmit: async v => { const { data, error } = await sb.from('outreach_campaigns').update({ call_script_id: v.sid || null }).eq('id', c.id).select().single(); if(error) throw error;
+        const i = oc.list.findIndex(x => x.id === c.id); if(i >= 0) oc.list[i] = data; const k = (cl.camps || []).find(x => x.id === c.id); if(k) k.call_script_id = data.call_script_id; render(); },
+      okMsg: 'Script guardado.' }); },
   'oc-settings': d => ocSettingsForm(ocById(d.id)),
   'oc-more': () => { oc.show += 500; render(); },
   'oc-export': d => ocExport(ocById(d.id)),
@@ -13076,6 +13179,7 @@ const ACTIONS = {
         if(v.deal && c) await save('deals', { name: `${r.camp || (nl ? 'Newsletter' : 'Envio comercial')} — ${c.name}`, client_id: c.id, client_name: c.name, stage: 'em_conversa', source: nl ? 'Newsletter' : 'Envio comercial', owner_id: me.id, next_step: v.call_note || 'Seguimento da chamada', next_step_date: addDays(todayISO(), 3) });
         callDone(d, patch); toast('Chamada registada.');
       } }); },
+  'call-panel': d => { callPanel(d).catch(e => toast(e.message || 'Não foi possível abrir a chamada.', 'error')); },
   'call-noanswer': d => { const r = callItem(d); if(!r) return;
     const n = (r.call_attempts || 0) + 1, day = nextWorkday();
     const patch = { call_attempts: n, call_retry_at: day, call_last_attempt_at: new Date().toISOString() };
