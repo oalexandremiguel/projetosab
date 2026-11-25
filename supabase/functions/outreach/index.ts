@@ -149,7 +149,9 @@ const ACC = "https://accounts.zoho.eu";
 const DAY = 864e5;
 const AUTO_RE = /(fora do escrit[oó]rio|aus[eê]ncia|ausente|out of (the )?office|automatic reply|resposta autom[aá]tica|auto.?reply|autoresponder|f[eé]rias|vacation|risposta automatica|respuesta autom[aá]tica|r[eé]ponse automatique|automatische antwort|abwesenheit|fuera de la oficina)/i;
 // respostas automáticas pelo conteúdo (ex.: "O seu e-mail foi rececionado… vai ser objeto do devido tratamento")
-const AUTO_BODY = /(mensagem (gerada )?autom[aá]tica|resposta autom[aá]tica|email autom[aá]tico|n[aã]o responda a (este|esta)|do not reply|this is an automated|foi rece[cp]ionad[oa]|objeto do devido tratamento|automatically generated|estarei ausente|encontro-me ausente|i am (currently )?out of|(maternity|paternity|parental) leave|licen[cç]a (de )?(maternidade|parentalidade|paternidade)|won(&#39;|'|’)?t be checking|n[aã]o estarei a (consultar|ver)|currently away|limited access to (my )?e-?mail|registad[oa] (sob|com) (o |a )?(n\.?\s?º|n[uú]mero|refer[eê]ncia)|sistema de gest[aã]o documental|confirmamos a rece[cç][aã]o do seu e-?mail)/i;
+const AUTO_BODY = /(mensagem (gerada )?autom[aá]tica|resposta autom[aá]tica|email autom[aá]tico|n[aã]o responda a (este|esta)|do not reply|this is an automated|foi rece[cp]ionad[oa]|objeto do devido tratamento|automatically generated|estarei ausente|encontro-me ausente|i am (currently )?out of|(maternity|paternity|parental) leave|licen[cç]a (de )?(maternidade|parentalidade|paternidade)|won(&#39;|'|’)?t be checking|n[aã]o estarei a (consultar|ver)|currently away|limited access to (my )?e-?mail|registad[oa] (sob|com) (o |a )?(n\.?\s?º|n[uú]mero|refer[eê]ncia)|sistema de gest[aã]o documental|confirmamos a rece[cç][aã]o do seu e-?mail|acus(amos|a|o) (a )?rece[cç][aã]o|recebemos (o seu|a sua|o vosso|a vossa) (e-?mail|mensagem|pedido|contacto|comunica[cç][aã]o)|tentaremos ser breves|(encontra-se|est[aá]) (atualmente )?em an[aá]lise pel[oa]|unidade org[aâ]nica|foi (registad|encaminhad)[oa] (para|com|sob)|(n[uú]mero|n\.?\s?º) (de )?(ticket|pedido|processo|registo))/i;
+// avisos de ticket/pedido no assunto (ex.: "[Ticket #Z5ZKLMOG] …"): são automáticos
+const AUTO_SUBJ = /\[(ticket|case|caso|pedido|req(uest)?|incidente)[^\]]*\]|\bticket\s*#|\b(case|caso|pedido)\s*#\s*\w+/i;
 // recibos de leitura ("Lida:", "Not read:", "foi eliminada sem ser lida"): não são respostas
 const RECEIPT = /^\s*(not read|read|lida|lido|n[aã]o lida|n[aã]o lido|le[ií]do|lu|gelesen)\s*:/i;
 const RECEIPT_BODY = /(eliminada sem ser lida|foi lida em|was deleted without being read|was read on)/i;
@@ -323,7 +325,7 @@ async function checkReplies(owner: string, force = false) {
         own.outcome = "saiu"; log.push(`saiu: ${from}`); return;
       }
       // respostas automáticas (ausente, férias, "o seu email foi rececionado"): contam à parte e não param o follow-up
-      if (AUTO_RE.test(subj) || AUTO_BODY.test(sum.slice(0, 400))) {
+      if (AUTO_RE.test(subj) || AUTO_SUBJ.test(subj) || AUTO_BODY.test(sum.slice(0, 400))) {
         if (!own.auto_reply_at) { await admin.from("outreach_recipients").update({ auto_reply_at: new Date(t).toISOString(), auto_reply_subject: subj.slice(0, 300) }).eq("id", own.id); own.auto_reply_at = new Date(t).toISOString(); log.push(`automática: ${from}`); }
         return;
       }
@@ -334,7 +336,7 @@ async function checkReplies(owner: string, force = false) {
     // quem escreve é destinatário do envio e já foi tratado (já respondeu): a mesma mensagem não conta outra vez para os colegas
     if (own) return;
     // outra pessoa respondeu ao envio (um colega, outro endereço da entidade, um Gmail da entidade)
-    if (AUTO_RE.test(subj) || AUTO_BODY.test(sum.slice(0, 400))) return;
+    if (AUTO_RE.test(subj) || AUTO_SUBJ.test(subj) || AUTO_BODY.test(sum.slice(0, 400))) return;
     const hits = matchOther(from, subj, watch || [], cById).filter((r: any) => r.status === "enviado" && t > new Date(r.sent_at).getTime());
     let dealId: string | null = null;
     for (const r of hits) dealId = await replied(r, from, subj, sum, t, false, dealId);
@@ -522,7 +524,7 @@ async function followupBlock(r: any, c: any): Promise<string | null> {
     if (RECEIPT.test(subj) || RECEIPT_BODY.test(sum.slice(0, 400)) || BOUNCE_FROM.test(fromA) || BOUNCE_SUBJ.test(subj)) continue;
     if (/newsletter|notifica|promo/i.test(String(m.folder || ""))) continue; // newsletters e notificações (pastas automáticas do Zoho)
     if (sent && anyCampaign(subj)) continue; // os emails dos envios não contam; uma resposta a eles sim
-    if (!sent && (AUTO_RE.test(subj) || AUTO_BODY.test(sum.slice(0, 400)) || NOT_PERSONAL.test(fromA) || /(unsubscribe|cancelar (a )?subscri|anular (a )?subscri)/i.test(sum))) continue;
+    if (!sent && (AUTO_RE.test(subj) || AUTO_SUBJ.test(subj) || AUTO_BODY.test(sum.slice(0, 400)) || NOT_PERSONAL.test(fromA) || /(unsubscribe|cancelar (a )?subscri|anular (a )?subscri)/i.test(sum))) continue;
     const quem = sent ? "enviado pela equipa" : (fromA.match(/[a-z0-9._%+-]+@[a-z0-9.-]+/)?.[0] || fromA);
     return aboutCampaign(subj, c) ? `Resposta recebida de ${quem} («${subj.slice(0, 70)}», ${ddmm(m.received_at)}).`
       : `Conversa em curso por email («${subj.slice(0, 70)}», ${quem}, ${ddmm(m.received_at)}).`;
