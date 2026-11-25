@@ -7191,7 +7191,7 @@ function viewEnvio(id){
     if(r.status === 'pendente') return `<button class="btn sm ghost" data-act="oc-r-excl" data-id="${r.id}">Excluir</button>`;
     if(['erro', 'excluido'].includes(r.status) && c.status !== 'concluido' && c.status !== 'cancelado') return `<button class="btn sm ghost" data-act="oc-r-back" data-id="${r.id}">Voltar a pendente</button>`;
     if(r.status === 'enviado' && !r.outcome) return `<button class="btn sm ghost" data-act="oc-r-replied" data-id="${r.id}" title="Respondeu por outro email ou por telefone">Respondeu</button><button class="btn sm ghost" data-act="oc-r-optout" data-id="${r.id}" title="Juntar à lista de exclusão">Pediu para sair</button>`;
-    if(r.outcome === 'respondeu' && r.reply_kind === 'recusa' && !r.deal_id && !['imprensa', 'recrutamento'].includes(c.kind)) return `<button class="btn sm ghost" data-act="oc-r-replied" data-id="${r.id}" title="A resposta foi lida como recusa e não abriu oportunidade. Se houver interesse, abre-a aqui.">Abrir oportunidade</button>`;
+    if(r.outcome === 'respondeu' && ['recusa', 'cortesia', 'neutra'].includes(r.reply_kind) && !r.deal_id && !['imprensa', 'recrutamento'].includes(c.kind)) return `<button class="btn sm ghost" data-act="oc-r-replied" data-id="${r.id}" title="A resposta foi lida como recusa e não abriu oportunidade. Se houver interesse, abre-a aqui.">Abrir oportunidade</button>`;
     if(r.outcome === 'respondeu') return `<button class="btn sm ghost" data-act="oc-r-optout" data-id="${r.id}" title="Juntar à lista de exclusão">Pediu para sair</button>`;
     return '';
   };
@@ -7265,7 +7265,7 @@ function viewEnvio(id){
     <tbody>${shown.map(r => `<tr>
       <td class="c-who who"><strong>${esc(r.name || r.email)}</strong><div>${[r.name ? r.email : '', r.company].filter(Boolean).map(esc).join(' · ')}</div></td>
       <td data-label="${isPr ? 'Meio' : 'ICP'}">${isPr ? prMeioCell(r) : r.icp ? `<span class="chip">${esc((ICPS.find(x => x[0] === r.icp) || [r.icp, r.icp])[1].split(' · ')[0])}</span>` : '<span class="faint">—</span>'}</td>
-      <td data-label="Estado">${r.outcome ? `<span class="chip ${OUT_CHIP[r.outcome][1]}">${OUT_CHIP[r.outcome][0]}</span>${r.reply_kind === 'recusa' && !r.deal_id ? ' <span class="chip" title="Respondeu que não tem interesse: não abre oportunidade no CRM">sem interesse</span>' : ''}` : `<span class="chip" style="color:${OR_STATUS.find(x => x[0] === r.status)?.[2]}">${esc(label(OR_STATUS, r.status))}</span>`}${r.clicked_at ? ` <span class="chip ok" title="Clicou ${esc(new Date(r.clicked_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }))}${r.click_count > 1 ? ' · ' + r.click_count + ' cliques' : ''}">clicou</span>` : r.opened_at ? ` <span class="chip" title="Aberto ${esc(new Date(r.opened_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }))}${r.open_count > 1 ? ' · ' + r.open_count + ' vezes' : ''} (estimativa)">abriu</span>` : ''}${r.auto_reply_at ? ` <span class="chip" title="${esc(r.auto_reply_subject || 'Resposta automática')}">resposta automática</span>` : ''}
+      <td data-label="Estado">${r.outcome ? `<span class="chip ${OUT_CHIP[r.outcome][1]}">${OUT_CHIP[r.outcome][0]}</span>${['recusa', 'cortesia', 'neutra'].includes(r.reply_kind) && !r.deal_id ? ` <span class="chip" title="Sem sinais de interesse: não abre oportunidade no CRM (podes abri-la à mão)">${{ recusa: 'sem interesse', cortesia: 'acusou receção', neutra: 'sem interesse claro' }[r.reply_kind]}</span>` : ''}` : `<span class="chip" style="color:${OR_STATUS.find(x => x[0] === r.status)?.[2]}">${esc(label(OR_STATUS, r.status))}</span>`}${r.clicked_at ? ` <span class="chip ok" title="Clicou ${esc(new Date(r.clicked_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }))}${r.click_count > 1 ? ' · ' + r.click_count + ' cliques' : ''}">clicou</span>` : r.opened_at ? ` <span class="chip" title="Aberto ${esc(new Date(r.opened_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' }))}${r.open_count > 1 ? ' · ' + r.open_count + ' vezes' : ''} (estimativa)">abriu</span>` : ''}${r.auto_reply_at ? ` <span class="chip" title="${esc(r.auto_reply_subject || 'Resposta automática')}">resposta automática</span>` : ''}
         ${isPr && r.status === 'enviado' ? `<div>${prStageSel(r)}</div>` : ''}
         ${r.deal_id && state.deals.some(d => d.id === r.deal_id) ? ` <a class="u" href="#/oportunidade/${r.deal_id}" style="font-size:12.5px">ver no CRM</a>` : ''}
         ${r.reply_snippet ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:340px">“${esc(r.reply_snippet.slice(0, 160))}${r.reply_snippet.length > 160 ? '…' : ''}”</div>` : ''}
@@ -10198,9 +10198,9 @@ function comMeeting(){
   const since = prev ? prev.meeting_date : addDays(today, -7);
   const N = comNumbers();
   const inS = ts => prev?.closed_at ? !!ts && new Date(ts) > new Date(prev.closed_at) : dOf(ts) > since || (dOf(ts) === since && !prev);
-  const newDeals = state.deals.filter(d => inS(d.created_at) && !isImported(d));
+  const newDeals = state.deals.filter(d => inS(d.created_at) && !isImported(d) && !d.not_opportunity);
   const moves = state.deal_stage_log.filter(l => l.from_stage && inS(l.changed_at));
-  const won = moves.filter(l => l.to_stage === 'adjudicado'), meets = moves.filter(l => l.to_stage === 'reuniao_agendada'), lostM = moves.filter(l => l.to_stage === 'recusado');
+  const won = moves.filter(l => l.to_stage === 'adjudicado'), meets = moves.filter(l => l.to_stage === 'reuniao_agendada'), lostM = moves.filter(l => l.to_stage === 'recusado' && !state.deals.find(d => d.id === l.deal_id)?.not_opportunity);
   const props = state.proposals.filter(p => inS(p.created_at));
   const alerts = comAlerts(N.open, today);
   const dn = id => byId('deals', id);
