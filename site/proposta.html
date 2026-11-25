@@ -110,6 +110,17 @@ function billRead(){
   return { v, miss };
 }
 
+/* registo de aberturas: conta o cliente; não conta a equipa com sessão iniciada na plataforma, nem impressões/PDF */
+function logView(){
+  try{
+    if(window.__PROP_MOCK || /[?&](pdf|print|preview)=/i.test(location.search)) return;
+    let team = false; try{ team = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)); }catch(e){}
+    if(team) return;
+    fetch(CFG.SUPABASE_URL.replace(/[/]$/, '') + '/rest/v1/rpc/log_proposal_view', { method: 'POST', keepalive: true,
+      headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_token: token, p_ua: navigator.userAgent }) }).catch(() => {});
+  }catch(e){}
+}
 async function rpc(fn, args){
   if(window.__PROP_MOCK) return window.__PROP_MOCK(fn, args);
   const r = await fetch(CFG.SUPABASE_URL.replace(/[/]$/, '') + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
@@ -184,7 +195,8 @@ function render(d){
   try{ const d = await rpc('get_proposal_public', { p_token: token }); if(!d) return state('Proposta não encontrada', 'Este link já não é válido. Fale connosco, por favor.');
     let bill = null; try{ bill = await rpc('proposal_billing_status', { p_token: token }); }catch(e){}
     const cl = d.client_block || {};
-    render({ ...d, bill: bill ? { ...bill, entity_name: bill.entity_name || cl.name, nif: bill.nif || cl.nif, address: bill.address || cl.address } : { entity_name: cl.name, nif: cl.nif, address: cl.address } }); }
+    render({ ...d, bill: bill ? { ...bill, entity_name: bill.entity_name || cl.name, nif: bill.nif || cl.nif, address: bill.address || cl.address } : { entity_name: cl.name, nif: cl.nif, address: cl.address } });
+    logView(); }
   catch(e){ state('Não foi possível carregar', 'Tente de novo daqui a pouco.'); }
 })();
 </script>
