@@ -11640,6 +11640,22 @@ async function catUpload(itemId, kind, file){
   return { path, name: file.name, mime: f.type, size: f.size };
 }
 
+// vídeo principal em ficheiro (MP4/WebM): vai para o armazenamento do catálogo, com uma imagem de capa tirada do próprio vídeo; vídeos verticais ficam marcados com #vert
+async function catHeroVideoUpload(itemId, file){
+  if(!/^video[/](mp4|webm)$/.test(file.type || '') && !/[.](mp4|webm)$/i.test(file.name)) throw new Error('O vídeo tem de ser MP4 (ou WebM).');
+  if(file.size > 20 * 1024 * 1024) throw new Error('O vídeo tem mais de 20 MB. Exportem-no em menor qualidade (ex.: 1080p, até 30 segundos) e voltem a carregar.');
+  const meta = await new Promise(res => { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; const u = URL.createObjectURL(file); let done = false;
+    const fin = r => { if(done) return; done = true; URL.revokeObjectURL(u); res(r); };
+    v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 3); };
+    v.onseeked = () => { try{ const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); c.toBlob(b => fin({ w: v.videoWidth, h: v.videoHeight, poster: b }), 'image/jpeg', 0.85); }catch(e){ fin({ w: v.videoWidth, h: v.videoHeight, poster: null }); } };
+    v.onerror = () => fin({ w: 0, h: 0, poster: null }); setTimeout(() => fin({ w: v.videoWidth || 0, h: v.videoHeight || 0, poster: null }), 15000); v.src = u; });
+  const ext = (file.name.match(/[.](mp4|webm)$/i) || [, 'mp4'])[1].toLowerCase(), base = `${itemId}/video/${crypto.randomUUID()}`;
+  const up = await sb.storage.from('catalog').upload(`${base}.${ext}`, file, { contentType: file.type || 'video/mp4', upsert: false }); if(up.error) throw up.error;
+  if(meta.poster) await sb.storage.from('catalog').upload(`${base}.jpg`, meta.poster, { contentType: 'image/jpeg', upsert: false }).catch(() => {});
+  const url = sb.storage.from('catalog').getPublicUrl(`${base}.${ext}`).data.publicUrl + (meta.h > meta.w * 1.2 ? '#vert' : '');
+  await save('catalog_items', { hero_video: url, updated_at: new Date().toISOString() }, itemId);
+}
+
 function viewCatalogo(id){
   if(id) return viewCatItem(id);
   const ui = state.ui, k = ui.catKind || '', st = ui.catSt || 'ativo', q = norm(ui.catQ || '');
@@ -11917,9 +11933,9 @@ function viewCatItem(id){
 }
 
 function catPhotosCard(it, photos){
-  const head = `<h3>${icon('folder')}Fotografias <span class="faint" style="font-weight:500">${photos.length}</span>${['campanha', 'projeto', 'servico'].includes(it.kind) ? `<button class="btn sm ghost" data-act="cat-import-kit" data-id="${it.id}" style="margin-left:auto">${icon('download')}Do media kit</button>` : ''}<label class="btn sm" style="${['campanha', 'projeto', 'servico'].includes(it.kind) ? '' : 'margin-left:auto;'}cursor:pointer">${icon('plus')}Carregar<input type="file" accept="image/*" multiple hidden data-catphotos="${it.id}"></label><button class="btn sm ghost" data-act="cat-vid-add" data-id="${it.id}" title="Acrescentar um vídeo do YouTube à galeria (por link)">▶ Vídeo (link)</button></h3>`;
-  const vids = catMedia(it.id).filter(x => x.kind === 'video' && x.status === 'aprovada'), vid = it.hero_video ? catYtId(it.hero_video) : null;
-  const vidsHTML = `${vid ? `<div class="cat-cover-row"><img src="https://i.ytimg.com/vi/${esc(vid)}/hqdefault.jpg" alt=""><div><b>Vídeo principal</b><div class="faint" style="font-size:12.5px">Corre sozinho no topo da página, sem som e em repetição. A foto principal fica por baixo, como capa (e no PDF).</div><button class="btn sm ghost" data-act="cat-vid-hero-off" data-id="${it.id}" style="margin-top:6px">Voltar a mostrar só a foto</button></div></div>` : ''}
+  const head = `<h3>${icon('folder')}Fotografias <span class="faint" style="font-weight:500">${photos.length}</span>${['campanha', 'projeto', 'servico'].includes(it.kind) ? `<button class="btn sm ghost" data-act="cat-import-kit" data-id="${it.id}" style="margin-left:auto">${icon('download')}Do media kit</button>` : ''}<label class="btn sm" style="${['campanha', 'projeto', 'servico'].includes(it.kind) ? '' : 'margin-left:auto;'}cursor:pointer">${icon('plus')}Carregar<input type="file" accept="image/*" multiple hidden data-catphotos="${it.id}"></label><button class="btn sm ghost" data-act="cat-vid-add" data-id="${it.id}" title="Acrescentar um vídeo do YouTube à galeria (por link)">▶ Vídeo (link)</button><label class="btn sm ghost" style="cursor:pointer" title="Carregar um vídeo MP4 (até 20 MB) para correr no topo da página, no lugar da foto principal">▶ Vídeo principal (MP4)<input type="file" accept="video/mp4,video/webm" hidden data-catherovid="${it.id}"></label></h3>`;
+  const vids = catMedia(it.id).filter(x => x.kind === 'video' && x.status === 'aprovada'), vid = it.hero_video ? catYtId(it.hero_video) : null, vidFile = /[.](mp4|webm)(?:[?#]|$)/i.test(it.hero_video || '');
+  const vidsHTML = `${vid || vidFile ? `<div class="cat-cover-row"><img src="${vidFile ? esc(it.hero_video.replace(/#.*$/, '').replace(/[.](mp4|webm)$/i, '.jpg')) : `https://i.ytimg.com/vi/${esc(vid)}/hqdefault.jpg`}" alt=""><div><b>Vídeo principal</b><div class="faint" style="font-size:12.5px">Corre sozinho no topo da página, sem som e em repetição. A foto principal fica por baixo, como capa (e no PDF).</div><button class="btn sm ghost" data-act="cat-vid-hero-off" data-id="${it.id}" style="margin-top:6px">Voltar a mostrar só a foto</button></div></div>` : ''}
     ${vids.length ? `<div class="subhead" style="margin-top:14px">Vídeos na galeria <span class="faint">${vids.length}</span></div><div class="catvids">${vids.map(x => { const y = catYtId(x.post_url); return `<div class="catvid${x.hidden ? ' off' : ''}"><img src="https://i.ytimg.com/vi/${esc(y || '')}/hqdefault.jpg" alt=""><div class="t"><b>${esc(x.caption || 'Vídeo do YouTube')}</b><a href="${esc(x.post_url)}" target="_blank" rel="noopener" class="faint" style="font-size:12px">${esc(x.post_url)}</a>${it.hero_video === x.post_url ? '<span class="chip ok" style="margin-left:6px">Principal</span>' : ''}</div><span class="sp"></span><button class="btn sm ghost" data-act="cat-vid-hero" data-id="${x.id}">${it.hero_video === x.post_url ? 'Tirar de principal' : 'Usar como principal'}</button><button class="icon-btn" data-act="cat-vis-photo" data-id="${x.id}" title="${x.hidden ? 'Mostrar no documento' : 'Esconder do documento (não apaga)'}">${x.hidden ? '◌' : '◉'}</button><button class="icon-btn" data-act="cat-hide" data-id="${x.id}" title="Remover">✕</button></div>`; }).join('')}</div>` : ''}`;
   if(!photos.length) return `<div class="card">${head}${vidsHTML}${vids.length || vid ? '' : '<div class="empty">Ainda sem fotografias aprovadas.</div>'}</div>`;
   const secs = catPhotoSecs(it), ids = new Set(secs.map(x => x[0]));
@@ -13559,6 +13575,7 @@ document.addEventListener('change', e => {
     act(async () => { await ocRecipPatch([r.id], { press_stage: v, ...(v === 'respondeu' || v === 'interessado' || v === 'publicado' ? { outcome: r.outcome || 'respondeu', replied_at: r.replied_at || new Date().toISOString() } : {}) });
       if(v === 'publicado' && !pr.clippings.some(x => x.recipient_id === r.id)) prClipForm(null, { campaign_id: state.ocOpen, outlet_id: r.outlet_id || '', recipient_id: r.id }); }); return; }
   if(el.dataset.catsec){ act(() => catPhotoSection(el.dataset.catsec, el.value), 'Secção da fotografia atualizada.'); return; }
+  if(el.dataset.catherovid){ const f = el.files && el.files[0]; el.value = ''; if(f) act(() => catHeroVideoUpload(el.dataset.catherovid, f), 'Vídeo principal carregado. Já corre no topo da página.'); return; }
   if(el.dataset.catphotos){ const files = el.files; act(() => catPhotosUpload(el.dataset.catphotos, files), 'Fotografias carregadas.'); el.value = ''; return; }
   if(el.dataset.docupload !== undefined){ const f = el.files[0]; el.value = ''; if(f) act(() => docUpload(f), 'Documento carregado.'); return; }
   if(el.dataset.tdStatus){

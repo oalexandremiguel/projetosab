@@ -697,10 +697,11 @@ const stripHTML = (ps, vs = []) => ps.length || vs.length ? `<div class="cp-stri
 // vídeo principal em ficheiro (mp4/webm alojado no site), além do YouTube
 const hvFile = d => /\.(mp4|webm)(?:[?#]|$)/i.test(d.hero_video || '');
 const hasHV = d => !!(ytId(d.hero_video) || hvFile(d));
-const heroVidHTML = (d, cover) => { if(hvFile(d)) return `<div class="cp-hvid file"><video src="${esc(d.hero_video)}" poster="${esc(heroPoster(d, cover))}" autoplay muted loop playsinline preload="auto" aria-label="Vídeo"></video><button type="button" class="cp-hsnd" data-hvsound aria-label="Ativar o som">🔇</button></div>`;
+const hvVert = d => /[/]shorts[/]/.test(d.hero_video || '') || (hvFile(d) && /#vert$/i.test(d.hero_video || ''));
+const heroVidHTML = (d, cover) => { if(hvFile(d)) return `<div class="cp-hvid file"><video src="${esc(d.hero_video.replace(/#.*$/, ''))}" poster="${esc(heroPoster(d, cover))}" autoplay muted loop playsinline preload="auto" aria-label="Vídeo"></video><button type="button" class="cp-hsnd" data-hvsound aria-label="Ativar o som">🔇</button></div>`;
   const id = ytId(d.hero_video); if(!id) return ''; const vert = /[/]shorts[/]/.test(d.hero_video);
   return `<div class="cp-hvid${vert ? ' vert' : ''}"><iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}?autoplay=1&mute=1&loop=1&playlist=${esc(id)}&controls=0&playsinline=1&rel=0&modestbranding=1&disablekb=1&iv_load_policy=3" title="Vídeo" tabindex="-1" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" loading="eager"></iframe></div>`; };
-const heroPoster = (d, cover) => hvFile(d) ? d.hero_video.replace(/\.(mp4|webm)(?=[?#]|$)/i, '.jpg') : cover ? img(cover) : ytId(d.hero_video) ? `https://i.ytimg.com/vi/${ytId(d.hero_video)}/${/[/]shorts[/]/.test(d.hero_video) ? 'oar2' : 'hqdefault'}.jpg` : '';
+const heroPoster = (d, cover) => hvFile(d) ? d.hero_video.replace(/#.*$/, '').replace(/\.(mp4|webm)(?=[?]|$)/i, '.jpg') : cover ? img(cover) : ytId(d.hero_video) ? `https://i.ytimg.com/vi/${ytId(d.hero_video)}/${/[/]shorts[/]/.test(d.hero_video) ? 'oar2' : 'hqdefault'}.jpg` : '';
 const pkPhotos = (ps, max = 3) => ps.length ? `<div class="pk-ph">${ps.slice(0, max).map(p => `<img src="${esc(img(p))}" alt="">`).join('')}</div>` : '';
 // nota legal (letra pequena) sempre que o documento mostra preços
 const hasPrices = d => d.show_prices && (d.formats || []).some(f => f && f.name && f.price != null && f.price !== '');
@@ -881,7 +882,7 @@ function campaignHTML(d){
         ${d.tagline ? `<p class="cp-lede">${fx(d.tagline)}</p>` : ''}
         <div class="cp-acts noprint">${cta}${allVids.length ? `<a class="cp-btn ghost" href="#video">▶ Ver o vídeo</a>` : venue ? `<a class="cp-btn ghost" href="#calculadora">Fazer as contas</a>` : fm.length ? `<a class="cp-btn ghost" href="#opcoes">Ver as opções</a>` : ''}</div>
       </div>
-      ${cover || hasHV(d) ? `<figure class="cp-hphoto${hasHV(d) ? ' hv' + (/[/]shorts[/]/.test(d.hero_video) ? ' hvv' : '') : ''}"><img src="${esc(heroPoster(d, cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${autoPdf ? '' : heroVidHTML(d, cover)}${(d.tags || [])[0] && (autoPdf || !hasHV(d)) ? `<span class="cp-stamp">${esc(d.tags[0])}</span>` : ''}</figure>` : ''}
+      ${cover || hasHV(d) ? `<figure class="cp-hphoto${hasHV(d) ? ' hv' + (hvVert(d) ? ' hvv' : '') : ''}"><img src="${esc(heroPoster(d, cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${autoPdf ? '' : heroVidHTML(d, cover)}${(d.tags || [])[0] && (autoPdf || !hasHV(d)) ? `<span class="cp-stamp">${esc(d.tags[0])}</span>` : ''}</figure>` : ''}
     </div></section>
     ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1].map(() => `<div class="cp-grp">${band.map(t => `<span>${esc(t)}</span>`).join('')}</div>`).join('')}</div></div>` : ''}
     ${vidsHTML}${stripHTML(by('video'))}
@@ -959,7 +960,7 @@ function talentHTML(d){
         ${lede ? `<p class="cp-lede">${esc(lede)}</p>` : ''}
         <div class="cp-acts noprint">${cta}${isCr ? (big.length ? `<a class="cp-btn ghost" href="#numeros">Ver os números</a>` : '') : vids.length ? `<a class="cp-btn ghost" href="#ouvir">${vid0 ? 'Ouvir' : 'Ver'}</a>` : ''}</div>
       </div>
-      ${cover || hasHV(d) ? `<figure class="cp-hphoto${hasHV(d) ? ' hv' + (/[/]shorts[/]/.test(d.hero_video) ? ' hvv' : '') : ''}"><img src="${esc(heroPoster(d, cover))}" alt="${esc(d.name)}"${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${autoPdf ? '' : heroVidHTML(d, cover)}${stamp && (autoPdf || !hasHV(d)) ? `<span class="cp-stamp">${esc(stamp)}</span>` : ''}</figure>` : ''}
+      ${cover || hasHV(d) ? `<figure class="cp-hphoto${hasHV(d) ? ' hv' + (hvVert(d) ? ' hvv' : '') : ''}"><img src="${esc(heroPoster(d, cover))}" alt="${esc(d.name)}"${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${autoPdf ? '' : heroVidHTML(d, cover)}${stamp && (autoPdf || !hasHV(d)) ? `<span class="cp-stamp">${esc(stamp)}</span>` : ''}</figure>` : ''}
     </div></section>
     ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1].map(() => `<div class="cp-grp">${band.map(t => `<span>${esc(t)}</span>`).join('')}</div>`).join('')}</div></div>` : ''}
     ${big.length ? `<section class="cp-sec" id="numeros"><div class="cp-in"><h2 class="cp-h">${esc(first)} em números</h2><div class="cp-big">${big.slice(0, 5).map(b => `<div><b data-count="${b.v}">${esc(compact(b.v))}</b><span>${esc(b.l)}${b.dl ? ` <i>${esc(b.dl)}</i>` : ''}</span></div>`).join('')}</div></div></section>` : ''}${stripHTML(by('numeros'))}
