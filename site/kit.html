@@ -606,6 +606,8 @@ body.is-cp{background:#08080a}
 .cp-hvid{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;background:transparent}
 .cp-hvid iframe{position:absolute;top:50%;left:50%;width:100%;height:100%;transform:translate(-50%,-50%) scale(1.02);border:0}
 .cp-hvid:not(.vert) iframe{width:max(100%,177.78vh);height:max(100%,56.25vw)}
+.cp-hvid.file{pointer-events:auto}.cp-hvid video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cp-hsnd{position:absolute;right:14px;bottom:14px;width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:18px;cursor:pointer;display:grid;place-items:center}
 .cp-strip .cp-video.sv{flex:none;height:380px;width:auto;aspect-ratio:16/9;margin:0;box-shadow:none;border-radius:22px;scroll-snap-align:center}.cp-strip .cp-video.sv.vert{aspect-ratio:9/16;max-width:none}
 .cp-strip .cp-video.sv img{width:100%;height:100%;object-fit:cover;border-radius:0}
 @media (max-width:760px){.cp-strip .cp-video.sv{height:260px}}
@@ -692,9 +694,13 @@ const galVids = d => (d.media || []).filter(m => m.kind === 'video' && ytId(m.ur
 const vidTile = m => { const id = ytId(m.url), vert = /[/]shorts[/]/.test(m.url); return `<button type="button" class="cp-video sv${vert ? ' vert' : ''}" data-yt="${esc(id)}" aria-label="Ver o vídeo${m.caption ? ': ' + esc(m.caption) : ''}"><img src="https://i.ytimg.com/vi/${esc(id)}/${vert ? 'oar2' : 'hqdefault'}.jpg" onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${esc(id)}/hqdefault.jpg'" alt="" loading="lazy"><span class="cp-play">▶</span></button>`; };
 const stripHTML = (ps, vs = []) => ps.length || vs.length ? `<div class="cp-strip">${ps.map(p => `<img src="${esc(img(p))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}">`).join('')}${autoPdf ? '' : vs.map(vidTile).join('')}</div>` : '';
 // vídeo na foto principal: corre sozinho, sem som e em repetição (a fotografia fica por baixo, como capa, e no PDF)
-const heroVidHTML = (d, cover) => { const id = ytId(d.hero_video); if(!id) return ''; const vert = /[/]shorts[/]/.test(d.hero_video);
+// vídeo principal em ficheiro (mp4/webm alojado no site), além do YouTube
+const hvFile = d => /\.(mp4|webm)(?:[?#]|$)/i.test(d.hero_video || '');
+const hasHV = d => !!(ytId(d.hero_video) || hvFile(d));
+const heroVidHTML = (d, cover) => { if(hvFile(d)) return `<div class="cp-hvid file"><video src="${esc(d.hero_video)}" poster="${esc(heroPoster(d, cover))}" autoplay muted loop playsinline preload="auto" aria-label="Vídeo"></video><button type="button" class="cp-hsnd" data-hvsound aria-label="Ativar o som">🔇</button></div>`;
+  const id = ytId(d.hero_video); if(!id) return ''; const vert = /[/]shorts[/]/.test(d.hero_video);
   return `<div class="cp-hvid${vert ? ' vert' : ''}"><iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}?autoplay=1&mute=1&loop=1&playlist=${esc(id)}&controls=0&playsinline=1&rel=0&modestbranding=1&disablekb=1&iv_load_policy=3" title="Vídeo" tabindex="-1" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" loading="eager"></iframe></div>`; };
-const heroPoster = (d, cover) => cover ? img(cover) : ytId(d.hero_video) ? `https://i.ytimg.com/vi/${ytId(d.hero_video)}/${/[/]shorts[/]/.test(d.hero_video) ? 'oar2' : 'hqdefault'}.jpg` : '';
+const heroPoster = (d, cover) => hvFile(d) ? d.hero_video.replace(/\.(mp4|webm)(?=[?#]|$)/i, '.jpg') : cover ? img(cover) : ytId(d.hero_video) ? `https://i.ytimg.com/vi/${ytId(d.hero_video)}/${/[/]shorts[/]/.test(d.hero_video) ? 'oar2' : 'hqdefault'}.jpg` : '';
 const pkPhotos = (ps, max = 3) => ps.length ? `<div class="pk-ph">${ps.slice(0, max).map(p => `<img src="${esc(img(p))}" alt="">`).join('')}</div>` : '';
 // nota legal (letra pequena) sempre que o documento mostra preços
 const hasPrices = d => d.show_prices && (d.formats || []).some(f => f && f.name && f.price != null && f.price !== '');
@@ -875,7 +881,7 @@ function campaignHTML(d){
         ${d.tagline ? `<p class="cp-lede">${fx(d.tagline)}</p>` : ''}
         <div class="cp-acts noprint">${cta}${allVids.length ? `<a class="cp-btn ghost" href="#video">▶ Ver o vídeo</a>` : venue ? `<a class="cp-btn ghost" href="#calculadora">Fazer as contas</a>` : fm.length ? `<a class="cp-btn ghost" href="#opcoes">Ver as opções</a>` : ''}</div>
       </div>
-      ${cover || ytId(d.hero_video) ? `<figure class="cp-hphoto${ytId(d.hero_video) ? ' hv' + (/[/]shorts[/]/.test(d.hero_video) ? ' hvv' : '') : ''}"><img src="${esc(heroPoster(d, cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${autoPdf ? '' : heroVidHTML(d, cover)}${(d.tags || [])[0] && (autoPdf || !ytId(d.hero_video)) ? `<span class="cp-stamp">${esc(d.tags[0])}</span>` : ''}</figure>` : ''}
+      ${cover || hasHV(d) ? `<figure class="cp-hphoto${hasHV(d) ? ' hv' + (/[/]shorts[/]/.test(d.hero_video) ? ' hvv' : '') : ''}"><img src="${esc(heroPoster(d, cover))}" alt=""${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${autoPdf ? '' : heroVidHTML(d, cover)}${(d.tags || [])[0] && (autoPdf || !hasHV(d)) ? `<span class="cp-stamp">${esc(d.tags[0])}</span>` : ''}</figure>` : ''}
     </div></section>
     ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1].map(() => `<div class="cp-grp">${band.map(t => `<span>${esc(t)}</span>`).join('')}</div>`).join('')}</div></div>` : ''}
     ${vidsHTML}${stripHTML(by('video'))}
@@ -953,7 +959,7 @@ function talentHTML(d){
         ${lede ? `<p class="cp-lede">${esc(lede)}</p>` : ''}
         <div class="cp-acts noprint">${cta}${isCr ? (big.length ? `<a class="cp-btn ghost" href="#numeros">Ver os números</a>` : '') : vids.length ? `<a class="cp-btn ghost" href="#ouvir">${vid0 ? 'Ouvir' : 'Ver'}</a>` : ''}</div>
       </div>
-      ${cover || ytId(d.hero_video) ? `<figure class="cp-hphoto${ytId(d.hero_video) ? ' hv' + (/[/]shorts[/]/.test(d.hero_video) ? ' hvv' : '') : ''}"><img src="${esc(heroPoster(d, cover))}" alt="${esc(d.name)}"${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${autoPdf ? '' : heroVidHTML(d, cover)}${stamp && (autoPdf || !ytId(d.hero_video)) ? `<span class="cp-stamp">${esc(stamp)}</span>` : ''}</figure>` : ''}
+      ${cover || hasHV(d) ? `<figure class="cp-hphoto${hasHV(d) ? ' hv' + (/[/]shorts[/]/.test(d.hero_video) ? ' hvv' : '') : ''}"><img src="${esc(heroPoster(d, cover))}" alt="${esc(d.name)}"${d.hero_pos ? ` style="object-position:${esc(d.hero_pos)}"` : ''}>${autoPdf ? '' : heroVidHTML(d, cover)}${stamp && (autoPdf || !hasHV(d)) ? `<span class="cp-stamp">${esc(stamp)}</span>` : ''}</figure>` : ''}
     </div></section>
     ${band.length ? `<div class="cp-band" aria-hidden="true"><div class="cp-track">${[0, 1].map(() => `<div class="cp-grp">${band.map(t => `<span>${esc(t)}</span>`).join('')}</div>`).join('')}</div></div>` : ''}
     ${big.length ? `<section class="cp-sec" id="numeros"><div class="cp-in"><h2 class="cp-h">${esc(first)} em números</h2><div class="cp-big">${big.slice(0, 5).map(b => `<div><b data-count="${b.v}">${esc(compact(b.v))}</b><span>${esc(b.l)}${b.dl ? ` <i>${esc(b.dl)}</i>` : ''}</span></div>`).join('')}</div></div></section>` : ''}${stripHTML(by('numeros'))}
@@ -1448,6 +1454,7 @@ function autoStrips(){
 function afterRender(){
   fitBands(); autoStrips(); document.fonts?.ready?.then(fitBands);
   if(!window.__bandRs){ window.__bandRs = true; let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(fitBands, 200); }); }
+  if(!window.__hvSnd){ window.__hvSnd = true; document.addEventListener('click', e => { const b = e.target.closest('[data-hvsound]'); if(!b) return; const v = b.parentElement.querySelector('video'); if(!v) return; v.muted = !v.muted; if(!v.muted){ v.currentTime = 0; v.play().catch(() => {}); } b.textContent = v.muted ? '🔇' : '🔊'; b.setAttribute('aria-label', v.muted ? 'Ativar o som' : 'Desligar o som'); }); }
   if(!window.__ytDel){ window.__ytDel = true; document.addEventListener('click', e => { const b = e.target.closest('[data-yt]'); if(!b) return;
     const st = b.closest('.cp-strip'); if(st){ st.dataset.stop = '1'; st.classList.add('stop'); }
     b.outerHTML = `<div class="${b.className}"><iframe src="https://www.youtube-nocookie.com/embed/${b.dataset.yt}?autoplay=1&rel=0&playsinline=1" title="Vídeo" allow="autoplay; encrypted-media; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`; }); }
