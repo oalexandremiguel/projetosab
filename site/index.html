@@ -6319,6 +6319,7 @@ function proposalDialog(p, existing, deal){
   document.body.append(dlg);
   const CO = { ...co };
   if(existing && D.gross == null) D.gross = D.net;
+  if(!D.owner_id) D.owner_id = existing?.owner_id || deal?.owner_id || p.owner_id || me.id;
   const field = (k, lbl, v, type = 'text', cls = '') => `<div class="f ${cls}"><label>${lbl}</label><input type="${type}" data-k="${k}" value="${esc(v ?? '')}"></div>`;
   const draw = () => {
     const sumLines = D.items.reduce((s, it) => s + num(it.price), 0);
@@ -6328,6 +6329,7 @@ function proposalDialog(p, existing, deal){
           <div class="fields">
             ${field('number', 'N.º da proposta', D.number, 'text', 'half')}${field('issue_date', 'Data', D.issue_date, 'date', 'half')}
             ${field('title', 'Título', D.title, 'text', 'half')}${field('valid_until', 'Válida até', D.valid_until, 'date', 'half')}
+            <div class="f"><label>Responsável pela proposta <span class="faint" style="font-weight:400">(conta nos objetivos desta pessoa)</span></label><select data-k="owner_id">${impPeople().map(x => `<option value="${x.id}"${x.id === D.owner_id ? ' selected' : ''}>${esc(x.full_name || x.email)}</option>`).join('')}</select></div>
           </div>
           <div class="sec-title">Cliente</div>
           <div class="fields">
@@ -6405,7 +6407,7 @@ function proposalDialog(p, existing, deal){
       const row = { project_id: p.id || existing?.project_id || null, deal_id: deal?.id || existing?.deal_id || null, number: D.number, issue_date: D.issue_date, valid_until: D.valid_until || null, title: D.title, client_block: D.client_block, intro: D.intro,
         items: items.map(it => ({ desc: it.desc, detail: it.detail || '', price: r2c(it.price) })), show_line_prices: D.show_line_prices, vat_rate: num(D.vat_rate),
         net, vat: r2c(net * num(D.vat_rate) / 100), total: r2c(net * (1 + num(D.vat_rate) / 100)), payment_terms: D.payment_terms, notes: D.notes,
-        gross, discount_type: dType, discount_value: dType ? num(D.discount_value) : null, discount_label: dType ? (D.discount_label || '').trim() || null : null, discount_amount: dType ? disc : null };
+        gross, discount_type: dType, discount_value: dType ? num(D.discount_value) : null, discount_label: dType ? (D.discount_label || '').trim() || null : null, discount_amount: dType ? disc : null, owner_id: D.owner_id || me.id };
       if(!canApprove()) row.draft = print === 'draft';
       else if(print === 'draft') Object.assign(row, { approval_status: 'pendente', draft: true });
       else if(print === 'submit') Object.assign(row, { approval_status: 'pendente', draft: false });
