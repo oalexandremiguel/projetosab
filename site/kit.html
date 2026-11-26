@@ -1259,7 +1259,7 @@ function bdCard(c){
 const bdKeyN = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const bdRank = c => { const i = BD.order.indexOf(bdKeyN(c.name)); return i < 0 ? 1000 + BD.all.filter(x => !BD.order.includes(bdKeyN(x.name))).sort((a, b) => a.name.localeCompare(b.name, 'pt')).indexOf(c) : i; };
 function bdList(){
-  const L = BD.all.filter(c => (!BD.cat || c.category === BD.cat) && (!BD.net || (c.socials || []).some(s => s.network === BD.net)));
+  const L = BD.all.filter(c => (!BD.only || BD.order.includes(bdKeyN(c.name))) && (!BD.cat || c.category === BD.cat) && (!BD.net || (c.socials || []).some(s => s.network === BD.net)));
   if(BD.sort === 'ordem') L.sort((a, b) => bdRank(a) - bdRank(b)); else if(BD.sort === 'az') L.sort((a, b) => a.name.localeCompare(b.name, 'pt')); else L.sort((a, b) => n(b.followers) - n(a.followers));
   return L;
 }
@@ -1351,9 +1351,9 @@ function boardHTML(d){
   const secs = (d.sections || []).filter(Boolean), bIx = secs.findIndex(s => s.type === 'board'), bsec = secs[bIx] || {};
   const order = (bsec.items || []).filter(i => i && i.t).map(i => bdKeyN(i.t)), note = {};
   (bsec.items || []).forEach(i => { if(i && i.t && i.d){ const c = all.find(x => bdKeyN(x.name) === bdKeyN(i.t)); if(c) note[c.name] = i.d; } });
-  BD = { d, all, sel: new Set(bdLoadSel(all)), cat: '', net: '', sort: order.length ? 'ordem' : 'az', order, note };
+  BD = { d, all, sel: new Set(bdLoadSel(all)), cat: '', net: '', sort: order.length ? 'ordem' : 'az', order, note, only: !!bsec.only_listed && order.length > 0 }; // only_listed: a lista mostra só quem está no bloco board (o topo continua com todos)
   const total = all.reduce((s, c) => s + n(c.followers), 0);
-  const cats = [...new Set(all.map(c => c.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const cats = [...new Set(all.filter(c => !BD.only || order.includes(bdKeyN(c.name))).map(c => c.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
   const nets = [...new Set(all.flatMap(c => (c.socials || []).map(s => s.network)).filter(Boolean))];
   const pics = all.filter(c => c.photo).sort((a, b) => order.length ? bdRank(a) - bdRank(b) : a.name.localeCompare(b.name, 'pt')); // por ordem alfabética, salvo se a campanha definir uma ordem
   const xHTML = list => list.map(x => bdExtraHTML(x, all)).join('');
