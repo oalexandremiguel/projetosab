@@ -898,7 +898,7 @@ function campaignHTML(d){
     ${stripHTML(PP.manual ? PP.loose : rest.slice(photoIx), galVids(d))}
     ${servicesHTML(venue ? 'artista' : d.kind)}
     <section class="cp-end"><div class="cp-in"><h2>${fecho && fecho.title ? esc(fecho.title) : venue ? `Vamos levar ${esc(d.name)} à vossa sala?` : d.kind === 'servico' ? 'Vamos pôr isto no vosso evento?' : 'Vamos falar do vosso evento?'}</h2>
-      <p>${fecho && fecho.text ? esc(fecho.text) : venue ? 'Digam-nos a sala, a lotação e o mês que preferem. Respondemos com uma proposta à medida.' : 'Contem-nos como é a equipa e o que têm em mente. Tratamos do resto.'}</p>
+      <p>${fecho && fecho.text ? fx(fecho.text) : venue ? 'Digam-nos a sala, a lotação e o mês que preferem. Respondemos com uma proposta à medida.' : 'Contem-nos como é a equipa e o que têm em mente. Tratamos do resto.'}</p>
       <div class="cp-acts">${cta.replace('cp-btn y', 'cp-btn ink')}${venue ? cta2.replace('cp-btn ghost', 'cp-btn line') : mail && d.cta_url ? `<a class="cp-btn line" href="${esc(mail)}">Enviar email</a>` : ''}</div>
       <div class="cp-contact">${[co.email, co.phone, co.website].filter(Boolean).map(esc).join('<br>')}</div></div></section>
     <footer class="cp-foot"><span>${esc(co.name || 'Are&Be')}</span><span>${d.updated_at ? 'Atualizado em ' + esc(fmtD(d.updated_at)) : ''}</span></footer>
