@@ -93,6 +93,46 @@ footer a{color:var(--muted)}
 .files li span:first-child{overflow-wrap:anywhere}
 .files li span:last-child{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
 .files button{border:0;background:none;color:var(--muted);cursor:pointer;padding:0 0 0 6px}
+/* resumo de vendas (projetos de bilheteira) */
+.wrap.wide{max-width:860px}
+.tabs{display:flex;gap:6px;margin:0 0 22px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:none;padding:12px 4px;margin-right:18px;font-family:var(--display);font-weight:600;font-size:14px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--text);border-bottom-color:var(--accent)}
+.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.kp>div{background:var(--card);border:1px solid var(--line);padding:16px 18px;min-width:0}
+.kp>div.hl{border-color:var(--accent-line)}
+.kp span{display:block;font-family:var(--mono);font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.kp strong{display:block;font-family:var(--display);font-size:26px;line-height:1.2;margin:6px 0 2px;font-weight:600}
+.kp small{display:block;color:var(--muted);font-size:12.5px}
+.kp .hl strong{color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);padding:22px 24px;margin-bottom:16px}
+.card h2{font-family:var(--display);font-size:16px;font-weight:600;margin:0 0 14px}
+.card .sub{color:var(--muted);font-size:13px;margin:-8px 0 14px}
+.bar{height:8px;background:var(--bg);border:1px solid var(--line);display:flex;overflow:hidden}
+.bar i{display:block;height:100%}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-family:var(--mono);font-size:11.5px;font-weight:400;color:var(--muted)}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+tfoot td{font-weight:600;border-bottom:0;border-top:1px solid var(--line-strong)}
+td.bc{width:40%;min-width:90px}
+.dy td{vertical-align:middle}
+.dy td:first-child{white-space:normal}
+.dp{display:flex;flex-wrap:wrap;gap:2px 12px;color:var(--muted);font-size:12px;margin-top:2px}
+.lg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--body);margin:-4px 0 10px}
+.dot{display:inline-block;width:9px;height:9px;margin-right:7px;vertical-align:1px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.rw{display:grid;grid-template-columns:1fr auto auto;gap:4px 14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.rw:last-child{border-bottom:0}
+.rw .q{color:var(--muted);font-family:var(--mono);font-size:12.5px;background:none;border:0;padding:0;margin:0}
+.rw .bar{grid-column:1/-1}
+.st td{white-space:normal}
+.st td.r{white-space:nowrap}
+.st .tot td{font-family:var(--display);font-size:16px;color:var(--accent);border-top:1px solid var(--line-strong);border-bottom:0}
+.empty{color:var(--muted);font-size:14px}
+.note2{color:var(--muted);font-size:12.5px;margin-top:10px}
+@media (max-width:640px){.dy th:nth-child(2),.dy td:nth-child(2),.dy th:nth-child(4),.dy td:nth-child(4){display:none}.kp{grid-template-columns:1fr}.split{grid-template-columns:1fr}.card{padding:18px}}
 </style>
 </head>
 <body>
@@ -120,19 +160,94 @@ async function api(method, body){
   return j;
 }
 
-if(!CFG.SUPABASE_URL) stateMsg('⚙︎', 'Página por configurar', 'Falta preencher o ficheiro config.js.');
-else if(!/^[0-9a-f-]{36}$/i.test(token)) stateMsg('?', 'Link incompleto', 'Confirma que abriste o link completo que te enviámos.');
-else {
-  try{ const p = await api('GET'); render(p); }
-  catch(e){ stateMsg('?', 'Link indisponível', esc(e.message)); }
-}
 
 function render(p){
+  if(p.tickets) return renderTickets(p);
+  renderUpload(p, app, true);
+}
+
+const eur = n => new Intl.NumberFormat('pt-PT', { style:'currency', currency:'EUR' }).format(Number(n) || 0);
+const fmtD = d => d ? new Date(String(d).slice(0,10) + 'T12:00:00').toLocaleDateString('pt-PT', { weekday:'short', day:'numeric', month:'short' }) : '';
+const fmtL = d => d ? new Date(String(d).slice(0,10) + 'T12:00:00').toLocaleDateString('pt-PT', { day:'numeric', month:'long', year:'numeric' }) : '';
+const intf = n => (Number(n) || 0).toLocaleString('pt-PT');
+const pctf = n => String(Math.round((Number(n) || 0) * 10) / 10).replace('.', ',') + '%';
+const COLORS = ['#FCCB00', '#F7F5F0', '#FF9F43', '#5AC8FA', '#B388FF', '#7BD88F', '#98978f'];
+const todayISO = (() => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); })();
+
+function salesHtml(p){
+  const T = p.tickets, S = T.sales || [];
+  const qty = S.reduce((t, x) => t + x.q, 0);
+  const wk = new Date(todayISO + 'T12:00:00'); wk.setDate(wk.getDate() - 7); const wkISO = wk.toISOString().slice(0,10);
+  const week = S.filter(x => String(x.d) > wkISO).reduce((t, x) => t + x.q, 0);
+  const group = key => { const m = new Map(); S.forEach(x => { const g = m.get(x[key]) || { q: 0, a: 0 }; g.q += x.q; g.a += x.a; m.set(x[key], g); }); return [...m.entries()].sort((a, b) => b[1].q - a[1].q); };
+  const chans = group('c'), types = group('t');
+  const col = Object.fromEntries(chans.map(([c], i) => [c, COLORS[i % COLORS.length]]));
+  const days = [...new Set(S.map(x => String(x.d)))].sort();
+  const cell = (d, c) => S.filter(x => String(x.d) === d && x.c === c).reduce((t, x) => t + x.q, 0);
+  const maxDay = Math.max(1, ...days.map(d => S.filter(x => String(x.d) === d).reduce((t, x) => t + x.q, 0)));
+  let run = 0;
+  const rows = days.map(d => { const tot = S.filter(x => String(x.d) === d).reduce((t, x) => t + x.q, 0); run += tot;
+    const parts = chans.map(([c]) => [c, cell(d, c)]).filter(x => x[1]);
+    return `<tr><td><div>${esc(fmtD(d))}</div><div class="dp">${parts.map(([c, v]) => `<span><i class="dot" style="background:${col[c]}"></i>${intf(v)} ${esc(c)}</span>`).join('')}</div></td>
+      <td class="bc"><div class="bar" style="width:${Math.max(4, tot / maxDay * 100)}%">${parts.map(([c, v]) => `<i style="width:${v / tot * 100}%;background:${col[c]}"></i>`).join('')}</div></td>
+      <td class="r"><b>${intf(tot)}</b></td><td class="r" style="color:var(--muted)">${intf(run)}</td></tr>`; }).join('');
+  const list = (rowsG, colored) => rowsG.map(([k, v]) => `<div class="rw"><span>${colored ? `<i class="dot" style="background:${col[k]}"></i>` : ''}${esc(k)}</span><span class="q">${intf(v.q)} bilh.</span><span>${eur(v.a)}</span>
+      <div class="bar"><i style="width:${qty ? Math.max(2, v.q / qty * 100) : 0}%;background:${colored ? col[k] : 'var(--accent)'}"></i></div></div>`).join('');
+  const cap = T.capacity, oc = cap ? Math.min(100, qty / cap * 100) : null;
+  const st = T.settlement;
+  let settle = '';
+  if(st){
+    const lines = [];
+    lines.push(['Receita de bilheteira com IVA', st ? T.gross : 0]);
+    lines.push([`IVA dos bilhetes (${pctf(T.vat)})`, -(T.gross - T.net)]);
+    if(st.fees_by === 'partilhado' && st.fees) lines.push(['Comissões das bilheteiras', -st.fees]);
+    const base = st.fees_by === 'partilhado' ? T.net - st.fees : T.net;
+    lines.push([`Parte de ${st.party} · ${pctf(st.pct)}`, st.fees_by === 'cliente' ? Math.round(base * st.pct) / 100 : st.part, true]);
+    if(st.fees_by === 'cliente' && st.fees) lines.push(['Comissões das bilheteiras', -st.fees]);
+    st.costs.forEach(c => lines.push([c.d, -c.v]));
+    settle = `<div class="card" id="acerto"><h2>Valor para ${esc(st.party)} neste momento</h2>
+      <p class="sub">Calculado com os bilhetes vendidos até agora. Vai mudando até ao fecho da bilheteira.</p>
+      <div class="tw"><table class="st"><tbody>${lines.map(([l, v, sub]) => `<tr${sub ? ' style="color:var(--text)"' : ' style="color:var(--body)"'}><td>${sub ? `<b>${esc(l)}</b>` : esc(l)}</td><td class="r">${sub ? `<b>${eur(v)}</b>` : (v < 0 ? '−' + eur(-v) : eur(v))}</td></tr>`).join('')}
+        <tr class="tot"><td>A receber</td><td class="r">${eur(st.total)}</td></tr></tbody></table></div>
+      ${st.costs.length ? `<p class="note2">Os custos acima são os que ficaram a cargo de ${esc(st.party)}, como combinado.</p>` : ''}</div>`;
+  }
+  return `<div class="kp">
+      <div class="hl"><span>Bilhetes vendidos</span><strong>${intf(qty)}${cap ? `<small style="display:inline;font-size:14px"> / ${intf(cap)}</small>` : ''}</strong><small>${cap ? `${pctf(oc)} da lotação · ${intf(Math.max(0, cap - qty))} por vender` : 'sem lotação definida'}</small></div>
+      <div><span>Últimos 7 dias</span><strong>${week ? '+' + intf(week) : '0'}</strong><small>bilhetes</small></div>
+      <div><span>Receita de bilheteira</span><strong>${eur(T.gross)}</strong><small>com IVA · ${eur(T.net)} sem IVA</small></div></div>
+    ${cap ? `<div class="bar" style="height:10px;margin:-4px 0 18px"><i style="width:${Math.max(1, oc)}%;background:var(--accent)"></i></div>` : ''}
+    ${settle}
+    ${S.length ? `<div class="card"><h2>Vendas por dia</h2><p class="sub">Bilhetes vendidos em cada dia, por tipo de venda.</p>
+      <div class="lg">${chans.map(([c]) => `<span><i class="dot" style="background:${col[c]}"></i>${esc(c)}</span>`).join('')}</div>
+      <div class="tw"><table class="dy"><thead><tr><th>Dia</th><th></th><th class="r">Bilhetes</th><th class="r">Acumulado</th></tr></thead>
+      <tbody>${rows}</tbody><tfoot><tr><td>Total</td><td></td><td class="r">${intf(qty)}</td><td></td></tr></tfoot></table></div></div>
+    <div class="split"><div class="card"><h2>Por tipo de venda</h2>${list(chans, true)}</div><div class="card"><h2>Por tipo de bilhete</h2>${list(types, false)}</div></div>`
+    : '<div class="card"><h2>Vendas</h2><p class="empty">Ainda não há vendas registadas. Assim que houver, aparecem aqui por dia e por tipo de venda.</p></div>'}
+    <p class="note2">Valores com IVA, tal como pagos pelo público. Atualizado sempre que a Are&amp;Be regista vendas. Dúvidas? Fala connosco.</p>`;
+}
+
+function renderTickets(p){
+  document.querySelector('.wrap').classList.add('wide');
+  document.title = `${p.project} · Bilheteira · Are&Be`;
+  const T = p.tickets;
+  app.innerHTML = `<div class="eyebrow">Bilheteira · Are&amp;Be</div><h1>${esc(p.project)}</h1>
+    <p class="lead" style="margin-bottom:22px">${[T.event_date ? fmtL(T.event_date) : '', T.location || ''].filter(Boolean).map(esc).join(' · ')}${(T.types || []).length ? `${T.event_date || T.location ? '<br>' : ''}<span style="font-size:15px;color:var(--muted)">${T.types.map(x => `${esc(x.name)} ${x.price ? eur(x.price) : 'grátis'}`).join(' · ')}</span>` : ''}</p>
+    <div class="tabs" role="tablist"><button type="button" role="tab" class="on" data-s="v">Vendas</button><button type="button" role="tab" data-s="d">Enviar documentos</button></div>
+    <div id="pv">${salesHtml(p)}</div><div id="pd" hidden></div>`;
+  renderUpload(p, document.getElementById('pd'), false);
+  const tabs = app.querySelector('.tabs');
+  const pick = s => { tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s)); document.getElementById('pv').hidden = s !== 'v'; document.getElementById('pd').hidden = s !== 'd';
+    try{ history.replaceState(null, '', location.pathname + location.search + (s === 'd' ? '#documentos' : '')); }catch(e){} };
+  tabs.addEventListener('click', e => { const b = e.target.closest('button'); if(b) pick(b.dataset.s); });
+  if(location.hash === '#documentos') pick('d');
+}
+
+function renderUpload(p, root, full){
   let files = [];
-  app.innerHTML = `
-  <div class="eyebrow">Envio de documentos · Are&amp;Be</div>
-  <h1>Documentos para ${esc(p.project)}</h1>
-  <p class="lead">Envia aqui riders, logótipos, faturas ou outros ficheiros para este projeto${p.client ? ` (${esc(p.client)})` : ''}. Só a equipa da Are&amp;Be os consegue ver.</p>
+  root.innerHTML = `
+  ${full ? `<div class="eyebrow">Envio de documentos · Are&amp;Be</div>
+  <h1>Documentos para ${esc(p.project)}</h1>` : ''}
+  <p class="lead"${full ? '' : ' style="font-size:16px;margin-bottom:22px"'}>Envia aqui riders, logótipos, faturas ou outros ficheiros para este projeto${p.client ? ` (${esc(p.client)})` : ''}. Só a equipa da Are&amp;Be os consegue ver.</p>
   <form id="up" novalidate>
     <div class="q"><span class="lbl">Ficheiros</span><div class="help">Até 50 MB por ficheiro.</div>
       <label class="drop" id="drop"><input type="file" id="file" multiple hidden><strong>Escolher ficheiros</strong><span>ou arrasta-os para aqui</span></label>
@@ -161,9 +276,17 @@ function render(p){
     try{
       const r = await api('POST', fd);
       window.scrollTo({ top:0, behavior:'smooth' });
+      if(!full){ root.innerHTML = `<div class="state" style="margin-top:20px"><div class="big">✓</div><h1 style="font-size:28px">Recebido!</h1><p>${r.saved.length} ficheiro${r.saved.length>1?'s':''} enviado${r.saved.length>1?'s':''} para a Are&amp;Be. Obrigado.</p><button class="btn" type="button" id="more" style="width:auto">Enviar mais</button></div>`; document.getElementById('more').onclick = () => renderUpload(p, root, false); return; }
       stateMsg('✓', 'Recebido!', `${r.saved.length} ficheiro${r.saved.length>1?'s':''} enviado${r.saved.length>1?'s':''} para a Are&amp;Be. Obrigado. Podes enviar mais documentos com o mesmo link.`);
     }catch(x){ err.textContent = x.message; btn.disabled = false; btn.textContent = 'Enviar documentos'; }
   });
+}
+
+if(!CFG.SUPABASE_URL) stateMsg('⚙︎', 'Página por configurar', 'Falta preencher o ficheiro config.js.');
+else if(!/^[0-9a-f-]{36}$/i.test(token)) stateMsg('?', 'Link incompleto', 'Confirma que abriste o link completo que te enviámos.');
+else {
+  try{ const p = await api('GET'); render(p); }
+  catch(e){ stateMsg('?', 'Link indisponível', esc(e.message)); }
 }
 </script>
 </body>

@@ -3774,11 +3774,11 @@ function filesCard(p){
       <button class="icon-btn" data-act="file-open" data-id="${f.id}" title="Abrir / descarregar">${icon('download')}</button>
       <button class="icon-btn" data-act="file-del" data-id="${f.id}" title="Eliminar">✕</button>
     </div>`).join('')}</div>` : '<div class="empty">Sem documentos. Anexa contratos, riders, propostas, faturas ou fotos (até 50 MB por ficheiro).</div>'}
-    <div class="subhead" style="margin-top:14px">Link para outras pessoas enviarem documentos</div>
+    <div class="subhead" style="margin-top:14px">${p.project_type === 'bilheteira' ? 'Link do cliente: vendas e documentos' : 'Link para outras pessoas enviarem documentos'}</div>
     ${link ? `<div class="linkbox"><input readonly value="${esc(link)}" aria-label="Link de envio"><button class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn sm ghost" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}Pré-visualizar</a>
       <button class="btn sm ghost" data-act="upload-link-new" data-id="${p.id}">Gerar novo link</button><button class="btn sm ghost danger" data-act="upload-link-off" data-id="${p.id}">Desativar link</button></div>
-      <div class="faint" style="font-size:12px;margin-top:8px">Quem tiver o link pode enviar ficheiros para este projeto, sem ver os outros documentos. Desativa-o quando já não precisares.</div>`
+      <div class="faint" style="font-size:12px;margin-top:8px">${p.project_type === 'bilheteira' ? 'Quem tiver o link vê o resumo de vendas por dia e por tipo de venda e, se a bilheteira for dividida, o valor com que fica neste momento (com os custos a cargo dele). Também pode enviar documentos, mas não vê comissões nem a parte da Are&amp;Be.' : 'Quem tiver o link pode enviar ficheiros para este projeto, sem ver os outros documentos.'} Desativa-o quando já não precisares.</div>`
     : `<div class="muted" style="font-size:13px;margin-bottom:8px">Útil para artistas, fornecedores ou o cliente enviarem riders, logótipos ou faturas.</div>
        <button class="btn sm" data-act="upload-link-new" data-id="${p.id}">${icon('ext')}Criar link de envio</button>`}
   </div>`;

@@ -1,5 +1,7 @@
 // Are&Be · Plataforma interna — envio de documentos por pessoas de fora
 // Funciona só com o link secreto de cada projeto (e só enquanto o link estiver ativo).
+// Sem login: a autenticação é o token secreto do projeto, validado abaixo.
+// Nos projetos de bilheteira, o GET devolve também o resumo de vendas e a parte do cliente (só leitura).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const CORS = {
@@ -13,6 +15,37 @@ const json = (body: unknown, status = 200) =>
 const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_FILES_PER_PROJECT = 300;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const num = (v: unknown) => Number(v) || 0;
+
+// Mesmas contas do cartão "Vendas de bilhetes" da plataforma (tkSum / tkClientPart em site/index.html)
+async function ticketSummary(admin: ReturnType<typeof createClient>, p: Record<string, any>) {
+  const { data: sales } = await admin.from("project_ticket_sales").select("sale_date,channel,ticket_type,qty,amount,fees").eq("project_id", p.id).order("sale_date");
+  const { data: costs } = await admin.from("budget_items").select("description,category,cost_total").eq("project_id", p.id).eq("charged_to", "cliente").or("excluded.is.null,excluded.eq.false").order("position");
+  const L = sales || [];
+  const vat = p.ticket_vat_rate == null ? 6 : num(p.ticket_vat_rate);
+  const gross = r2(L.reduce((t, x) => t + num(x.amount), 0)), fees = r2(L.reduce((t, x) => t + num(x.fees), 0));
+  const net = r2(gross / (1 + vat / 100));
+  const share = p.ticket_share_pct == null || p.ticket_share_pct === "" ? 100 : Math.min(100, Math.max(0, num(p.ticket_share_pct)));
+  const feesBy = ["arebe", "cliente"].includes(p.ticket_fees_by) ? p.ticket_fees_by : "partilhado";
+  let clientPart = 0;
+  if (share < 100) {
+    clientPart = r2(feesBy === "arebe" ? net * (100 - share) / 100 : feesBy === "cliente" ? net * (100 - share) / 100 - fees : (net - fees) * (100 - share) / 100);
+  }
+  const cl = (costs || []).map((c) => ({ d: String(c.description || c.category || "Custo"), v: r2(num(c.cost_total)) })).filter((c) => c.v);
+  const clientCosts = r2(cl.reduce((t, c) => t + c.v, 0));
+  return {
+    event_date: p.event_date, location: p.location, capacity: p.ticket_capacity ? num(p.ticket_capacity) : null, vat,
+    types: (p.ticket_types || []).map((x: any) => ({ name: x.name, price: num(x.price) })),
+    sales: L.map((x) => ({ d: x.sale_date, c: x.channel || "—", t: x.ticket_type || "—", q: num(x.qty), a: r2(num(x.amount)) })),
+    gross, net,
+    settlement: share < 100 ? {
+      party: String(p.ticket_share_party || "").trim() || p.client_name || "Cliente",
+      pct: r2(100 - share), fees_by: feesBy, fees, part: clientPart, costs: cl, costs_total: clientCosts, total: r2(clientPart - clientCosts),
+    } : null,
+  };
+}
 
 function safeName(name: string) {
   const base = name.normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/-+/g, "-");
@@ -29,10 +62,13 @@ Deno.serve(async (req) => {
     if (req.method === "POST") { form = await req.formData(); token = String(form.get("t") || token); }
     if (!UUID.test(token)) return json({ error: "Link inválido." }, 404);
 
-    const { data: p } = await admin.from("projects").select("id,name,client_name,upload_enabled,status").eq("upload_token", token).maybeSingle();
+    const { data: p } = await admin.from("projects").select("id,name,client_name,upload_enabled,status,project_type,event_date,location,ticket_capacity,ticket_types,ticket_vat_rate,ticket_share_pct,ticket_share_party,ticket_fees_by").eq("upload_token", token).maybeSingle();
     if (!p || !p.upload_enabled || p.status === "cancelado") return json({ error: "Este link já não está ativo. Pede um novo à Are&Be." }, 404);
 
-    if (req.method === "GET") return json({ project: p.name, client: p.client_name });
+    if (req.method === "GET") {
+      const tickets = p.project_type === "bilheteira" ? await ticketSummary(admin, p) : null;
+      return json({ project: p.name, client: p.client_name, tickets });
+    }
     if (req.method !== "POST" || !form) return json({ error: "Método não permitido." }, 405);
 
     const files = form.getAll("file").filter((f) => f instanceof File) as File[];
