@@ -883,7 +883,7 @@ code.inl{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px 
 .clp-r{display:flex;gap:10px;align-items:center;background:var(--card-2);border-radius:10px;padding:7px 10px}
 .clp-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.clp-t input{background:transparent;border:0;border-bottom:1px solid var(--line);color:var(--text);font:inherit;padding:3px 0}.clp-t small{font-size:11.5px;color:var(--muted)}
 .minitbl.bud td.bx{width:1%;padding-right:0}.minitbl.bud td.bx .icon-btn{width:28px;height:28px;color:var(--muted)}
-.minitbl.bud tr.off td:not(.bx){opacity:.42}.minitbl.bud tr.off .money{text-decoration:line-through}.minitbl.bud tr.off td.bx .icon-btn{color:var(--faint)}
+.minitbl.bud tr.auto td{background:var(--accent-soft, rgba(252,203,0,.05))}.minitbl.bud tr.off td:not(.bx){opacity:.42}.minitbl.bud tr.off .money{text-decoration:line-through}.minitbl.bud tr.off td.bx .icon-btn{color:var(--faint)}
 .fun-r.lr{grid-template-columns:minmax(0,1.4fr) 1fr 30px}
 .zsteps{margin:0 0 6px 18px;padding:0;font-size:13.5px;display:flex;flex-direction:column;gap:6px}.zsc{font-family:var(--mono);font-size:11.5px;background:var(--card-2);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}
 .ychart{display:flex;gap:18px;align-items:flex-end;height:190px;padding:8px 4px 0;border-bottom:1px solid var(--line)}
@@ -2145,6 +2145,10 @@ function budgetCard(p, f, mode){
       <td class="r"><span class="money">${eur(l.cost_total)}</span></td>
       <td class="r">${action}</td></tr>`;
   }).join('');
+  // projetos de bilheteira: IVA dos bilhetes e comissão da BOL, calculados das vendas (só leitura; já descontados da receita, não somam ao total de custos)
+  const tkAuto = tkd ? tkSum(p) : null;
+  const autoRows = tkAuto && tkAuto.gross ? [[`IVA dos bilhetes (${tkPct(tkAuto.vat)})`, tkAuto.gross - tkAuto.net, `${eur(tkAuto.gross)} vendidos com IVA`], [`Comissão BOL (${tkPct(TK_FEE_PCT)})`, tkAuto.fees, `${tkAuto.paidQty} bilhetes · + IVA 23% na fatura da BOL`]]
+    .map(([d, v, sub]) => `<tr class="auto"><td class="bx"><span class="faint" title="Automático">${icon('calc')}</span></td><td>${esc(d)} <span class="chip info" style="font-size:11px">automático</span><div class="tsm">${esc(sub)} · já descontado da receita de bilheteira</div></td><td></td><td></td><td class="r"><span class="money">${eur(Math.round(v * 100) / 100)}</span></td>${isDeal ? '' : '<td class="r"><span class="faint tsm">—</span></td>'}</tr>`).join('') : '';
   const spRows = f.sp.map(x => `<tr>
       <td><button class="link" data-act="edit-spay" data-id="${x.id}">${esc(supplier(x.supplier_id)?.name||'—')}</button><div class="tsm">${esc(x.description||'')}</div>${planPayChip(x) ? `<div style="margin-top:4px">${planPayChip(x)}</div>` : ''}</td>
       <td>${statusChip(SPAY, x.status)}</td>
@@ -2189,7 +2193,7 @@ function budgetCard(p, f, mode){
       ${tkd ? '' : `<button class="btn sm" data-act="${isDeal ? 'deal-proposal' : 'new-proposal'}" data-id="${p.id}">${icon('doc')}Gerar proposta</button>`}
       ${(state.service_sheets || []).some(s => s.status === 'ativo') ? `<button class="btn sm" data-act="sh-apply" data-tbl="${T}" data-id="${p.id}">${icon('list')}Ficha técnica</button>` : ''}
       ${hide ? '' : `<button class="btn sm" data-act="new-budget" ${isDeal ? 'data-deal' : 'data-project'}="${p.id}">${icon('plus')}Custo</button>`}</span></h3>
-    ${hide ? `<div class="empty" style="padding:14px">${lines.length} custo${lines.length === 1 ? '' : 's'} oculto${lines.length === 1 ? '' : 's'}. Só são mostrados os valores de venda.</div>` : lines.length ? `<div style="overflow-x:auto"><table class="minitbl bud"><thead><tr><th></th><th>Custo</th><th class="r">Qtd</th><th class="r">Unitário</th><th class="r">Total</th>${isDeal ? '' : '<th class="r">Pagamento</th>'}</tr></thead><tbody>${lineRows}</tbody></table></div>
+    ${hide ? `<div class="empty" style="padding:14px">${lines.length} custo${lines.length === 1 ? '' : 's'} oculto${lines.length === 1 ? '' : 's'}. Só são mostrados os valores de venda.</div>` : (lines.length || autoRows) ? `<div style="overflow-x:auto"><table class="minitbl bud"><thead><tr><th></th><th>Custo</th><th class="r">Qtd</th><th class="r">Unitário</th><th class="r">Total</th>${isDeal ? '' : '<th class="r">Pagamento</th>'}</tr></thead><tbody>${autoRows}${lineRows}</tbody></table></div>
       <div class="faint" style="font-size:12px;margin-top:6px">${icon('eye')} Clica no olho de um custo para o tirar ou voltar a pôr no cálculo, e comparar opções. ${lines.some(l => l.excluded) ? `<b>${lines.filter(l => l.excluded).length} fora do cálculo (${eur(sum(lines.filter(l => l.excluded), 'cost_total'))}).</b>` : ''}</div>
       ${needPay.length?`<div class="note">${needPay.length} linha${needPay.length>1?'s':''} com fornecedor ainda sem pagamento criado.<button class="btn sm primary" data-act="budget-pay-all" data-project="${p.id}">Criar pagamento${needPay.length>1?'s':''}</button></div>`:''}`
     : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
@@ -10366,7 +10370,13 @@ const isCampaign = p => p?.project_type === 'campanha';
 /* ---------- Projetos · espetáculo com bilheteira (vendas de bilhetes em vez de faturação ao cliente) ---------- */
 const isTicketed = p => p?.project_type === 'bilheteira';
 const ptLabel = p => isCampaign(p) ? 'Campanha de criadores' : isTicketed(p) ? 'Espetáculo com bilheteira' : 'Evento';
-const TK_CHANNELS = ['Bilheteira da sala', 'BOL', 'Ticketline', 'Online (site Are&Be)', 'Porta (no dia)', 'Venda direta', 'Convites'];
+// Canais de venda: tudo o que é faturado pela BOL tem "BOL" no nome (o Financeiro conta essas vendas pelas faturas do Moloni, série BOL).
+// O primeiro é o predefinido. Os convites contam bilhetes mas nunca valor.
+const TK_CHANNELS = ['BOL · Online', 'BOL · POS Are&Be', 'BOL · Bilhetes físicos (parceiro)', 'BOL · Dinheiro (bilhete enviado)', 'Porta (no dia)', 'Convites'];
+const tkIsConvite = c => /^convites?$/i.test(String(c || '').trim());
+// Comissão da BOL: 2,5% do valor com IVA de todos os bilhetes, em qualquer canal (margem de segurança: a BOL cobra 2% a 2,5%).
+const TK_FEE_PCT = 2.5;
+const tkAutoFee = amount => Math.round(num(amount) * TK_FEE_PCT) / 100;
 const tkSales = pid => (state.project_ticket_sales || []).filter(x => x.project_id === pid).sort((a, b) => String(b.sale_date).localeCompare(String(a.sale_date)) || String(b.created_at).localeCompare(String(a.created_at)));
 const tkPct = v => String(Math.round(num(v) * 10) / 10).replace('.', ',') + '%';
 const tkShare = p => p?.ticket_share_pct == null || p.ticket_share_pct === '' ? 100 : Math.min(100, Math.max(0, num(p.ticket_share_pct)));
@@ -10444,22 +10454,24 @@ function tkSaleForm(p, x){
   openForm({
     title: x ? 'Venda de bilhetes' : 'Registar venda de bilhetes', submitLabel: x ? 'Guardar' : 'Registar',
     intro: 'Podem registar venda a venda ou o ponto de situação de cada bilheteira (ex.: o que a BOL vendeu esta semana).',
-    values: x ? { ...x } : { sale_date: todayISO(), channel: TK_CHANNELS[0], ticket_type: types[0]?.name || '', qty: 1, unit_price: types[0] ? num(types[0].price) : '', fees: '' },
+    values: x ? { ...x } : { sale_date: todayISO(), channel: TK_CHANNELS[0], ticket_type: types[0]?.name || '', qty: 1, unit_price: types[0] ? num(types[0].price) : '', fees: types[0] ? tkAutoFee(num(types[0].price)) : '' },
     fields: [
       { name: 'sale_date', label: 'Data', type: 'date', required: true, half: true },
-      { name: 'channel', label: 'Canal', half: true, list: 'dl-tkch', placeholder: 'Ex.: BOL' },
+      { name: 'channel', label: 'Canal', half: true, list: 'dl-tkch', placeholder: 'Ex.: BOL · Online', hint: 'Online = site da BOL · POS = vendido por nós no software da BOL · Bilhetes físicos = impressos para o parceiro vender · Dinheiro = pago em dinheiro e bilhete enviado.' },
       ...(types.length ? [{ name: 'ticket_type', label: 'Tipo de bilhete', type: 'select', options: [...types.map(t => [t.name, `${t.name} · ${num(t.price) ? eur(t.price) : 'grátis'}`]), ...(x?.ticket_type && !types.some(t => t.name === x.ticket_type) ? [[x.ticket_type, x.ticket_type]] : [])], half: true }] : [{ name: 'ticket_type', label: 'Tipo de bilhete', half: true, placeholder: 'Ex.: Normal' }]),
       { name: 'qty', label: 'Quantidade', type: 'number', step: '1', required: true, half: true },
       { name: 'unit_price', label: 'Preço por bilhete com IVA (€)', type: 'number', half: true },
-      { name: 'fees', label: 'Comissão da bilheteira sem IVA (€)', type: 'number', half: true, hint: 'Opcional. Entra como custo.' },
+      { name: 'fees', label: 'Comissão BOL sem IVA (€)', type: 'number', half: true, hint: `Calculada sozinha: ${tkPct(TK_FEE_PCT)} do valor com IVA. Podes corrigir.` },
       { name: 'notes', label: 'Notas', placeholder: 'Ex.: ponto de situação BOL até 10/11' },
     ],
-    onChange: (form, v, e) => { if(e?.target?.name === 'ticket_type'){ const pr = priceOf(v.ticket_type); if(pr != null) form.elements.unit_price.value = pr; } },
-    calc: v => `Total: <b>${eur(num(v.qty) * num(v.unit_price))}</b> com IVA`,
+    onChange: (form, v, e) => { if(e?.target?.name === 'ticket_type' && !tkIsConvite(v.channel)){ const pr = priceOf(v.ticket_type); if(pr != null) form.elements.unit_price.value = pr; }
+      if(e?.target?.name === 'channel'){ if(tkIsConvite(v.channel)){ form.elements.unit_price.value = 0; } else if(!num(v.unit_price)){ const pr = priceOf(v.ticket_type); if(pr != null) form.elements.unit_price.value = pr; } }
+      if(['channel', 'ticket_type', 'qty', 'unit_price'].includes(e?.target?.name)){ const amt = tkIsConvite(form.elements.channel.value) ? 0 : num(form.elements.qty.value) * num(form.elements.unit_price.value); form.elements.fees.value = amt ? tkAutoFee(amt) : 0; } },
+    calc: v => tkIsConvite(v.channel) ? `Convites: <b>${Math.round(num(v.qty))} bilhete${Math.round(num(v.qty)) === 1 ? '' : 's'}</b>, sem valor` : `Total: <b>${eur(num(v.qty) * num(v.unit_price))}</b> com IVA · comissão BOL ${eur(num(v.fees))} + IVA`,
     validate: v => !(num(v.qty) > 0) ? 'Indica a quantidade de bilhetes.' : null,
     onSubmit: async v => {
-      const qty = Math.round(num(v.qty)), unit = num(v.unit_price);
-      await save('project_ticket_sales', { project_id: p.id, sale_date: v.sale_date, channel: (v.channel || '').trim() || null, ticket_type: v.ticket_type || null, qty, unit_price: unit, amount: Math.round(qty * unit * 100) / 100, fees: num(v.fees), notes: v.notes || null, updated_at: new Date().toISOString() }, x?.id);
+      const conv = tkIsConvite(v.channel), qty = Math.round(num(v.qty)), unit = conv ? 0 : num(v.unit_price);
+      await save('project_ticket_sales', { project_id: p.id, sale_date: v.sale_date, channel: (v.channel || '').trim() || null, ticket_type: v.ticket_type || null, qty, unit_price: unit, amount: Math.round(qty * unit * 100) / 100, fees: conv ? 0 : num(v.fees), notes: v.notes || null, updated_at: new Date().toISOString() }, x?.id);
     },
     onDelete: x ? () => remove('project_ticket_sales', x.id) : null,
     okMsg: x ? 'Venda guardada.' : 'Venda registada.',
