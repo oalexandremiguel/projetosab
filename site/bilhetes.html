@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bilhetes · Are&amp;Be</title>
+<meta name="description" content="Próximos espetáculos e bilhetes à venda.">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#08080a">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Próximos espetáculos e bilhetes">
+<meta property="og:description" content="Todas as datas à venda, num só sítio.">
+<meta property="og:image" content="https://projetosab.areandbe.pt/og-image.png">
+<link rel="icon" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* Tema Are&Be (por defeito) */
+:root{--bg:#08080a;--card:#16161a;--line:rgba(247,245,240,.14);--text:#F7F5F0;--muted:#a3a29a;--accent:#FCCB00;--ink:#08080a;--tag:#C20E13}
+/* Tema Auditório Bombeiros Pinhal Novo */
+body.t-auditorio{--bg:#00285A;--card:#00336f;--line:rgba(255,255,255,.18);--text:#fff;--muted:#c5d2e4;--accent:#FBC108;--ink:#00285A;--tag:#C20E13}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;background:var(--bg);color:var(--text);font:500 16px/1.5 Montserrat,system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+a{color:inherit}
+.wrap{width:100%;max-width:560px;margin:0 auto;padding:36px 18px 40px;flex:1}
+header{text-align:center;margin-bottom:28px}
+.logo{width:96px;height:96px;object-fit:contain;margin:0 auto 16px;display:block;border-radius:4px}
+.t-auditorio .logo{width:120px;height:120px}
+h1{margin:0;font-weight:900;font-size:24px;text-transform:uppercase;letter-spacing:-.01em;line-height:1.1}
+.sub{margin:8px 0 0;color:var(--muted);font-weight:700;font-size:15px}
+.risca{display:block;width:44px;height:6px;margin:0 auto 14px;background:linear-gradient(90deg,var(--tag) 0 60%,#fff 60% 100%)}
+h2{margin:30px 0 12px;font-weight:800;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.ev{display:flex;gap:14px;align-items:stretch;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px;margin-bottom:12px;text-decoration:none;transition:transform .15s,border-color .15s}
+.ev:hover{transform:translateY(-1px);border-color:var(--accent)}
+.ev:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.data{flex:none;width:64px;border-radius:4px;background:var(--accent);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;text-transform:uppercase;line-height:1}
+.data b{font-weight:900;font-size:26px}
+.data span{font-weight:800;font-size:12px;letter-spacing:.06em;margin-top:3px}
+.data i{font-style:normal;font-weight:700;font-size:10.5px;margin-top:4px;opacity:.8}
+.poster{flex:none;width:72px;aspect-ratio:4/5;border-radius:4px;object-fit:cover;background:var(--line)}
+.info{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.info b{font-weight:800;font-size:16px;line-height:1.25}
+.info small{color:var(--muted);font-size:13px;font-weight:600}
+.cta{align-self:center;flex:none;background:var(--accent);color:var(--ink);font-weight:900;font-size:12px;letter-spacing:.06em;text-transform:uppercase;padding:9px 12px;border-radius:4px}
+.ev.esgotado{opacity:.6}
+.ev.esgotado .cta{background:var(--tag);color:#fff}
+.lk{display:block;text-align:center;padding:16px 18px;margin-bottom:10px;border:2px solid var(--text);border-radius:6px;font-weight:800;text-decoration:none;transition:background .15s,color .15s}
+.lk:hover{background:var(--text);color:var(--bg)}
+.vazio{background:var(--card);border:1px dashed var(--line);border-radius:6px;padding:22px;text-align:center;color:var(--muted);font-weight:600}
+footer{text-align:center;color:var(--muted);font-size:12.5px;font-weight:600;padding:0 18px 26px}
+footer a{text-decoration:none}
+.faixa{display:none;height:12px;background:linear-gradient(180deg,#C20E13 0 33.33%,#fff 33.33% 66.66%,#C20E13 66.66% 100%)}
+.t-auditorio .faixa{display:block}
+.estado{text-align:center;padding:80px 20px;color:var(--muted)}
+@media (max-width:380px){.cta{display:none}}
+@media (prefers-reduced-motion:reduce){.ev,.lk{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="estado">A carregar…</div></div>
+<footer id="rod"></footer>
+<div class="faixa" aria-hidden="true"></div>
+<script src="config.js"></script>
+<script>
+// Página de links tipo Linktree: as datas à venda vêm sozinhas da plataforma (projetos de bilheteira e datas da Tour com link de compra)
+(function(){
+  const CFG = window.ARE_BE_CONFIG || {}, app = document.getElementById('app');
+  const slug = (new URLSearchParams(location.search).get('p') || (/^\/auditorio/.test(location.pathname) ? 'auditorio-bombeiros' : 'areandbe')).replace(/[^a-z0-9-]/gi, '').slice(0, 60);
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const safe = u => /^https?:\/\//i.test(String(u || '')) ? String(u) : '#';
+  const API = (CFG.SUPABASE_URL || '').replace(/\/$/, '') + '/rest/v1/rpc/';
+  const H = { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' };
+  const eur = n => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number(n) % 1 ? 2 : 0 }).format(Number(n) || 0);
+  let page = null;
+  const click = t => { if(!page) return; try{ fetch(API + 'link_page_click', { method: 'POST', headers: H, body: JSON.stringify({ p_page: page.id, p_target: t }), keepalive: true }); }catch(e){} };
+  function render(p){
+    page = p; const aud = p.theme === 'auditorio';
+    document.body.classList.toggle('t-auditorio', aud);
+    document.title = `${p.title} · Bilhetes`;
+    document.querySelector('meta[name=theme-color]').content = aud ? '#00285A' : '#08080a';
+    const logo = aud ? 'img/auditorio/logo-auditorio.jpg' : 'img/areandbe-logo.png';
+    const ev = p.events || [];
+    const card = e => { const d = new Date(String(e.date).slice(0, 10) + 'T12:00:00');
+      const dia = d.getDate(), mes = d.toLocaleDateString('pt-PT', { month: 'short' }).replace('.', ''), sem = d.toLocaleDateString('pt-PT', { weekday: 'short' }).replace('.', '');
+      return `<a class="ev${e.soldout ? ' esgotado' : ''}" href="${esc(safe(e.url))}" target="_blank" rel="noopener" data-t="${esc(e.id)}">
+        ${e.poster ? `<img class="poster" src="${esc(safe(e.poster))}" alt="" loading="lazy">` : `<span class="data" aria-hidden="true"><b>${dia}</b><span>${esc(mes)}</span><i>${esc(sem)}</i></span>`}
+        <span class="info"><b>${esc(e.name)}</b><small>${esc(d.toLocaleDateString('pt-PT', e.poster ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long' }))}${e.place ? ' · ' + esc(e.place) : ''}</small>${e.price ? `<small>Desde ${eur(e.price)}</small>` : ''}</span>
+        <span class="cta">${e.soldout ? 'Esgotado' : 'Bilhetes'}</span></a>`; };
+    app.innerHTML = `<header><img class="logo" src="${logo}" alt="${esc(p.title)}">${aud ? '<span class="risca"></span>' : ''}<h1>${esc(p.title)}</h1>${p.subtitle ? `<p class="sub">${esc(p.subtitle)}</p>` : ''}</header>
+      <h2>Próximas datas</h2>
+      ${ev.length ? ev.map(card).join('') : '<div class="vazio">Novas datas em breve. Siga-nos para ser o primeiro a saber.</div>'}
+      ${(p.links || []).length ? `<h2>Links</h2>${p.links.map((l, i) => `<a class="lk" href="${esc(safe(l.url))}" target="_blank" rel="noopener" data-t="l:${i}">${esc(l.label)}</a>`).join('')}` : ''}`;
+    document.getElementById('rod').innerHTML = aud ? 'Gestão: <a href="https://areandbe.pt" target="_blank" rel="noopener">Are&amp;Be</a>' : '<a href="https://areandbe.pt" target="_blank" rel="noopener">areandbe.pt</a>';
+    app.addEventListener('click', e => { const a = e.target.closest('[data-t]'); if(a) click(a.dataset.t); });
+  }
+  fetch(API + 'link_page', { method: 'POST', headers: H, body: JSON.stringify({ p_slug: slug }) })
+    .then(r => r.ok ? r.json() : null)
+    .then(p => p ? render(p) : (app.innerHTML = '<div class="estado">Esta página não existe ou não está ativa.</div>'))
+    .catch(() => { app.innerHTML = '<div class="estado">Não foi possível carregar. Tente novamente.</div>'; });
+})();
+</script>
+</body>
+</html>

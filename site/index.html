@@ -5704,6 +5704,7 @@ function viewTour(id){
   const usedCats = [...new Set(all.map(e => e.category))];
   return `<div class="top"><div><div class="eyebrow">Conta corrente · ${esc(t.artist_name || 'Artista')}</div><h1>${esc(t.name)}</h1>
       <div class="sub">${t.start_date ? esc(fmtDate(t.start_date)) : ''}${t.end_date ? ` → ${esc(fmtDate(t.end_date))}` : ''}${daysLeft != null ? (daysLeft >= 0 ? ` · faltam ${daysLeft} dia${daysLeft === 1 ? '' : 's'}` : ' · terminada') : ''}</div></div><span class="sp"></span>
+      <button class="btn" data-act="lp-edit" data-slug="areandbe">${icon('ticket')}Página de bilhetes</button>
       <button class="btn" data-act="tour-share" data-id="${t.id}">${icon('users')}${t.share_enabled ? 'Link do artista' : 'Partilhar com o artista'}</button>
       <button class="btn" data-act="edit-tour" data-id="${t.id}">${icon('edit')}Editar</button>
       <button class="btn primary" data-act="new-tour-entry" data-id="${t.id}">${icon('plus')}Movimento</button></div>
@@ -10527,6 +10528,7 @@ function viewSala(id){
   const st = s => (PROJECT_STATUS.find(x => x[0] === s) || [s, s])[1];
   return `<div class="top"><div><h1>${esc(v.name)}</h1><div class="sub">${v.client_id ? `<a class="u" href="#/cliente/${v.client_id}">${party}</a>` : party} · ${D.length} data${D.length === 1 ? '' : 's'} · Are&amp;Be fica com ${tkPct(v.default_share_pct ?? 20)} do total das vendas · reserva do parceiro ${tkPct(v.reserve_pct ?? 10)}</div></div><span class="sp"></span>
       <button class="btn" data-act="vs-link" data-id="${v.id}">${icon('copy')}${v.share_enabled ? 'Copiar link do cliente' : 'Ativar link do cliente'}</button>
+      ${v.request_slug === 'auditorio-bombeiros' ? `<button class="btn" data-act="lp-edit" data-slug="auditorio-bombeiros">${icon('ticket')}Página de bilhetes</button>` : ''}
       <button class="btn" data-act="vs-edit" data-id="${v.id}">${icon('edit')}Definições</button>
       <button class="btn primary" data-act="vs-new" data-id="${v.id}">${icon('plus')}Nova data</button></div>
     ${v.share_enabled ? `<div class="note" style="margin-bottom:14px">${icon('eye')}O link do cliente está ativo: ${party} vê cada data e o resumo da parte dele (sem os custos nem o resultado da Are&amp;Be). <button class="link" data-act="vs-link-off" data-id="${v.id}">Desativar</button>
@@ -10713,10 +10715,56 @@ function vsApprovalMail(p){
 // respostas extra da avaliação de sala (feedback.answers)
 const VS_FB_Q = [['schedule', 'Horários de montagem e desmontagem'], ['room', 'Estado em que a sala ficou'], ['front', 'Frente de sala e público'], ['promo', 'Divulgação do espetáculo'], ['again', 'Voltariam a receber este espetáculo?']];
 const vsFbAnswers = r => r.answers && typeof r.answers === 'object' ? VS_FB_Q.filter(([k]) => r.answers[k] != null && r.answers[k] !== '').map(([k, l]) => `${l}: ${k === 'again' ? esc(r.answers[k]) : esc(r.answers[k]) + '/5'}`).join(' · ') : '';
+
+/* ---------- v57 · Páginas de links tipo Linktree (bilhetes.html): /bilhetes (Are&Be) e /auditorio/bilhetes ---------- */
+const lpUrl = l => l.slug === 'auditorio-bombeiros' ? `${location.origin}/auditorio/bilhetes` : l.slug === 'areandbe' ? `${location.origin}/bilhetes` : `${location.origin}/bilhetes.html?p=${encodeURIComponent(l.slug)}`;
+// cartaz escolhido no formulário aberto → armazenamento público (catalog/cartazes) → poster_url
+async function lpPoster(table, id){
+  const el = [...document.querySelectorAll('dialog[open] input[type=file][name=poster]')].pop(), fl = el?.files?.[0];
+  if(!fl || !id) return;
+  if(!/^image\//.test(fl.type)) throw new Error('O cartaz tem de ser uma imagem (JPG, PNG ou WebP).');
+  if(fl.size > 8 * 1024 * 1024) throw new Error('O cartaz tem mais de 8 MB.');
+  const path = `cartazes/${table}-${id}-${Date.now()}.${(fl.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+  const up = await sb.storage.from('catalog').upload(path, fl, { contentType: fl.type, upsert: false });
+  if(up.error) throw up.error;
+  const url = sb.storage.from('catalog').getPublicUrl(path).data.publicUrl;
+  await save(table, { poster_url: url }, id);
+}
+async function lpEdit(slug){
+  const { data: l, error } = await sb.from('link_pages').select('*').eq('slug', slug).maybeSingle();
+  if(error || !l) return toast('Não encontrei esta página de links.');
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const { data: cl } = await sb.from('link_page_clicks').select('target').eq('page_id', l.id).gte('clicked_at', since);
+  const by = {}; (cl || []).forEach(c => { by[c.target] = (by[c.target] || 0) + 1; });
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([t, n]) => {
+    const [k, id] = t.split(':'); const nm = k === 'p' ? project(id)?.name : k === 't' ? (state.tour_shows || []).find(x => x.id === id)?.name || 'Data da tour' : (l.links || [])[+id]?.label;
+    return `${esc(nm || t)}: <b>${n}</b>`; }).join(' · ');
+  openForm({
+    title: `Página de links · ${l.title}`, submitLabel: 'Guardar',
+    intro: `Endereço para pôr na bio das redes: <b>${esc(lpUrl(l))}</b> <button type="button" class="link u" data-act="copy" data-text="${esc(lpUrl(l))}">copiar</button> · <a class="u" href="${esc(lpUrl(l))}" target="_blank" rel="noopener">abrir</a><br>
+      As datas entram sozinhas quando o projeto${l.include_tours && !l.venue_series_id ? ' ou a data da Tour' : ''} tem link de compra e a data ainda não passou.<br>
+      Cliques nos últimos 30 dias: <b>${(cl || []).length}</b>${top ? ` (${top})` : ''}`,
+    values: { title: l.title, subtitle: l.subtitle || '', links: (l.links || []).map(x => `${x.label} | ${x.url}`).join(NL), enabled: l.enabled, include_tours: l.include_tours },
+    fields: [
+      { name: 'title', label: 'Título', required: true },
+      { name: 'subtitle', label: 'Subtítulo', placeholder: 'Ex.: Próximos espetáculos e bilhetes' },
+      { name: 'links', label: 'Links fixos (por baixo das datas)', type: 'textarea', hint: 'Um por linha: texto | https://…' },
+      ...(l.venue_series_id ? [] : [{ name: 'include_tours', label: 'Incluir as datas da Tour com link de compra', type: 'checkbox' }]),
+      { name: 'enabled', label: 'Página ativa', type: 'checkbox' },
+    ],
+    validate: v => String(v.links || '').split(NL).map(x => x.trim()).filter(Boolean).some(x => !/\|\s*https?:\/\/\S+$/i.test(x)) ? 'Cada link tem de ser: texto | https://…' : null,
+    onSubmit: async v => {
+      const links = String(v.links || '').split(NL).map(x => x.trim()).filter(Boolean).map(x => { const i = x.lastIndexOf('|'); return { label: x.slice(0, i).trim(), url: x.slice(i + 1).trim() }; });
+      const { error: e2 } = await sb.from('link_pages').update({ title: v.title.trim(), subtitle: v.subtitle || null, links, enabled: !!v.enabled, include_tours: l.venue_series_id ? false : !!v.include_tours, updated_at: new Date().toISOString() }).eq('id', l.id);
+      if(e2) throw e2;
+    },
+    okMsg: 'Página de links guardada.',
+  });
+}
 function tkSetupForm(p){
   openForm({
     title: `Bilhetes, lotação e divisão · ${p.name}`, submitLabel: 'Guardar',
-    values: { ticket_capacity: p.ticket_capacity ?? '', ticket_vat_rate: p.ticket_vat_rate ?? 6, types: (p.ticket_types || []).map(x => `${x.name} | ${x.price ?? 0}`).join(NL), ticket_share_pct: p.ticket_share_pct ?? 100, ticket_share_party: p.ticket_share_party || '', ticket_fees_by: tkFeesBy(p), ticket_share_base: tkBase(p) },
+    values: { ticket_capacity: p.ticket_capacity ?? '', ticket_vat_rate: p.ticket_vat_rate ?? 6, types: (p.ticket_types || []).map(x => `${x.name} | ${x.price ?? 0}`).join(NL), ticket_share_pct: p.ticket_share_pct ?? 100, ticket_share_party: p.ticket_share_party || '', ticket_fees_by: tkFeesBy(p), ticket_share_base: tkBase(p), ticket_url: p.ticket_url || '', public_listed: p.public_listed !== false },
     fields: [
       { name: 'ticket_capacity', label: 'Lotação da sala', type: 'number', step: '1', half: true },
       { name: 'ticket_vat_rate', label: 'IVA dos bilhetes', type: 'select', options: [[6, '6% (espetáculos)'], [13, '13%'], [23, '23%'], [0, 'Isento']], half: true },
@@ -10725,14 +10773,18 @@ function tkSetupForm(p){
       { name: 'ticket_share_party', label: 'O resto fica para', half: true, placeholder: tkParty({ ...p, ticket_share_party: '' }), showIf: v => num(v.ticket_share_pct) < 100 },
       { name: 'ticket_share_base', label: 'A percentagem da Are&Be aplica-se a', type: 'select', options: [['liquido', 'Receita sem IVA'], ['bruto', 'Total das vendas com IVA (o IVA sai da parte do cliente)']], showIf: v => num(v.ticket_share_pct) < 100 },
       { name: 'ticket_fees_by', label: 'Comissões das bilheteiras (BOL, Ticketline…)', type: 'select', options: TK_FEES_BY, showIf: v => num(v.ticket_share_pct) < 100 },
+      { name: 'ticket_url', label: 'Link de compra dos bilhetes (BOL…)', placeholder: 'https://…', hint: 'Com link, a data aparece sozinha nas páginas de bilhetes (/bilhetes e, nas datas do Auditório, /auditorio/bilhetes).' },
+      { name: 'public_listed', label: 'Mostrar esta data nas páginas de bilhetes', type: 'checkbox' },
+      { name: 'poster', label: p.poster_url ? 'Substituir o cartaz' : 'Cartaz (imagem, opcional)', type: 'file', hint: p.poster_url ? 'Já tem cartaz. Escolham outra imagem só se o quiserem trocar.' : 'Aparece ao lado da data na página de bilhetes.' },
     ],
     calc: v => { if(!(num(v.ticket_share_pct) < 100)) return 'A bilheteira é toda da Are&amp;Be.'; const q = { ...p, ticket_share_pct: v.ticket_share_pct, ticket_fees_by: v.ticket_fees_by, ticket_share_base: v.ticket_share_base, ticket_vat_rate: v.ticket_vat_rate }, gx = Math.round(1000 * (1 + num(v.ticket_vat_rate) / 100) * 100) / 100, cp = tkClientPart(q, 1000, 50, gx), who = esc(String(v.ticket_share_party || '').trim() || tkParty({ ...p, ticket_share_party: '' }));
       return `Divisão: <b>${tkPct(Math.max(0, num(v.ticket_share_pct)))} Are&amp;Be</b> · ${tkPct(Math.max(0, 100 - num(v.ticket_share_pct)))} ${who}<br><span class="faint">Exemplo: 1.000 € sem IVA${v.ticket_share_base === 'bruto' ? ` (${eur(gx)} com IVA)` : ''} com 50 € de comissões → Are&amp;Be ${eur(950 - cp)} · ${who} ${eur(cp)}</span>`; },
-    validate: v => v.ticket_share_pct !== '' && v.ticket_share_pct != null && (num(v.ticket_share_pct) < 0 || num(v.ticket_share_pct) > 100) ? 'A percentagem tem de estar entre 0 e 100.' : null,
+    validate: v => v.ticket_share_pct !== '' && v.ticket_share_pct != null && (num(v.ticket_share_pct) < 0 || num(v.ticket_share_pct) > 100) ? 'A percentagem tem de estar entre 0 e 100.' : v.ticket_url && !/^https?:\/\/\S+$/i.test(String(v.ticket_url).trim()) ? 'O link de compra tem de começar por https://' : null,
     onSubmit: async v => {
       const types = String(v.types || '').split(NL).map(l => l.trim()).filter(Boolean).map(l => { const [n, pr] = l.split('|').map(x => (x || '').trim()); return { name: n, price: num(String(pr || '0').replace(',', '.').replace(/[€\s]/g, '')) }; }).filter(x => x.name);
       const sh = v.ticket_share_pct === '' || v.ticket_share_pct == null ? null : Math.min(100, Math.max(0, num(v.ticket_share_pct)));
-      await save('projects', { ticket_capacity: v.ticket_capacity === '' || v.ticket_capacity == null ? null : Math.round(num(v.ticket_capacity)), ticket_vat_rate: num(v.ticket_vat_rate), ticket_types: types, ticket_share_pct: sh === 100 ? null : sh, ticket_share_party: sh != null && sh < 100 ? (String(v.ticket_share_party || '').trim() || null) : null, ticket_fees_by: sh != null && sh < 100 && v.ticket_fees_by !== 'partilhado' ? v.ticket_fees_by : null, ticket_share_base: sh != null && sh < 100 && v.ticket_share_base === 'bruto' ? 'bruto' : null }, p.id);
+      await save('projects', { ticket_capacity: v.ticket_capacity === '' || v.ticket_capacity == null ? null : Math.round(num(v.ticket_capacity)), ticket_vat_rate: num(v.ticket_vat_rate), ticket_types: types, ticket_share_pct: sh === 100 ? null : sh, ticket_share_party: sh != null && sh < 100 ? (String(v.ticket_share_party || '').trim() || null) : null, ticket_fees_by: sh != null && sh < 100 && v.ticket_fees_by !== 'partilhado' ? v.ticket_fees_by : null, ticket_share_base: sh != null && sh < 100 && v.ticket_share_base === 'bruto' ? 'bruto' : null, ticket_url: String(v.ticket_url || '').trim() || null, public_listed: !!v.public_listed }, p.id);
+      await lpPoster('projects', p.id);
     },
     okMsg: 'Bilhetes, lotação e divisão da bilheteira guardados.',
   });
@@ -12927,9 +12979,11 @@ function tourShowForm(tourId, s){
       { name:'ticket_price', label:'Preço do bilhete (€)', type:'number', half:true },
       { name:'capacity', label:'Lotação', type:'number', step:'1', half:true },
       { name:'own_ticketing', label:'Bilheteira gerida pela Are&Be (BOL): conta comissão e IVA dos bilhetes', type:'checkbox' },
+      { name:'ticket_url', label:'Link de compra dos bilhetes', placeholder:'https://…', hint:'Com link, a data aparece sozinha na página de bilhetes da Are&Be (/bilhetes).' },
+      { name:'poster', label: s?.poster_url ? 'Substituir o cartaz' : 'Cartaz (imagem, opcional)', type:'file' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
-    onSubmit: async v => { await save('tour_shows', { ...v, name: (v.name || '').trim() || null, ticket_price: v.ticket_price ?? null, capacity: v.capacity == null ? null : Math.round(v.capacity), own_ticketing: !!v.own_ticketing, tour_id: s?.tour_id || tourId }, s?.id); },
+    onSubmit: async v => { delete v.poster; const r = await save('tour_shows', { ...v, ticket_url: String(v.ticket_url || '').trim() || null, name: (v.name || '').trim() || null, ticket_price: v.ticket_price ?? null, capacity: v.capacity == null ? null : Math.round(v.capacity), own_ticketing: !!v.own_ticketing, tour_id: s?.tour_id || tourId }, s?.id); await lpPoster('tour_shows', r?.id || s?.id); },
     onDelete: s ? async () => { await remove('tour_shows', s.id); } : null,
     deleteConfirm: s ? 'As faturas e movimentos desta data ficam, mas sem data associada. Carrega de novo para confirmar.' : null,
     okMsg: s ? 'Data guardada.' : 'Data adicionada.',
@@ -13563,6 +13617,7 @@ const ACTIONS = {
   'ci-marcos': d => act(() => ciMarcos(d.id), 'Marcos criados. Dá uma data a cada um.'),
   'bil-setup': d => { const p = project(d.id); if(p) tkSetupForm(p); },
   'vs-new': d => { const v = vsById(d.id); if(v) vsNewDate(v); },
+  'lp-edit': d => lpEdit(d.slug || 'areandbe'),
   'vs-req-approve': d => { const p = project(d.id); if(p) act(() => vsRequestApproval(p), 'Passou a “Por aprovar”. Envia o email ao cliente.'); },
   'vs-req-mail': d => { const p = project(d.id); if(p) vsApprovalMail(p); },
   'vs-req-reject': d => { const p = project(d.id); if(p && confirm(`Recusar “${p.name}”? Fica como Cancelado.`)) act(() => save('projects', { status: 'cancelado', approval_decision: p.status === 'por_aprovar' ? 'recusado' : p.approval_decision }, p.id), 'Pedido recusado.'); },

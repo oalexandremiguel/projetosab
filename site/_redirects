@@ -27,4 +27,7 @@ http://contacto.areandbe.pt/*            https://contacto.areandbe.pt/:splat  30
 /go/*  https://frnpnrfmcifsicvggkoz.supabase.co/functions/v1/go/:splat  200
 
 # Landing do Auditório Bombeiros Pinhal Novo (empresas: pedir reunião). Artistas pedem datas em /espaco.html?s=auditorio-bombeiros
+# Páginas de links (bilhetes) para as redes sociais
+/auditorio/bilhetes  /bilhetes.html?p=auditorio-bombeiros  200
+/bilhetes  /bilhetes.html  200
 /auditorio  /auditorio-bombeiros.html  200
