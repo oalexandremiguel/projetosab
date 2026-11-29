@@ -1,7 +1,8 @@
 // Are&Be · Plataforma interna — email automático de confirmação aos pedidos da landing do Auditório Bombeiros Pinhal Novo
 // Chamado apenas pelo servidor (zm_call, a partir de submit_venue_lead / venue_request), com a chave interna de app_secrets ('mail_draft_key').
 // Envia pelo Brevo (segredo BREVO_API_KEY) com remetente e resposta para o Alexandre Miguel, e junta a assinatura dele (profiles.mail_signature).
-// POST { key, kind: 'reuniao' | 'data', to, name, company?, event_type?, room?, when?, artist?, title?, date?, agenda? }
+// POST { key, kind: 'reuniao' | 'data' | 'decisao' | 'avaliacao', to, name, company?, event_type?, room?, when?, artist?, title?, date?, agenda?, decision?, link? }
+// decisao: o espaço aprovou/recusou o pedido de data (para o artista) · avaliacao: lembrete ao espaço no dia seguinte ao espetáculo
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -24,7 +25,20 @@ Deno.serve(async (req) => {
     const P = (t: string) => `<p style="margin:0 0 12px">${t}</p>`;
     const rows = (L: [string, unknown][]) => L.filter(([, v]) => v).map(([l, v]) => `${esc(l)}: <b>${esc(v)}</b>`).join("<br>");
     let subject = "", body = "";
-    if (b.kind === "data") {
+    if (b.kind === "decisao") {
+      const ok = b.decision === "aprovado", quando = b.date ? longDate(String(b.date)) : "";
+      const nome = esc([b.artist, b.title].filter(Boolean).join(" · ") || "o seu espetáculo");
+      subject = ok ? "O seu espetáculo foi aprovado · Auditório Bombeiros Pinhal Novo" : "O seu pedido de data · Auditório Bombeiros Pinhal Novo";
+      body = P(`Olá ${first(b.name)},`) + (ok
+        ? P(`Boas notícias: <b>${nome}</b>${quando ? ` a <b>${esc(quando)}</b>` : ""}${b.room ? ` no ${esc(b.room)}` : ""} foi aprovado pelo Auditório Bombeiros Pinhal Novo.`) + P("Vamos entrar em contacto nos próximos dias para tratar da marcação, da bilheteira e da divulgação.")
+        : P(`Obrigado pelo pedido para <b>${nome}</b>${quando ? ` a ${esc(quando)}` : ""}. Desta vez não nos é possível receber o espetáculo nesta data.`) + P("Se tiver outra data em mente, responda a este email e vemos as alternativas consigo."))
+        + P("Até breve,");
+    } else if (b.kind === "avaliacao") {
+      const quando = b.date ? longDate(String(b.date)) : "";
+      subject = `Como correu? · ${String(b.title || "Espetáculo").slice(0, 80)}`;
+      body = P(`Olá ${first(b.name)},`) + P(`Obrigado por receberem <b>${esc(b.title || "o espetáculo")}</b>${quando ? ` (${esc(quando)})` : ""}. Gostávamos muito de saber como correu do vosso lado: horários, estado da sala, público e comunicação.`)
+        + (b.link ? P(`São 2 minutos: <a href="${esc(b.link)}" style="color:#00285A;font-weight:bold">deixar a avaliação</a>.`) : "") + P("Obrigado,");
+    } else if (b.kind === "data") {
       subject = "Recebemos o seu pedido de data · Auditório Bombeiros Pinhal Novo";
       const det = rows([["Artista / banda", b.artist], ["Espetáculo", b.title], ["Sala", b.room], ["Data pretendida", b.date ? longDate(String(b.date)) : ""]]);
       body = P(`Olá ${first(b.name)},`) + P("Recebemos o seu pedido de data no Auditório Bombeiros Pinhal Novo. Vamos analisá-lo e entramos em contacto em até 2 dias úteis com a disponibilidade e as condições.")

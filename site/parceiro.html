@@ -173,15 +173,18 @@ function render(v){
   const loose = D.filter(d => !(v.rooms || []).some(r => r.key === d.room)); if(loose.length) rooms.push({ name: 'Sala por definir', ds: loose });
   const roomName = d => { const r = (v.rooms || []).find(x => x.key === d.room); if(!r) return ''; const f = (r.formats || []).find(x => x.key === d.format); return r.name + (f && (r.formats || []).length > 1 ? ' · ' + f.name : ''); };
   const D1 = D.filter(done), part = sum(D1, 'qty'), toCli = sum(D, 'to_client'), res = sum(D, 'reserve');
+  const MV = v.reserve_moves || [], usado = sum(MV, 'amount'), livreRes = r2(res - usado);
   app.innerHTML = `<div class="eyebrow">Resumo · Are&amp;Be</div><h1>${esc(v.name)}</h1>
     <p class="lead" style="margin-bottom:22px">${esc(v.client || '')}${v.client ? '<br>' : ''}<span style="font-size:15px;color:var(--muted)">${D.length} data${D.length === 1 ? '' : 's'} · ${D1.length} realizada${D1.length === 1 ? '' : 's'}</span></p>
     <div class="kp">
       <div class="hl"><span>Para vocês</span><strong>${eur(toCli)}</strong><small>depois do IVA, comissões, parte da Are&amp;Be e custos a vosso cargo</small></div>
-      <div><span>Fundo de reserva · ${pctf(v.reserve_pct)}</span><strong>${eur(res)}</strong><small>para alterações e aquisição de material · livre ${eur(r2(toCli - res))}</small></div>
+      <div><span>Fundo de reserva · ${pctf(v.reserve_pct)}</span><strong>${eur(livreRes)}</strong><small>disponível · acumulado ${eur(res)}${usado ? ` · gasto ${eur(usado)}` : ''} · para alterações e material</small></div>
       <div><span>Participantes</span><strong>${intf(part)}</strong><small>nas datas realizadas · ${eur(sum(D, 'gross'))} vendidos com IVA</small></div></div>
     ${A.length ? `<div class="card" style="border-color:var(--accent-line)"><h2>À espera da vossa aprovação</h2><p class="sub">Espetáculos propostos pela Are&amp;Be. Toquem para ver os detalhes e aprovar ou recusar.</p><div class="tw"><table class="st"><tbody>
       ${A.map(d => `<tr><td>${esc(fmtD(d.date))}</td><td>${d.approval ? `<a href="aprovar.html?t=${encodeURIComponent(d.approval)}" style="color:var(--accent)"><b>${esc(d.name)}</b></a>` : esc(d.name)}<div style="color:var(--muted);font-size:12px">${esc(roomName(d))}</div></td><td class="r">${d.approval ? `<a href="aprovar.html?t=${encodeURIComponent(d.approval)}" style="color:var(--accent)">Ver e aprovar →</a>` : ''}</td></tr>`).join('')}
       </tbody></table></div></div>` : ''}
+    ${MV.length ? `<div class="card"><h2>Fundo de reserva · gastos</h2><div class="tw"><table class="st"><tbody>${MV.map(m => `<tr><td>${esc(fmtD(m.date))}</td><td>${esc(m.description)}</td><td class="r">${eur(m.amount)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total gasto</td><td></td><td class="r">${eur(usado)}</td></tr></tfoot></table></div></div>` : ''}
     <div class="card"><h2>Por sala</h2><div class="tw"><table><thead><tr><th>Sala</th><th class="r">Realizadas</th><th class="r">Por realizar</th><th class="r">Participantes</th></tr></thead><tbody>
       ${rooms.map(r => { const dn = r.ds.filter(done); return `<tr><td>${esc(r.name)}</td><td class="r">${dn.length}</td><td class="r">${r.ds.length - dn.length}</td><td class="r">${intf(sum(dn, 'qty'))}</td></tr>`; }).join('')}
       </tbody><tfoot><tr><td>Total</td><td class="r">${D1.length}</td><td class="r">${D.length - D1.length}</td><td class="r">${intf(part)}</td></tr></tfoot></table></div></div>

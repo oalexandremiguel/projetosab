@@ -6,14 +6,14 @@
 <title>Auditório Bombeiros Pinhal Novo · Salas para eventos de empresa</title>
 <meta name="description" content="Auditório com 124 lugares e Salão Nobre até 600 pessoas em Pinhal Novo, para conferências, formações, jantares de Natal, galas e lançamentos. Som, luz, vídeo e produção num só contacto. Marque uma reunião.">
 <meta name="robots" content="index, follow">
-<link rel="canonical" href="https://projetosab.areandbe.pt/auditorio">
+<link rel="canonical" href="https://auditoriobombeiros.areandbe.pt/eventos">
 <meta name="theme-color" content="#00285A">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="pt_PT">
 <meta property="og:site_name" content="Auditório Bombeiros Pinhal Novo">
 <meta property="og:title" content="O próximo evento da sua empresa começa aqui · Auditório Bombeiros Pinhal Novo">
 <meta property="og:description" content="Duas salas para conferências, formações, jantares de Natal, galas e lançamentos, com toda a produção técnica num só contacto.">
-<meta property="og:url" content="https://projetosab.areandbe.pt/auditorio">
+<meta property="og:url" content="https://auditoriobombeiros.areandbe.pt/eventos">
 <meta property="og:image" content="https://projetosab.areandbe.pt/img/auditorio/og-salao-nobre.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -340,6 +340,7 @@ footer{padding:0}
   <div class="faixa-final" aria-hidden="true"></div>
 </footer>
 
+<script src="/js/medicao.js" data-pixels="1606648907331914,2162606874638534" data-tema="auditorio" defer></script>
 <script src="/config.js"></script>
 <script>
 // Contactos públicos do Auditório (ficam escondidos enquanto estiverem vazios)
@@ -407,10 +408,12 @@ const CONTACTO = { email: 'hello@areandbe.pt', telefone: '+351 913 332 607' };
         area.innerHTML = `<div class="sucesso" role="status" tabindex="-1"><h3>Obrigado, ${primeiro}!</h3>
           <p>Recebemos o seu pedido de data. Vamos analisá-lo e entramos em contacto em até 2 dias úteis com a disponibilidade e as condições.</p>
           <p class="alt">Enviámos uma confirmação para ${esc(val('email'))}.</p></div>`;
+        if(window.abTrack) abTrack('Lead', { content_name: 'Pedido de data (artista)' });
       } else {
         const p = { utm: Object.keys(utm).length ? utm : null };
         ['name', 'company', 'role', 'email', 'phone', 'event_type', 'room', 'people', 'when', 'check_date', 'meeting', 'message', 'consent', 'website'].forEach(n => p[n] = val(n));
         await rpc('submit_venue_lead', { p });
+        if(window.abTrack) abTrack('Lead', { content_name: 'Pedido de reunião (empresa)' });
         const agenda = `/reuniao?nome=${encodeURIComponent(p.name)}&email=${encodeURIComponent(p.email)}&empresa=${encodeURIComponent(p.company)}&origem=auditorio&campanha=${encodeURIComponent('Landing Auditório Bombeiros')}`;
         area.innerHTML = `<div class="sucesso" role="status" tabindex="-1"><h3>Obrigado, ${primeiro}!</h3>
           <p>Recebemos o seu pedido. Entramos em contacto em até 2 dias úteis para marcar a reunião${p.check_date && p.when ? ' e dizer-lhe se a data está livre' : ''}.</p>

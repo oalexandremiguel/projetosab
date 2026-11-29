@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /upload.html
+Disallow: /parceiro.html
+Disallow: /aprovar.html
+Allow: /
+
+Sitemap: https://auditoriobombeiros.areandbe.pt/sitemap.xml

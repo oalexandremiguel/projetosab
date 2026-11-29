@@ -1330,6 +1330,8 @@ async function loadAll(){
   try{ const r = await fetchAll(() => sb.from('project_ticket_sales').select('*').order('sale_date').order('id')); if(!r.error) state.project_ticket_sales = r.data || []; }catch(e){}
   state.venue_series = state.venue_series || [];
   try{ const r = await sb.from('venue_series').select('*').is('deleted_at', null).order('created_at'); if(!r.error) state.venue_series = r.data || []; }catch(e){}
+  state.venue_reserve_moves = [];
+  if(isAdmin()) try{ const r = await sb.from('venue_reserve_moves').select('*').is('deleted_at', null).order('move_date', { ascending: false }); if(!r.error) state.venue_reserve_moves = r.data || []; }catch(e){}
   state.client_link_views = [];
   if(isAdmin()) try{ const r = await sb.from('client_link_views').select('id,kind,venue_series_id,project_id,viewed_at,device,suspect').eq('suspect', false).order('viewed_at', { ascending: false }).limit(500); if(!r.error) state.client_link_views = r.data || []; }catch(e){}
   DATA_REV++;
@@ -1601,7 +1603,7 @@ function render(){
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id), imprensa:viewImprensa, recrutamento:viewRecrutamento, concursos:viewConcursos,
                   marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), sala:()=>viewSala(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:()=>viewDocumentacao(id) };
   let fn = views[page] || viewHoje;
-  if(!isAdmin() && ['comercial','financeiro','tour','sala','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
+  if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
   const kbKey = location.hash, kbPos = [...document.querySelectorAll('#view .kanban')].map(k => k.scrollLeft);
   document.getElementById('view').innerHTML = fn();
   kanbanJumps(kbKey === render.lastKey ? kbPos : []); render.lastKey = kbKey;
@@ -1644,11 +1646,11 @@ function shell(){
         <a href="#/concursos" data-p="concursos">${icon('flag')}<span class="lbl">Concursos públicos</span></a>
         <a href="#/marketing" data-p="marketing">${icon('star')}<span class="lbl">Marketing</span></a>
         <a href="#/documentacao" data-p="documentacao">${icon('book')}<span class="lbl">Documentação</span></a>
+        ${vsList().map(v => `<a href="#/sala/${v.id}" data-p="sala-${v.id}">${icon('building')}<span class="lbl">${esc(v.name)}</span></a>`).join('')}
         ${admin?`<div class="sep"></div>
         <a href="#/comercial" data-p="comercial">${icon('board')}<span class="lbl">Painel comercial</span></a>
         <a href="#/financeiro" data-p="financeiro">${icon('chart')}<span class="lbl">Financeiro</span></a>
         <a href="#/tour" data-p="tour">${icon('ticket')}<span class="lbl">${state.tours.length === 1 ? esc(state.tours[0].name) : state.tours.length ? 'Tours' : 'Tour Vistoria'}</span></a>
-        ${vsList().map(v => `<a href="#/sala/${v.id}" data-p="sala-${v.id}">${icon('building')}<span class="lbl">${esc(v.name)}</span></a>`).join('')}
         <a href="#/pagamentos" data-p="pagamentos">${icon('out')}<span class="lbl">Pagamentos</span><span class="count" data-c="pagamentos"></span></a>
         <a href="#/recebimentos" data-p="recebimentos">${icon('inn')}<span class="lbl">Recebimentos</span><span class="count" data-c="recebimentos"></span></a>
         <a href="#/fornecedores" data-p="fornecedores">${icon('truck')}<span class="lbl">Fornecedores</span></a>`:''}
@@ -1664,7 +1666,7 @@ function shell(){
 function updateNav(page){
   const map = { projeto:'projetos', cliente:'clientes', newsletter:'newsletters', envio:'envios', oportunidade:'crm' };
   const ek = page === 'envio' && ocById(route().id)?.kind;
-  const vsNav = page === 'sala' ? (vsById(route().id) || vsList()[0]) : page === 'projeto' && isAdmin() ? vsOf(project(route().id)) : null;
+  const vsNav = page === 'sala' ? (vsById(route().id) || vsList()[0]) : page === 'projeto' ? vsOf(project(route().id)) : null;
   const p = vsNav ? 'sala-' + vsNav.id : ek === 'imprensa' || ek === 'recrutamento' ? ek : (map[page] || page);
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
   const c = {
@@ -2086,7 +2088,7 @@ function viewProjetos(){
   <div class="top"><div><h1>Projetos</h1><div class="sub">Os negócios ganhos, em produção.</div></div><span class="sp"></span>${dupBtn('projetos')}
     ${admin?`<button class="btn" data-act="export-projects">${icon('download')}Exportar</button>`:''}
     <button class="btn primary" data-act="new-project">${icon('plus')}Novo projeto</button></div>
-  ${inVenue.length && admin ? `<div class="note" style="margin-bottom:12px">${icon('building')}${[...new Set(inVenue.map(p => p.venue_series_id))].map(id => { const v = vsById(id), n = inVenue.filter(p => p.venue_series_id === id).length; return `<a class="u" href="#/sala/${id}">${esc(v.name)}</a>: ${n} data${n === 1 ? '' : 's'}`; }).join(' · ')} (estão no separador próprio)</div>` : ''}
+  ${inVenue.length ? `<div class="note" style="margin-bottom:12px">${icon('building')}${[...new Set(inVenue.map(p => p.venue_series_id))].map(id => { const v = vsById(id), n = inVenue.filter(p => p.venue_series_id === id).length; return `<a class="u" href="#/sala/${id}">${esc(v.name)}</a>: ${n} data${n === 1 ? '' : 's'}`; }).join(' · ')} (estão no separador próprio)</div>` : ''}
   <div class="bar">
     ${seg('projWho', [['meus',`Os meus · ${nMine}`],['todos',`Todos · ${state.projects.length}`]])}
     ${seg('projFilter', filters)}
@@ -2238,7 +2240,7 @@ function viewProjeto(id){
 
   const vsP = vsOf(p);
   return `
-  ${vsP && admin ? `<a class="crumb" href="#/sala/${vsP.id}">${icon('back')}${esc(vsP.name)}</a>` : `<a class="crumb" href="#/projetos">${icon('back')}Projetos</a>`}
+  ${vsP ? `<a class="crumb" href="#/sala/${vsP.id}">${icon('back')}${esc(vsP.name)}</a>` : `<a class="crumb" href="#/projetos">${icon('back')}Projetos</a>`}
   <div class="top"><div><h1>${esc(p.name)}</h1><div class="sub">${clientLabel}${p.business_line?` · ${esc(p.business_line)}`:''} · <span class="chip ${isCampaign(p) || isTicketed(p) ? 'info' : ''}">${ptLabel(p)}</span></div></div><span class="sp"></span>
     <select class="pstatus" data-act="proj-status" data-id="${p.id}" aria-label="Estado do projeto">${PROJECT_STATUS.map(([v,l])=>`<option value="${v}" ${p.status===v?'selected':''}>${l}</option>`).join('')}</select>
     <button class="btn" data-act="edit-project" data-id="${p.id}">${icon('edit')}Editar</button>
@@ -10508,59 +10510,106 @@ function vsProjLine(p){
   return `<div class="note" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">${icon('building')}<span><b><a class="u" href="#/sala/${v.id}">${esc(v.name)}</a></b> · ${esc(vsRoomTxt(v, p))}${fg.resPct && fg.t.share < 100 ? ` · Reserva do parceiro (${tkPct(fg.resPct)} do que lhe fica): <b>${eur(fg.reserve)}</b>` : ''}</span>${isAdmin() ? `<button class="btn sm ghost" style="margin-left:auto" data-act="vs-room" data-id="${p.id}">${icon('edit')}Sala e formato</button>` : ''}</div>`;
 }
 
+// v58: calendário de ocupação (3 meses) — confirmadas, por aprovar e em análise
+function vsCalendar(v){
+  const all = state.projects.filter(p => p.venue_series_id === v.id && p.event_date && p.status !== 'cancelado');
+  const byDay = {}; all.forEach(p => { (byDay[p.event_date] = byDay[p.event_date] || []).push(p); });
+  const col = s => s === 'em_analise' ? 'var(--faint)' : s === 'por_aprovar' ? '#FF9F43' : 'var(--accent)';
+  const t0 = new Date(todayISO() + 'T12:00:00'), months = [0, 1, 2].map(i => new Date(t0.getFullYear(), t0.getMonth() + i, 1, 12));
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const month = m => { const first = (m.getDay() + 6) % 7, days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(), cells = [];
+    for(let i = 0; i < first; i++) cells.push('<div></div>');
+    for(let d = 1; d <= days; d++){ const k = iso(new Date(m.getFullYear(), m.getMonth(), d, 12)), ev = byDay[k] || [], past = k < todayISO();
+      cells.push(`<div title="${esc(ev.map(p => `${p.name} · ${label(PROJECT_STATUS, p.status)}`).join('\n'))}" style="aspect-ratio:1;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;${ev.length ? `background:${col(ev[0].status)};color:${ev[0].status === 'em_analise' ? 'var(--text)' : '#08080a'};font-weight:800;cursor:pointer` : `border:1px solid var(--line);${past ? 'opacity:.4' : ''}`}" ${ev.length ? `onclick="location.hash='#/projeto/${ev[0].id}'"` : ''}>${d}${ev.length > 1 ? `<span style="font-size:9px">+${ev.length - 1}</span>` : ''}</div>`); }
+    return `<div><div style="font-weight:800;text-transform:capitalize;margin-bottom:6px">${esc(m.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' }))}</div>
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:10.5px;color:var(--faint);text-align:center;margin-bottom:4px">${['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map(x => `<div>${x}</div>`).join('')}</div>
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">${cells.join('')}</div></div>`; };
+  return `<div class="card" style="margin-bottom:16px"><h3>${icon('cal')}Ocupação</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px">${months.map(month).join('')}</div>
+    <div class="tsm" style="margin-top:10px;display:flex;gap:14px;flex-wrap:wrap"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--accent)"></i> Marcada</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#FF9F43"></i> Por aprovar</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--faint)"></i> Em análise</span><span>Toquem num dia para abrir a data.</span></div></div>`;
+}
+// v58: fundo de reserva do parceiro com os gastos registados
+function vsReserveCard(v, accrued){
+  const M = (state.venue_reserve_moves || []).filter(m => m.venue_series_id === v.id && !m.deleted_at).sort((a, b) => String(b.move_date).localeCompare(String(a.move_date)));
+  const used = vsR(sum(M, 'amount')), free = vsR(accrued - used), party = esc(v.client_name || 'parceiro');
+  return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('inn')}Fundo de reserva · ${tkPct(v.reserve_pct ?? 10)}<button class="btn sm ghost" style="margin-left:auto" data-act="vs-res-new" data-id="${v.id}">${icon('plus')}Registar gasto</button></h3>
+    <div class="kpis" style="margin-bottom:12px">
+      <div class="kpi"><span>Acumulado</span><strong>${eur(accrued)}</strong><small class="fk">${tkPct(v.reserve_pct ?? 10)} do que fica para ${party}</small></div>
+      <div class="kpi"><span>Gasto</span><strong>${eur(used)}</strong><small class="fk">${M.length} movimento${M.length === 1 ? '' : 's'}</small></div>
+      <div class="kpi hl"><span>Disponível</span><strong><span class="${free < 0 ? 'neg' : ''}">${eur(free)}</span></strong><small class="fk">para alterações e material</small></div></div>
+    ${M.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Em quê</th><th class="r">Valor</th><th></th></tr></thead><tbody>${M.map(m => `<tr><td>${esc(fmtShort(m.move_date))}</td><td>${esc(m.description)}${m.notes ? `<div class="tsm">${esc(m.notes)}</div>` : ''}</td><td class="r">${eur(m.amount)}</td><td class="r"><button class="btn sm ghost" data-act="vs-res-edit" data-id="${m.id}">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty">Ainda sem gastos registados.</div>'}
+    <div class="faint" style="font-size:12px;margin-top:8px">${party} vê estes movimentos no resumo dele.</div></div>`;
+}
+function vsReserveForm(v, m){
+  openForm({
+    title: m ? 'Gasto do fundo de reserva' : `Registar gasto · fundo de reserva`, submitLabel: m ? 'Guardar' : 'Registar',
+    values: m ? { ...m } : { move_date: todayISO(), description: '', amount: '', notes: '' },
+    fields: [
+      { name: 'move_date', label: 'Data', type: 'date', required: true, half: true },
+      { name: 'amount', label: 'Valor (€)', type: 'number', required: true, half: true },
+      { name: 'description', label: 'Em quê', required: true, placeholder: 'Ex.: cabos de microfone, pintura do palco' },
+      { name: 'notes', label: 'Notas', type: 'textarea' },
+      ...(m ? [{ name: 'remove', label: 'Anular este movimento', type: 'checkbox' }] : []),
+    ],
+    validate: x => !(num(x.amount) > 0) ? 'Indica um valor maior que zero.' : null,
+    onSubmit: async x => { await save('venue_reserve_moves', x.remove ? { deleted_at: new Date().toISOString() } : { venue_series_id: v.id, move_date: x.move_date, amount: num(x.amount), description: x.description.trim(), notes: x.notes || null }, m?.id); },
+    okMsg: 'Fundo de reserva atualizado.',
+  });
+}
 function viewSala(id){
-  const L = vsList(), v = (id && vsById(id)) || L[0];
-  if(!v) return `<div class="top"><div><h1>Espaços parceiros</h1><div class="sub">Salas com muitas datas de bilheteira, cada uma com o seu separador.</div></div><span class="sp"></span><button class="btn primary" data-act="vs-edit">${icon('plus')}Novo espaço</button></div><div class="card"><div class="empty">Ainda não há espaços parceiros.</div></div>`;
+  const L = vsList(), v = (id && vsById(id)) || L[0], adm = isAdmin();
+  if(!v) return `<div class="top"><div><h1>Espaços parceiros</h1><div class="sub">Salas com muitas datas de bilheteira, cada uma com o seu separador.</div></div><span class="sp"></span>${adm ? `<button class="btn primary" data-act="vs-edit">${icon('plus')}Novo espaço</button>` : ''}</div><div class="card"><div class="empty">Ainda não há espaços parceiros.</div></div>`;
   const D = vsDates(v), F = D.map(p => ({ p, ...vsFig(p) }));
   const tot = fn => vsR(F.reduce((s, x) => s + num(fn(x)), 0));
   const gross = tot(x => x.t.gross), net = tot(x => x.t.net), fees = tot(x => x.t.fees), qty = tot(x => x.t.qty);
   const arebe = tot(x => x.t.arebe), cp = tot(x => x.t.clientPart), toCli = tot(x => x.t.toClient), reserve = tot(x => x.reserve);
   const areCost = tot(x => x.c.areT), cliCost = tot(x => x.c.cliT), result = vsR(arebe - areCost), party = esc(v.client_name || 'Parceiro');
-  // custos por categoria (orçamentos das datas)
   const cat = {};
   F.forEach(x => x.c.bi.forEach(b => { const k = b.category || 'Sem categoria'; cat[k] = cat[k] || { are: 0, cli: 0, d: new Set() }; cat[k][b.charged_to === 'cliente' ? 'cli' : 'are'] += num(b.cost_total); if(b.description) cat[k].d.add(b.description); }));
   const cats = Object.entries(cat).sort((a, b) => (b[1].are + b[1].cli) - (a[1].are + a[1].cli));
-  // salas: datas realizadas e participantes (bilhetes vendidos + convites)
   const rooms = [...vsRooms(v).map(r => ({ name: r.name, ds: D.filter(p => p.venue_room === r.key) })), { name: 'Sala por definir', ds: D.filter(p => !vsRoom(v, p.venue_room)) }].filter((r, i, a) => i < a.length - 1 || r.ds.length)
     .map(r => { const done = r.ds.filter(vsDone); return { ...r, done: done.length, next: r.ds.length - done.length, part: done.reduce((s, p) => s + tkSum(p).qty, 0) }; });
   const doneAll = D.filter(vsDone), partAll = doneAll.reduce((s, p) => s + tkSum(p).qty, 0);
   const kpi = (lbl, val, small, hl) => `<div class="kpi${hl ? ' hl' : ''}"><span>${lbl}</span><strong>${val}</strong><small class="fk">${small}</small></div>`;
   const st = s => (PROJECT_STATUS.find(x => x[0] === s) || [s, s])[1];
-  return `<div class="top"><div><h1>${esc(v.name)}</h1><div class="sub">${v.client_id ? `<a class="u" href="#/cliente/${v.client_id}">${party}</a>` : party} · ${D.length} data${D.length === 1 ? '' : 's'} · Are&amp;Be fica com ${tkPct(v.default_share_pct ?? 20)} do total das vendas · reserva do parceiro ${tkPct(v.reserve_pct ?? 10)}</div></div><span class="sp"></span>
-      <button class="btn" data-act="vs-link" data-id="${v.id}">${icon('copy')}${v.share_enabled ? 'Copiar link do cliente' : 'Ativar link do cliente'}</button>
+  return `<div class="top"><div><h1>${esc(v.name)}</h1><div class="sub">${adm && v.client_id ? `<a class="u" href="#/cliente/${v.client_id}">${party}</a>` : party} · ${D.length} data${D.length === 1 ? '' : 's'}${adm ? ` · Are&amp;Be fica com ${tkPct(v.default_share_pct ?? 20)} do total das vendas · reserva do parceiro ${tkPct(v.reserve_pct ?? 10)}` : ''}</div></div><span class="sp"></span>
+    ${adm ? `<button class="btn" data-act="vs-link" data-id="${v.id}">${icon('copy')}${v.share_enabled ? 'Copiar link do cliente' : 'Ativar link do cliente'}</button>
       ${v.request_slug === 'auditorio-bombeiros' ? `<button class="btn" data-act="lp-edit" data-slug="auditorio-bombeiros">${icon('ticket')}Página de bilhetes</button>` : ''}
       <button class="btn" data-act="vs-edit" data-id="${v.id}">${icon('edit')}Definições</button>
-      <button class="btn primary" data-act="vs-new" data-id="${v.id}">${icon('plus')}Nova data</button></div>
-    ${v.share_enabled ? `<div class="note" style="margin-bottom:14px">${icon('eye')}O link do cliente está ativo: ${party} vê cada data e o resumo da parte dele (sem os custos nem o resultado da Are&amp;Be). <button class="link" data-act="vs-link-off" data-id="${v.id}">Desativar</button>
+      <button class="btn primary" data-act="vs-new" data-id="${v.id}">${icon('plus')}Nova data</button>` : ''}</div>
+    ${adm && v.share_enabled ? `<div class="note" style="margin-bottom:14px">${icon('eye')}O link do cliente está ativo: ${party} vê cada data e o resumo da parte dele (sem os custos nem o resultado da Are&amp;Be). <button class="link" data-act="vs-link-off" data-id="${v.id}">Desativar</button>
       <div class="tsm" style="margin-top:4px" title="Não conta a equipa com sessão iniciada, filtros automáticos nem recarregar a página em menos de 30 min">${icon('eye')}Resumo: ${clvTxt(v.view_count, v.last_viewed_at, v.last_view_device)}${(() => { const L = (state.client_link_views || []).filter(x => x.venue_series_id === v.id || D.some(p => p.id === x.project_id)).slice(0, 8);
         return L.length ? `<div style="margin-top:4px">Últimas entradas: ${L.map(x => `${esc(clvWhen(x.viewed_at))} · ${x.kind === 'resumo' ? 'resumo' : esc(project(x.project_id)?.name || 'data')}${x.device ? ' (' + esc(x.device) + ')' : ''}`).join(' · ')}</div>` : ''; })()}</div></div>` : ''}
-    <div class="kpis" style="margin-bottom:16px">
+    ${adm ? `<div class="kpis" style="margin-bottom:16px">
       ${kpi('Faturado no total · com IVA', eur(gross), `${eur(net)} sem IVA · ${qty.toLocaleString('pt-PT')} bilhetes`, true)}
       ${kpi(`Para ${party}`, eur(toCli), `parte ${eur(cp)}${cliCost ? ` − ${eur(cliCost)} de custos a cargo dele` : ''}${reserve ? ` · reserva ${eur(reserve)}` : ''}`)}
       ${kpi('Custos da Are&amp;Be', eur(areCost), `do orçamento das datas${fees ? ` · comissões BOL ${eur(fees)}` : ''}`)}
       ${kpi('Com quanto ficámos', `<span class="${result < 0 ? 'neg' : ''}">${eur(result)}</span>`, `parte da Are&amp;Be ${eur(arebe)} − custos ${eur(areCost)}`)}
-    </div>
+    </div>` : ''}
+    ${vsCalendar(v)}
     <div class="grid g2" style="margin-bottom:16px">
       <div class="card"><h3>${icon('building')}Salas</h3><div class="rows">
         ${rooms.map(r => `<div class="row"><div class="t"><b>${esc(r.name)}</b><div class="tsm">${r.done} realizado${r.done === 1 ? '' : 's'}${r.next ? ` · ${r.next} por realizar` : ''}</div></div><span class="money" style="min-width:120px;text-align:right">${r.part.toLocaleString('pt-PT')} participantes</span></div>`).join('')}
         <div class="row"><div class="t"><b>Total</b><div class="tsm">${doneAll.length} realizado${doneAll.length === 1 ? '' : 's'}${D.length - doneAll.length ? ` · ${D.length - doneAll.length} por realizar` : ''}</div></div><span class="money" style="min-width:120px;text-align:right"><b>${partAll.toLocaleString('pt-PT')} participantes</b></span></div>
       </div><div class="faint" style="font-size:12px;margin-top:8px">Participantes = bilhetes vendidos e convites das datas já realizadas.</div></div>
-      <div class="card"><h3>${icon('out')}Custos e em quê</h3>${cats.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Categoria</th><th class="r">Are&amp;Be</th><th class="r">${party}</th></tr></thead><tbody>
+      ${adm ? `<div class="card"><h3>${icon('out')}Custos e em quê</h3>${cats.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Categoria</th><th class="r">Are&amp;Be</th><th class="r">${party}</th></tr></thead><tbody>
         ${cats.map(([k, c]) => `<tr><td>${esc(k)}<div class="tsm">${esc([...c.d].slice(0, 4).join(' · '))}</div></td><td class="r">${c.are ? eur(c.are) : ''}</td><td class="r">${c.cli ? eur(c.cli) : ''}</td></tr>`).join('')}
         <tr><td><b>Total</b></td><td class="r"><b>${eur(areCost)}</b></td><td class="r"><b>${eur(cliCost)}</b></td></tr></tbody></table></div>` : '<div class="empty">Sem custos nos orçamentos das datas.</div>'}
-        <div class="faint" style="font-size:12px;margin-top:8px">Custos do orçamento de cada data. O IVA dos bilhetes e as comissões BOL saem da parte de ${party}.</div></div>
+        <div class="faint" style="font-size:12px;margin-top:8px">Custos do orçamento de cada data. O IVA dos bilhetes e as comissões BOL saem da parte de ${party}.</div></div>` : ''}
     </div>
-    ${(() => { const R = vsRequests(v); return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('flag')}Pedidos de data${R.length ? ` <span class="faint">${R.length}</span>` : ''}${v.request_slug ? `<span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm ghost" data-act="copy" data-text="${esc(vsRequestLink(v))}">${icon('copy')}Link da landing (pedidos)</button><a class="btn sm ghost" href="${esc(vsRequestLink(v))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a></span>` : ''}</h3>
+    ${adm ? vsReserveCard(v, reserve) : ''}
+    ${adm ? (() => { const R = vsRequests(v); return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('flag')}Pedidos de data${R.length ? ` <span class="faint">${R.length}</span>` : ''}${v.request_slug ? `<span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm ghost" data-act="copy" data-text="${esc(vsRequestLink(v))}">${icon('copy')}Link da landing (pedidos)</button><a class="btn sm ghost" href="${esc(vsRequestLink(v))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a></span>` : ''}</h3>
       ${R.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Pedido</th><th>Sala</th><th>Estado</th><th></th></tr></thead><tbody>${R.map(p => { const c = vsClash(p); return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '—'}${c.length ? ' <span class="chip danger" style="font-size:11px" title="Já há outra data marcada neste dia">conflito</span>' : ''}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a>${p.venue_request?.contact || p.venue_request?.email ? `<div class="tsm">${esc([p.venue_request.contact, p.venue_request.email].filter(Boolean).join(' · '))}</div>` : ''}</td><td class="tsm">${esc(vsRoomTxt(v, p))}</td><td><span class="chip ${PS_CHIP[p.status] || ''}">${esc(label(PROJECT_STATUS, p.status))}</span></td>
         <td class="r" style="white-space:nowrap">${p.status === 'em_analise' ? `<button class="btn sm primary" data-act="vs-req-approve" data-id="${p.id}">Pedir aprovação</button>` : `<button class="btn sm ghost" data-act="vs-req-mail" data-id="${p.id}">${icon('mail')}Email</button>`} <button class="btn sm ghost danger" data-act="vs-req-reject" data-id="${p.id}" title="Recusar">✕</button></td></tr>`; }).join('')}</tbody></table></div>`
-        : '<div class="empty">Sem pedidos por tratar. Os pedidos feitos no formulário público entram aqui “Em análise”.</div>'}</div>`; })()}
-    <div class="card"><h3>${icon('cal')}Datas</h3>${D.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Espetáculo</th><th>Sala</th><th class="r">Bilhetes</th><th class="r">Faturado c/ IVA</th><th class="r">Are&amp;Be</th><th class="r">${party}</th><th></th></tr></thead><tbody>
-      ${F.map(x => { const p = x.p, t = x.t; return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '<span class="faint">sem data</span>'}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a><div class="tsm">${esc(st(p.status))}${p.upload_enabled ? ` · ${+p.link_view_count ? `link aberto ${p.link_view_count}×` : 'link por abrir'}` : ''}</div></td><td class="tsm">${esc(vsRoomTxt(v, p))}</td>
-        <td class="r">${t.qty.toLocaleString('pt-PT')}${t.cap ? `<span class="faint"> / ${t.cap.toLocaleString('pt-PT')}</span>` : ''}</td><td class="r"><span class="money">${eur(t.gross)}</span></td>
+        : '<div class="empty">Sem pedidos por tratar. Os pedidos feitos no formulário público entram aqui “Em análise”.</div>'}</div>`; })() : ''}
+    <div class="card"><h3>${icon('cal')}Datas</h3>${D.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Espetáculo</th><th>Sala</th><th class="r">Bilhetes</th>${adm ? `<th class="r">Faturado c/ IVA</th><th class="r">Are&amp;Be</th><th class="r">${party}</th><th></th>` : ''}</tr></thead><tbody>
+      ${F.map(x => { const p = x.p, t = x.t; return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '<span class="faint">sem data</span>'}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a><div class="tsm">${esc(st(p.status))}${adm && p.upload_enabled ? ` · ${+p.link_view_count ? `link aberto ${p.link_view_count}×` : 'link por abrir'}` : ''}</div></td><td class="tsm">${esc(vsRoomTxt(v, p))}</td>
+        <td class="r">${t.qty.toLocaleString('pt-PT')}${t.cap ? `<span class="faint"> / ${t.cap.toLocaleString('pt-PT')}</span>` : ''}</td>${adm ? `<td class="r"><span class="money">${eur(t.gross)}</span></td>
         <td class="r"><span class="money ${x.arebeRes < 0 ? 'neg' : ''}">${eur(x.arebeRes)}</span><div class="tsm">parte ${eur(t.arebe)}</div></td><td class="r"><span class="money">${eur(t.toClient)}</span>${x.reserve ? `<div class="tsm">reserva ${eur(x.reserve)}</div>` : ''}</td>
-        <td class="r" style="white-space:nowrap"><button class="btn sm ghost" data-act="bil-new" data-id="${p.id}" title="Registar venda">${icon('plus')}Venda</button> <button class="btn sm ghost" data-act="vs-room" data-id="${p.id}" title="Sala e formato">${icon('edit')}</button></td></tr>`; }).join('')}
-      </tbody></table></div>` : '<div class="empty">Ainda sem datas. Criem a primeira em “Nova data”.</div>'}
-      <div class="faint" style="font-size:12px;margin-top:8px">Cada data é um projeto de bilheteira: abram-na para editar, registar vendas, orçamento, documentos e ver as simulações de sala. As vendas e os custos entram no Financeiro como nos outros projetos.</div></div>`;
+        <td class="r" style="white-space:nowrap"><button class="btn sm ghost" data-act="bil-new" data-id="${p.id}" title="Registar venda">${icon('plus')}Venda</button> <button class="btn sm ghost" data-act="vs-room" data-id="${p.id}" title="Sala e formato">${icon('edit')}</button></td>` : ''}</tr>`; }).join('')}
+      </tbody></table></div>` : `<div class="empty">Ainda sem datas.${adm ? ' Criem a primeira em “Nova data”.' : ''}</div>`}
+      <div class="faint" style="font-size:12px;margin-top:8px">Cada data é um projeto de bilheteira: abram-na para ver tudo o que lhe diz respeito.${adm ? ' As vendas e os custos entram no Financeiro como nos outros projetos.' : ''}</div></div>`;
 }
 function vsEditForm(v){
   const roomsTxt = vsRooms(v || { rooms: [] }).flatMap(r => (r.formats || []).map(f => `${r.name} | ${f.name} | ${f.capacity ?? ''}`)).join(NL);
@@ -13618,6 +13667,8 @@ const ACTIONS = {
   'bil-setup': d => { const p = project(d.id); if(p) tkSetupForm(p); },
   'vs-new': d => { const v = vsById(d.id); if(v) vsNewDate(v); },
   'lp-edit': d => lpEdit(d.slug || 'areandbe'),
+  'vs-res-new': d => { const v = vsById(d.id); if(v) vsReserveForm(v); },
+  'vs-res-edit': d => { const m = (state.venue_reserve_moves || []).find(x => x.id === d.id); const v = m && vsById(m.venue_series_id); if(v) vsReserveForm(v, m); },
   'vs-req-approve': d => { const p = project(d.id); if(p) act(() => vsRequestApproval(p), 'Passou a “Por aprovar”. Envia o email ao cliente.'); },
   'vs-req-mail': d => { const p = project(d.id); if(p) vsApprovalMail(p); },
   'vs-req-reject': d => { const p = project(d.id); if(p && confirm(`Recusar “${p.name}”? Fica como Cancelado.`)) act(() => save('projects', { status: 'cancelado', approval_decision: p.status === 'por_aprovar' ? 'recusado' : p.approval_decision }, p.id), 'Pedido recusado.'); },

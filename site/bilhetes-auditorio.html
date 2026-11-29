@@ -64,6 +64,7 @@ footer a{text-decoration:none}
 <div class="wrap" id="app"><div class="estado">A carregar…</div></div>
 <footer id="rod"></footer>
 <div class="faixa" aria-hidden="true"></div>
+<script src="js/medicao.js" data-pixels="1606648907331914,2162606874638534" data-tema="auditorio" defer></script>
 <script src="config.js"></script>
 <script>
 // Página de links tipo Linktree: as datas à venda vêm sozinhas da plataforma (projetos de bilheteira e datas da Tour com link de compra)
@@ -95,7 +96,8 @@ footer a{text-decoration:none}
       ${ev.length ? ev.map(card).join('') : '<div class="vazio">Novas datas em breve. Siga-nos para ser o primeiro a saber.</div>'}
       ${(p.links || []).length ? `<h2>Links</h2>${p.links.map((l, i) => `<a class="lk" href="${esc(safe(l.url))}" target="_blank" rel="noopener" data-t="l:${i}">${esc(l.label)}</a>`).join('')}` : ''}`;
     document.getElementById('rod').innerHTML = aud ? 'Gestão: <a href="https://areandbe.pt" target="_blank" rel="noopener">Are&amp;Be</a>' : '<a href="https://areandbe.pt" target="_blank" rel="noopener">areandbe.pt</a>';
-    app.addEventListener('click', e => { const a = e.target.closest('[data-t]'); if(a) click(a.dataset.t); });
+    app.addEventListener('click', e => { const a = e.target.closest('[data-t]'); if(!a) return; click(a.dataset.t);
+      if(/^[pt]:/.test(a.dataset.t) && window.abTrack) abTrack('InitiateCheckout', { content_name: (a.querySelector('.info b') || {}).textContent || '' }); });
   }
   fetch(API + 'link_page', { method: 'POST', headers: H, body: JSON.stringify({ p_slug: slug }) })
     .then(r => r.ok ? r.json() : null)
