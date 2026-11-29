@@ -245,20 +245,75 @@ function salesHtml(p){
     <p class="note2">Valores com IVA, tal como pagos pelo público. Atualizado sempre que a Are&amp;Be regista vendas. Dúvidas? Fala connosco.</p>`;
 }
 
+
+/* v54 · avaliação do espetáculo pelo espaço parceiro (aluguer de sala), dentro do link do cliente */
+const rpc = async (fn, args) => {
+  const r = await fetch((CFG.SUPABASE_URL || '').replace(/[/]$/, '') + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+  const j = await r.json().catch(() => null);
+  if(!r.ok) throw new Error((j && j.message) || 'Não foi possível contactar a Are&Be. Tenta novamente.');
+  return j;
+};
+const starsFb = name => `<div class="stars" role="radiogroup">${[5,4,3,2,1].map(n => `<input type="radio" id="${name}${n}" name="${name}" value="${n}"><label for="${name}${n}" title="${n} de 5" aria-label="${n} de 5">★</label>`).join('')}</div>`;
+function renderFeedback(root, p, fs){
+  if(!fs.open){ root.innerHTML = `<div class="card"><h2>Avaliação</h2><p class="empty">A avaliação abre no dia do espetáculo${fs.date ? ` (${esc(fmtL(fs.date))})` : ''}. Aí contamos com a vossa opinião sobre como correu.</p></div>`; return; }
+  root.innerHTML = `${fs.answers ? `<div class="card"><p class="empty" style="margin:0">Já recebemos ${fs.answers} avaliaç${fs.answers === 1 ? 'ão' : 'ões'} desta data. Obrigado! Se mais alguém da equipa quiser responder, pode fazê-lo abaixo.</p></div>` : ''}
+  <form id="vfb" novalidate>
+    <div class="q" data-q="overall"><span class="lbl">Como correu o espetáculo no vosso espaço?</span><div class="help">Avaliação geral, de 1 a 5.</div>${starsFb('overall')}</div>
+    <div class="q"><div class="mini">
+      <div><span class="lbl">Comunicação com a Are&amp;Be <span class="opt">opcional</span></span>${starsFb('comm')}</div>
+      <div><span class="lbl">Qualidade do espetáculo <span class="opt">opcional</span></span>${starsFb('qual')}</div>
+      <div><span class="lbl">Horários de montagem e desmontagem <span class="opt">opcional</span></span>${starsFb('schedule')}</div>
+      <div><span class="lbl">Estado em que a sala ficou <span class="opt">opcional</span></span>${starsFb('room')}</div>
+      <div><span class="lbl">Frente de sala e público <span class="opt">opcional</span></span>${starsFb('front')}</div>
+      <div><span class="lbl">Divulgação do espetáculo <span class="opt">opcional</span></span>${starsFb('promo')}</div>
+    </div></div>
+    <div class="q"><span class="lbl">Voltariam a receber este espetáculo? <span class="opt">opcional</span></span>
+      <div class="nps" style="grid-template-columns:repeat(3,1fr)">${['Sim', 'Talvez', 'Não'].map((x, i) => `<input type="radio" id="ag${i}" name="again" value="${x}"><label for="ag${i}">${x}</label>`).join('')}</div></div>
+    <div class="q"><span class="lbl">Recomendariam a Are&amp;Be a outro espaço? <span class="opt">opcional</span></span><div class="help">0 = de certeza que não · 10 = de certeza que sim</div>
+      <div class="nps">${Array.from({length:11},(_,n)=>`<input type="radio" id="vnps${n}" name="nps" value="${n}"><label for="vnps${n}">${n}</label>`).join('')}</div>
+      <div class="nps-ends"><span>Nada provável</span><span>Muito provável</span></div></div>
+    <div class="q"><label for="most">O que correu melhor?</label><textarea id="most" name="most"></textarea></div>
+    <div class="q"><label for="least">Houve algum problema na sala (danos, atrasos, limpeza, ruído…)?</label><textarea id="least" name="least"></textarea></div>
+    <div class="q"><label for="improve">O que devemos melhorar na próxima vez?</label><textarea id="improve" name="improve"></textarea></div>
+    <div class="q"><span class="lbl">Quem responde <span class="opt">opcional</span></span>
+      <div class="two" style="margin-top:8px"><input type="text" name="name" placeholder="Nome" autocomplete="name" aria-label="Nome"><input type="text" name="role" placeholder="Cargo na associação" aria-label="Cargo"></div>
+      <label class="chk"><input type="checkbox" name="testimonial"><span style="font-size:14px;color:var(--body)">Autorizo a Are&amp;Be a usar a opinião como testemunho.</span></label></div>
+    <button class="btn" type="submit">Enviar avaliação</button><p class="err" id="ferr" role="alert"></p>
+  </form>`;
+  const f = root.querySelector('#vfb');
+  const val = n => { const el = f.querySelector(`input[name="${n}"]:checked`); return el ? (isNaN(+el.value) ? el.value : +el.value) : null; };
+  f.addEventListener('change', () => { if(val('overall')) f.querySelector('[data-q=overall]').classList.remove('bad'); });
+  f.addEventListener('submit', async e => {
+    e.preventDefault(); const err = root.querySelector('#ferr'); err.textContent = '';
+    if(!val('overall')){ f.querySelector('[data-q=overall]').classList.add('bad'); err.textContent = 'Falta a avaliação geral (as estrelas no topo).'; return; }
+    const t = n => (f.elements[n].value || '').trim() || null, btn = f.querySelector('.btn'); btn.disabled = true; btn.textContent = 'A enviar…';
+    try{
+      await rpc('submit_venue_feedback', { p_token: token, p_overall: val('overall'), p_communication: val('comm'), p_quality: val('qual'), p_nps: val('nps'),
+        p_answers: { schedule: val('schedule'), room: val('room'), front: val('front'), promo: val('promo'), again: val('again') },
+        p_liked_most: t('most'), p_liked_least: t('least'), p_improve: t('improve'), p_name: t('name'), p_role: t('role'), p_testimonial: f.elements.testimonial.checked });
+      root.innerHTML = `<div class="state"><div class="big">★</div><h1>Obrigado!</h1><p>Recebemos a vossa avaliação. Vamos lê-la com atenção.</p></div>`;
+    }catch(ex){ btn.disabled = false; btn.textContent = 'Enviar avaliação'; err.textContent = ex.message; }
+  });
+}
 function renderTickets(p){
   document.querySelector('.wrap').classList.add('wide');
   document.title = `${p.project} · Bilheteira · Are&Be`;
   const T = p.tickets;
   app.innerHTML = `<div class="eyebrow">Bilheteira · Are&amp;Be</div><h1>${esc(p.project)}</h1>
     <p class="lead" style="margin-bottom:22px">${[T.event_date ? fmtL(T.event_date) : '', T.location || ''].filter(Boolean).map(esc).join(' · ')}${(T.types || []).length ? `${T.event_date || T.location ? '<br>' : ''}<span style="font-size:15px;color:var(--muted)">${T.types.map(x => `${esc(x.name)} ${x.price ? eur(x.price) : 'grátis'}`).join(' · ')}</span>` : ''}</p>
-    <div class="tabs" role="tablist"><button type="button" role="tab" class="on" data-s="v">Vendas</button><button type="button" role="tab" data-s="d">Enviar documentos</button></div>
-    <div id="pv">${salesHtml(p)}</div><div id="pd" hidden></div>`;
+    <div class="tabs" role="tablist"><button type="button" role="tab" class="on" data-s="v">Vendas</button><button type="button" role="tab" data-s="d">Enviar documentos</button><button type="button" role="tab" data-s="a" hidden>Avaliação</button></div>
+    <div id="pv">${salesHtml(p)}</div><div id="pd" hidden></div><div id="pa" hidden></div>`;
   renderUpload(p, document.getElementById('pd'), false);
   const tabs = app.querySelector('.tabs');
-  const pick = s => { tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s)); document.getElementById('pv').hidden = s !== 'v'; document.getElementById('pd').hidden = s !== 'd';
-    try{ history.replaceState(null, '', location.pathname + location.search + (s === 'd' ? '#documentos' : '')); }catch(e){} };
+  const pick = s => { tabs.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.s === s)); document.getElementById('pv').hidden = s !== 'v'; document.getElementById('pd').hidden = s !== 'd'; document.getElementById('pa').hidden = s !== 'a';
+    try{ history.replaceState(null, '', location.pathname + location.search + (s === 'd' ? '#documentos' : s === 'a' ? '#avaliacao' : '')); }catch(e){} };
   tabs.addEventListener('click', e => { const b = e.target.closest('button'); if(b) pick(b.dataset.s); });
   if(location.hash === '#documentos') pick('d');
+  // datas de espaços parceiros: separador de avaliação (abre no dia do espetáculo)
+  if(!window.__UPLOAD_MOCK) rpc('venue_feedback_status', { p_token: token }).then(fs => {
+    if(!fs) return; const b = tabs.querySelector('[data-s="a"]'); b.hidden = false; if(fs.open && !fs.answers) b.textContent = 'Avaliação ★';
+    renderFeedback(document.getElementById('pa'), p, fs); if(location.hash === '#avaliacao') pick('a');
+  }).catch(() => {});
 }
 
 function renderUpload(p, root, full){

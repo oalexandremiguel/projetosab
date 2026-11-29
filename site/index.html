@@ -945,8 +945,8 @@ const BRAND = `<div class="brand"><img src="${LOGO}" alt="Are&amp;Be"><small>Int
 
 /* ---------- constantes ---------- */
 const ALL = '__all__';
-const PROJECT_STATUS = [['preparacao','Em preparação'],['execucao','Em execução'],['concluido','Concluído'],['fechado','Arquivado'],['cancelado','Cancelado']];
-const PS_CHIP = {preparacao:'info',execucao:'warn',concluido:'ok',fechado:'',cancelado:'danger'};
+const PROJECT_STATUS = [['em_analise','Em análise'],['por_aprovar','Por aprovar'],['preparacao','Em preparação'],['execucao','Em execução'],['concluido','Concluído'],['fechado','Arquivado'],['cancelado','Cancelado']];
+const PS_CHIP = {em_analise:'',por_aprovar:'warn',preparacao:'info',execucao:'warn',concluido:'ok',fechado:'',cancelado:'danger'};
 const LINES = ['Audiovisual','Comunicação Digital','Agenciamento de Artistas','Outro'];
 const CLIENT_TYPES = ['Setor público','Privado','Agência de eventos','Agência de marketing de influência','Outro'];
 const BUDGET_CATS = ['Som','Luz','Streaming','Vídeo','Fotografia','Comunicação','Artista / Talento','Produção','Combustível e portagens','Viaturas e deslocações','Refeições','Alojamento','Outro'];
@@ -1707,7 +1707,7 @@ function taskCounter(t){
 function rowsOrEmpty(list, fn, emptyText){ return list.length ? `<div class="rows">${list.map(fn).join('')}</div>` : `<div class="empty">${emptyText}</div>`; }
 const seg = (k, opts) => `<div class="seg">${opts.map(([v,l]) => `<button data-act="ui" data-k="${k}" data-v="${esc(v)}" class="${state.ui[k]===v?'on':''}">${l}</button>`).join('')}</div>`;
 
-const PS_COLOR = { preparacao:'var(--info)', execucao:'var(--accent)', concluido:'var(--ok)', fechado:'var(--muted)' };
+const PS_COLOR = { em_analise:'var(--faint)', por_aprovar:'#FF9F43', preparacao:'var(--info)', execucao:'var(--accent)', concluido:'var(--ok)', fechado:'var(--muted)' };
 function projectStats(){
   const year = String(new Date().getFullYear()), month = todayISO().slice(0,7);
   const live = state.projects.filter(p => p.status !== 'cancelado');
@@ -2251,7 +2251,7 @@ function viewProjeto(id){
         ${rowsOrEmpty(tasks, t => taskRow(t,{project:false}), 'Sem tarefas. As tarefas criadas aqui aparecem também no separador Tarefas.')}
       </div>
       ${isCampaign(p) ? campaignCard(p) : planCard(p)}
-      ${isTicketed(p) ? ticketsCard(p) : ''}
+      ${vsRequestCard(p)}${isTicketed(p) ? ticketsCard(p) : ''}
       ${filesCard(p)}
       ${admin ? budgetCard(p, f) : ''}
     </div>
@@ -2301,7 +2301,7 @@ function viewProjeto(id){
         ${fb.map(r => `<div class="fb">
           <div style="display:flex;justify-content:space-between;gap:8px"><span>${stars(r.rating_overall)}</span><span class="faint" style="font-size:12px">${new Date(r.created_at).toLocaleDateString('pt-PT')}</span></div>
           ${r.respondent_name?`<div class="muted" style="font-size:13px">${esc(r.respondent_name)}${r.respondent_role?` · ${esc(r.respondent_role)}`:''}</div>`:''}
-          <div class="faint" style="font-size:12px;margin-top:4px">${[r.rating_communication?`Comunicação ${r.rating_communication}/5`:'', r.rating_quality?`Qualidade ${r.rating_quality}/5`:'', r.nps!=null?`Recomenda ${r.nps}/10`:''].filter(Boolean).join(' · ')}</div>
+          <div class="faint" style="font-size:12px;margin-top:4px">${[r.rating_communication?`Comunicação ${r.rating_communication}/5`:'', r.rating_quality?`Qualidade ${r.rating_quality}/5`:'', r.nps!=null?`${r.kind === 'sala' ? 'Voltar a receber' : 'Recomenda'} ${r.nps}/10`:''].filter(Boolean).join(' · ')}${r.kind === 'sala' ? `<div>${icon('building')}Avaliação do espaço · ${vsFbAnswers(r)}</div>` : ''}</div>
           ${r.liked_most?`<b>Gostou mais</b><p>${esc(r.liked_most)}</p>`:''}
           ${r.liked_least?`<b>Gostou menos</b><p>${esc(r.liked_least)}</p>`:''}
           ${r.improve?`<b>A melhorar</b><p>${esc(r.improve)}</p>`:''}
@@ -10448,7 +10448,7 @@ const vsR = n => Math.round(num(n) * 100) / 100;
 const vsList = () => (state.venue_series || []).filter(v => !v.deleted_at);
 const vsById = id => (state.venue_series || []).find(v => v.id === id) || null;
 const vsOf = p => p?.venue_series_id ? vsById(p.venue_series_id) : null;
-const vsDates = v => state.projects.filter(p => p.venue_series_id === v.id && p.status !== 'cancelado').sort((a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999') || String(a.name).localeCompare(String(b.name)));
+const vsDates = v => state.projects.filter(p => p.venue_series_id === v.id && p.status !== 'cancelado' && !VS_PENDING.includes(p.status)).sort((a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999') || String(a.name).localeCompare(String(b.name)));
 const vsRooms = v => Array.isArray(v?.rooms) ? v.rooms : [];
 const vsRoom = (v, k) => vsRooms(v).find(r => r.key === k) || null;
 const vsFormat = (v, rk, fk) => (vsRoom(v, rk)?.formats || []).find(f => f.key === fk) || null;
@@ -10548,6 +10548,10 @@ function viewSala(id){
         <tr><td><b>Total</b></td><td class="r"><b>${eur(areCost)}</b></td><td class="r"><b>${eur(cliCost)}</b></td></tr></tbody></table></div>` : '<div class="empty">Sem custos nos orçamentos das datas.</div>'}
         <div class="faint" style="font-size:12px;margin-top:8px">Custos do orçamento de cada data. O IVA dos bilhetes e as comissões BOL saem da parte de ${party}.</div></div>
     </div>
+    ${(() => { const R = vsRequests(v); return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('flag')}Pedidos de data${R.length ? ` <span class="faint">${R.length}</span>` : ''}${v.request_slug ? `<span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm ghost" data-act="copy" data-text="${esc(vsRequestLink(v))}">${icon('copy')}Link do formulário de pedidos</button><a class="btn sm ghost" href="${esc(vsRequestLink(v))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a></span>` : ''}</h3>
+      ${R.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Pedido</th><th>Sala</th><th>Estado</th><th></th></tr></thead><tbody>${R.map(p => { const c = vsClash(p); return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '—'}${c.length ? ' <span class="chip danger" style="font-size:11px" title="Já há outra data marcada neste dia">conflito</span>' : ''}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a>${p.venue_request?.contact || p.venue_request?.email ? `<div class="tsm">${esc([p.venue_request.contact, p.venue_request.email].filter(Boolean).join(' · '))}</div>` : ''}</td><td class="tsm">${esc(vsRoomTxt(v, p))}</td><td><span class="chip ${PS_CHIP[p.status] || ''}">${esc(label(PROJECT_STATUS, p.status))}</span></td>
+        <td class="r" style="white-space:nowrap">${p.status === 'em_analise' ? `<button class="btn sm primary" data-act="vs-req-approve" data-id="${p.id}">Pedir aprovação</button>` : `<button class="btn sm ghost" data-act="vs-req-mail" data-id="${p.id}">${icon('mail')}Email</button>`} <button class="btn sm ghost danger" data-act="vs-req-reject" data-id="${p.id}" title="Recusar">✕</button></td></tr>`; }).join('')}</tbody></table></div>`
+        : '<div class="empty">Sem pedidos por tratar. Os pedidos feitos no formulário público entram aqui “Em análise”.</div>'}</div>`; })()}
     <div class="card"><h3>${icon('cal')}Datas</h3>${D.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Espetáculo</th><th>Sala</th><th class="r">Bilhetes</th><th class="r">Faturado c/ IVA</th><th class="r">Are&amp;Be</th><th class="r">${party}</th><th></th></tr></thead><tbody>
       ${F.map(x => { const p = x.p, t = x.t; return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '<span class="faint">sem data</span>'}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a><div class="tsm">${esc(st(p.status))}${p.upload_enabled ? ` · ${+p.link_view_count ? `link aberto ${p.link_view_count}×` : 'link por abrir'}` : ''}</div></td><td class="tsm">${esc(vsRoomTxt(v, p))}</td>
         <td class="r">${t.qty.toLocaleString('pt-PT')}${t.cap ? `<span class="faint"> / ${t.cap.toLocaleString('pt-PT')}</span>` : ''}</td><td class="r"><span class="money">${eur(t.gross)}</span></td>
@@ -10636,6 +10640,79 @@ function vsNewDate(v){
     okMsg: 'Data criada.',
   });
 }
+/* ---------- v54 · pedidos de data (landing), aprovação pelo cliente e avaliação de sala ---------- */
+const VS_PENDING = ['em_analise', 'por_aprovar'];
+const vsPending = p => VS_PENDING.includes(p?.status);
+const vsBase = () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}`;
+const vsApprovalLink = p => `${vsBase()}aprovar.html?t=${p.approval_token}`;
+const vsRequestLink = v => `${vsBase()}espaco.html?s=${encodeURIComponent(v.request_slug || '')}`;
+const vsRequests = v => state.projects.filter(p => p.venue_series_id === v.id && vsPending(p)).sort((a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999'));
+// conflitos de data com outras datas do mesmo espaço (já marcadas ou por aprovar)
+const vsClash = p => p.event_date ? state.projects.filter(x => x.id !== p.id && x.venue_series_id === p.venue_series_id && x.event_date === p.event_date && !['cancelado'].includes(x.status) && x.status !== 'em_analise') : [];
+function vsClientEmail(v, p){
+  const cs = v?.client_id ? contactsOf(v.client_id) : [];
+  return (p && projectEmail(p)) || cs.find(c => c.email)?.email || '';
+}
+// cartão do pedido no projeto (dados da landing, conflitos e passos de aprovação)
+function vsRequestCard(p){
+  const v = vsOf(p); if(!v || !isAdmin()) return '';
+  const rq = p.venue_request || null;
+  if(!rq && !vsPending(p) && !p.approval_decision) return '';
+  const clash = vsClash(p), stp = p.status;
+  const row = (l, val) => val ? `<div class="row"><div class="t"><span class="faint">${l}</span></div><span style="text-align:right;white-space:pre-wrap">${val}</span></div>` : '';
+  const steps = stp === 'em_analise'
+    ? `<button class="btn sm primary" data-act="vs-req-approve" data-id="${p.id}">${icon('check')}Avançar: pedir aprovação a ${esc(v.client_name || 'o cliente')}</button><button class="btn sm ghost danger" data-act="vs-req-reject" data-id="${p.id}">Recusar pedido</button>`
+    : stp === 'por_aprovar'
+    ? `<button class="btn sm primary" data-act="vs-req-mail" data-id="${p.id}">${icon('mail')}Email a pedir aprovação</button><button class="btn sm ghost" data-act="copy" data-text="${esc(vsApprovalLink(p))}">${icon('copy')}Copiar link de aprovação</button><button class="btn sm ghost" data-act="vs-req-manual" data-id="${p.id}">Aprovado por outra via</button><button class="btn sm ghost danger" data-act="vs-req-reject" data-id="${p.id}">Recusar</button>`
+    : '';
+  return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('flag')}${rq ? 'Pedido de data' : 'Aprovação do espetáculo'} <span class="chip ${PS_CHIP[stp] || ''}" style="margin-left:6px">${esc(label(PROJECT_STATUS, stp))}</span></h3>
+    ${clash.length ? `<div class="note" style="margin-bottom:10px;border-color:var(--danger)">${icon('cal')}<b>Atenção:</b> nesta data já há ${clash.map(x => `<a class="u" href="#/projeto/${x.id}">${esc(x.name)}</a> (${esc(label(PROJECT_STATUS, x.status))})`).join(', ')}.</div>` : ''}
+    ${rq ? `<div class="rows">${row('Artista / banda', esc(rq.artist || ''))}${row('Espetáculo', esc(rq.title || ''))}${row('Contacto', esc([rq.contact, rq.email, rq.phone].filter(Boolean).join(' · ')))}${row('Data alternativa', rq.date_alt ? esc(fmtShort(rq.date_alt)) : '')}${row('Género', esc(rq.genre || ''))}${row('Público esperado', esc(rq.audience || ''))}${row('Preço pensado', esc(rq.price || ''))}${row('Links', esc(rq.links || ''))}${row('Descrição', esc(rq.description || ''))}${row('Necessidades técnicas', esc(rq.tech || ''))}${row('Recebido', rq.received_at ? esc(new Date(rq.received_at).toLocaleString('pt-PT')) : '')}</div>` : ''}
+    ${p.approval_requested_at ? `<div class="tsm" style="margin-top:8px">Aprovação pedida a ${esc(new Date(p.approval_requested_at).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}${p.approval_decision ? ` · <b>${p.approval_decision === 'aprovado' ? 'Aprovado' : 'Recusado'}</b> por ${esc(p.approval_name || '—')}${p.approval_decided_at ? ' a ' + esc(new Date(p.approval_decided_at).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}${p.approval_note ? ` · “${esc(p.approval_note)}”` : ''}` : ''}</div>` : ''}
+    ${steps ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">${steps}</div>` : ''}
+    <div class="faint" style="font-size:12px;margin-top:8px">Em análise: avaliamos internamente. Por aprovar: ${esc(v.client_name || 'o cliente')} recebe o link para aprovar o espetáculo e a data. Ao aprovar, a data passa a Em execução e entra no calendário; no dia seguinte ao espetáculo é arquivada sozinha.</div></div>`;
+}
+async function vsRequestApproval(p){
+  if(p.status !== 'por_aprovar' || !p.approval_requested_at) await save('projects', { status: 'por_aprovar', approval_requested_at: new Date().toISOString(), approval_decision: null, approval_decided_at: null, approval_name: null, approval_note: null }, p.id);
+  vsApprovalMail(project(p.id));
+}
+function vsApprovalMail(p){
+  const v = vsOf(p); if(!v) return;
+  const rq = p.venue_request || {}, room = vsRoomTxt(v, p), first = String(contactsOf(v.client_id || '').find(c => c.email)?.name || '').split(' ')[0];
+  const V = { to: vsClientEmail(v, p), subject: `Pedido de aprovação · ${p.name}${p.event_date ? ' · ' + fmtShort(p.event_date) : ''}`,
+    body: `Olá${first ? ' ' + first : ''},${NL}${NL}Temos uma proposta de espetáculo para o ${room}${p.event_date ? `, no dia ${new Date(p.event_date + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}` : ''}: **${p.name}**.${rq.description ? `${NL}${NL}${String(rq.description).slice(0, 600)}` : ''}${NL}${NL}Podem ver os detalhes e aprovar (ou recusar) o espetáculo e a data aqui: ${vsApprovalLink(p)}${NL}${NL}Assim que aprovarem, avançamos com a marcação e a divulgação.${NL}${NL}Obrigado!` };
+  let st = null, busy = false;
+  const dlg = document.createElement('dialog'); dlg.className = 'modal'; document.body.append(dlg);
+  const close = () => { dlg.close(); dlg.remove(); };
+  const draw = () => {
+    dlg.innerHTML = `<form novalidate><header><h2>Pedir aprovação · ${esc(p.name)}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
+      <div class="body"><div class="fields">
+        <div class="f"><label>Para</label><input data-v="to" type="email" value="${esc(V.to)}" placeholder="email de ${esc(v.client_name || 'cliente')}"><span class="hint">Contacto de ${esc(v.client_name || 'cliente')} na ficha do cliente.</span></div>
+        <div class="f"><label>Assunto</label><input data-v="subject" value="${esc(V.subject)}"></div>
+        <div class="f"><label>Mensagem</label><textarea data-v="body" rows="11">${esc(V.body)}</textarea></div>
+        <div class="f"><span class="hint">Link de aprovação: <button type="button" class="link u" data-copylink>${esc(vsApprovalLink(p))}</button></span></div>
+      </div>${st && !st.error && !st.connected ? '<div class="faint" style="font-size:12.5px">Liga o teu Zoho Mail (em qualquer proposta › Preparar email) para criar o rascunho diretamente.</div>' : ''}</div>
+      <div class="ferr" data-err></div>
+      <footer>${st?.connected ? `<button type="button" class="btn primary" data-draft>${icon('mail')}Rascunho no Zoho</button>` : ''}<span class="sp"></span>
+        <button type="button" class="btn ${st?.connected ? '' : 'primary'}" data-fallback>${icon('copy')}Copiar texto e abrir email</button></footer></form>`;
+    const err = dlg.querySelector('[data-err]');
+    dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+    dlg.querySelectorAll('[data-v]').forEach(el => el.addEventListener('input', () => { V[el.dataset.v] = el.value; }));
+    dlg.querySelector('[data-copylink]').addEventListener('click', () => copyText(vsApprovalLink(p), 'Link de aprovação copiado.'));
+    dlg.querySelector('[data-fallback]').addEventListener('click', () => { copyRich(V.body, 'Texto copiado.'); setTimeout(() => { location.href = `mailto:${encodeURIComponent(V.to)}?subject=${encodeURIComponent(V.subject)}`; }, 300); toast('Texto copiado. No email novo, cola o texto e envia.'); });
+    dlg.querySelector('[data-draft]')?.addEventListener('click', async e => {
+      const to = V.to.trim(); if(!to){ err.textContent = 'Indica o email do cliente.'; return; } if(busy) return; busy = true; const b = e.currentTarget; b.disabled = true; b.textContent = 'A criar…';
+      const w = window.open('', '_blank');
+      try{ const r = await zohoMail({ action: 'draft', to, subject: V.subject, html: mailHtml(V.body) }); if(w) w.location.href = r.open_url; toast('Rascunho criado no Zoho Mail. Revê e envia de lá.'); close(); }
+      catch(ex){ if(w) w.close(); err.textContent = errMsg(ex); b.disabled = false; b.innerHTML = `${icon('mail')}Rascunho no Zoho`; } finally { busy = false; }
+    });
+  };
+  dlg.addEventListener('cancel', close); draw(); dlg.showModal();
+  zohoMail({ action: 'status' }).then(s => { st = s; if(document.body.contains(dlg)) draw(); }).catch(() => {});
+}
+// respostas extra da avaliação de sala (feedback.answers)
+const VS_FB_Q = [['schedule', 'Horários de montagem e desmontagem'], ['room', 'Estado em que a sala ficou'], ['front', 'Frente de sala e público'], ['promo', 'Divulgação do espetáculo'], ['again', 'Voltariam a receber este espetáculo?']];
+const vsFbAnswers = r => r.answers && typeof r.answers === 'object' ? VS_FB_Q.filter(([k]) => r.answers[k] != null && r.answers[k] !== '').map(([k, l]) => `${l}: ${k === 'again' ? esc(r.answers[k]) : esc(r.answers[k]) + '/5'}`).join(' · ') : '';
 function tkSetupForm(p){
   openForm({
     title: `Bilhetes, lotação e divisão · ${p.name}`, submitLabel: 'Guardar',
@@ -13486,6 +13563,10 @@ const ACTIONS = {
   'ci-marcos': d => act(() => ciMarcos(d.id), 'Marcos criados. Dá uma data a cada um.'),
   'bil-setup': d => { const p = project(d.id); if(p) tkSetupForm(p); },
   'vs-new': d => { const v = vsById(d.id); if(v) vsNewDate(v); },
+  'vs-req-approve': d => { const p = project(d.id); if(p) act(() => vsRequestApproval(p), 'Passou a “Por aprovar”. Envia o email ao cliente.'); },
+  'vs-req-mail': d => { const p = project(d.id); if(p) vsApprovalMail(p); },
+  'vs-req-reject': d => { const p = project(d.id); if(p && confirm(`Recusar “${p.name}”? Fica como Cancelado.`)) act(() => save('projects', { status: 'cancelado', approval_decision: p.status === 'por_aprovar' ? 'recusado' : p.approval_decision }, p.id), 'Pedido recusado.'); },
+  'vs-req-manual': d => { const p = project(d.id); if(!p) return; const who = prompt('Quem aprovou (nome)?', ''); if(who == null) return; act(() => save('projects', { status: 'execucao', approval_decision: 'aprovado', approval_decided_at: new Date().toISOString(), approval_name: (who.trim() || 'Aprovado por outra via').slice(0, 120), approval_note: 'Registado na plataforma' }, p.id), 'Aprovado: passou a Em execução e entra no calendário.'); },
   'vs-edit': d => vsEditForm(d.id ? vsById(d.id) : null),
   'vs-room': d => { const p = project(d.id); if(p) vsRoomForm(p); },
   'vs-link': d => { const v = vsById(d.id); if(!v) return; act(async () => { if(!v.share_enabled) await save('venue_series', { share_enabled: true, updated_at: new Date().toISOString() }, v.id); copyText(vsLink(v), 'Link do cliente copiado.'); }); },
@@ -13838,6 +13919,8 @@ document.addEventListener('change', e => {
   }
   if(el.dataset.act === 'toggle-task'){
     act(() => save('tasks', { status: el.checked ? 'feito' : 'por_fazer' }, el.dataset.id), el.checked ? 'Tarefa concluída.' : null);
+  } else if(el.dataset.act === 'proj-status' && el.value === 'por_aprovar' && vsOf(project(el.dataset.id))){
+    act(() => vsRequestApproval(project(el.dataset.id)));
   } else if(el.dataset.act === 'proj-status'){
     act(() => save('projects', { status: el.value }, el.dataset.id), el.value === 'concluido' ? 'Projeto concluído. Segue os passos de pós-venda nesta página.' : 'Estado atualizado.');
   } else if(el.dataset.uisel){

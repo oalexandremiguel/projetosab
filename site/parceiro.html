@@ -166,7 +166,7 @@ async function load(){
 
 function render(v){
   document.title = `${v.name} · Are&Be`;
-  const D = v.dates || [], today = String(v.today || '').slice(0, 10);
+  const A = (v.dates || []).filter(d => d.status === 'por_aprovar'), D = (v.dates || []).filter(d => d.status !== 'por_aprovar'), today = String(v.today || '').slice(0, 10);
   const done = d => ['concluido', 'fechado'].includes(d.status) || (d.date && String(d.date) < today);
   const sum = (arr, k) => r2(arr.reduce((t, x) => t + (Number(x[k]) || 0), 0));
   const rooms = (v.rooms || []).map(r => ({ name: r.name, ds: D.filter(d => d.room === r.key) }));
@@ -179,6 +179,9 @@ function render(v){
       <div class="hl"><span>Para vocês</span><strong>${eur(toCli)}</strong><small>depois do IVA, comissões, parte da Are&amp;Be e custos a vosso cargo</small></div>
       <div><span>Fundo de reserva · ${pctf(v.reserve_pct)}</span><strong>${eur(res)}</strong><small>para alterações e aquisição de material · livre ${eur(r2(toCli - res))}</small></div>
       <div><span>Participantes</span><strong>${intf(part)}</strong><small>nas datas realizadas · ${eur(sum(D, 'gross'))} vendidos com IVA</small></div></div>
+    ${A.length ? `<div class="card" style="border-color:var(--accent-line)"><h2>À espera da vossa aprovação</h2><p class="sub">Espetáculos propostos pela Are&amp;Be. Toquem para ver os detalhes e aprovar ou recusar.</p><div class="tw"><table class="st"><tbody>
+      ${A.map(d => `<tr><td>${esc(fmtD(d.date))}</td><td>${d.approval ? `<a href="aprovar.html?t=${encodeURIComponent(d.approval)}" style="color:var(--accent)"><b>${esc(d.name)}</b></a>` : esc(d.name)}<div style="color:var(--muted);font-size:12px">${esc(roomName(d))}</div></td><td class="r">${d.approval ? `<a href="aprovar.html?t=${encodeURIComponent(d.approval)}" style="color:var(--accent)">Ver e aprovar →</a>` : ''}</td></tr>`).join('')}
+      </tbody></table></div></div>` : ''}
     <div class="card"><h2>Por sala</h2><div class="tw"><table><thead><tr><th>Sala</th><th class="r">Realizadas</th><th class="r">Por realizar</th><th class="r">Participantes</th></tr></thead><tbody>
       ${rooms.map(r => { const dn = r.ds.filter(done); return `<tr><td>${esc(r.name)}</td><td class="r">${dn.length}</td><td class="r">${r.ds.length - dn.length}</td><td class="r">${intf(sum(dn, 'qty'))}</td></tr>`; }).join('')}
       </tbody><tfoot><tr><td>Total</td><td class="r">${D1.length}</td><td class="r">${D.length - D1.length}</td><td class="r">${intf(part)}</td></tr></tfoot></table></div></div>
