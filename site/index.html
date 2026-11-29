@@ -1501,7 +1501,9 @@ function viewOportunidade(id){
 }
 const feedbackOf = pid => state.feedback.filter(f => f.project_id === pid);
 function avgOf(list, k){ const v = list.map(x=>x[k]).filter(x=>x!=null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
-const feedbackLink = (p, name) => `${location.origin}${location.pathname.replace(/[^/]*$/,'')}feedback.html?t=${p.feedback_token}${name ? '&n=' + encodeURIComponent(String(name).trim()) : ''}`;
+// Espaços parceiros com domínio próprio (venue_series.brand): os links públicos usam esse domínio
+const vsDomainOf = p => { const v = p && p.venue_series_id && (state.venue_series || []).find(x => x.id === p.venue_series_id); return v && v.public_domain || null; };
+const feedbackLink = (p, name) => vsDomainOf(p) ? `${vsDomainOf(p)}/opiniao?t=${p.feedback_token}${name ? '&n=' + encodeURIComponent(String(name).trim()) : ''}` : `${location.origin}${location.pathname.replace(/[^/]*$/,'')}feedback.html?t=${p.feedback_token}${name ? '&n=' + encodeURIComponent(String(name).trim()) : ''}`;
 const projectEmail = p => p.client_email || contact(p.contact_id)?.email || '';
 // "Lídia Costa e Margarida Reis" → ["Lídia", "Margarida"]
 const greetList = s => String(s || '').split(/\s*(?:,|&|\/|\s+e\s+)\s*/i).map(x => x.trim().split(/\s+/)[0]).filter(Boolean);
@@ -3777,7 +3779,7 @@ function dealLostForm(d){
    DOCUMENTOS DO PROJETO
    ===================================================================== */
 const fmtSize = b => b == null ? '' : b < 1024 ? `${b} B` : b < 1048576 ? `${(b/1024).toFixed(0)} KB` : `${(b/1048576).toFixed(1).replace('.',',')} MB`;
-const uploadLink = p => `${location.origin}${location.pathname.replace(/[^/]*$/,'')}upload.html?t=${p.upload_token}`;
+const uploadLink = p => vsDomainOf(p) ? `${vsDomainOf(p)}/data?t=${p.upload_token}` : `${location.origin}${location.pathname.replace(/[^/]*$/,'')}upload.html?t=${p.upload_token}`;
 function safeFileName(name){ return String(name).normalize('NFD').replace(/\p{Diacritic}/gu,'').replace(/[^a-zA-Z0-9._-]+/g,'-').replace(/-+/g,'-').slice(-120) || 'ficheiro'; }
 
 function filesCard(p){
@@ -10459,7 +10461,7 @@ const vsRoom = (v, k) => vsRooms(v).find(r => r.key === k) || null;
 const vsFormat = (v, rk, fk) => (vsRoom(v, rk)?.formats || []).find(f => f.key === fk) || null;
 const vsRoomTxt = (v, p) => { const r = vsRoom(v, p.venue_room); if(!r) return 'Sala por definir'; const f = vsFormat(v, p.venue_room, p.venue_format); return r.name + (f && (r.formats || []).length > 1 ? ` · ${f.name}` : ''); };
 const vsDone = p => ['concluido', 'fechado'].includes(p.status) || (!!p.event_date && p.event_date < todayISO());
-const vsLink = v => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}parceiro.html?t=${v.share_token}`;
+const vsLink = v => v.public_domain ? `${v.public_domain}/painel?t=${v.share_token}` : `${location.origin}${location.pathname.replace(/[^/]*$/, '')}parceiro.html?t=${v.share_token}`;
 // v53: entradas do cliente nos links (resumo do espaço e vendas de cada data)
 const clvWhen = d => new Date(d).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const clvTxt = (n, last, dev) => +n ? `Aberto ${n} ${+n === 1 ? 'vez' : 'vezes'} · última a ${esc(clvWhen(last))}${dev ? ' (' + esc(dev) + ')' : ''}` : 'Ainda não aberto pelo cliente';
@@ -10744,7 +10746,7 @@ function vsNewDate(v){
 const VS_PENDING = ['em_analise', 'por_aprovar'];
 const vsPending = p => VS_PENDING.includes(p?.status);
 const vsBase = () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}`;
-const vsApprovalLink = p => `${vsBase()}aprovar.html?t=${p.approval_token}`;
+const vsApprovalLink = p => vsDomainOf(p) ? `${vsDomainOf(p)}/aprovar?t=${p.approval_token}` : `${vsBase()}aprovar.html?t=${p.approval_token}`;
 const vsRequestLink = v => v.request_slug === 'auditorio-bombeiros' ? 'https://auditoriobombeiros.online/eventos?pedido=data#reuniao' : `${vsBase()}espaco.html?s=${encodeURIComponent(v.request_slug || '')}`;
 const vsRequests = v => state.projects.filter(p => p.venue_series_id === v.id && vsPending(p)).sort((a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999'));
 // conflitos de data com outras datas do mesmo espaço (já marcadas ou por aprovar)

@@ -6,6 +6,10 @@ https://auditoriobombeiros.online/privacidade   /privacidade-auditorio.html 200!
 https://auditoriobombeiros.online/robots.txt    /robots-auditorio.txt       200!
 https://auditoriobombeiros.online/sitemap.xml   /sitemap-auditorio.xml      200!
 https://auditoriobombeiros.online/index.html    /bilhetes-auditorio.html    200!
+https://auditoriobombeiros.online/painel        /parceiro.html              200!
+https://auditoriobombeiros.online/aprovar       /aprovar.html               200!
+https://auditoriobombeiros.online/data          /upload.html                200!
+https://auditoriobombeiros.online/opiniao       /feedback.html              200!
 https://www.auditoriobombeiros.online/*         https://auditoriobombeiros.online/:splat  301!
 http://auditoriobombeiros.online/*              https://auditoriobombeiros.online/:splat  301!
 
