@@ -191,9 +191,21 @@ function render(v){
     <p class="note2">A Are&amp;Be fica com a sua percentagem do total das vendas; o IVA dos bilhetes, as comissões da bilheteira e os custos combinados a vosso cargo saem da vossa parte. Dúvidas? Falem connosco.</p>`;
 }
 
+
+/* registo de entradas do cliente: não conta a equipa com sessão iniciada na plataforma */
+function logView(kind){
+  try{
+    if(window.__UPLOAD_MOCK || window.__VENUE_MOCK) return;
+    let team = false; try{ team = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)); }catch(e){}
+    if(team) return;
+    fetch((CFG.SUPABASE_URL || '').replace(/[/]$/, '') + '/rest/v1/rpc/log_client_link_view', { method: 'POST', keepalive: true,
+      headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_kind: kind, p_token: token, p_ua: navigator.userAgent }) }).catch(() => {});
+  }catch(e){}
+}
 (async () => {
   if(!/^[0-9a-f-]{36}$/i.test(token)) return stateMsg('🔗', 'Link inválido', 'Confirma o link que recebeste da Are&amp;Be.');
-  try{ const v = await load(); if(!v) return stateMsg('🔒', 'Link inativo', 'Este link já não está ativo. Pede um novo à Are&amp;Be.'); render(v); }
+  try{ const v = await load(); if(!v) return stateMsg('🔒', 'Link inativo', 'Este link já não está ativo. Pede um novo à Are&amp;Be.'); render(v); logView('resumo'); }
   catch(e){ stateMsg('⚠️', 'Não foi possível carregar', esc(e.message)); }
 })();
 </script>

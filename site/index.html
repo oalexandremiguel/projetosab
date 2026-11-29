@@ -1330,6 +1330,8 @@ async function loadAll(){
   try{ const r = await fetchAll(() => sb.from('project_ticket_sales').select('*').order('sale_date').order('id')); if(!r.error) state.project_ticket_sales = r.data || []; }catch(e){}
   state.venue_series = state.venue_series || [];
   try{ const r = await sb.from('venue_series').select('*').is('deleted_at', null).order('created_at'); if(!r.error) state.venue_series = r.data || []; }catch(e){}
+  state.client_link_views = [];
+  if(isAdmin()) try{ const r = await sb.from('client_link_views').select('id,kind,venue_series_id,project_id,viewed_at,device,suspect').eq('suspect', false).order('viewed_at', { ascending: false }).limit(500); if(!r.error) state.client_link_views = r.data || []; }catch(e){}
   DATA_REV++;
   if(!isAdmin()){
     const [sp, bi, pr] = await Promise.all([
@@ -3790,6 +3792,7 @@ function filesCard(p){
     ${link ? `<div class="linkbox"><input readonly value="${esc(link)}" aria-label="Link de envio"><button class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn sm ghost" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}Pré-visualizar</a>
       <button class="btn sm ghost" data-act="upload-link-new" data-id="${p.id}">Gerar novo link</button><button class="btn sm ghost danger" data-act="upload-link-off" data-id="${p.id}">Desativar link</button></div>
+      ${p.project_type === 'bilheteira' && isAdmin() ? `<div class="tsm" style="margin-top:8px" title="Não conta a equipa com sessão iniciada, filtros automáticos nem recarregar a página em menos de 30 min">${icon('eye')}${clvTxt(p.link_view_count, p.link_last_viewed_at, p.link_last_view_device)}${(() => { const L = (state.client_link_views || []).filter(x => x.project_id === p.id).slice(0, 6); return L.length > 1 ? ` · antes: ${L.slice(1).map(x => esc(clvWhen(x.viewed_at))).join(' · ')}` : ''; })()}</div>` : ''}
       <div class="faint" style="font-size:12px;margin-top:8px">${p.project_type === 'bilheteira' ? 'Quem tiver o link vê o resumo de vendas por dia e por tipo de venda e, se a bilheteira for dividida, o valor com que fica neste momento (com os custos a cargo dele). Também pode enviar documentos, mas não vê comissões nem a parte da Are&amp;Be.' : 'Quem tiver o link pode enviar ficheiros para este projeto, sem ver os outros documentos.'} Desativa-o quando já não precisares.</div>`
     : `<div class="muted" style="font-size:13px;margin-bottom:8px">Útil para artistas, fornecedores ou o cliente enviarem riders, logótipos ou faturas.</div>
        <button class="btn sm" data-act="upload-link-new" data-id="${p.id}">${icon('ext')}Criar link de envio</button>`}
@@ -10452,6 +10455,9 @@ const vsFormat = (v, rk, fk) => (vsRoom(v, rk)?.formats || []).find(f => f.key =
 const vsRoomTxt = (v, p) => { const r = vsRoom(v, p.venue_room); if(!r) return 'Sala por definir'; const f = vsFormat(v, p.venue_room, p.venue_format); return r.name + (f && (r.formats || []).length > 1 ? ` · ${f.name}` : ''); };
 const vsDone = p => ['concluido', 'fechado'].includes(p.status) || (!!p.event_date && p.event_date < todayISO());
 const vsLink = v => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}parceiro.html?t=${v.share_token}`;
+// v53: entradas do cliente nos links (resumo do espaço e vendas de cada data)
+const clvWhen = d => new Date(d).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const clvTxt = (n, last, dev) => +n ? `Aberto ${n} ${+n === 1 ? 'vez' : 'vezes'} · última a ${esc(clvWhen(last))}${dev ? ' (' + esc(dev) + ')' : ''}` : 'Ainda não aberto pelo cliente';
 const vsKey = s => norm(s).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'sala';
 // opções "sala · formato (lotação)" de um ou mais espaços; valor = espaço|sala|formato
 const vsRoomOpts = vs => vs.flatMap(v => vsRooms(v).flatMap(r => (r.formats || []).map(f => [`${v.id}|${r.key}|${f.key}`, `${vs.length > 1 ? v.name + ' · ' : ''}${r.name}${(r.formats || []).length > 1 ? ' · ' + f.name : ''}${f.capacity ? ` (${num(f.capacity).toLocaleString('pt-PT')} lugares)` : ''}`])));
@@ -10523,7 +10529,9 @@ function viewSala(id){
       <button class="btn" data-act="vs-link" data-id="${v.id}">${icon('copy')}${v.share_enabled ? 'Copiar link do cliente' : 'Ativar link do cliente'}</button>
       <button class="btn" data-act="vs-edit" data-id="${v.id}">${icon('edit')}Definições</button>
       <button class="btn primary" data-act="vs-new" data-id="${v.id}">${icon('plus')}Nova data</button></div>
-    ${v.share_enabled ? `<div class="note" style="margin-bottom:14px">${icon('eye')}O link do cliente está ativo: ${party} vê cada data e o resumo da parte dele (sem os custos nem o resultado da Are&amp;Be). <button class="link" data-act="vs-link-off" data-id="${v.id}">Desativar</button></div>` : ''}
+    ${v.share_enabled ? `<div class="note" style="margin-bottom:14px">${icon('eye')}O link do cliente está ativo: ${party} vê cada data e o resumo da parte dele (sem os custos nem o resultado da Are&amp;Be). <button class="link" data-act="vs-link-off" data-id="${v.id}">Desativar</button>
+      <div class="tsm" style="margin-top:4px" title="Não conta a equipa com sessão iniciada, filtros automáticos nem recarregar a página em menos de 30 min">${icon('eye')}Resumo: ${clvTxt(v.view_count, v.last_viewed_at, v.last_view_device)}${(() => { const L = (state.client_link_views || []).filter(x => x.venue_series_id === v.id || D.some(p => p.id === x.project_id)).slice(0, 8);
+        return L.length ? `<div style="margin-top:4px">Últimas entradas: ${L.map(x => `${esc(clvWhen(x.viewed_at))} · ${x.kind === 'resumo' ? 'resumo' : esc(project(x.project_id)?.name || 'data')}${x.device ? ' (' + esc(x.device) + ')' : ''}`).join(' · ')}</div>` : ''; })()}</div></div>` : ''}
     <div class="kpis" style="margin-bottom:16px">
       ${kpi('Faturado no total · com IVA', eur(gross), `${eur(net)} sem IVA · ${qty.toLocaleString('pt-PT')} bilhetes`, true)}
       ${kpi(`Para ${party}`, eur(toCli), `parte ${eur(cp)}${cliCost ? ` − ${eur(cliCost)} de custos a cargo dele` : ''}${reserve ? ` · reserva ${eur(reserve)}` : ''}`)}
@@ -10541,7 +10549,7 @@ function viewSala(id){
         <div class="faint" style="font-size:12px;margin-top:8px">Custos do orçamento de cada data. O IVA dos bilhetes e as comissões BOL saem da parte de ${party}.</div></div>
     </div>
     <div class="card"><h3>${icon('cal')}Datas</h3>${D.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Espetáculo</th><th>Sala</th><th class="r">Bilhetes</th><th class="r">Faturado c/ IVA</th><th class="r">Are&amp;Be</th><th class="r">${party}</th><th></th></tr></thead><tbody>
-      ${F.map(x => { const p = x.p, t = x.t; return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '<span class="faint">sem data</span>'}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a><div class="tsm">${esc(st(p.status))}</div></td><td class="tsm">${esc(vsRoomTxt(v, p))}</td>
+      ${F.map(x => { const p = x.p, t = x.t; return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '<span class="faint">sem data</span>'}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a><div class="tsm">${esc(st(p.status))}${p.upload_enabled ? ` · ${+p.link_view_count ? `link aberto ${p.link_view_count}×` : 'link por abrir'}` : ''}</div></td><td class="tsm">${esc(vsRoomTxt(v, p))}</td>
         <td class="r">${t.qty.toLocaleString('pt-PT')}${t.cap ? `<span class="faint"> / ${t.cap.toLocaleString('pt-PT')}</span>` : ''}</td><td class="r"><span class="money">${eur(t.gross)}</span></td>
         <td class="r"><span class="money ${x.arebeRes < 0 ? 'neg' : ''}">${eur(x.arebeRes)}</span><div class="tsm">parte ${eur(t.arebe)}</div></td><td class="r"><span class="money">${eur(t.toClient)}</span>${x.reserve ? `<div class="tsm">reserva ${eur(x.reserve)}</div>` : ''}</td>
         <td class="r" style="white-space:nowrap"><button class="btn sm ghost" data-act="bil-new" data-id="${p.id}" title="Registar venda">${icon('plus')}Venda</button> <button class="btn sm ghost" data-act="vs-room" data-id="${p.id}" title="Sala e formato">${icon('edit')}</button></td></tr>`; }).join('')}

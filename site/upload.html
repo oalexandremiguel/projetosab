@@ -161,8 +161,20 @@ async function api(method, body){
 }
 
 
+
+/* registo de entradas do cliente: não conta a equipa com sessão iniciada na plataforma */
+function logView(kind){
+  try{
+    if(window.__UPLOAD_MOCK || window.__VENUE_MOCK) return;
+    let team = false; try{ team = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)); }catch(e){}
+    if(team) return;
+    fetch((CFG.SUPABASE_URL || '').replace(/[/]$/, '') + '/rest/v1/rpc/log_client_link_view', { method: 'POST', keepalive: true,
+      headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_kind: kind, p_token: token, p_ua: navigator.userAgent }) }).catch(() => {});
+  }catch(e){}
+}
 function render(p){
-  if(p.tickets) return renderTickets(p);
+  if(p.tickets){ logView('data'); return renderTickets(p); }
   renderUpload(p, app, true);
 }
 
