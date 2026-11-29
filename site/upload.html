@@ -200,15 +200,22 @@ function salesHtml(p){
     const lines = [];
     lines.push(['Receita de bilheteira com IVA', st ? T.gross : 0]);
     lines.push([`IVA dos bilhetes (${pctf(T.vat)})`, -(T.gross - T.net)]);
+    if(st.base === 'bruto'){
+      lines.push([`Are&Be · ${pctf(st.arebe_pct)} do total das vendas`, -st.arebe_gross]);
+      if(st.fees_by !== 'arebe' && st.fees) lines.push(['Comissões das bilheteiras', -st.fees]);
+      lines.push([`Parte de ${st.party}`, st.part, true]);
+    } else {
     if(st.fees_by === 'partilhado' && st.fees) lines.push(['Comissões das bilheteiras', -st.fees]);
     const base = st.fees_by === 'partilhado' ? T.net - st.fees : T.net;
     lines.push([`Parte de ${st.party} · ${pctf(st.pct)}`, st.fees_by === 'cliente' ? Math.round(base * st.pct) / 100 : st.part, true]);
     if(st.fees_by === 'cliente' && st.fees) lines.push(['Comissões das bilheteiras', -st.fees]);
+    }
     st.costs.forEach(c => lines.push([c.d, -c.v]));
     settle = `<div class="card" id="acerto"><h2>Valor para ${esc(st.party)} neste momento</h2>
       <p class="sub">Calculado com os bilhetes vendidos até agora. Vai mudando até ao fecho da bilheteira.</p>
       <div class="tw"><table class="st"><tbody>${lines.map(([l, v, sub]) => `<tr${sub ? ' style="color:var(--text)"' : ' style="color:var(--body)"'}><td>${sub ? `<b>${esc(l)}</b>` : esc(l)}</td><td class="r">${sub ? `<b>${eur(v)}</b>` : (v < 0 ? '−' + eur(-v) : eur(v))}</td></tr>`).join('')}
         <tr class="tot"><td>A receber</td><td class="r">${eur(st.total)}</td></tr></tbody></table></div>
+      ${st.reserve_pct && st.total > 0 ? `<div class="tw"><table class="st"><tbody><tr style="color:var(--body)"><td>Fundo de reserva · ${pctf(st.reserve_pct)} (alterações e material)</td><td class="r">${eur(st.reserve)}</td></tr><tr style="color:var(--text)"><td><b>Disponível</b></td><td class="r"><b>${eur(st.total - st.reserve)}</b></td></tr></tbody></table></div>` : ''}
       ${st.costs.length ? `<p class="note2">Os custos acima são os que ficaram a cargo de ${esc(st.party)}, como combinado.</p>` : ''}</div>`;
   }
   return `<div class="kp">

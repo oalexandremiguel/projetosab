@@ -29,9 +29,19 @@ async function ticketSummary(admin: ReturnType<typeof createClient>, p: Record<s
   const net = r2(gross / (1 + vat / 100));
   const share = p.ticket_share_pct == null || p.ticket_share_pct === "" ? 100 : Math.min(100, Math.max(0, num(p.ticket_share_pct)));
   const feesBy = ["arebe", "cliente"].includes(p.ticket_fees_by) ? p.ticket_fees_by : "partilhado";
+  // v52: base "bruto" = a Are&Be fica com a % do total das vendas com IVA; o IVA sai da parte do cliente
+  const base = p.ticket_share_base === "bruto" ? "bruto" : "liquido";
+  const arebeGross = base === "bruto" && share < 100 ? r2(gross * share / 100) : 0;
   let clientPart = 0;
   if (share < 100) {
-    clientPart = r2(feesBy === "arebe" ? net * (100 - share) / 100 : feesBy === "cliente" ? net * (100 - share) / 100 - fees : (net - fees) * (100 - share) / 100);
+    clientPart = base === "bruto" ? r2(net - arebeGross - (feesBy === "arebe" ? 0 : fees))
+      : r2(feesBy === "arebe" ? net * (100 - share) / 100 : feesBy === "cliente" ? net * (100 - share) / 100 - fees : (net - fees) * (100 - share) / 100);
+  }
+  // v52: datas de um espaço parceiro: o cliente guarda uma % do que lhe fica como fundo de reserva
+  let reservePct = 0;
+  if (p.venue_series_id) {
+    const { data: vs } = await admin.from("venue_series").select("reserve_pct").eq("id", p.venue_series_id).maybeSingle();
+    reservePct = vs ? num(vs.reserve_pct) : 0;
   }
   const cl = (costs || []).map((c) => ({ d: String(c.description || c.category || "Custo"), v: r2(num(c.cost_total)) })).filter((c) => c.v);
   const clientCosts = r2(cl.reduce((t, c) => t + c.v, 0));
@@ -43,6 +53,8 @@ async function ticketSummary(admin: ReturnType<typeof createClient>, p: Record<s
     settlement: share < 100 ? {
       party: String(p.ticket_share_party || "").trim() || p.client_name || "Cliente",
       pct: r2(100 - share), fees_by: feesBy, fees, part: clientPart, costs: cl, costs_total: clientCosts, total: r2(clientPart - clientCosts),
+      base, arebe_pct: r2(share), arebe_gross: arebeGross,
+      reserve_pct: reservePct, reserve: clientPart - clientCosts > 0 ? r2((clientPart - clientCosts) * reservePct / 100) : 0,
     } : null,
   };
 }
@@ -62,7 +74,7 @@ Deno.serve(async (req) => {
     if (req.method === "POST") { form = await req.formData(); token = String(form.get("t") || token); }
     if (!UUID.test(token)) return json({ error: "Link inválido." }, 404);
 
-    const { data: p } = await admin.from("projects").select("id,name,client_name,upload_enabled,status,project_type,event_date,location,ticket_capacity,ticket_types,ticket_vat_rate,ticket_share_pct,ticket_share_party,ticket_fees_by").eq("upload_token", token).maybeSingle();
+    const { data: p } = await admin.from("projects").select("id,name,client_name,upload_enabled,status,project_type,event_date,location,ticket_capacity,ticket_types,ticket_vat_rate,ticket_share_pct,ticket_share_party,ticket_fees_by,ticket_share_base,venue_series_id").eq("upload_token", token).maybeSingle();
     if (!p || !p.upload_enabled || p.status === "cancelado") return json({ error: "Este link já não está ativo. Pede um novo à Are&Be." }, 404);
 
     if (req.method === "GET") {

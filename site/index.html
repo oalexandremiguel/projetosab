@@ -1328,6 +1328,8 @@ async function loadAll(){
   try{ await bkReload(); }catch(e){ state.booking_requests = state.booking_requests || []; }
   await sheetsReload();
   try{ const r = await fetchAll(() => sb.from('project_ticket_sales').select('*').order('sale_date').order('id')); if(!r.error) state.project_ticket_sales = r.data || []; }catch(e){}
+  state.venue_series = state.venue_series || [];
+  try{ const r = await sb.from('venue_series').select('*').is('deleted_at', null).order('created_at'); if(!r.error) state.venue_series = r.data || []; }catch(e){}
   DATA_REV++;
   if(!isAdmin()){
     const [sp, bi, pr] = await Promise.all([
@@ -1595,9 +1597,9 @@ function render(){
   updateNav(page); updateBell();
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id), imprensa:viewImprensa, recrutamento:viewRecrutamento, concursos:viewConcursos,
-                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:()=>viewDocumentacao(id) };
+                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), sala:()=>viewSala(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:()=>viewDocumentacao(id) };
   let fn = views[page] || viewHoje;
-  if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
+  if(!isAdmin() && ['comercial','financeiro','tour','sala','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
   const kbKey = location.hash, kbPos = [...document.querySelectorAll('#view .kanban')].map(k => k.scrollLeft);
   document.getElementById('view').innerHTML = fn();
   kanbanJumps(kbKey === render.lastKey ? kbPos : []); render.lastKey = kbKey;
@@ -1644,6 +1646,7 @@ function shell(){
         <a href="#/comercial" data-p="comercial">${icon('board')}<span class="lbl">Painel comercial</span></a>
         <a href="#/financeiro" data-p="financeiro">${icon('chart')}<span class="lbl">Financeiro</span></a>
         <a href="#/tour" data-p="tour">${icon('ticket')}<span class="lbl">${state.tours.length === 1 ? esc(state.tours[0].name) : state.tours.length ? 'Tours' : 'Tour Vistoria'}</span></a>
+        ${vsList().map(v => `<a href="#/sala/${v.id}" data-p="sala-${v.id}">${icon('building')}<span class="lbl">${esc(v.name)}</span></a>`).join('')}
         <a href="#/pagamentos" data-p="pagamentos">${icon('out')}<span class="lbl">Pagamentos</span><span class="count" data-c="pagamentos"></span></a>
         <a href="#/recebimentos" data-p="recebimentos">${icon('inn')}<span class="lbl">Recebimentos</span><span class="count" data-c="recebimentos"></span></a>
         <a href="#/fornecedores" data-p="fornecedores">${icon('truck')}<span class="lbl">Fornecedores</span></a>`:''}
@@ -1659,10 +1662,11 @@ function shell(){
 function updateNav(page){
   const map = { projeto:'projetos', cliente:'clientes', newsletter:'newsletters', envio:'envios', oportunidade:'crm' };
   const ek = page === 'envio' && ocById(route().id)?.kind;
-  const p = ek === 'imprensa' || ek === 'recrutamento' ? ek : (map[page] || page);
+  const vsNav = page === 'sala' ? (vsById(route().id) || vsList()[0]) : page === 'projeto' && isAdmin() ? vsOf(project(route().id)) : null;
+  const p = vsNav ? 'sala-' + vsNav.id : ek === 'imprensa' || ek === 'recrutamento' ? ek : (map[page] || page);
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
   const c = {
-    projetos: state.projects.filter(x => ['preparacao','execucao'].includes(x.status) && myProject(x)).length + rbToValidate().length,
+    projetos: state.projects.filter(x => ['preparacao','execucao'].includes(x.status) && myProject(x) && !(x.venue_series_id && vsOf(x))).length + rbToValidate().length,
     tarefas: state.tasks.filter(x => isMine(x) && x.status !== 'feito').length,
     pagamentos: state.supplier_payments.filter(x => x.status !== 'pago').length,
     recebimentos: state.client_payments.filter(x => x.status !== 'recebido').length,
@@ -2065,7 +2069,9 @@ async function projSoftDelete(p){
 function viewProjetos(){
   const ui = state.ui, q = norm(ui.projQ);
   if(ui.projFilter === 'apagados') return viewProjDeleted();
-  let list = state.projects.slice();
+  // v52: as datas dos espaços parceiros (ex.: Auditório Bombeiros) vivem no separador próprio
+  const inVenue = state.projects.filter(p => p.venue_series_id && vsOf(p));
+  let list = state.projects.filter(p => !(p.venue_series_id && vsOf(p)));
   const nMine = list.filter(myProject).length;
   if(ui.projWho === 'meus') list = list.filter(myProject);
   if(ui.projFilter === 'ativos') list = list.filter(p => ['preparacao','execucao','concluido'].includes(p.status));
@@ -2078,6 +2084,7 @@ function viewProjetos(){
   <div class="top"><div><h1>Projetos</h1><div class="sub">Os negócios ganhos, em produção.</div></div><span class="sp"></span>${dupBtn('projetos')}
     ${admin?`<button class="btn" data-act="export-projects">${icon('download')}Exportar</button>`:''}
     <button class="btn primary" data-act="new-project">${icon('plus')}Novo projeto</button></div>
+  ${inVenue.length && admin ? `<div class="note" style="margin-bottom:12px">${icon('building')}${[...new Set(inVenue.map(p => p.venue_series_id))].map(id => { const v = vsById(id), n = inVenue.filter(p => p.venue_series_id === id).length; return `<a class="u" href="#/sala/${id}">${esc(v.name)}</a>: ${n} data${n === 1 ? '' : 's'}`; }).join(' · ')} (estão no separador próprio)</div>` : ''}
   <div class="bar">
     ${seg('projWho', [['meus',`Os meus · ${nMine}`],['todos',`Todos · ${state.projects.length}`]])}
     ${seg('projFilter', filters)}
@@ -2227,8 +2234,9 @@ function viewProjeto(id){
   const phone = p.client_phone || ct?.phone || '';
   const clientLabel = cl ? `<a class="u" href="#/cliente/${cl.id}">${esc(cl.name)}</a>` : esc(p.client_name);
 
+  const vsP = vsOf(p);
   return `
-  <a class="crumb" href="#/projetos">${icon('back')}Projetos</a>
+  ${vsP && admin ? `<a class="crumb" href="#/sala/${vsP.id}">${icon('back')}${esc(vsP.name)}</a>` : `<a class="crumb" href="#/projetos">${icon('back')}Projetos</a>`}
   <div class="top"><div><h1>${esc(p.name)}</h1><div class="sub">${clientLabel}${p.business_line?` · ${esc(p.business_line)}`:''} · <span class="chip ${isCampaign(p) || isTicketed(p) ? 'info' : ''}">${ptLabel(p)}</span></div></div><span class="sp"></span>
     <select class="pstatus" data-act="proj-status" data-id="${p.id}" aria-label="Estado do projeto">${PROJECT_STATUS.map(([v,l])=>`<option value="${v}" ${p.status===v?'selected':''}>${l}</option>`).join('')}</select>
     <button class="btn" data-act="edit-project" data-id="${p.id}">${icon('edit')}Editar</button>
@@ -3969,8 +3977,8 @@ function tkFinItems(year){
     const p = project(x.project_id); if(!p) return;
     const vat = num(p.ticket_vat_rate ?? 6), gross = num(x.amount), net = Math.round(gross / (1 + vat / 100) * 100) / 100;
     // ticket #21: a parte do cliente (quando a Are&Be fica só com uma % da bilheteira) entra como custo, também nas vendas da BOL
-    const sh = tkShare(p), cPart = tkClientPart(p, net, num(x.fees));
-    if(cPart) out.push({ kind: 'despesa', id: x.id + ':parte', part: true, date: x.sale_date, net: cPart, vat: 0, total: cPart, desc: `Parte de ${tkParty(p)} da bilheteira (${tkPct(100 - sh)}) · ${num(x.qty)} bilhetes`, party: tkParty(p), p });
+    const sh = tkShare(p), cPart = tkClientPart(p, net, num(x.fees), gross);
+    if(cPart) out.push({ kind: 'despesa', id: x.id + ':parte', part: true, date: x.sale_date, net: cPart, vat: 0, total: cPart, desc: `Parte de ${tkParty(p)} da bilheteira (${tkBase(p) === 'bruto' ? `Are&Be fica com ${tkShareTxt(p)}` : tkPct(100 - sh)}) · ${num(x.qty)} bilhetes`, party: tkParty(p), p });
     if(/\bBOL\b/i.test(String(x.channel || ''))) return; // as vendas da BOL entram pelas faturas do Moloni (série BOL), numa linha à parte
     if(gross) out.push({ kind: 'venda', id: x.id, date: x.sale_date, net, vat: Math.round((gross - net) * 100) / 100, total: gross, desc: `Bilhetes · ${num(x.qty)}× ${x.ticket_type || 'bilhete'}`, party: x.channel || 'Bilheteira', p });
     if(num(x.fees)) out.push({ kind: 'despesa', id: x.id, date: x.sale_date, net: num(x.fees), vat: Math.round(num(x.fees) * 0.23 * 100) / 100, total: Math.round(num(x.fees) * 1.23 * 100) / 100, desc: `Comissão de bilheteira · ${num(x.qty)} bilhetes`, party: x.channel || 'Bilheteira', p });
@@ -10383,10 +10391,15 @@ const tkShare = p => p?.ticket_share_pct == null || p.ticket_share_pct === '' ? 
 // ticket #22: de onde saem as comissões das bilheteiras quando a bilheteira é dividida
 const TK_FEES_BY = [['partilhado', 'Saem antes da divisão (pagam os dois, na proporção)'], ['arebe', 'Saem da parte da Are&Be'], ['cliente', 'Saem da parte do cliente']];
 const tkFeesBy = p => ['arebe', 'cliente'].includes(p?.ticket_fees_by) ? p.ticket_fees_by : 'partilhado';
-// parte do cliente de uma receita (sem IVA) com estas comissões
-const tkClientPart = (p, net, fees) => { const sh = tkShare(p); if(sh >= 100) return 0; const by = tkFeesBy(p);
+// v52: base da percentagem da Are&Be: liquido (receita sem IVA) ou bruto (total das vendas com IVA; o IVA sai da parte do cliente)
+const tkBase = p => p?.ticket_share_base === 'bruto' ? 'bruto' : 'liquido';
+// parte do cliente de uma receita (sem IVA) com estas comissões (gross = valor com IVA; se faltar, calcula-se do IVA dos bilhetes)
+const tkClientPart = (p, net, fees, gross) => { const sh = tkShare(p); if(sh >= 100) return 0; const by = tkFeesBy(p);
+  if(tkBase(p) === 'bruto'){ const g = gross ?? net * (1 + num(p?.ticket_vat_rate ?? 6) / 100), a = Math.round(g * sh) / 100;
+    return Math.round((net - a - (by === 'arebe' ? 0 : fees)) * 100) / 100; }
   const v = by === 'arebe' ? net * (100 - sh) / 100 : by === 'cliente' ? net * (100 - sh) / 100 - fees : (net - fees) * (100 - sh) / 100;
   return Math.round(v * 100) / 100; };
+const tkShareTxt = p => `${tkPct(tkShare(p))}${tkBase(p) === 'bruto' ? ' do total com IVA' : ''}`;
 const tkClientCosts = pid => Math.round((state.budget_items || []).filter(b => b.project_id === pid && !b.excluded && b.charged_to === 'cliente').reduce((t, b) => t + num(b.cost_total), 0) * 100) / 100;
 const tkParty = p => String(p?.ticket_share_party || '').trim() || p?.client_name || (p?.client_id && byId('clients', p.client_id)?.name) || 'Cliente';
 function tkSum(p){
@@ -10396,7 +10409,7 @@ function tkSum(p){
   const net = Math.round(gross / (1 + vat / 100) * 100) / 100;
   const netAfter = Math.round((net - fees) * 100) / 100;
   // ticket #21: a Are&Be pode ficar só com uma percentagem da bilheteira (sem IVA, depois das comissões); o resto é do cliente
-  const share = tkShare(p), clientPart = tkClientPart(p, net, fees), feesBy = tkFeesBy(p);
+  const share = tkShare(p), clientPart = tkClientPart(p, net, fees, gross), feesBy = tkFeesBy(p);
   // ticket #23: custos do orçamento a cargo do cliente (descontados do que lhe é entregue)
   const clientCosts = tkClientCosts(p.id), toClient = Math.round((clientPart - clientCosts) * 100) / 100;
   return { L, vat, qty, paidQty, gross, fees, net, netAfter, share, clientPart, clientCosts, toClient, arebe: Math.round((netAfter - clientPart) * 100) / 100, feesBy, party: tkParty(p), cap: p.ticket_capacity ? num(p.ticket_capacity) : null };
@@ -10414,36 +10427,227 @@ function ticketsCard(p){
     <div class="kpis" style="margin-bottom:12px">
       <div class="kpi hl"><span>Bilhetes</span><strong>${t.qty.toLocaleString('pt-PT')}${t.cap ? ` <small style="font-size:14px;font-weight:500">/ ${t.cap.toLocaleString('pt-PT')}</small>` : ''}</strong><small class="fk">${t.cap ? `${pctTxt(pctCap)} da lotação · ${Math.max(0, t.cap - t.qty).toLocaleString('pt-PT')} por vender` : 'definam a lotação'}${t.qty - t.paidQty ? ` · ${t.qty - t.paidQty} convite${t.qty - t.paidQty === 1 ? '' : 's'}` : ''}</small>${t.cap ? `<div class="bar-mini" style="margin-top:6px"><i style="width:${pctCap}%"></i></div>` : ''}</div>
       <div class="kpi"><span>Receita de bilheteira · com IVA</span><strong>${eur(t.gross)}</strong><small class="fk">${eur(t.net)} sem IVA (${t.vat}%)</small></div>
-      ${t.share < 100 ? `<div class="kpi"><span>Para a Are&amp;Be · ${tkPct(t.share)}</span><strong>${eur(t.arebe)}</strong><small class="fk">${t.fees ? `comissões (${eur(t.fees)}) ${t.feesBy === 'arebe' ? 'saem da parte da Are&amp;Be' : t.feesBy === 'cliente' ? `saem da parte de ${esc(t.party)}` : 'saem antes da divisão'}` : 'sem comissões registadas'} · ${esc(t.party)} fica com ${tkPct(100 - t.share)}: <b>${eur(t.clientPart)}</b>${t.clientCosts ? ` · menos ${eur(t.clientCosts)} de custos a cargo dele: <b>${t.toClient >= 0 ? 'a entregar ' + eur(t.toClient) : 'a receber dele ' + eur(-t.toClient)}</b>` : ''}</small></div>`
+      ${t.share < 100 ? `<div class="kpi"><span>Para a Are&amp;Be · ${tkShareTxt(p)}</span><strong>${eur(t.arebe)}</strong><small class="fk">${t.fees ? `comissões (${eur(t.fees)}) ${t.feesBy === 'arebe' ? 'saem da parte da Are&amp;Be' : t.feesBy === 'cliente' ? `saem da parte de ${esc(t.party)}` : 'saem antes da divisão'}` : 'sem comissões registadas'} · ${esc(t.party)} fica com ${tkBase(p) === 'bruto' ? 'o resto' : tkPct(100 - t.share)}: <b>${eur(t.clientPart)}</b>${t.clientCosts ? ` · menos ${eur(t.clientCosts)} de custos a cargo dele: <b>${t.toClient >= 0 ? 'a entregar ' + eur(t.toClient) : 'a receber dele ' + eur(-t.toClient)}</b>` : ''}</small></div>`
         : `<div class="kpi"><span>Líquido para a Are&amp;Be</span><strong>${eur(t.netAfter)}</strong><small class="fk">sem IVA e ${t.fees ? `menos ${eur(t.fees)} de comissões` : 'sem comissões registadas'}</small></div>`}
       ${admin ? `<div class="kpi"><span>Ponto de equilíbrio</span><strong>${be != null ? be.toLocaleString('pt-PT') + ' bilh.' : '—'}</strong><small class="fk">${be != null ? `para cobrir ${eur(costs)} de custos${t.clientCosts ? ` (Are&amp;Be ${eur(costs - t.clientCosts)} + ${esc(t.party)} ${eur(t.clientCosts)})` : ''}${t.fees ? ' e as comissões' : ''}${t.paidQty >= be ? ' · <span class="pos">atingido</span>' : ` · faltam ${(be - t.paidQty).toLocaleString('pt-PT')}`}` : 'acrescentem os custos no orçamento'}</small></div>` : ''}
     </div>
-    ${types.length || t.share < 100 ? `<div class="faint" style="font-size:12.5px;margin:-2px 0 10px">${types.length ? `Bilhetes: ${types.map(x => `${esc(x.name)} ${num(x.price) ? eur(x.price) : 'grátis'}`).join(' · ')}` : ''}${types.length && t.share < 100 ? ' · ' : ''}${t.share < 100 ? `Divisão da bilheteira: <b>${tkPct(t.share)} Are&amp;Be</b> · ${tkPct(100 - t.share)} ${esc(t.party)} · comissões ${t.feesBy === 'arebe' ? 'pagas pela Are&amp;Be' : t.feesBy === 'cliente' ? `pagas por ${esc(t.party)}` : 'divididas na proporção'}` : ''}</div>` : ''}
+    ${types.length || t.share < 100 ? `<div class="faint" style="font-size:12.5px;margin:-2px 0 10px">${types.length ? `Bilhetes: ${types.map(x => `${esc(x.name)} ${num(x.price) ? eur(x.price) : 'grátis'}`).join(' · ')}` : ''}${types.length && t.share < 100 ? ' · ' : ''}${t.share < 100 ? `Divisão da bilheteira: <b>${tkShareTxt(p)} Are&amp;Be</b> · ${tkBase(p) === 'bruto' ? `o resto (depois do IVA) para ${esc(t.party)}` : `${tkPct(100 - t.share)} ${esc(t.party)}`} · comissões ${t.feesBy === 'arebe' ? 'pagas pela Are&amp;Be' : t.feesBy === 'cliente' ? `pagas por ${esc(t.party)}` : 'divididas na proporção'}` : ''}</div>` : ''}
     ${t.L.length ? `<div class="grid g2" style="margin-bottom:12px">${split('Por canal', by('channel'))}${split('Por tipo de bilhete', by('ticket_type'))}</div>
       <div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Canal</th><th>Bilhete</th><th class="r">Qtd</th><th class="r">Valor c/ IVA</th><th class="r">Comissão</th></tr></thead><tbody>
       ${t.L.map(x => `<tr><td><button class="link" data-act="bil-edit" data-id="${x.id}">${esc(fmtShort(x.sale_date))}</button></td><td>${esc(x.channel || '—')}${x.notes ? `<div class="tsm">${esc(x.notes)}</div>` : ''}</td><td class="tsm">${esc(x.ticket_type || '')}</td><td class="r">${num(x.qty)}</td><td class="r"><span class="money">${eur(x.amount)}</span></td><td class="r tsm">${num(x.fees) ? eur(x.fees) : ''}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty">Ainda sem vendas. Registem cada venda ou o ponto de situação de cada bilheteira (ex.: “BOL · 42 bilhetes · 630 €”).</div>'}
-    <div class="faint" style="font-size:12px;margin-top:8px">No Financeiro, as vendas da BOL entram pelas faturas do Moloni (série BOL), numa linha à parte; as dos outros canais entram a partir daqui.</div></div>`;
+    <div class="faint" style="font-size:12px;margin-top:8px">No Financeiro, as vendas da BOL entram pelas faturas do Moloni (série BOL), numa linha à parte; as dos outros canais entram a partir daqui.</div>${vsProjLine(p)}</div>${admin ? tkSimHTML(p, t) : ''}`;
+}
+/* ---------- v52 · Espaços parceiros (ex.: separador "Auditório Bombeiros"): várias datas de bilheteira num só sítio ----------
+   Cada data é um projeto "Espetáculo com bilheteira" (com tudo o que esses projetos têm) ligado ao espaço por venue_series_id.
+   As vendas e os custos continuam a ir para o Financeiro como em qualquer projeto de bilheteira. */
+const vsR = n => Math.round(num(n) * 100) / 100;
+const vsList = () => (state.venue_series || []).filter(v => !v.deleted_at);
+const vsById = id => (state.venue_series || []).find(v => v.id === id) || null;
+const vsOf = p => p?.venue_series_id ? vsById(p.venue_series_id) : null;
+const vsDates = v => state.projects.filter(p => p.venue_series_id === v.id && p.status !== 'cancelado').sort((a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999') || String(a.name).localeCompare(String(b.name)));
+const vsRooms = v => Array.isArray(v?.rooms) ? v.rooms : [];
+const vsRoom = (v, k) => vsRooms(v).find(r => r.key === k) || null;
+const vsFormat = (v, rk, fk) => (vsRoom(v, rk)?.formats || []).find(f => f.key === fk) || null;
+const vsRoomTxt = (v, p) => { const r = vsRoom(v, p.venue_room); if(!r) return 'Sala por definir'; const f = vsFormat(v, p.venue_room, p.venue_format); return r.name + (f && (r.formats || []).length > 1 ? ` · ${f.name}` : ''); };
+const vsDone = p => ['concluido', 'fechado'].includes(p.status) || (!!p.event_date && p.event_date < todayISO());
+const vsLink = v => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}parceiro.html?t=${v.share_token}`;
+const vsKey = s => norm(s).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'sala';
+// opções "sala · formato (lotação)" de um ou mais espaços; valor = espaço|sala|formato
+const vsRoomOpts = vs => vs.flatMap(v => vsRooms(v).flatMap(r => (r.formats || []).map(f => [`${v.id}|${r.key}|${f.key}`, `${vs.length > 1 ? v.name + ' · ' : ''}${r.name}${(r.formats || []).length > 1 ? ' · ' + f.name : ''}${f.capacity ? ` (${num(f.capacity).toLocaleString('pt-PT')} lugares)` : ''}`])));
+// custos do orçamento de uma data, separados por quem os suporta
+function vsCosts(p){
+  const bi = (state.budget_items || []).filter(b => b.project_id === p.id && !b.excluded);
+  const cli = bi.filter(b => b.charged_to === 'cliente'), are = bi.filter(b => b.charged_to !== 'cliente');
+  return { bi, cli, are, cliT: vsR(sum(cli, 'cost_total')), areT: vsR(sum(are, 'cost_total')) };
+}
+// números de uma data: bilheteira (tkSum), custos e fundo de reserva do parceiro
+function vsFig(p){
+  const t = tkSum(p), c = vsCosts(p), v = vsOf(p), resPct = v ? num(v.reserve_pct ?? 10) : 0;
+  const reserve = t.toClient > 0 ? vsR(t.toClient * resPct / 100) : 0;
+  return { t, c, resPct, reserve, free: vsR(t.toClient - reserve), arebeRes: vsR(t.arebe - c.areT) };
+}
+
+/* simulações de sala: n bilhetes pagos ao preço médio (com IVA), com a comissão BOL automática e os custos do orçamento */
+function tkScenario(p, n, avg, costs){
+  const vat = num(p.ticket_vat_rate ?? 6), gross = vsR(n * avg), net = vsR(gross / (1 + vat / 100)), fees = tkAutoFee(gross);
+  const cp = tkClientPart(p, net, fees, gross), are = vsR(net - fees - cp);
+  return { n, gross, net, fees, cp, are, cliRes: vsR(cp - costs.cliT), areRes: vsR(are - costs.areT) };
+}
+function tkSimHTML(p, t){
+  const cap = t.cap, paidTypes = (p.ticket_types || []).filter(x => num(x.price) > 0);
+  const avg = t.paidQty && t.gross ? t.gross / t.paidQty : paidTypes.length ? paidTypes.reduce((s, x) => s + num(x.price), 0) / paidTypes.length : 0;
+  const head = `<h3>${icon('calc')}Simulações de sala</h3>`;
+  if(!avg) return `<div class="card" style="margin-bottom:16px">${head}<div class="empty">Definam os tipos de bilhete e os preços (em “Bilhetes e lotação”) para simular a sala.</div></div>`;
+  const costs = vsCosts(p), v = vsOf(p), resPct = v ? num(v.reserve_pct ?? 10) : 0, split = t.share < 100, party = esc(t.party);
+  // break-even: o menor número de bilhetes em que ninguém perde (a Are&Be e, se a bilheteira for dividida, o parceiro)
+  const lim = Math.max(cap || 0, 200) * 5; let be = null;
+  for(let n = 0; n <= lim; n++){ const s = tkScenario(p, n, avg, costs); if(s.areRes >= 0 && (!split || s.cliRes >= 0)){ be = n; break; } }
+  const rows = [['Break-even', be], ...(cap ? [['50% da sala', Math.round(cap * 0.5)], ['75% da sala', Math.round(cap * 0.75)], ['100% · esgotado', cap]] : [])];
+  const money = x => `<span class="money ${x < 0 ? 'neg' : ''}">${eur(x)}</span>`;
+  const tr = ([lbl, n]) => { if(n == null) return `<tr><td><b>${lbl}</b></td><td colspan="${split ? 6 : 3}" class="tsm">Não se atinge com estes custos e preços.</td></tr>`;
+    const s = tkScenario(p, n, avg, costs), res = split && s.cliRes > 0 ? vsR(s.cliRes * resPct / 100) : 0;
+    return `<tr${lbl === 'Break-even' ? ' class="hl"' : ''}><td><b>${lbl}</b>${lbl === 'Break-even' && cap && n > cap ? ' <span class="chip danger" style="font-size:11px">acima da lotação</span>' : ''}</td><td class="r">${n.toLocaleString('pt-PT')}${cap ? `<div class="tsm">${pctTxt(n / cap * 100)}</div>` : ''}</td><td class="r">${money(s.gross)}</td><td class="r">${money(s.areRes)}${split ? `<div class="tsm">parte ${eur(s.are)}</div>` : ''}</td>${split ? `<td class="r">${money(s.cliRes)}<div class="tsm">parte ${eur(s.cp)}</div></td>${resPct ? `<td class="r">${money(res)}</td><td class="r">${money(vsR(s.cliRes - res))}</td>` : '<td></td><td></td>'}` : ''}</tr>`; };
+  return `<div class="card" style="margin-bottom:16px">${head}
+    <div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Cenário</th><th class="r">Bilhetes</th><th class="r">Faturação c/ IVA</th><th class="r">Are&amp;Be fica com</th>${split ? `<th class="r">${party} fica com</th><th class="r">${resPct ? `Reserva ${tkPct(resPct)}` : ''}</th><th class="r">${resPct ? 'Livre' : ''}</th>` : ''}</tr></thead>
+    <tbody>${rows.map(tr).join('')}</tbody></table></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">Preço médio de ${eur(avg)} por bilhete pago (${t.paidQty ? 'das vendas registadas' : 'dos tipos de bilhete'}), IVA ${t.vat}%, comissão BOL de ${tkPct(TK_FEE_PCT)}${split ? ` e divisão ${tkShareTxt(p)} para a Are&amp;Be` : ''}. Os resultados já descontam os custos do orçamento: Are&amp;Be ${eur(costs.areT)}${split ? `, ${party} ${eur(costs.cliT)}` : ''}. Convites não contam. O break-even é o mínimo de bilhetes em que ninguém perde dinheiro.</div></div>`;
+}
+// linha do espaço parceiro no cartão de bilheteira do projeto
+function vsProjLine(p){
+  const v = vsOf(p);
+  if(!v) return isAdmin() && vsList().length ? `<div style="margin-top:10px"><button class="btn sm ghost" data-act="vs-room" data-id="${p.id}">${icon('building')}Passar para um espaço parceiro</button></div>` : '';
+  const fg = vsFig(p);
+  return `<div class="note" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">${icon('building')}<span><b><a class="u" href="#/sala/${v.id}">${esc(v.name)}</a></b> · ${esc(vsRoomTxt(v, p))}${fg.resPct && fg.t.share < 100 ? ` · Reserva do parceiro (${tkPct(fg.resPct)} do que lhe fica): <b>${eur(fg.reserve)}</b>` : ''}</span>${isAdmin() ? `<button class="btn sm ghost" style="margin-left:auto" data-act="vs-room" data-id="${p.id}">${icon('edit')}Sala e formato</button>` : ''}</div>`;
+}
+
+function viewSala(id){
+  const L = vsList(), v = (id && vsById(id)) || L[0];
+  if(!v) return `<div class="top"><div><h1>Espaços parceiros</h1><div class="sub">Salas com muitas datas de bilheteira, cada uma com o seu separador.</div></div><span class="sp"></span><button class="btn primary" data-act="vs-edit">${icon('plus')}Novo espaço</button></div><div class="card"><div class="empty">Ainda não há espaços parceiros.</div></div>`;
+  const D = vsDates(v), F = D.map(p => ({ p, ...vsFig(p) }));
+  const tot = fn => vsR(F.reduce((s, x) => s + num(fn(x)), 0));
+  const gross = tot(x => x.t.gross), net = tot(x => x.t.net), fees = tot(x => x.t.fees), qty = tot(x => x.t.qty);
+  const arebe = tot(x => x.t.arebe), cp = tot(x => x.t.clientPart), toCli = tot(x => x.t.toClient), reserve = tot(x => x.reserve);
+  const areCost = tot(x => x.c.areT), cliCost = tot(x => x.c.cliT), result = vsR(arebe - areCost), party = esc(v.client_name || 'Parceiro');
+  // custos por categoria (orçamentos das datas)
+  const cat = {};
+  F.forEach(x => x.c.bi.forEach(b => { const k = b.category || 'Sem categoria'; cat[k] = cat[k] || { are: 0, cli: 0, d: new Set() }; cat[k][b.charged_to === 'cliente' ? 'cli' : 'are'] += num(b.cost_total); if(b.description) cat[k].d.add(b.description); }));
+  const cats = Object.entries(cat).sort((a, b) => (b[1].are + b[1].cli) - (a[1].are + a[1].cli));
+  // salas: datas realizadas e participantes (bilhetes vendidos + convites)
+  const rooms = [...vsRooms(v).map(r => ({ name: r.name, ds: D.filter(p => p.venue_room === r.key) })), { name: 'Sala por definir', ds: D.filter(p => !vsRoom(v, p.venue_room)) }].filter((r, i, a) => i < a.length - 1 || r.ds.length)
+    .map(r => { const done = r.ds.filter(vsDone); return { ...r, done: done.length, next: r.ds.length - done.length, part: done.reduce((s, p) => s + tkSum(p).qty, 0) }; });
+  const doneAll = D.filter(vsDone), partAll = doneAll.reduce((s, p) => s + tkSum(p).qty, 0);
+  const kpi = (lbl, val, small, hl) => `<div class="kpi${hl ? ' hl' : ''}"><span>${lbl}</span><strong>${val}</strong><small class="fk">${small}</small></div>`;
+  const st = s => (PROJECT_STATUS.find(x => x[0] === s) || [s, s])[1];
+  return `<div class="top"><div><h1>${esc(v.name)}</h1><div class="sub">${v.client_id ? `<a class="u" href="#/cliente/${v.client_id}">${party}</a>` : party} · ${D.length} data${D.length === 1 ? '' : 's'} · Are&amp;Be fica com ${tkPct(v.default_share_pct ?? 20)} do total das vendas · reserva do parceiro ${tkPct(v.reserve_pct ?? 10)}</div></div><span class="sp"></span>
+      <button class="btn" data-act="vs-link" data-id="${v.id}">${icon('copy')}${v.share_enabled ? 'Copiar link do cliente' : 'Ativar link do cliente'}</button>
+      <button class="btn" data-act="vs-edit" data-id="${v.id}">${icon('edit')}Definições</button>
+      <button class="btn primary" data-act="vs-new" data-id="${v.id}">${icon('plus')}Nova data</button></div>
+    ${v.share_enabled ? `<div class="note" style="margin-bottom:14px">${icon('eye')}O link do cliente está ativo: ${party} vê cada data e o resumo da parte dele (sem os custos nem o resultado da Are&amp;Be). <button class="link" data-act="vs-link-off" data-id="${v.id}">Desativar</button></div>` : ''}
+    <div class="kpis" style="margin-bottom:16px">
+      ${kpi('Faturado no total · com IVA', eur(gross), `${eur(net)} sem IVA · ${qty.toLocaleString('pt-PT')} bilhetes`, true)}
+      ${kpi(`Para ${party}`, eur(toCli), `parte ${eur(cp)}${cliCost ? ` − ${eur(cliCost)} de custos a cargo dele` : ''}${reserve ? ` · reserva ${eur(reserve)}` : ''}`)}
+      ${kpi('Custos da Are&amp;Be', eur(areCost), `do orçamento das datas${fees ? ` · comissões BOL ${eur(fees)}` : ''}`)}
+      ${kpi('Com quanto ficámos', `<span class="${result < 0 ? 'neg' : ''}">${eur(result)}</span>`, `parte da Are&amp;Be ${eur(arebe)} − custos ${eur(areCost)}`)}
+    </div>
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="card"><h3>${icon('building')}Salas</h3><div class="rows">
+        ${rooms.map(r => `<div class="row"><div class="t"><b>${esc(r.name)}</b><div class="tsm">${r.done} realizado${r.done === 1 ? '' : 's'}${r.next ? ` · ${r.next} por realizar` : ''}</div></div><span class="money" style="min-width:120px;text-align:right">${r.part.toLocaleString('pt-PT')} participantes</span></div>`).join('')}
+        <div class="row"><div class="t"><b>Total</b><div class="tsm">${doneAll.length} realizado${doneAll.length === 1 ? '' : 's'}${D.length - doneAll.length ? ` · ${D.length - doneAll.length} por realizar` : ''}</div></div><span class="money" style="min-width:120px;text-align:right"><b>${partAll.toLocaleString('pt-PT')} participantes</b></span></div>
+      </div><div class="faint" style="font-size:12px;margin-top:8px">Participantes = bilhetes vendidos e convites das datas já realizadas.</div></div>
+      <div class="card"><h3>${icon('out')}Custos e em quê</h3>${cats.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Categoria</th><th class="r">Are&amp;Be</th><th class="r">${party}</th></tr></thead><tbody>
+        ${cats.map(([k, c]) => `<tr><td>${esc(k)}<div class="tsm">${esc([...c.d].slice(0, 4).join(' · '))}</div></td><td class="r">${c.are ? eur(c.are) : ''}</td><td class="r">${c.cli ? eur(c.cli) : ''}</td></tr>`).join('')}
+        <tr><td><b>Total</b></td><td class="r"><b>${eur(areCost)}</b></td><td class="r"><b>${eur(cliCost)}</b></td></tr></tbody></table></div>` : '<div class="empty">Sem custos nos orçamentos das datas.</div>'}
+        <div class="faint" style="font-size:12px;margin-top:8px">Custos do orçamento de cada data. O IVA dos bilhetes e as comissões BOL saem da parte de ${party}.</div></div>
+    </div>
+    <div class="card"><h3>${icon('cal')}Datas</h3>${D.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Espetáculo</th><th>Sala</th><th class="r">Bilhetes</th><th class="r">Faturado c/ IVA</th><th class="r">Are&amp;Be</th><th class="r">${party}</th><th></th></tr></thead><tbody>
+      ${F.map(x => { const p = x.p, t = x.t; return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '<span class="faint">sem data</span>'}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a><div class="tsm">${esc(st(p.status))}</div></td><td class="tsm">${esc(vsRoomTxt(v, p))}</td>
+        <td class="r">${t.qty.toLocaleString('pt-PT')}${t.cap ? `<span class="faint"> / ${t.cap.toLocaleString('pt-PT')}</span>` : ''}</td><td class="r"><span class="money">${eur(t.gross)}</span></td>
+        <td class="r"><span class="money ${x.arebeRes < 0 ? 'neg' : ''}">${eur(x.arebeRes)}</span><div class="tsm">parte ${eur(t.arebe)}</div></td><td class="r"><span class="money">${eur(t.toClient)}</span>${x.reserve ? `<div class="tsm">reserva ${eur(x.reserve)}</div>` : ''}</td>
+        <td class="r" style="white-space:nowrap"><button class="btn sm ghost" data-act="bil-new" data-id="${p.id}" title="Registar venda">${icon('plus')}Venda</button> <button class="btn sm ghost" data-act="vs-room" data-id="${p.id}" title="Sala e formato">${icon('edit')}</button></td></tr>`; }).join('')}
+      </tbody></table></div>` : '<div class="empty">Ainda sem datas. Criem a primeira em “Nova data”.</div>'}
+      <div class="faint" style="font-size:12px;margin-top:8px">Cada data é um projeto de bilheteira: abram-na para editar, registar vendas, orçamento, documentos e ver as simulações de sala. As vendas e os custos entram no Financeiro como nos outros projetos.</div></div>`;
+}
+function vsEditForm(v){
+  const roomsTxt = vsRooms(v || { rooms: [] }).flatMap(r => (r.formats || []).map(f => `${r.name} | ${f.name} | ${f.capacity ?? ''}`)).join(NL);
+  const c0 = v?.client_id ? client(v.client_id) : null;
+  openForm({
+    title: v ? `Definições · ${v.name}` : 'Novo espaço parceiro', submitLabel: 'Guardar',
+    values: v ? { ...v, client_name: c0?.name || v.client_name || '', rooms_txt: roomsTxt } : { name: '', default_share_pct: 20, reserve_pct: 10, rooms_txt: 'Auditório | Plateia sentada | 124' },
+    fields: [
+      { name: 'name', label: 'Nome do separador', required: true, placeholder: 'Ex.: Auditório Bombeiros' },
+      { name: 'client_name', idField: 'client_id', type: 'combo', label: 'Cliente (parceiro)', required: true, source: clientSource, createLabel: 'Criar cliente' },
+      { name: 'default_share_pct', label: 'Are&Be fica com (% do total das vendas)', type: 'number', step: '0.5', half: true, hint: 'Usado nas datas novas. Em cada data pode ser mudado.' },
+      { name: 'reserve_pct', label: 'Reserva do parceiro (%)', type: 'number', step: '0.5', half: true, hint: 'Do valor que fica para o parceiro, a parte que ele guarda para alterações e material.' },
+      { name: 'rooms_txt', label: 'Salas, formatos e lotação', type: 'textarea', placeholder: 'Auditório | Plateia sentada | 124\nSalão Nobre | Jantar / gala | 150\nSalão Nobre | Plateia sentada | 400', hint: 'Uma linha por formato: sala | formato | lotação.' },
+      { name: 'notes', label: 'Notas', type: 'textarea' },
+    ],
+    validate: v2 => num(v2.reserve_pct) < 0 || num(v2.reserve_pct) > 100 || num(v2.default_share_pct) < 0 || num(v2.default_share_pct) > 100 ? 'As percentagens têm de estar entre 0 e 100.' : null,
+    onSubmit: async v2 => {
+      const cl = await ensureClient(v2.client_id, v2.client_name), old = vsRooms(v || { rooms: [] }), rooms = [];
+      String(v2.rooms_txt || '').split(NL).map(l => l.split('|').map(x => x.trim())).filter(x => x[0]).forEach(([rn, fn, cap]) => {
+        let r = rooms.find(x => norm(x.name) === norm(rn));
+        if(!r){ const o = old.find(x => norm(x.name) === norm(rn)); r = { key: o?.key || vsKey(rn), name: rn, location: o?.location || '', formats: [] }; rooms.push(r); }
+        const of = (old.find(x => x.key === r.key)?.formats || []).find(x => norm(x.name) === norm(fn || rn));
+        r.formats.push({ key: of?.key || vsKey(fn || 'unico'), name: fn || 'Formato único', capacity: cap ? Math.round(num(cap)) : null });
+      });
+      const r = await save('venue_series', { name: v2.name.trim(), client_id: cl?.id || null, client_name: cl?.name || v2.client_name, default_share_pct: num(v2.default_share_pct), reserve_pct: num(v2.reserve_pct), rooms, notes: v2.notes || null, updated_at: new Date().toISOString() }, v?.id);
+      if(!v) location.hash = '#/sala/' + r.id;
+    },
+    okMsg: v ? 'Definições guardadas.' : 'Espaço criado.',
+  });
+}
+// aplica sala/formato (e lotação) a um projeto; ao entrar num espaço, a divisão passa a ser a do espaço se ainda não tiver
+function vsRoomPatch(p, val, updCap){
+  if(!val) return { venue_series_id: null, venue_room: null, venue_format: null };
+  const [sid, rk, fk] = val.split('|'), v = vsById(sid), r = vsRoom(v, rk), f = vsFormat(v, rk, fk);
+  const patch = { venue_series_id: sid, venue_room: rk, venue_format: fk };
+  if(updCap && f?.capacity) patch.ticket_capacity = num(f.capacity);
+  const locs = vsRooms(v).map(x => x.location).filter(Boolean);
+  if(r?.location && (!p?.location || locs.includes(p.location))) patch.location = r.location;
+  if(!p || (p.ticket_share_pct == null && p.venue_series_id !== sid)){
+    Object.assign(patch, { ticket_share_pct: num(v.default_share_pct ?? 20) >= 100 ? null : num(v.default_share_pct ?? 20), ticket_share_party: v.client_name || null, ticket_fees_by: 'cliente', ticket_share_base: 'bruto' });
+  }
+  return patch;
+}
+function vsRoomForm(p){
+  const L = vsList(), cur = p.venue_series_id && p.venue_room ? `${p.venue_series_id}|${p.venue_room}|${p.venue_format || ''}` : '';
+  const opts = vsRoomOpts(L);
+  openForm({
+    title: `Sala e formato · ${p.name}`, submitLabel: 'Guardar',
+    values: { room: opts.some(o => o[0] === cur) ? cur : (p.venue_series_id ? opts.find(o => o[0].startsWith(p.venue_series_id + '|'))?.[0] || '' : opts[0]?.[0] || ''), upd_cap: true },
+    fields: [
+      { name: 'room', label: 'Espaço, sala e formato', type: 'select', options: [...opts, ['', 'Nenhum (a data volta a aparecer só em Projetos)']] },
+      { name: 'upd_cap', label: 'Atualizar a lotação com a do formato escolhido', type: 'checkbox', showIf: v => !!v.room },
+    ],
+    calc: v => { if(!v.room) return 'A data deixa de estar no separador do espaço parceiro.'; const [sid, rk, fk] = v.room.split('|'), f = vsFormat(vsById(sid), rk, fk); return f?.capacity ? `Lotação deste formato: <b>${num(f.capacity).toLocaleString('pt-PT')}</b>${p.ticket_capacity ? ` · atual: ${num(p.ticket_capacity).toLocaleString('pt-PT')}` : ''}` : ''; },
+    onSubmit: async v => { await save('projects', { ...vsRoomPatch(p, v.room, !!v.upd_cap), updated_at: new Date().toISOString() }, p.id); },
+    okMsg: 'Sala guardada.',
+  });
+}
+function vsNewDate(v){
+  const last = vsDates(v).slice(-1)[0], opts = vsRoomOpts([v]);
+  openForm({
+    title: `Nova data · ${v.name}`, submitLabel: 'Criar data',
+    intro: `Cria um projeto de bilheteira para ${esc(v.client_name || 'o parceiro')}, com a divisão do espaço (Are&Be ${tkPct(v.default_share_pct ?? 20)} do total das vendas; IVA, comissões BOL e custos a cargo dele saem da parte dele).`,
+    values: { name: '', event_date: '', room: opts[0]?.[0] || '', types: (last?.ticket_types || [{ name: 'Plateia', price: 12 }]).map(x => `${x.name} | ${x.price ?? 0}`).join(NL), status: 'preparacao' },
+    fields: [
+      { name: 'name', label: 'Espetáculo', required: true, placeholder: 'Ex.: Fulano ao Vivo' },
+      { name: 'event_date', label: 'Data', type: 'date', required: true, half: true },
+      { name: 'status', label: 'Estado', type: 'select', options: PROJECT_STATUS, half: true },
+      { name: 'room', label: 'Sala e formato', type: 'select', options: opts },
+      { name: 'types', label: 'Tipos de bilhete e preço com IVA', type: 'textarea', hint: 'Um por linha: nome | preço.' },
+    ],
+    onSubmit: async x => {
+      const types = String(x.types || '').split(NL).map(l => l.trim()).filter(Boolean).map(l => { const [n, pr] = l.split('|').map(y => (y || '').trim()); return { name: n, price: num(String(pr || '0').replace(',', '.').replace(/[€\s]/g, '')) }; }).filter(y => y.name);
+      const r = await save('projects', { name: x.name.trim(), project_type: 'bilheteira', status: x.status || 'preparacao', event_date: x.event_date || null,
+        client_id: v.client_id || null, client_name: v.client_name || null, owner_id: me.id, owner_all: false,
+        ticket_types: types, ticket_vat_rate: 6, ...vsRoomPatch(null, x.room, true) });
+      location.hash = '#/projeto/' + r.id;
+    },
+    okMsg: 'Data criada.',
+  });
 }
 function tkSetupForm(p){
   openForm({
     title: `Bilhetes, lotação e divisão · ${p.name}`, submitLabel: 'Guardar',
-    values: { ticket_capacity: p.ticket_capacity ?? '', ticket_vat_rate: p.ticket_vat_rate ?? 6, types: (p.ticket_types || []).map(x => `${x.name} | ${x.price ?? 0}`).join(NL), ticket_share_pct: p.ticket_share_pct ?? 100, ticket_share_party: p.ticket_share_party || '', ticket_fees_by: tkFeesBy(p) },
+    values: { ticket_capacity: p.ticket_capacity ?? '', ticket_vat_rate: p.ticket_vat_rate ?? 6, types: (p.ticket_types || []).map(x => `${x.name} | ${x.price ?? 0}`).join(NL), ticket_share_pct: p.ticket_share_pct ?? 100, ticket_share_party: p.ticket_share_party || '', ticket_fees_by: tkFeesBy(p), ticket_share_base: tkBase(p) },
     fields: [
       { name: 'ticket_capacity', label: 'Lotação da sala', type: 'number', step: '1', half: true },
       { name: 'ticket_vat_rate', label: 'IVA dos bilhetes', type: 'select', options: [[6, '6% (espetáculos)'], [13, '13%'], [23, '23%'], [0, 'Isento']], half: true },
       { name: 'types', label: 'Tipos de bilhete e preço com IVA', type: 'textarea', placeholder: 'Normal | 15\nEstudante / sénior | 12\nConvite | 0', hint: 'Um por linha: nome | preço.' },
       { name: 'ticket_share_pct', label: 'A Are&Be fica com (% da bilheteira)', type: 'number', step: '0.5', half: true, hint: '100% se a bilheteira é toda da Are&Be. A percentagem aplica-se à receita de bilheteira sem IVA.' },
       { name: 'ticket_share_party', label: 'O resto fica para', half: true, placeholder: tkParty({ ...p, ticket_share_party: '' }), showIf: v => num(v.ticket_share_pct) < 100 },
+      { name: 'ticket_share_base', label: 'A percentagem da Are&Be aplica-se a', type: 'select', options: [['liquido', 'Receita sem IVA'], ['bruto', 'Total das vendas com IVA (o IVA sai da parte do cliente)']], showIf: v => num(v.ticket_share_pct) < 100 },
       { name: 'ticket_fees_by', label: 'Comissões das bilheteiras (BOL, Ticketline…)', type: 'select', options: TK_FEES_BY, showIf: v => num(v.ticket_share_pct) < 100 },
     ],
-    calc: v => { if(!(num(v.ticket_share_pct) < 100)) return 'A bilheteira é toda da Are&amp;Be.'; const q = { ...p, ticket_share_pct: v.ticket_share_pct, ticket_fees_by: v.ticket_fees_by }, cp = tkClientPart(q, 1000, 50), who = esc(String(v.ticket_share_party || '').trim() || tkParty({ ...p, ticket_share_party: '' }));
-      return `Divisão: <b>${tkPct(Math.max(0, num(v.ticket_share_pct)))} Are&amp;Be</b> · ${tkPct(Math.max(0, 100 - num(v.ticket_share_pct)))} ${who}<br><span class="faint">Exemplo: 1.000 € sem IVA com 50 € de comissões → Are&amp;Be ${eur(950 - cp)} · ${who} ${eur(cp)}</span>`; },
+    calc: v => { if(!(num(v.ticket_share_pct) < 100)) return 'A bilheteira é toda da Are&amp;Be.'; const q = { ...p, ticket_share_pct: v.ticket_share_pct, ticket_fees_by: v.ticket_fees_by, ticket_share_base: v.ticket_share_base, ticket_vat_rate: v.ticket_vat_rate }, gx = Math.round(1000 * (1 + num(v.ticket_vat_rate) / 100) * 100) / 100, cp = tkClientPart(q, 1000, 50, gx), who = esc(String(v.ticket_share_party || '').trim() || tkParty({ ...p, ticket_share_party: '' }));
+      return `Divisão: <b>${tkPct(Math.max(0, num(v.ticket_share_pct)))} Are&amp;Be</b> · ${tkPct(Math.max(0, 100 - num(v.ticket_share_pct)))} ${who}<br><span class="faint">Exemplo: 1.000 € sem IVA${v.ticket_share_base === 'bruto' ? ` (${eur(gx)} com IVA)` : ''} com 50 € de comissões → Are&amp;Be ${eur(950 - cp)} · ${who} ${eur(cp)}</span>`; },
     validate: v => v.ticket_share_pct !== '' && v.ticket_share_pct != null && (num(v.ticket_share_pct) < 0 || num(v.ticket_share_pct) > 100) ? 'A percentagem tem de estar entre 0 e 100.' : null,
     onSubmit: async v => {
       const types = String(v.types || '').split(NL).map(l => l.trim()).filter(Boolean).map(l => { const [n, pr] = l.split('|').map(x => (x || '').trim()); return { name: n, price: num(String(pr || '0').replace(',', '.').replace(/[€\s]/g, '')) }; }).filter(x => x.name);
       const sh = v.ticket_share_pct === '' || v.ticket_share_pct == null ? null : Math.min(100, Math.max(0, num(v.ticket_share_pct)));
-      await save('projects', { ticket_capacity: v.ticket_capacity === '' || v.ticket_capacity == null ? null : Math.round(num(v.ticket_capacity)), ticket_vat_rate: num(v.ticket_vat_rate), ticket_types: types, ticket_share_pct: sh === 100 ? null : sh, ticket_share_party: sh != null && sh < 100 ? (String(v.ticket_share_party || '').trim() || null) : null, ticket_fees_by: sh != null && sh < 100 && v.ticket_fees_by !== 'partilhado' ? v.ticket_fees_by : null }, p.id);
+      await save('projects', { ticket_capacity: v.ticket_capacity === '' || v.ticket_capacity == null ? null : Math.round(num(v.ticket_capacity)), ticket_vat_rate: num(v.ticket_vat_rate), ticket_types: types, ticket_share_pct: sh === 100 ? null : sh, ticket_share_party: sh != null && sh < 100 ? (String(v.ticket_share_party || '').trim() || null) : null, ticket_fees_by: sh != null && sh < 100 && v.ticket_fees_by !== 'partilhado' ? v.ticket_fees_by : null, ticket_share_base: sh != null && sh < 100 && v.ticket_share_base === 'bruto' ? 'bruto' : null }, p.id);
     },
     okMsg: 'Bilhetes, lotação e divisão da bilheteira guardados.',
   });
@@ -13273,6 +13477,11 @@ const ACTIONS = {
   'ci-export': d => openCampaign(d.id),
   'ci-marcos': d => act(() => ciMarcos(d.id), 'Marcos criados. Dá uma data a cada um.'),
   'bil-setup': d => { const p = project(d.id); if(p) tkSetupForm(p); },
+  'vs-new': d => { const v = vsById(d.id); if(v) vsNewDate(v); },
+  'vs-edit': d => vsEditForm(d.id ? vsById(d.id) : null),
+  'vs-room': d => { const p = project(d.id); if(p) vsRoomForm(p); },
+  'vs-link': d => { const v = vsById(d.id); if(!v) return; act(async () => { if(!v.share_enabled) await save('venue_series', { share_enabled: true, updated_at: new Date().toISOString() }, v.id); copyText(vsLink(v), 'Link do cliente copiado.'); }); },
+  'vs-link-off': d => act(() => save('venue_series', { share_enabled: false, updated_at: new Date().toISOString() }, d.id), 'Link do cliente desativado.'),
   'bil-new': d => { const p = project(d.id); if(p) tkSaleForm(p); },
   'bil-edit': d => { const x = byId('project_ticket_sales', d.id); const p = x && project(x.project_id); if(p) tkSaleForm(p, x); },
   'sh-new': () => sheetForm(null),
