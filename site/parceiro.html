@@ -255,7 +255,7 @@ function occurs(b, k){
 const clash = (items, it) => items.filter(x => x !== it && (x.kind === 'own') !== (it.kind === 'own') && (!x.room || !it.room || x.room === it.room));
 
 function render(v){
-  V = v; document.title = `${v.public_name || v.name} · Are&Be`;
+  V = v; document.title = v.brand ? `${v.public_name || v.name} · Painel` : `${v.public_name || v.name} · Are&Be`;
   const A = (v.dates || []).filter(d => d.status === 'por_aprovar');
   if(!TAB) TAB = A.length ? 'p' : 'c';
   app.innerHTML = `<div class="eyebrow">Espaço parceiro · Are&amp;Be</div><h1>${esc(v.public_name || v.name)}</h1>

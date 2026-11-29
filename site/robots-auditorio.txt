@@ -4,5 +4,9 @@ Disallow: /upload.html
 Disallow: /parceiro.html
 Disallow: /aprovar.html
 Disallow: /feedback.html
+Disallow: /painel
+Disallow: /aprovar
+Disallow: /data
+Disallow: /opiniao
 
 Sitemap: https://auditoriobombeiros.online/sitemap.xml
