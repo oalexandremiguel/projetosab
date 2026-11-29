@@ -1671,7 +1671,6 @@ function shell(){
         ${vsList().map(v => `<a href="#/sala/${v.id}" data-p="sala-${v.id}">${icon('building')}<span class="lbl">${esc(v.name)}</span></a>`).join('')}
         ${admin?`<div class="sep"></div>
         <a href="#/comercial" data-p="comercial">${icon('board')}<span class="lbl">Painel comercial</span></a>
-        <a href="#/outros-artistas" data-p="outros-artistas">${icon('star')}<span class="lbl">Board Outros Artistas</span></a>
         <a href="#/financeiro" data-p="financeiro">${icon('chart')}<span class="lbl">Financeiro</span></a>
         <a href="#/tour" data-p="tour">${icon('ticket')}<span class="lbl">${state.tours.length === 1 ? esc(state.tours[0].name) : state.tours.length ? 'Tours' : 'Tour Vistoria'}</span></a>
         <a href="#/pagamentos" data-p="pagamentos">${icon('out')}<span class="lbl">Pagamentos</span><span class="count" data-c="pagamentos"></span></a>
@@ -1687,7 +1686,7 @@ function shell(){
   </div>`;
 }
 function updateNav(page){
-  const map = { projeto:'projetos', cliente:'clientes', newsletter:'newsletters', envio:'envios', oportunidade:'crm' };
+  const map = { projeto:'projetos', cliente:'clientes', newsletter:'newsletters', envio:'envios', oportunidade:'crm', 'outros-artistas':'catalogo' };
   const ek = page === 'envio' && ocById(route().id)?.kind;
   const vsNav = page === 'sala' ? (vsById(route().id) || vsList()[0]) : page === 'projeto' ? vsOf(project(route().id)) : null;
   const p = vsNav ? 'sala-' + vsNav.id : ek === 'imprensa' || ek === 'recrutamento' ? ek : (map[page] || page);
@@ -12155,7 +12154,7 @@ function viewCatalogo(id){
     ${pend.length ? `<div class="note" style="margin-bottom:14px">${icon('bell')} <b>${pend.length}</b> envio${pend.length === 1 ? '' : 's'} de criadores à espera de aprovação.</div>` : ''}
     <div class="bar">${seg('catKind', [['', 'Tudo'], ...CAT_KINDS.map(([v, l]) => [v, l])])}</div>
     <div class="bar">${seg('catSt', [['ativo', 'Ativos'], ['inativo', 'Inativos'], ['todos', 'Todos'], ...((state.catalog_items_deleted || []).length ? [['apagado', `Apagados (${state.catalog_items_deleted.length})`]] : [])])}<label class="search">${icon('search')}<input id="catQ" data-ui="catQ" placeholder="Nome, @, cidade" value="${esc(ui.catQ || '')}"></label></div>
-    ${groups.length ? groups.map(([kk, l]) => `${k && kk !== '__priced' ? '' : `<h2 class="ind-h">${gTitle(kk)} <span class="faint">${l.length}</span></h2>`}<div class="catgrid">${l.map(card).join('')}</div>`).join('')
+    ${groups.length ? groups.map(([kk, l]) => `${k && kk !== '__priced' ? '' : `<h2 class="ind-h">${gTitle(kk)} <span class="faint">${l.length}</span></h2>`}<div class="catgrid">${l.map(card).join('')}</div>${kk === 'artista' ? paTeaser() : ''}`).join('') + (groups.some(g => g[0] === 'artista') ? '' : (!k || k === 'artista') ? paTeaser() : '')
       : `<div class="card"><div class="empty">Nada ${st === 'inativo' ? 'inativo ' : ''}nesta categoria. ${st === 'ativo' ? 'Carreguem em “Novo” para acrescentar.' : ''}</div></div>`}
     ${collectionsCard()}`;
 }
@@ -12278,12 +12277,22 @@ function viewOutrosArtistas(){
         : `<div class="pa-pr"><div><div class="pa-l">Custo interno</div><div class="pa-cost">${eur0(d.cachet)} <span class="faint" style="font-size:11px">+ IVA</span></div></div><div><div class="pa-l">Venda (+${String(num(a.markup_pct ?? 10)).replace('.', ',')}%)</div><div class="pa-sale">${eur0(s)} <span class="faint" style="font-size:11px">+ IVA</span></div></div></div>`}
       <div class="pa-meta"><span>${d.crew ? `${d.crew} pessoas na comitiva` : '&nbsp;'}</span><span>${d.cachet != null ? 'Margem ' + eur0(s - d.cachet) : ''}</span></div>
       <div class="pa-acts">${a.youtube_id ? `<a class="btn sm ghost" href="https://www.youtube.com/watch?v=${esc(a.youtube_id)}" target="_blank" rel="noopener">▶ Ouvir</a>` : ''}<button class="btn sm primary" data-act="pa-cond" data-id="${a.id}">Condições</button><button class="icon-btn" data-act="pa-edit" data-id="${a.id}" title="Editar">${icon('edit')}</button></div></div></div>`; };
-  return `<div class="top"><div><h1>Board Outros Artistas</h1><div class="sub">Artistas de agências parceiras. Custo interno (cachet) e preço de venda ao cliente. Só administradores veem esta página.</div></div><span class="sp"></span>
+  return `<a class="link" href="#/catalogo" style="display:inline-flex;gap:6px;align-items:center;margin-bottom:8px;font-size:13px">${icon('back')}Catálogo</a>
+    <div class="top"><div><h1>Board Outros Artistas</h1><div class="sub">Artistas de agências parceiras. Custo interno (cachet) e preço de venda ao cliente. Só administradores veem esta página.</div></div><span class="sp"></span>
       <button class="btn primary" data-act="pa-edit">${icon('plus')}Artista</button></div>
     <div class="bar"><div class="seg">${PA_CATS.map(([k, l]) => `<button data-act="ui" data-k="paCat" data-v="${k}" class="${k === cat ? 'on' : ''}">${l} · ${n(k)}</button>`).join('')}</div></div>
     <div class="bar">${seg('paSort', [['az', 'A–Z'], ['up', 'Preço ↑'], ['down', 'Preço ↓']])}${seg('paSt', [['ativo', 'Ativos'], ['inativo', 'Inativos'], ['todos', 'Todos']])}<label class="search">${icon('search')}<input id="paQ" data-ui="paQ" placeholder="Artista ou estilo" value="${esc(ui.paQ || '')}"></label></div>
     ${list.length ? `<div class="pagrid">${list.map(card).join('')}</div>` : '<div class="card"><div class="empty">Nenhum artista com estes filtros.</div></div>'}
     <div class="note">Valores + IVA. O cachet não inclui alojamento, refeições, voos (se aplicável) e licenças SPA/IGAC, a cargo do promotor (ver “Condições”). Riders técnicos a enviar; disponibilidade confirma-se caso a caso. Não enviar esta página ao cliente.</div>`;
+}
+// no Catálogo, logo a seguir aos nossos artistas (só administradores)
+function paTeaser(){
+  if(!isAdmin()) return '';
+  const L = paList().filter(a => a.status === 'ativo');
+  return `<a class="card" href="#/outros-artistas" style="display:flex;align-items:center;gap:14px;margin:-8px 0 22px;text-decoration:none;color:inherit;border-left:3px solid var(--accent)">
+    <div style="flex:1"><div class="cc-k">Artistas de parceiros · só administradores</div><b style="font-family:var(--display);font-size:17px">Board Outros Artistas</b>
+    <div class="muted" style="font-size:13px">${L.length} artista${L.length === 1 ? '' : 's'} com custo interno e preço de venda (+10%), por tipo de evento.</div></div>
+    <span class="btn sm primary">Abrir board</span></a>`;
 }
 function paCondDialog(a){
   const rows = PA_CATS.filter(([k]) => a.prices && a.prices[k]).map(([k, l]) => { const d = a.prices[k];
