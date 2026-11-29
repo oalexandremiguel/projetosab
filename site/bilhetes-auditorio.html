@@ -11,9 +11,9 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Auditório Bombeiros Pinhal Novo · Próximos espetáculos">
 <meta property="og:description" content="Bilhetes para os próximos espetáculos. Cada bilhete apoia os nossos Bombeiros.">
-<meta property="og:image" content="https://auditoriobombeiros.areandbe.pt/img/auditorio/og-salao-nobre.jpg">
-<meta property="og:url" content="https://auditoriobombeiros.areandbe.pt/">
-<link rel="canonical" href="https://auditoriobombeiros.areandbe.pt/">
+<meta property="og:image" content="https://auditoriobombeiros.online/img/auditorio/og-salao-nobre.jpg">
+<meta property="og:url" content="https://auditoriobombeiros.online/">
+<link rel="canonical" href="https://auditoriobombeiros.online/">
 <link rel="icon" href="img/auditorio/logo-auditorio.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -53,6 +53,9 @@ h2{margin:30px 0 12px;font-weight:800;font-size:13px;letter-spacing:.12em;text-t
 .vazio{background:var(--card);border:1px dashed var(--line);border-radius:6px;padding:22px;text-align:center;color:var(--muted);font-weight:600}
 footer{text-align:center;color:var(--muted);font-size:12.5px;font-weight:600;padding:0 18px 26px}
 footer a{text-decoration:none}
+.t-auditorio footer{display:flex;flex-direction:column;align-items:center;gap:8px}
+.t-auditorio footer .brasao{background:#fff;border-radius:6px;padding:5px;width:44px;height:44px;object-fit:contain}
+.t-auditorio footer a{text-decoration:underline;opacity:.85}
 .faixa{display:none;height:12px;background:linear-gradient(180deg,#C20E13 0 33.33%,#fff 33.33% 66.66%,#C20E13 66.66% 100%)}
 .t-auditorio .faixa{display:block}
 .estado{text-align:center;padding:80px 20px;color:var(--muted)}
@@ -95,7 +98,7 @@ footer a{text-decoration:none}
       <h2>Próximas datas</h2>
       ${ev.length ? ev.map(card).join('') : '<div class="vazio">Novas datas em breve. Siga-nos para ser o primeiro a saber.</div>'}
       ${(p.links || []).length ? `<h2>Links</h2>${p.links.map((l, i) => `<a class="lk" href="${esc(safe(l.url))}" target="_blank" rel="noopener" data-t="l:${i}">${esc(l.label)}</a>`).join('')}` : ''}`;
-    document.getElementById('rod').innerHTML = aud ? 'Gestão: <a href="https://areandbe.pt" target="_blank" rel="noopener">Are&amp;Be</a>' : '<a href="https://areandbe.pt" target="_blank" rel="noopener">areandbe.pt</a>';
+    document.getElementById('rod').innerHTML = aud ? '<img class="brasao" src="img/auditorio/brasao-abvpn.webp" alt="" width="44" height="44"><span>Associação Humanitária dos Bombeiros Voluntários de Pinhal Novo</span><a href="/privacidade-auditorio.html">Privacidade</a>' : '<a href="https://areandbe.pt" target="_blank" rel="noopener">areandbe.pt</a>';
     app.addEventListener('click', e => { const a = e.target.closest('[data-t]'); if(!a) return; click(a.dataset.t);
       if(/^[pt]:/.test(a.dataset.t) && window.abTrack) abTrack('InitiateCheckout', { content_name: (a.querySelector('.info b') || {}).textContent || '' }); });
   }

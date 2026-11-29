@@ -19,7 +19,7 @@
     var d = document.createElement('div');
     d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Cookies');
     d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;max-width:520px;margin:0 auto;background:' + c.bg + ';color:' + c.tx + ';border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:16px 16px 14px;font:500 14px/1.45 Montserrat,system-ui,sans-serif;box-shadow:0 12px 40px rgba(0,0,0,.35)';
-    d.innerHTML = '<p style="margin:0 0 12px">Usamos cookies para medir as visitas e mostrar anúncios mais relevantes. Pode aceitar ou recusar. <a href="/privacidade.html" style="color:' + c.tx + '">Saber mais</a></p>'
+    d.innerHTML = '<p style="margin:0 0 12px">Usamos cookies para medir as visitas e mostrar anúncios mais relevantes. Pode aceitar ou recusar. <a href="' + (tema === 'auditorio' ? '/privacidade-auditorio.html' : '/privacidade.html') + '" style="color:' + c.tx + '">Saber mais</a></p>'
       + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" data-v="sim" style="flex:1;min-height:44px;border:0;border-radius:4px;background:' + c.ac + ';color:' + c.ink + ';font:800 13px Montserrat,sans-serif;text-transform:uppercase;letter-spacing:.05em;cursor:pointer">Aceitar</button>'
       + '<button type="button" data-v="nao" style="flex:1;min-height:44px;border:1px solid ' + c.tx + ';border-radius:4px;background:transparent;color:' + c.tx + ';font:800 13px Montserrat,sans-serif;text-transform:uppercase;letter-spacing:.05em;cursor:pointer">Recusar</button></div>';
     d.addEventListener('click', function(e){ var b = e.target.closest('button[data-v]'); if(!b) return; set(b.dataset.v); d.remove(); if(b.dataset.v === 'sim') liga(); else fila = []; });

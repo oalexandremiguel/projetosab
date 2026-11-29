@@ -1,3 +1,14 @@
+# Auditório Bombeiros Pinhal Novo: domínio próprio (auditoriobombeiros.online, juntar no Netlify › Domain management)
+https://auditoriobombeiros.online/              /bilhetes-auditorio.html    200!
+https://auditoriobombeiros.online/bilhetes      /bilhetes-auditorio.html    200!
+https://auditoriobombeiros.online/eventos       /auditorio-bombeiros.html   200!
+https://auditoriobombeiros.online/privacidade   /privacidade-auditorio.html 200!
+https://auditoriobombeiros.online/robots.txt    /robots-auditorio.txt       200!
+https://auditoriobombeiros.online/sitemap.xml   /sitemap-auditorio.xml      200!
+https://auditoriobombeiros.online/index.html    /bilhetes-auditorio.html    200!
+https://www.auditoriobombeiros.online/*         https://auditoriobombeiros.online/:splat  301!
+http://auditoriobombeiros.online/*              https://auditoriobombeiros.online/:splat  301!
+
 # Endereços curtos para as redes sociais (subdomínios juntos ao site no Netlify: Domain management › Add domain alias)
 https://auditoriobombeiros.areandbe.pt/  /bilhetes-auditorio.html  200!
 https://auditoriobombeiros.areandbe.pt/eventos  /auditorio-bombeiros.html  200!

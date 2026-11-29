@@ -3,7 +3,7 @@
 (function(){
   const T = {
     auditorio: { css: '/css/tema-auditorio.css', logo: '/img/auditorio/logo-auditorio.jpg', crest: '/img/auditorio/brasao-abvpn.webp',
-      site: 'https://auditoriobombeiros.areandbe.pt/eventos', siteTxt: 'auditoriobombeiros.areandbe.pt', color: '#00285A' },
+      site: 'https://auditoriobombeiros.online/eventos', siteTxt: 'auditoriobombeiros.online', color: '#00285A' },
   };
   window.abTheme = function(brand, name, key){
     try{ if(key){ if(brand) localStorage.setItem('ab_theme_' + key, JSON.stringify([brand, name || ''])); else localStorage.removeItem('ab_theme_' + key); } }catch(e){}

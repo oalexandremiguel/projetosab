@@ -134,7 +134,7 @@ function render(sb, p){
   if(V){
     document.title = `A sua opinião · ${V}`; document.body.classList.add('venue');
     const lg = document.querySelector('.brand img'); lg.src = '/img/auditorio/logo-auditorio.jpg'; lg.alt = V;
-    document.querySelector('footer').innerHTML = `${esc(V)} · Programação Are&amp;Be · <a href="https://auditoriobombeiros.areandbe.pt/eventos" target="_blank" rel="noopener">auditoriobombeiros.areandbe.pt</a>`;
+    document.querySelector('footer').innerHTML = `${esc(V)} · Programação Are&amp;Be · <a href="https://auditoriobombeiros.online/eventos" target="_blank" rel="noopener">auditoriobombeiros.online</a>`;
   }
   const first = names.length ? (pl ? names.slice(0, -1).join(', ') + ' e ' + names[names.length - 1] : names[0]) : (V ? org : ((p.contact_name||'').trim().split(/\s+/)[0] || (p.client_name||'').trim()));
   app.innerHTML = (V ? `

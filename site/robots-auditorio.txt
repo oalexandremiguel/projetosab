@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /upload.html
+Disallow: /parceiro.html
+Disallow: /aprovar.html
+Disallow: /feedback.html
+
+Sitemap: https://auditoriobombeiros.online/sitemap.xml
