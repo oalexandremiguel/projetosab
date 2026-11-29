@@ -180,7 +180,8 @@ td.bc{width:40%;min-width:90px}
 .it{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
 .it:last-child{border-bottom:0}
 .it .bar2{width:4px;align-self:stretch;flex:none}
-.it .tx{flex:1;min-width:0}
+.it .tx{flex:1 1 55%;min-width:0}
+@media (max-width:640px){.it{flex-wrap:wrap}.it .tx{flex-basis:calc(100% - 20px)}.it>div:last-child:not(.tx),.it>.btn,.it>a.btn{margin-left:16px}}
 .it .tx small{display:block;color:var(--muted);font-size:13px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center;z-index:50}
 .modal .box{background:var(--card);border:1px solid var(--line-strong);width:100%;max-width:560px;max-height:92vh;overflow:auto;padding:22px 20px 26px}
