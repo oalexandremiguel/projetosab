@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Auditório Bombeiros Pinhal Novo · Salas para eventos de empresa</title>
-<meta name="description" content="Auditório com 124 lugares e Salão Nobre até 300 lugares em Pinhal Novo, para conferências, formações, jantares de Natal, galas e lançamentos. Som, luz, vídeo e produção num só contacto. Marque uma reunião.">
+<meta name="description" content="Auditório com 124 lugares e Salão Nobre até 600 pessoas em Pinhal Novo, para conferências, formações, jantares de Natal, galas e lançamentos. Som, luz, vídeo e produção num só contacto. Marque uma reunião.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://projetosab.areandbe.pt/auditorio">
 <meta name="theme-color" content="#00285A">
@@ -165,6 +165,7 @@ footer{padding:0}
 .rod-abvpn p{font-weight:700;font-size:15px;max-width:420px;line-height:1.4}
 .rod-abvpn small{display:block;font-weight:500;color:var(--cinza);margin-top:4px}
 .faixa-final{height:14px;background:linear-gradient(180deg,var(--vermelho) 0 33.33%,var(--branco) 33.33% 66.66%,var(--vermelho) 66.66% 100%)}
+[hidden]{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn,.galeria img{transition:none}}
 </style>
@@ -187,7 +188,7 @@ footer{padding:0}
       <div class="hero-txt">
         <img class="hero-logo" src="img/auditorio/logo-auditorio.jpg" width="120" height="120" alt="Auditório Bombeiros Pinhal Novo">
         <h1 id="h-hero">O próximo evento da sua empresa <em>começa aqui</em></h1>
-        <p class="sub">Duas salas em Pinhal Novo para conferências, formações e festas de empresa, com toda a produção técnica num só contacto.</p>
+        <p class="sub">Duas salas em Pinhal Novo para conferências, formações, festas de empresa e espetáculos, com toda a produção técnica num só contacto.</p>
         <a class="btn" href="#reuniao">Marcar reunião <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       </div>
     </div>
@@ -206,9 +207,9 @@ footer{padding:0}
             <ul class="usos"><li>Conferências</li><li>Formações</li><li>Apresentações</li></ul></div>
         </article>
         <article class="sala">
-          <figure><img src="img/auditorio/salao-janelas-800.webp" srcset="img/auditorio/salao-janelas-800.webp 800w, img/auditorio/salao-janelas-1600.webp 1600w" sizes="(min-width:860px) 50vw, 100vw" alt="Salão Nobre amplo, com palco e janelas que deixam entrar luz natural" loading="lazy" width="800" height="533"><span class="etiqueta">Até 300 lugares</span></figure>
+          <figure><img src="img/auditorio/salao-janelas-800.webp" srcset="img/auditorio/salao-janelas-800.webp 800w, img/auditorio/salao-janelas-1600.webp 1600w" sizes="(min-width:860px) 50vw, 100vw" alt="Salão Nobre amplo, com palco e janelas que deixam entrar luz natural" loading="lazy" width="800" height="533"><span class="etiqueta">Até 600 pessoas</span></figure>
           <div class="sala-txt"><h3>Salão Nobre</h3>
-            <p>Até 300 lugares sentados numa plateia versátil, com mais capacidade em pé. Palco com boca de cena e cortina, camarins e muita luz natural. Som, luz e vídeo montados à medida de cada evento.</p>
+            <p>Plateia versátil com até 400 lugares sentados e mais capacidade em pé, ou jantares e galas até 150 pessoas à mesa. Palco com boca de cena e cortina, camarins e muita luz natural. Som, luz e vídeo montados à medida de cada evento.</p>
             <ul class="usos"><li>Jantares de Natal e festas de empresa</li><li>Galas</li><li>Lançamentos</li></ul></div>
         </article>
       </div>
@@ -281,32 +282,44 @@ footer{padding:0}
   <!-- 7 · Pedir reunião -->
   <section id="reuniao" aria-labelledby="h-form" style="scroll-margin-top:10px">
     <div class="wrap" style="max-width:860px">
-      <div class="titulo"><span class="risca"></span><h2 id="h-form">Pedir reunião</h2>
-        <p class="sub">Conte-nos o que tem em mente. Entramos em contacto em até 2 dias úteis para marcar a reunião: presencial com visita às salas, por videochamada ou por telefone.</p></div>
+      <div class="titulo"><span class="risca"></span><h2 id="h-form">Pedir reunião ou data</h2>
+        <p class="sub">Conte-nos o que tem em mente. Entramos em contacto em até 2 dias úteis para marcar a reunião (presencial com visita às salas, por videochamada ou por telefone) ou para lhe dar a disponibilidade da data.</p></div>
       <div id="form-area">
         <form id="f" novalidate>
           <div class="form-grid">
+            <div class="campo full"><span class="lbl" id="l-mode">O que procura?</span><div class="opcoes" role="radiogroup" aria-labelledby="l-mode">
+              <label><input type="radio" name="mode" value="empresa" checked>Um evento da minha empresa ou entidade</label><label><input type="radio" name="mode" value="artista">Uma data para um espetáculo (sou artista ou banda)</label></div></div>
             <div class="campo"><label for="f-name">Nome <i>*</i></label><input id="f-name" name="name" autocomplete="name" required></div>
-            <div class="campo"><label for="f-company">Empresa <i>*</i></label><input id="f-company" name="company" autocomplete="organization" required></div>
-            <div class="campo"><label for="f-role">Cargo</label><input id="f-role" name="role" autocomplete="organization-title"></div>
+            <div class="campo" data-m="empresa"><label for="f-company">Empresa <i>*</i></label><input id="f-company" name="company" autocomplete="organization"></div>
+            <div class="campo" data-m="artista" hidden><label for="f-artist">Artista ou banda <i>*</i></label><input id="f-artist" name="artist"></div>
+            <div class="campo" data-m="empresa"><label for="f-role">Cargo</label><input id="f-role" name="role" autocomplete="organization-title"></div>
+            <div class="campo" data-m="artista" hidden><label for="f-title">Nome do espetáculo</label><input id="f-title" name="title"></div>
             <div class="campo"><label for="f-email">Email <i>*</i></label><input id="f-email" name="email" type="email" autocomplete="email" inputmode="email" required></div>
             <div class="campo"><label for="f-phone">Telefone <i>*</i></label><input id="f-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" required></div>
-            <div class="campo"><label for="f-type">Tipo de evento</label><select id="f-type" name="event_type"><option value="">Escolha uma opção</option><option>Conferência</option><option>Formação</option><option>Lançamento</option><option>Jantar / festa de empresa</option><option>Gala</option><option>Outro</option></select></div>
-            <div class="campo full"><span class="lbl" id="l-room">Sala de interesse</span><div class="opcoes" role="radiogroup" aria-labelledby="l-room">
+            <div class="campo" data-m="empresa"><label for="f-type">Tipo de evento</label><select id="f-type" name="event_type"><option value="">Escolha uma opção</option><option>Conferência</option><option>Formação</option><option>Lançamento</option><option>Jantar / festa de empresa</option><option>Gala</option><option>Outro</option></select></div>
+            <div class="campo full" data-m="empresa"><span class="lbl" id="l-room">Sala de interesse</span><div class="opcoes" role="radiogroup" aria-labelledby="l-room">
               <label><input type="radio" name="room" value="Auditório">Auditório</label><label><input type="radio" name="room" value="Salão Nobre">Salão Nobre</label><label><input type="radio" name="room" value="Ainda não sei">Ainda não sei</label></div></div>
-            <div class="campo"><label for="f-people">N.º aproximado de participantes</label><input id="f-people" name="people" inputmode="numeric" placeholder="Ex.: 80"></div>
-            <div class="campo"><label for="f-when">Data ou mês previsto</label><input id="f-when" name="when" placeholder="Ex.: 12 de dezembro ou março"></div>
-            <div class="campo full"><label class="chk"><input type="checkbox" name="check_date">Quero saber se esta data está livre</label></div>
-            <div class="campo full"><span class="lbl" id="l-meet">Preferência de reunião</span><div class="opcoes" role="radiogroup" aria-labelledby="l-meet">
+            <div class="campo" data-m="empresa"><label for="f-people">N.º aproximado de participantes</label><input id="f-people" name="people" inputmode="numeric" placeholder="Ex.: 80"></div>
+            <div class="campo" data-m="empresa"><label for="f-when">Data ou mês previsto</label><input id="f-when" name="when" placeholder="Ex.: 12 de dezembro ou março"></div>
+            <div class="campo full" data-m="empresa"><label class="chk"><input type="checkbox" name="check_date">Quero saber se esta data está livre</label></div>
+            <div class="campo" data-m="artista" hidden><label for="f-genre">Género</label><input id="f-genre" name="genre" placeholder="Comédia, rock, fado…"></div>
+            <div class="campo full" data-m="artista" hidden><label for="f-sroom">Sala e formato</label><select id="f-sroom" name="sroom"><option value="">A carregar…</option></select></div>
+            <div class="campo" data-m="artista" hidden><label for="f-date">Data pretendida <i>*</i></label><input id="f-date" name="date" type="date"></div>
+            <div class="campo" data-m="artista" hidden><label for="f-date2">Data alternativa</label><input id="f-date2" name="date_alt" type="date"></div>
+            <div class="campo full" data-m="artista" hidden><p class="nota" id="f-busy"></p></div>
+            <div class="campo" data-m="artista" hidden><label for="f-aud">Público esperado</label><input id="f-aud" name="audience" inputmode="numeric" placeholder="N.º de pessoas"></div>
+            <div class="campo" data-m="artista" hidden><label for="f-price">Preço de bilhete que imagina (€)</label><input id="f-price" name="price" inputmode="decimal"></div>
+            <div class="campo full" data-m="artista" hidden><label for="f-links">Links (Instagram, YouTube, Spotify, site…)</label><input id="f-links" name="links"></div>
+            <div class="campo full" data-m="artista" hidden><label for="f-tech">Necessidades técnicas</label><input id="f-tech" name="tech" placeholder="Som, luz, palco…"></div>
+            <div class="campo full" data-m="empresa"><span class="lbl" id="l-meet">Preferência de reunião</span><div class="opcoes" role="radiogroup" aria-labelledby="l-meet">
               <label><input type="radio" name="meeting" value="Presencial com visita às salas">Presencial, com visita às salas</label><label><input type="radio" name="meeting" value="Videochamada">Videochamada</label><label><input type="radio" name="meeting" value="Telefone">Telefone</label></div></div>
-            <div class="campo full"><label for="f-msg">Mensagem</label><textarea id="f-msg" name="message" placeholder="O que gostaria de fazer, horários, necessidades técnicas…"></textarea></div>
+            <div class="campo full"><label for="f-msg" id="l-msg">Mensagem</label><textarea id="f-msg" name="message" placeholder="O que gostaria de fazer, horários, necessidades técnicas…"></textarea></div>
             <div class="campo full" id="c-consent"><label class="chk"><input type="checkbox" name="consent" required><span>Autorizo o tratamento dos meus dados pela Are&amp;Be, que gere o Auditório Bombeiros Pinhal Novo, para responder a este pedido. <a href="privacidade.html" target="_blank" rel="noopener">Política de privacidade</a> <i style="color:var(--amarelo);font-style:normal">*</i></span></label></div>
             <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
-            <div class="full form-fim"><button class="btn" type="submit">Marcar reunião</button><p class="form-erro" id="f-erro" role="alert"></p></div>
+            <div class="full form-fim"><button class="btn" type="submit" id="f-btn">Marcar reunião</button><p class="form-erro" id="f-erro" role="alert"></p></div>
           </div>
         </form>
       </div>
-      <p class="nota" style="margin-top:28px">É artista e quer apresentar um espetáculo numa das salas? <a href="espaco.html?s=auditorio-bombeiros">Peça uma data aqui.</a></p>
     </div>
   </section>
 </main>
@@ -330,46 +343,82 @@ footer{padding:0}
 <script src="config.js"></script>
 <script>
 // Contactos públicos do Auditório (ficam escondidos enquanto estiverem vazios)
-const CONTACTO = { email: '', telefone: '' };
+const CONTACTO = { email: 'hello@areandbe.pt', telefone: '+351 913 332 607' };
 (function(){
   const L = document.getElementById('rod-links');
   if(CONTACTO.email) L.insertAdjacentHTML('afterbegin', `<a href="mailto:${CONTACTO.email}">${CONTACTO.email}</a>`);
   if(CONTACTO.telefone) L.insertAdjacentHTML('afterbegin', `<a href="tel:${CONTACTO.telefone.replace(/\s/g, '')}">${CONTACTO.telefone}</a>`);
 })();
 
-// Formulário "Pedir reunião": grava o lead no CRM da Are&Be (origem "Landing Auditório Bombeiros") e avisa a equipa
+// Formulário único: empresas pedem reunião (lead no CRM, origem "Landing Auditório Bombeiros"),
+// artistas pedem data (projeto "Em análise" no separador Auditório Bombeiros). Em ambos, a equipa é avisada e o cliente recebe a confirmação por email.
 (function(){
-  const CFG = window.ARE_BE_CONFIG || {};
-  const f = document.getElementById('f'), erro = document.getElementById('f-erro'), area = document.getElementById('form-area');
+  const CFG = window.ARE_BE_CONFIG || {}, SLUG = 'auditorio-bombeiros';
+  const f = document.getElementById('f'), erro = document.getElementById('f-erro'), area = document.getElementById('form-area'), btn = document.getElementById('f-btn');
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const rpc = async (fn, args) => {
+    const r = await fetch((CFG.SUPABASE_URL || '').replace(/\/$/, '') + '/rest/v1/rpc/' + fn, { method: 'POST',
+      headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+    const j = await r.json().catch(() => null);
+    if(!r.ok) throw new Error((j && j.message) || 'Não foi possível enviar. Tente novamente.');
+    return j;
+  };
   const qs = new URLSearchParams(location.search), utm = {};
   ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid'].forEach(k => { if(qs.get(k)) utm[k] = qs.get(k).slice(0, 120); });
   const val = n => { const el = f.elements[n]; if(!el) return ''; if(el instanceof RadioNodeList) return el.value || ''; return el.type === 'checkbox' ? el.checked : (el.value || '').trim(); };
   const mark = (n, bad) => { const el = f.elements[n]; const c = (el.closest ? el : el[0]).closest('.campo'); if(c) c.classList.toggle('erro', bad); };
+  let info = null, busy = new Set();
+  const loadInfo = async () => {
+    if(info) return; try{ info = await rpc('venue_request_info', { p_slug: SLUG }); }catch(e){ info = { rooms: [], busy: [] }; }
+    info = info || { rooms: [], busy: [] }; busy = new Set((info.busy || []).map(d => String(d).slice(0, 10)));
+    const opts = (info.rooms || []).flatMap(r => (r.formats || []).map(x => [`${r.key}|${x.key}`, `${r.name}${(r.formats || []).length > 1 ? ' · ' + String(x.name).replace(/\s*\(por confirmar\)/i, '') : ''}${x.capacity ? ` (até ${Number(x.capacity).toLocaleString('pt-PT')} pessoas)` : ''}`]));
+    f.elements.sroom.innerHTML = opts.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('') || '<option value="">Ainda não sei</option>';
+    const today = String(info.today || new Date().toISOString()).slice(0, 10); f.elements.date.min = today; f.elements.date_alt.min = today;
+  };
+  const setMode = m => {
+    f.querySelectorAll('[data-m]').forEach(el => { el.hidden = el.dataset.m !== m; });
+    btn.textContent = m === 'artista' ? 'Pedir data' : 'Marcar reunião';
+    document.getElementById('l-msg').textContent = m === 'artista' ? 'Sobre o espetáculo' : 'Mensagem';
+    f.elements.message.placeholder = m === 'artista' ? 'O que é, duração, para que público…' : 'O que gostaria de fazer, horários, necessidades técnicas…';
+    if(m === 'artista') loadInfo();
+  };
+  f.addEventListener('change', e => {
+    if(e.target.name === 'mode') setMode(e.target.value);
+    if(e.target.name === 'date') document.getElementById('f-busy').textContent = busy.has(e.target.value) ? 'Esta data já está ocupada. Pode pedir na mesma, mas indique uma alternativa.' : '';
+  });
+  if(qs.get('pedido') === 'data' || qs.get('tipo') === 'artista'){ f.elements.mode.value = 'artista'; setMode('artista'); }
   f.addEventListener('input', e => { const c = e.target.closest('.campo'); if(c) c.classList.remove('erro'); erro.textContent = ''; });
   f.addEventListener('submit', async e => {
     e.preventDefault(); erro.textContent = '';
-    const checks = [['name', val('name').length >= 2, 'Indique o seu nome.'], ['company', val('company').length >= 2, 'Indique a empresa.'],
+    const m = val('mode') || 'empresa';
+    const checks = [['name', val('name').length >= 2, 'Indique o seu nome.'],
+      ...(m === 'empresa' ? [['company', val('company').length >= 2, 'Indique a empresa.']] : [['artist', val('artist').length >= 2, 'Indique o nome do artista ou da banda.']]),
       ['email', /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email')), 'Indique um email válido.'], ['phone', val('phone').replace(/\D/g, '').length >= 9, 'Indique um telefone válido.'],
+      ...(m === 'artista' ? [['date', !!val('date'), 'Escolha a data pretendida.']] : []),
       ['consent', val('consent') === true, 'Falta autorizar o tratamento dos dados.']];
     let first = null; checks.forEach(([n, ok, msg]) => { mark(n, !ok); if(!ok && !first) first = [n, msg]; });
     if(first){ erro.textContent = first[1]; const el = f.elements[first[0]]; (el.focus ? el : el[0]).focus(); return; }
-    const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'A enviar…';
-    const p = { utm: Object.keys(utm).length ? utm : null };
-    ['name', 'company', 'role', 'email', 'phone', 'event_type', 'room', 'people', 'when', 'check_date', 'meeting', 'message', 'consent', 'website'].forEach(n => p[n] = val(n));
+    const label = btn.textContent; btn.disabled = true; btn.textContent = 'A enviar…';
+    const nome = val('name'), primeiro = esc(nome.split(/\s+/)[0]);
     try{
-      const r = await fetch((CFG.SUPABASE_URL || '').replace(/\/$/, '') + '/rest/v1/rpc/submit_venue_lead', { method: 'POST',
-        headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p }) });
-      const j = await r.json().catch(() => null);
-      if(!r.ok) throw new Error((j && j.message) || 'Não foi possível enviar. Tente novamente.');
-      const first = p.name.split(/\s+/)[0];
-      const agenda = `/reuniao?nome=${encodeURIComponent(p.name)}&email=${encodeURIComponent(p.email)}&empresa=${encodeURIComponent(p.company)}&origem=auditorio&campanha=${encodeURIComponent('Landing Auditório Bombeiros')}`;
-      area.innerHTML = `<div class="sucesso" role="status" tabindex="-1"><h3>Obrigado, ${esc(first)}!</h3>
-        <p>Recebemos o seu pedido. Entramos em contacto em até 2 dias úteis para marcar a reunião${p.check_date && p.when ? ' e dizer-lhe se a data está livre' : ''}.</p>
-        <p class="alt">Prefere escolher já o dia e a hora? <a href="${agenda}">Veja a nossa agenda e marque a reunião</a>.</p></div>`;
+      if(m === 'artista'){
+        await rpc('venue_request', { p_slug: SLUG, p: { artist: val('artist'), title: val('title'), genre: val('genre'), audience: val('audience'), date: val('date'), date_alt: val('date_alt'),
+          room: val('sroom'), description: val('message'), links: val('links'), price: val('price'), tech: val('tech'), contact: nome, email: val('email'), phone: val('phone'), website: val('website') } });
+        area.innerHTML = `<div class="sucesso" role="status" tabindex="-1"><h3>Obrigado, ${primeiro}!</h3>
+          <p>Recebemos o seu pedido de data. Vamos analisá-lo e entramos em contacto em até 2 dias úteis com a disponibilidade e as condições.</p>
+          <p class="alt">Enviámos uma confirmação para ${esc(val('email'))}.</p></div>`;
+      } else {
+        const p = { utm: Object.keys(utm).length ? utm : null };
+        ['name', 'company', 'role', 'email', 'phone', 'event_type', 'room', 'people', 'when', 'check_date', 'meeting', 'message', 'consent', 'website'].forEach(n => p[n] = val(n));
+        await rpc('submit_venue_lead', { p });
+        const agenda = `/reuniao?nome=${encodeURIComponent(p.name)}&email=${encodeURIComponent(p.email)}&empresa=${encodeURIComponent(p.company)}&origem=auditorio&campanha=${encodeURIComponent('Landing Auditório Bombeiros')}`;
+        area.innerHTML = `<div class="sucesso" role="status" tabindex="-1"><h3>Obrigado, ${primeiro}!</h3>
+          <p>Recebemos o seu pedido. Entramos em contacto em até 2 dias úteis para marcar a reunião${p.check_date && p.when ? ' e dizer-lhe se a data está livre' : ''}.</p>
+          <p class="alt">Prefere escolher já o dia e a hora? <a href="${agenda}">Veja a nossa agenda e marque a reunião</a>.</p></div>`;
+      }
       area.querySelector('.sucesso').focus();
       area.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }catch(ex){ btn.disabled = false; btn.textContent = 'Marcar reunião'; erro.textContent = ex.message; }
+    }catch(ex){ btn.disabled = false; btn.textContent = label; erro.textContent = ex.message; }
   });
 })();
 </script>
