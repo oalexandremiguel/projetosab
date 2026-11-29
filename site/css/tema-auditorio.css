@@ -1,0 +1,20 @@
+/* Identidade do Auditório Bombeiros Pinhal Novo nos links do espaço (parceiro, aprovar, upload).
+   Azul #00285A, branco, amarelo #FBC108 só em destaques, vermelho #C20E13 em detalhes; Montserrat. */
+body.t-auditorio{
+  --bg:#001a3d; --card:#00285A; --card-2:#0a3470; --line:rgba(255,255,255,.14); --line-strong:rgba(255,255,255,.26);
+  --text:#ffffff; --body:#dfe6f2; --muted:#a9b8d0; --faint:#7d90ad;
+  --accent:#FBC108; --accent-2:#FFD24D; --accent-ink:#00285A; --accent-line:rgba(251,193,8,.45);
+  --font:"Montserrat",system-ui,-apple-system,"Segoe UI",sans-serif; --display:"Montserrat",system-ui,sans-serif;
+  background:radial-gradient(1000px 560px at 15% -10%,rgba(251,193,8,.10),transparent 60%),var(--bg);
+}
+.t-auditorio .brand img{height:72px;width:auto;background:#fff;padding:6px 10px;border-radius:8px}
+.t-auditorio .eyebrow{font-family:var(--font);font-weight:600;letter-spacing:.05em;text-transform:uppercase;font-size:13px}
+.t-auditorio .eyebrow::before{content:"";display:inline-block;width:22px;height:4px;margin-right:10px;vertical-align:middle;background:linear-gradient(90deg,#C20E13 0 33%,#fff 33% 66%,#C20E13 66%)}
+.t-auditorio h1,.t-auditorio h2,.t-auditorio h3{letter-spacing:-.01em}
+.t-auditorio .lead{color:var(--body)}
+.t-auditorio .btn:hover{background:#fff;color:#00285A}
+.t-auditorio .btn.ghost:hover,.t-auditorio .btn.no:hover{background:none;color:var(--text)}
+.t-auditorio .k-own{background:#7FC4FF}
+.t-auditorio footer{position:relative;padding-top:30px;border-top:0}
+.t-auditorio footer::before{content:"";position:absolute;left:0;right:0;top:0;height:6px;background:linear-gradient(180deg,#C20E13 0 33%,#fff 33% 66%,#C20E13 66%)}
+.t-auditorio footer .abvpn{display:block;margin:0 auto 12px;height:56px;width:auto;background:#fff;padding:6px;border-radius:6px}

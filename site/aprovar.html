@@ -142,6 +142,7 @@ td.bc{width:40%;min-width:90px}
   <footer>O nosso ritmo é Are&amp;Be. · <a href="https://www.instagram.com/areandbe.pt/" target="_blank" rel="noopener">@areandbe.pt</a></footer>
 </div>
 <script src="config.js"></script>
+<script src="js/tema-espaco.js"></script>
 <script type="module">
 // Aprovação de um espetáculo e da data pelo espaço parceiro (link secreto enviado por email). Sem login.
 const CFG = window.ARE_BE_CONFIG || {};
@@ -151,6 +152,7 @@ const eur = n => new Intl.NumberFormat('pt-PT', { style:'currency', currency:'EU
 const fmtL = d => d ? new Date(String(d).slice(0,10) + 'T12:00:00').toLocaleDateString('pt-PT', { weekday:'long', day:'numeric', month:'long', year:'numeric' }) : 'Data por definir';
 const stateMsg = (big, title, text) => app.innerHTML = `<div class="state"><div class="big">${big}</div><h1>${title}</h1><p>${text}</p></div>`;
 const token = new URLSearchParams(location.search).get('t') || '';
+try{ window.abThemeCached && abThemeCached(token); }catch(e){}
 async function rpc(fn, args){
   const r = await fetch((CFG.SUPABASE_URL || '').replace(/[/]$/, '') + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
   const j = await r.json().catch(() => null);
@@ -191,7 +193,7 @@ function render(x){
 }
 (async () => {
   if(!/^[0-9a-f-]{36}$/i.test(token)) return stateMsg('🔗', 'Link inválido', 'Confirma o link que recebeste da Are&amp;Be.');
-  try{ const x = await rpc('venue_approval_view', { p_token: token }); if(!x) return stateMsg('🔒', 'Link inativo', 'Este link já não está ativo. Fala connosco.'); render(x); }
+  try{ const x = await rpc('venue_approval_view', { p_token: token }); if(!x) return stateMsg('🔒', 'Link inativo', 'Este link já não está ativo. Fala connosco.'); if(window.abTheme) abTheme(x.brand, x.public_name, token); render(x); }
   catch(e){ stateMsg('⚠️', 'Não foi possível carregar', esc(e.message)); }
 })();
 </script>

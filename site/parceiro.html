@@ -197,6 +197,7 @@ td.bc{width:40%;min-width:90px}
   <footer>O nosso ritmo é Are&amp;Be. · <a href="https://www.instagram.com/areandbe.pt/" target="_blank" rel="noopener">@areandbe.pt</a></footer>
 </div>
 <script src="config.js"></script>
+<script src="js/tema-espaco.js"></script>
 <script type="module">
 // Resumo de um espaço parceiro (ex.: Auditório dos Bombeiros) para o cliente: datas, participantes e a parte dele.
 // Só leitura, com o link secreto do espaço. Não mostra custos nem resultado da Are&Be.
@@ -430,7 +431,8 @@ function logView(kind){
 (async () => {
   TAB = ({ '#pedidos': 'p', '#calendario': 'c', '#contas': 'r' })[location.hash] || null;
   if(!/^[0-9a-f-]{36}$/i.test(token)) return stateMsg('🔗', 'Link inválido', 'Confirma o link que recebeste da Are&amp;Be.');
-  try{ const v = await load(); if(!v) return stateMsg('🔒', 'Link inativo', 'Este link já não está ativo. Pede um novo à Are&amp;Be.'); render(v); logView('resumo'); }
+  try{ window.abThemeCached && abThemeCached(token); }catch(e){}
+  try{ const v = await load(); if(v && window.abTheme) abTheme(v.brand, v.public_name, token); if(!v) return stateMsg('🔒', 'Link inativo', 'Este link já não está ativo. Pede um novo à Are&amp;Be.'); render(v); logView('resumo'); }
   catch(e){ stateMsg('⚠️', 'Não foi possível carregar', esc(e.message)); }
 })();
 </script>

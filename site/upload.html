@@ -142,6 +142,7 @@ td.bc{width:40%;min-width:90px}
   <footer>O nosso ritmo é Are&amp;Be. · <a href="https://www.instagram.com/areandbe.pt/" target="_blank" rel="noopener">@areandbe.pt</a></footer>
 </div>
 <script src="config.js"></script>
+<script src="js/tema-espaco.js"></script>
 <script type="module">
 const CFG = window.ARE_BE_CONFIG || {};
 const app = document.getElementById('app');
@@ -149,6 +150,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const size = b => b < 1048576 ? `${Math.max(1, Math.round(b/1024))} KB` : `${(b/1048576).toFixed(1).replace('.', ',')} MB`;
 const stateMsg = (big, title, text) => app.innerHTML = `<div class="state"><div class="big">${big}</div><h1>${title}</h1><p>${text}</p></div>`;
 const token = new URLSearchParams(location.search).get('t') || '';
+try{ window.abThemeCached && abThemeCached(token); }catch(e){}
 const FN = (CFG.SUPABASE_URL || '').replace(/\/$/, '') + '/functions/v1/external-upload';
 const MAX = 50 * 1024 * 1024;
 
@@ -311,7 +313,7 @@ function renderTickets(p){
   if(location.hash === '#documentos') pick('d');
   // datas de espaços parceiros: separador de avaliação (abre no dia do espetáculo)
   if(!window.__UPLOAD_MOCK) rpc('venue_feedback_status', { p_token: token }).then(fs => {
-    if(!fs) return; const b = tabs.querySelector('[data-s="a"]'); b.hidden = false; if(fs.open && !fs.answers) b.textContent = 'Avaliação ★';
+    if(!fs) return; if(window.abTheme) abTheme(fs.brand, fs.public_name, token); const b = tabs.querySelector('[data-s="a"]'); b.hidden = false; if(fs.open && !fs.answers) b.textContent = 'Avaliação ★';
     renderFeedback(document.getElementById('pa'), p, fs); if(location.hash === '#avaliacao') pick('a');
   }).catch(() => {});
 }
