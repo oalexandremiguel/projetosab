@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#08080a">
-<title>Resumo · Are&amp;Be</title>
+<title>Espaço parceiro · Are&amp;Be</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <!-- Miniatura dos links partilhados (WhatsApp, email, LinkedIn…). Se o domínio não for projetosab.areandbe.pt, troca-o nas linhas abaixo. -->
@@ -133,6 +133,60 @@ td.bc{width:40%;min-width:90px}
 .empty{color:var(--muted);font-size:14px}
 .note2{color:var(--muted);font-size:12.5px;margin-top:10px}
 @media (max-width:640px){.dy th:nth-child(2),.dy td:nth-child(2),.dy th:nth-child(4),.dy td:nth-child(4){display:none}.kp{grid-template-columns:1fr}.split{grid-template-columns:1fr}.card{padding:18px}}
+
+/* painel do espaço: pedidos, calendário e eventos do espaço */
+.tabs .n{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:10px;background:#FF9F43;color:#08080a;font-family:var(--mono);font-size:11.5px}
+.req{border-color:rgba(255,159,67,.5)}
+.req h3{font-family:var(--display);font-size:18px;font-weight:600;margin:0 0 4px}
+.req .meta{color:var(--muted);font-size:14px;margin-bottom:12px}
+.req dl{display:grid;grid-template-columns:140px 1fr;gap:6px 14px;margin:0 0 14px;font-size:14.5px}
+.req dt{color:var(--muted);font-family:var(--mono);font-size:12px;padding-top:2px}
+.req dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.warn{background:rgba(255,107,87,.1);border:1px solid rgba(255,107,87,.45);color:#ffb3a8;padding:10px 12px;font-size:14px;margin:0 0 14px}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.acts .btn{width:auto;flex:1;min-width:150px;margin:0}
+.btn.ghost{background:none;border:1px solid var(--line-strong);color:var(--text)}
+.btn.ghost:hover{border-color:var(--text);background:none}
+.btn.sm{padding:10px 16px;font-size:13.5px;width:auto;margin:0}
+.btn.no{background:none;border:1px solid rgba(255,107,87,.6);color:#ffb3a8}
+.fld{display:block;margin-bottom:12px}
+.fld>span{display:block;font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:5px}
+.fld input,.fld select,.fld textarea{width:100%;background:var(--bg);border:1px solid var(--line-strong);padding:11px 12px;outline:0;color:var(--text);font:inherit;font-size:15px}
+.fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--accent)}
+.fld textarea{min-height:70px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line-strong);margin-bottom:12px}
+.seg button{border:0;background:none;padding:11px;cursor:pointer;color:var(--muted);font-weight:600}
+.seg button.on{background:var(--accent);color:var(--accent-ink)}
+.wd{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:12px}
+.wd label{display:grid;place-items:center;height:40px;border:1px solid var(--line-strong);cursor:pointer;font-size:13px;font-weight:600}
+.wd input{position:absolute;opacity:0;pointer-events:none}
+.wd input:checked+span{color:var(--accent-ink)}
+.wd label:has(input:checked){background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.calh{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.calh h2{margin:0;flex:1}
+.calh button{border:1px solid var(--line-strong);background:none;width:38px;height:38px;cursor:pointer;font-size:18px}
+.cg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.cg .wh{font-family:var(--mono);font-size:11px;color:var(--muted);text-align:center;padding-bottom:4px}
+.cg .c{min-height:84px;border:1px solid var(--line);padding:4px;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-width:0;background:none;text-align:left;color:inherit;font:inherit}
+.cg .c.out{opacity:.35}
+.cg .c.today{border-color:var(--accent)}
+.cg .c.sel{outline:2px solid var(--accent);outline-offset:-2px}
+.cg .c b{font-size:12px;font-weight:600;color:var(--body)}
+.chip{display:block;font-size:10.5px;line-height:1.25;padding:2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#08080a;font-weight:600}
+.k-show{background:var(--accent)}.k-req{background:#FF9F43}.k-ana{background:#67665f;color:#fff}.k-own{background:#5AA9FF}
+.lg2{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--body);margin:12px 0 0}
+.lg2 i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:0}
+.it{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.it:last-child{border-bottom:0}
+.it .bar2{width:4px;align-self:stretch;flex:none}
+.it .tx{flex:1;min-width:0}
+.it .tx small{display:block;color:var(--muted);font-size:13px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.modal .box{background:var(--card);border:1px solid var(--line-strong);width:100%;max-width:560px;max-height:92vh;overflow:auto;padding:22px 20px 26px}
+.modal h2{font-family:var(--display);font-size:18px;margin:0 0 14px}
+@media (min-width:700px){.modal{align-items:center}}
+@media (max-width:640px){.cg .c{min-height:54px}.chip{font-size:0;height:6px;padding:0;border-radius:3px}.req dl{grid-template-columns:1fr}.req dt{padding-top:6px}}
 </style>
 </head>
 <body>
@@ -164,8 +218,176 @@ async function load(){
   return r.json();
 }
 
+
+const rpc = async (fn, args) => {
+  const r = await fetch((CFG.SUPABASE_URL || '').replace(/\/$/, '') + '/rest/v1/rpc/' + fn, { method: 'POST',
+    headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+  const j = await r.json().catch(() => null);
+  if(!r.ok) throw new Error((j && j.message) || 'Não foi possível contactar a Are&Be. Tentem novamente.');
+  return j;
+};
+const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const fmtL = d => new Date(String(d).slice(0, 10) + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+const WD = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+let V = null, TAB = null, CAL = null, SEL = null;
+const roomOf = (key, fmt) => { const r = (V.rooms || []).find(x => x.key === key); if(!r) return key ? '' : 'Todo o espaço'; const f = (r.formats || []).find(x => x.key === fmt); return r.name + (f && (r.formats || []).length > 1 ? ' · ' + f.name : ''); };
+const hrs = b => b.start_time ? `${b.start_time}${b.end_time ? '–' + b.end_time : ''}` : '';
+
+/* tudo o que acontece num dia: espetáculos, pedidos e eventos do espaço */
+function dayItems(k){
+  const out = [];
+  (V.dates || []).filter(d => String(d.date || '').slice(0, 10) === k).forEach(d => out.push({ kind: d.status === 'por_aprovar' ? 'req' : 'show', title: d.name, room: d.room, sub: roomOf(d.room, d.format), d }));
+  (V.analysis || []).filter(d => String(d.date || '').slice(0, 10) === k).forEach(d => out.push({ kind: 'ana', title: 'Pedido em análise', room: d.room, sub: roomOf(d.room) + ' · a Are&Be ainda está a avaliar', d }));
+  (V.bookings || []).forEach(b => { if(occurs(b, k)) out.push({ kind: 'own', title: b.title, room: b.room, sub: [roomOf(b.room), hrs(b), b.kind === 'semanal' ? 'regular' : ''].filter(Boolean).join(' · '), b }); });
+  return out;
+}
+function occurs(b, k){
+  const s0 = String(b.start_date).slice(0, 10), e0 = b.end_date ? String(b.end_date).slice(0, 10) : null;
+  if((b.skip_dates || []).map(x => String(x).slice(0, 10)).includes(k)) return false;
+  if(b.kind === 'unica') return k >= s0 && k <= (e0 || s0);
+  if(k < s0 || (e0 && k > e0)) return false;
+  const dow = (new Date(k + 'T12:00:00').getDay() + 6) % 7 + 1;
+  return (b.weekdays || []).map(Number).includes(dow);
+}
+const clash = (items, it) => items.filter(x => x !== it && (x.kind === 'own') !== (it.kind === 'own') && (!x.room || !it.room || x.room === it.room));
+
 function render(v){
-  document.title = `${v.name} · Are&Be`;
+  V = v; document.title = `${v.public_name || v.name} · Are&Be`;
+  const A = (v.dates || []).filter(d => d.status === 'por_aprovar');
+  if(!TAB) TAB = A.length ? 'p' : 'c';
+  app.innerHTML = `<div class="eyebrow">Espaço parceiro · Are&amp;Be</div><h1>${esc(v.public_name || v.name)}</h1>
+    <p class="lead" style="margin-bottom:22px">${esc(v.client || '')}</p>
+    <div class="tabs" role="tablist"><button type="button" role="tab" data-t="p">Pedidos${A.length ? `<span class="n">${A.length}</span>` : ''}</button><button type="button" role="tab" data-t="c">Calendário</button><button type="button" role="tab" data-t="r">Contas</button></div>
+    <div id="pane"></div>`;
+  app.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { TAB = b.dataset.t; paint(); try{ history.replaceState(null, '', location.pathname + location.search + '#' + ({ p: 'pedidos', c: 'calendario', r: 'contas' })[TAB]); }catch(e){} });
+  paint();
+}
+function paint(){
+  app.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === TAB));
+  const root = document.getElementById('pane');
+  if(TAB === 'p') renderPedidos(root); else if(TAB === 'c') renderCal(root); else renderResumo(V, root);
+}
+async function reload(){ const v = await load(); if(v) render(v); }
+
+function renderPedidos(root){
+  const A = (V.dates || []).filter(d => d.status === 'por_aprovar'), AN = V.analysis || [], DC = V.declined || [];
+  const lastName = (() => { try{ return localStorage.getItem('ab_venue_name') || ''; }catch(e){ return ''; } })();
+  const L = { artist: 'Artista / banda', title: 'Espetáculo', genre: 'Género', audience: 'Público previsto', price: 'Preço sugerido', date_alt: 'Data alternativa', description: 'Descrição', tech: 'Necessidades técnicas', links: 'Links' };
+  const reqHTML = d => { const q = d.request || {}, k = String(d.date || '').slice(0, 10), items = k ? dayItems(k) : [], me = items.find(x => x.d === d), cl = me ? clash(items, me) : [];
+    const rows = Object.keys(L).filter(x => q[x]).map(x => `<dt>${L[x]}</dt><dd>${x === 'date_alt' ? esc(fmtL(q[x])) : x === 'links' ? esc(q[x]).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" style="color:var(--accent)">$1</a>') : esc(q[x])}</dd>`).join('');
+    return `<div class="card req" data-ap="${esc(d.approval)}"><h3>${esc(d.name)}</h3>
+      <div class="meta">${d.date ? esc(fmtL(d.date)) : 'Sem data'} · ${esc(roomOf(d.room, d.format))}${d.capacity ? ` · até ${intf(d.capacity)} pessoas` : ''}${(d.types || []).length ? ' · bilhetes ' + d.types.map(t => esc(t.name) + ' ' + eur(t.price)).join(', ') : ''}</div>
+      ${cl.length ? `<div class="warn">Atenção: nesse dia já têm ${cl.map(x => `<b>${esc(x.title)}</b>${x.b && hrs(x.b) ? ' (' + esc(hrs(x.b)) + ')' : ''}`).join(', ')} no calendário.</div>` : ''}
+      ${rows ? `<dl>${rows}</dl>` : ''}
+      <label class="fld"><span>O vosso nome</span><input type="text" name="nm" value="${esc(lastName)}" autocomplete="name"></label>
+      <label class="fld"><span>Nota para a Are&amp;Be (opcional)</span><textarea name="nt" placeholder="Ex.: aprovado, mas a montagem só a partir das 15h."></textarea></label>
+      <div class="acts"><button class="btn" data-dec="aprovado">Aprovar</button><button class="btn no" data-dec="recusado">Recusar</button></div><p class="err" role="alert"></p></div>`; };
+  root.innerHTML = (A.length ? `<p class="note2" style="margin:-6px 0 14px">Espetáculos que a Are&amp;Be quer marcar no vosso espaço. Ao aprovar, a data fica marcada no calendário e avançamos com a bilheteira e a divulgação.</p>${A.map(reqHTML).join('')}`
+      : `<div class="card"><h2>Sem pedidos à espera</h2><p class="empty" style="margin:0">Quando a Are&amp;Be propuser um espetáculo para o vosso espaço, aparece aqui para aprovarem ou recusarem. Também recebem um email.</p></div>`)
+    + (AN.length ? `<div class="card"><h2>Em análise pela Are&amp;Be</h2><p class="sub">Pedidos que recebemos e ainda estamos a avaliar. Se avançarmos, aparecem acima para aprovarem.</p>${AN.map(d => `<div class="it"><i class="bar2 k-ana"></i><div class="tx">${d.date ? esc(fmtL(d.date)) : 'Sem data'}<small>${esc(roomOf(d.room))}</small></div></div>`).join('')}</div>` : '')
+    + (DC.length ? `<div class="card"><h2>Recusados recentemente</h2>${DC.map(d => `<div class="it"><i class="bar2" style="background:var(--danger)"></i><div class="tx">${esc(d.name)}<small>${d.date ? esc(fmtD(d.date)) + ' · ' : ''}recusado por ${esc(d.decided_by || '—')}${d.note ? ' · “' + esc(d.note) + '”' : ''}</small></div></div>`).join('')}</div>` : '');
+  root.querySelectorAll('[data-dec]').forEach(b => b.onclick = async () => {
+    const card = b.closest('.req'), err = card.querySelector('.err'), nm = card.querySelector('[name=nm]').value.trim(), nt = card.querySelector('[name=nt]').value.trim(), dec = b.dataset.dec;
+    err.textContent = ''; if(nm.length < 2){ err.textContent = 'Indiquem o vosso nome, para sabermos quem decidiu.'; card.querySelector('[name=nm]').focus(); return; }
+    if(dec === 'recusado' && !confirm('Recusar este espetáculo?')) return;
+    card.querySelectorAll('button').forEach(x => x.disabled = true);
+    try{ localStorage.setItem('ab_venue_name', nm); }catch(e){}
+    try{ await rpc('venue_decide_from_share', { p_token: token, p_approval: card.dataset.ap, p_decision: dec, p_name: nm, p_note: nt || null });
+      card.outerHTML = `<div class="card"><h2>${dec === 'aprovado' ? 'Aprovado. Obrigado!' : 'Recusado.'}</h2><p class="empty" style="margin:0">${dec === 'aprovado' ? 'A data fica marcada no calendário e a Are&Be já foi avisada.' : 'A Are&Be já foi avisada.'}</p></div>`;
+      setTimeout(reload, 1800);
+    }catch(ex){ err.textContent = ex.message; card.querySelectorAll('button').forEach(x => x.disabled = false); }
+  });
+}
+
+function renderCal(root){
+  const t = new Date(String(V.today).slice(0, 10) + 'T12:00:00'), today = isoOf(t);
+  if(!CAL) CAL = new Date(t.getFullYear(), t.getMonth(), 1, 12);
+  const y = CAL.getFullYear(), m = CAL.getMonth(), first = (new Date(y, m, 1, 12).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate();
+  const cells = []; for(let i = 0; i < first; i++){ const d = new Date(y, m, i - first + 1, 12); cells.push(isoOf(d)); }
+  for(let d = 1; d <= days; d++) cells.push(isoOf(new Date(y, m, d, 12)));
+  while(cells.length % 7) cells.push(isoOf(new Date(y, m, days + cells.length - first - days + 1, 12)));
+  const mk = k => k.slice(0, 7) === `${y}-${String(m + 1).padStart(2, '0')}`;
+  const own = (V.bookings || []), reg = own.filter(b => b.kind === 'semanal'), one = own.filter(b => b.kind === 'unica' && String(b.end_date || b.start_date).slice(0, 10) >= today);
+  root.innerHTML = `<div class="card"><div class="calh"><button type="button" data-m="-1" aria-label="Mês anterior">‹</button><h2>${esc(cap(CAL.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' })))}</h2><button type="button" data-m="1" aria-label="Mês seguinte">›</button></div>
+    <div class="cg">${WD.map(x => `<div class="wh">${x}</div>`).join('')}${cells.map(k => { const it = dayItems(k);
+      return `<button type="button" class="c${mk(k) ? '' : ' out'}${k === today ? ' today' : ''}${k === SEL ? ' sel' : ''}" data-d="${k}"><b>${+k.slice(8)}</b>${it.slice(0, 3).map(x => `<span class="chip k-${x.kind}">${esc(x.title)}</span>`).join('')}${it.length > 3 ? `<span style="font-size:10px;color:var(--muted)">+${it.length - 3}</span>` : ''}</button>`; }).join('')}</div>
+    <div class="lg2"><span><i class="k-show"></i>Espetáculo Are&amp;Be</span><span><i class="k-req"></i>Por aprovar</span><span><i class="k-ana"></i>Pedido em análise</span><span><i class="k-own"></i>Eventos do espaço</span></div>
+    <div class="acts"><button class="btn sm" data-add="">+ Adicionar evento do espaço</button><button class="btn sm ghost" data-m="0">Hoje</button></div></div>
+    <div id="day"></div>
+    <div class="card"><h2>Eventos do espaço</h2><p class="sub">Tudo o que já acontece na sala sem a Are&amp;Be: aulas, ensaios, assembleias, jantares… Assim não marcamos nada por cima.</p>
+      ${reg.length ? `<div style="font-family:var(--mono);font-size:12px;color:var(--muted);margin:4px 0 2px">REGULARES</div>${reg.map(b => ownRow(b)).join('')}` : ''}
+      ${one.length ? `<div style="font-family:var(--mono);font-size:12px;color:var(--muted);margin:12px 0 2px">PRÓXIMOS</div>${one.map(b => ownRow(b)).join('')}` : ''}
+      ${!reg.length && !one.length ? '<p class="empty">Ainda não há eventos do espaço. Juntem as atividades regulares (ex.: karaté às terças e quintas) e os eventos marcados.</p>' : ''}
+      <div class="acts"><button class="btn sm" data-add="">+ Adicionar evento do espaço</button></div></div>`;
+  root.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const n = +b.dataset.m; CAL = n ? new Date(y, m + n, 1, 12) : new Date(t.getFullYear(), t.getMonth(), 1, 12); renderCal(root); });
+  root.querySelectorAll('.c').forEach(b => b.onclick = () => { SEL = b.dataset.d; root.querySelectorAll('.c').forEach(x => x.classList.toggle('sel', x === b)); renderDay(SEL); });
+  root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => bookingForm(null, b.dataset.add || SEL || ''));
+  root.querySelectorAll('[data-own]').forEach(b => b.onclick = () => bookingForm(own.find(x => x.id === b.dataset.own)));
+  if(SEL) renderDay(SEL);
+}
+function ownRow(b){
+  const when = b.kind === 'semanal' ? `${(b.weekdays || []).map(n => WD[n - 1]).join(', ')}${hrs(b) ? ' · ' + hrs(b) : ''} · desde ${fmtD(b.start_date)}${b.end_date ? ' até ' + fmtD(b.end_date) : ''}`
+    : `${fmtD(b.start_date)}${b.end_date && b.end_date !== b.start_date ? ' a ' + fmtD(b.end_date) : ''}${hrs(b) ? ' · ' + hrs(b) : ''}`;
+  return `<div class="it"><i class="bar2 k-own"></i><div class="tx">${esc(b.title)}<small>${esc(when)} · ${esc(roomOf(b.room))}</small></div><button class="btn sm ghost" data-own="${b.id}">Editar</button></div>`;
+}
+function renderDay(k){
+  const el = document.getElementById('day'); if(!el) return;
+  const it = dayItems(k);
+  el.innerHTML = `<div class="card"><h2>${esc(cap(fmtL(k)))}</h2>
+    ${it.length ? it.map(x => { const cl = clash(it, x);
+      return `<div class="it"><i class="bar2 k-${x.kind}"></i><div class="tx">${esc(x.title)}<small>${esc(x.sub)}${x.kind === 'req' ? ' · à espera da vossa aprovação' : ''}</small>${cl.length ? `<small style="color:#ffb3a8">Coincide com ${cl.map(c => esc(c.title)).join(', ')}</small>` : ''}</div>
+        ${x.kind === 'own' ? `<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${x.b.kind === 'semanal' ? `<button class="btn sm ghost" data-skip="${x.b.id}">Não há neste dia</button>` : ''}<button class="btn sm ghost" data-own="${x.b.id}">Editar</button></div>`
+          : x.kind === 'req' ? `<button class="btn sm" data-go="p">Ver pedido</button>` : x.kind === 'show' && x.d.link ? `<a class="btn sm ghost" style="text-decoration:none" href="upload.html?t=${encodeURIComponent(x.d.link)}">Vendas</a>` : ''}</div>`; }).join('')
+      : '<p class="empty" style="margin:0 0 6px">Dia livre.</p>'}
+    <div class="acts"><button class="btn sm" data-addd="${k}">+ Evento do espaço neste dia</button></div></div>`;
+  el.querySelector('[data-addd]').onclick = () => bookingForm(null, k);
+  el.querySelectorAll('[data-own]').forEach(b => b.onclick = () => bookingForm((V.bookings || []).find(x => x.id === b.dataset.own)));
+  el.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { TAB = 'p'; paint(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  el.querySelectorAll('[data-skip]').forEach(b => b.onclick = async () => {
+    if(!confirm('Marcar que esta atividade não acontece neste dia? Os outros dias ficam iguais.')) return;
+    b.disabled = true; try{ await rpc('venue_booking_save', { p_token: token, p: { id: b.dataset.skip, skip: k } }); await reload(); }catch(ex){ alert(ex.message); b.disabled = false; }
+  });
+  el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function bookingForm(b, day){
+  const x = b || { kind: 'unica', start_date: day || isoOf(new Date()), weekdays: day ? [(new Date(day + 'T12:00:00').getDay() + 6) % 7 + 1] : [] };
+  let kind = x.kind;
+  const md = document.createElement('div'); md.className = 'modal';
+  md.innerHTML = `<form class="box" novalidate><h2>${b ? 'Editar evento do espaço' : 'Novo evento do espaço'}</h2>
+    <label class="fld"><span>Nome</span><input type="text" name="title" value="${esc(x.title || '')}" placeholder="Ex.: Aulas de karaté" required maxlength="120"></label>
+    <div class="seg"><button type="button" data-k="unica">Único</button><button type="button" data-k="semanal">Regular (semanal)</button></div>
+    <div data-show="semanal"><span style="display:block;font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:5px">Dias da semana</span>
+      <div class="wd">${WD.map((w, i) => `<label><input type="checkbox" name="wd" value="${i + 1}" ${(x.weekdays || []).map(Number).includes(i + 1) ? 'checked' : ''}><span>${w}</span></label>`).join('')}</div></div>
+    <div class="row2"><label class="fld"><span data-lbl="s">${kind === 'semanal' ? 'Desde' : 'Data'}</span><input type="date" name="start_date" value="${esc(String(x.start_date || '').slice(0, 10))}"></label>
+      <label class="fld"><span data-lbl="e">${kind === 'semanal' ? 'Até (opcional)' : 'Até, se durar vários dias (opcional)'}</span><input type="date" name="end_date" value="${esc(String(x.end_date || '').slice(0, 10))}"></label></div>
+    <div class="row2"><label class="fld"><span>Começa às (opcional)</span><input type="time" name="start_time" value="${esc(x.start_time || '')}"></label><label class="fld"><span>Acaba às (opcional)</span><input type="time" name="end_time" value="${esc(x.end_time || '')}"></label></div>
+    <label class="fld"><span>Sala</span><select name="room"><option value="">Todo o espaço</option>${(V.rooms || []).map(r => `<option value="${esc(r.key)}" ${x.room === r.key ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
+    <label class="fld"><span>Responsável / contacto (opcional)</span><input type="text" name="contact" value="${esc(x.contact || '')}" maxlength="160"></label>
+    <label class="fld"><span>Notas (opcional)</span><textarea name="notes" maxlength="2000">${esc(x.notes || '')}</textarea></label>
+    <p class="err" role="alert"></p>
+    <div class="acts"><button class="btn" type="submit">${b ? 'Guardar' : 'Adicionar ao calendário'}</button><button class="btn ghost" type="button" data-x>Cancelar</button></div>
+    ${b ? '<div class="acts"><button class="btn no sm" type="button" data-del>Apagar este evento</button></div>' : ''}</form>`;
+  document.body.appendChild(md);
+  const f = md.querySelector('form'), close = () => md.remove();
+  const setK = k => { kind = k; f.querySelectorAll('[data-k]').forEach(z => z.classList.toggle('on', z.dataset.k === k)); f.querySelector('[data-show=semanal]').hidden = k !== 'semanal';
+    f.querySelector('[data-lbl=s]').textContent = k === 'semanal' ? 'Desde' : 'Data'; f.querySelector('[data-lbl=e]').textContent = k === 'semanal' ? 'Até (opcional)' : 'Até, se durar vários dias (opcional)'; };
+  setK(kind);
+  f.querySelectorAll('[data-k]').forEach(z => z.onclick = () => setK(z.dataset.k));
+  f.querySelector('[data-x]').onclick = close; md.addEventListener('click', e => { if(e.target === md) close(); });
+  const send = async p => { const err = f.querySelector('.err'); err.textContent = ''; f.querySelectorAll('button').forEach(z => z.disabled = true);
+    try{ await rpc('venue_booking_save', { p_token: token, p }); close(); await reload(); }catch(ex){ err.textContent = ex.message; f.querySelectorAll('button').forEach(z => z.disabled = false); } };
+  if(b) f.querySelector('[data-del]').onclick = () => { if(confirm(b.kind === 'semanal' ? 'Apagar esta atividade regular (todos os dias)?' : 'Apagar este evento?')) send({ id: b.id, remove: true }); };
+  f.onsubmit = e => { e.preventDefault(); const g = n => (f.elements[n].value || '').trim();
+    const wd = [...f.querySelectorAll('[name=wd]:checked')].map(z => z.value), err = f.querySelector('.err');
+    if(g('title').length < 2) return err.textContent = 'Indiquem o nome do evento.';
+    if(!g('start_date')) return err.textContent = 'Falta a data.';
+    if(kind === 'semanal' && !wd.length) return err.textContent = 'Escolham pelo menos um dia da semana.';
+    send({ id: b ? b.id : null, title: g('title'), kind, weekdays: wd, start_date: g('start_date'), end_date: g('end_date'), start_time: g('start_time'), end_time: g('end_time'), room: g('room'), contact: g('contact'), notes: g('notes') }); };
+  setTimeout(() => f.elements.title.focus(), 50);
+}
+
+function renderResumo(v, root){
   const A = (v.dates || []).filter(d => d.status === 'por_aprovar'), D = (v.dates || []).filter(d => d.status !== 'por_aprovar'), today = String(v.today || '').slice(0, 10);
   const done = d => ['concluido', 'fechado'].includes(d.status) || (d.date && String(d.date) < today);
   const sum = (arr, k) => r2(arr.reduce((t, x) => t + (Number(x[k]) || 0), 0));
@@ -174,15 +396,10 @@ function render(v){
   const roomName = d => { const r = (v.rooms || []).find(x => x.key === d.room); if(!r) return ''; const f = (r.formats || []).find(x => x.key === d.format); return r.name + (f && (r.formats || []).length > 1 ? ' · ' + f.name : ''); };
   const D1 = D.filter(done), part = sum(D1, 'qty'), toCli = sum(D, 'to_client'), res = sum(D, 'reserve');
   const MV = v.reserve_moves || [], usado = sum(MV, 'amount'), livreRes = r2(res - usado);
-  app.innerHTML = `<div class="eyebrow">Resumo · Are&amp;Be</div><h1>${esc(v.name)}</h1>
-    <p class="lead" style="margin-bottom:22px">${esc(v.client || '')}${v.client ? '<br>' : ''}<span style="font-size:15px;color:var(--muted)">${D.length} data${D.length === 1 ? '' : 's'} · ${D1.length} realizada${D1.length === 1 ? '' : 's'}</span></p>
-    <div class="kp">
+  root.innerHTML = `<div class="kp">
       <div class="hl"><span>Para vocês</span><strong>${eur(toCli)}</strong><small>depois do IVA, comissões, parte da Are&amp;Be e custos a vosso cargo</small></div>
       <div><span>Fundo de reserva · ${pctf(v.reserve_pct)}</span><strong>${eur(livreRes)}</strong><small>disponível · acumulado ${eur(res)}${usado ? ` · gasto ${eur(usado)}` : ''} · para alterações e material</small></div>
       <div><span>Participantes</span><strong>${intf(part)}</strong><small>nas datas realizadas · ${eur(sum(D, 'gross'))} vendidos com IVA</small></div></div>
-    ${A.length ? `<div class="card" style="border-color:var(--accent-line)"><h2>À espera da vossa aprovação</h2><p class="sub">Espetáculos propostos pela Are&amp;Be. Toquem para ver os detalhes e aprovar ou recusar.</p><div class="tw"><table class="st"><tbody>
-      ${A.map(d => `<tr><td>${esc(fmtD(d.date))}</td><td>${d.approval ? `<a href="aprovar.html?t=${encodeURIComponent(d.approval)}" style="color:var(--accent)"><b>${esc(d.name)}</b></a>` : esc(d.name)}<div style="color:var(--muted);font-size:12px">${esc(roomName(d))}</div></td><td class="r">${d.approval ? `<a href="aprovar.html?t=${encodeURIComponent(d.approval)}" style="color:var(--accent)">Ver e aprovar →</a>` : ''}</td></tr>`).join('')}
-      </tbody></table></div></div>` : ''}
     ${MV.length ? `<div class="card"><h2>Fundo de reserva · gastos</h2><div class="tw"><table class="st"><tbody>${MV.map(m => `<tr><td>${esc(fmtD(m.date))}</td><td>${esc(m.description)}</td><td class="r">${eur(m.amount)}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td>Total gasto</td><td></td><td class="r">${eur(usado)}</td></tr></tfoot></table></div></div>` : ''}
     <div class="card"><h2>Por sala</h2><div class="tw"><table><thead><tr><th>Sala</th><th class="r">Realizadas</th><th class="r">Por realizar</th><th class="r">Participantes</th></tr></thead><tbody>
@@ -210,6 +427,7 @@ function logView(kind){
   }catch(e){}
 }
 (async () => {
+  TAB = ({ '#pedidos': 'p', '#calendario': 'c', '#contas': 'r' })[location.hash] || null;
   if(!/^[0-9a-f-]{36}$/i.test(token)) return stateMsg('🔗', 'Link inválido', 'Confirma o link que recebeste da Are&amp;Be.');
   try{ const v = await load(); if(!v) return stateMsg('🔒', 'Link inativo', 'Este link já não está ativo. Pede um novo à Are&amp;Be.'); render(v); logView('resumo'); }
   catch(e){ stateMsg('⚠️', 'Não foi possível carregar', esc(e.message)); }

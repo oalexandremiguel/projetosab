@@ -368,10 +368,10 @@ const CONTACTO = { email: 'hello@areandbe.pt', telefone: '+351 913 332 607' };
   ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid'].forEach(k => { if(qs.get(k)) utm[k] = qs.get(k).slice(0, 120); });
   const val = n => { const el = f.elements[n]; if(!el) return ''; if(el instanceof RadioNodeList) return el.value || ''; return el.type === 'checkbox' ? el.checked : (el.value || '').trim(); };
   const mark = (n, bad) => { const el = f.elements[n]; const c = (el.closest ? el : el[0]).closest('.campo'); if(c) c.classList.toggle('erro', bad); };
-  let info = null, busy = new Set();
+  let info = null, busy = new Set(), reg = {};
   const loadInfo = async () => {
     if(info) return; try{ info = await rpc('venue_request_info', { p_slug: SLUG }); }catch(e){ info = { rooms: [], busy: [] }; }
-    info = info || { rooms: [], busy: [] }; busy = new Set((info.busy || []).map(d => String(d).slice(0, 10)));
+    info = info || { rooms: [], busy: [] }; busy = new Set((info.busy || []).map(d => String(d).slice(0, 10))); reg = {}; (info.regular || []).forEach(x => { const k = String(x.d).slice(0, 10); (reg[k] = reg[k] || []).push(x.from ? (x.to ? `das ${x.from} às ${x.to}` : `a partir das ${x.from}`) : 'durante o dia'); });
     const opts = (info.rooms || []).flatMap(r => (r.formats || []).map(x => [`${r.key}|${x.key}`, `${r.name}${(r.formats || []).length > 1 ? ' · ' + String(x.name).replace(/\s*\(por confirmar\)/i, '') : ''}${x.capacity ? ` (até ${Number(x.capacity).toLocaleString('pt-PT')} pessoas)` : ''}`]));
     f.elements.sroom.innerHTML = opts.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('') || '<option value="">Ainda não sei</option>';
     const today = String(info.today || new Date().toISOString()).slice(0, 10); f.elements.date.min = today; f.elements.date_alt.min = today;
@@ -385,7 +385,7 @@ const CONTACTO = { email: 'hello@areandbe.pt', telefone: '+351 913 332 607' };
   };
   f.addEventListener('change', e => {
     if(e.target.name === 'mode') setMode(e.target.value);
-    if(e.target.name === 'date') document.getElementById('f-busy').textContent = busy.has(e.target.value) ? 'Esta data já está ocupada. Pode pedir na mesma, mas indique uma alternativa.' : '';
+    if(e.target.name === 'date') document.getElementById('f-busy').textContent = busy.has(e.target.value) ? 'Esta data já está ocupada. Pode pedir na mesma, mas indique uma alternativa.' : reg[e.target.value] ? `Nesse dia há uma atividade regular no espaço (${reg[e.target.value].join(', ')}). Indique a hora pretendida na descrição.` : '';
   });
   if(qs.get('pedido') === 'data' || qs.get('tipo') === 'artista'){ f.elements.mode.value = 'artista'; setMode('artista'); }
   f.addEventListener('input', e => { const c = e.target.closest('.campo'); if(c) c.classList.remove('erro'); erro.textContent = ''; });

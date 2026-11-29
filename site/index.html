@@ -1330,6 +1330,8 @@ async function loadAll(){
   try{ const r = await fetchAll(() => sb.from('project_ticket_sales').select('*').order('sale_date').order('id')); if(!r.error) state.project_ticket_sales = r.data || []; }catch(e){}
   state.venue_series = state.venue_series || [];
   try{ const r = await sb.from('venue_series').select('*').is('deleted_at', null).order('created_at'); if(!r.error) state.venue_series = r.data || []; }catch(e){}
+  state.venue_bookings = [];
+  try{ const r = await sb.from('venue_bookings').select('*').is('deleted_at', null).order('start_date'); if(!r.error) state.venue_bookings = r.data || []; }catch(e){}
   state.venue_reserve_moves = [];
   if(isAdmin()) try{ const r = await sb.from('venue_reserve_moves').select('*').is('deleted_at', null).order('move_date', { ascending: false }); if(!r.error) state.venue_reserve_moves = r.data || []; }catch(e){}
   state.client_link_views = [];
@@ -10511,22 +10513,67 @@ function vsProjLine(p){
 }
 
 // v58: calendário de ocupação (3 meses) — confirmadas, por aprovar e em análise
+// v60: eventos do próprio espaço (únicos ou regulares), marcados por eles no link ou por nós
+const VS_WD = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+function vsOccurs(b, k){
+  const s0 = String(b.start_date).slice(0, 10), e0 = b.end_date ? String(b.end_date).slice(0, 10) : null;
+  if((b.skip_dates || []).map(x => String(x).slice(0, 10)).includes(k)) return false;
+  if(b.kind === 'unica') return k >= s0 && k <= (e0 || s0);
+  if(k < s0 || (e0 && k > e0)) return false;
+  return (b.weekdays || []).map(Number).includes((new Date(k + 'T12:00:00').getDay() + 6) % 7 + 1);
+}
+const vsBookings = v => (state.venue_bookings || []).filter(b => b.venue_series_id === v.id && !b.deleted_at);
+const vsHrs = b => b.start_time ? String(b.start_time).slice(0, 5) + (b.end_time ? '–' + String(b.end_time).slice(0, 5) : '') : '';
+function vsBookingsCard(v, adm){
+  const B = vsBookings(v), t = todayISO(), reg = B.filter(b => b.kind === 'semanal' && (!b.end_date || b.end_date >= t)), one = B.filter(b => b.kind === 'unica' && String(b.end_date || b.start_date) >= t);
+  const roomN = k => ((v.rooms || []).find(r => r.key === k) || {}).name || 'Todo o espaço';
+  const row = b => `<div class="row"><div class="t"><b>${esc(b.title)}</b><div class="tsm">${b.kind === 'semanal' ? `${(b.weekdays || []).map(n => VS_WD[n - 1]).join(', ')} · desde ${esc(fmtShort(b.start_date))}${b.end_date ? ' até ' + esc(fmtShort(b.end_date)) : ''}` : esc(fmtShort(b.start_date)) + (b.end_date && b.end_date !== b.start_date ? ' a ' + esc(fmtShort(b.end_date)) : '')}${vsHrs(b) ? ' · ' + vsHrs(b) : ''} · ${esc(roomN(b.room))}${b.created_by_client ? ' · marcado por eles' : ''}${b.contact ? ' · ' + esc(b.contact) : ''}</div></div>${adm ? `<button class="btn sm ghost" data-act="vs-bk-edit" data-id="${b.id}">${icon('edit')}</button>` : ''}</div>`;
+  return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('cal')}Eventos do espaço${adm ? `<button class="btn sm ghost" style="margin-left:auto" data-act="vs-bk-new" data-id="${v.id}">${icon('plus')}Juntar</button>` : ''}</h3>
+    ${reg.length || one.length ? `<div class="rows">${reg.map(row).join('')}${one.map(row).join('')}</div>` : '<div class="empty">Sem eventos do espaço. Eles podem juntá-los no link do cliente (separador Calendário).</div>'}
+    <div class="faint" style="font-size:12px;margin-top:8px">Aulas, ensaios, assembleias e outros eventos que já acontecem na sala. Aparecem no calendário a azul e contam como ocupação na landing.</div></div>`;
+}
+function vsBookingForm(v, b){
+  openForm({
+    title: b ? 'Evento do espaço' : 'Juntar evento do espaço', submitLabel: b ? 'Guardar' : 'Juntar',
+    values: b ? { ...b, ...Object.fromEntries((b.weekdays || []).map(n => ['wd' + n, true])), start_time: b.start_time ? String(b.start_time).slice(0, 5) : '', end_time: b.end_time ? String(b.end_time).slice(0, 5) : '' } : { kind: 'unica', start_date: todayISO(), room: '' },
+    fields: [
+      { name: 'title', label: 'Nome', required: true, placeholder: 'Ex.: Aulas de karaté' },
+      { name: 'kind', label: 'Tipo', type: 'select', options: [['unica', 'Único'], ['semanal', 'Regular (todas as semanas)']], half: true },
+      { name: 'room', label: 'Sala', type: 'select', options: [['', 'Todo o espaço'], ...(v.rooms || []).map(r => [r.key, r.name])], half: true },
+      ...VS_WD.map((w, i) => ({ name: 'wd' + (i + 1), label: w, type: 'checkbox', half: true, showIf: x => x.kind === 'semanal' })),
+      { name: 'start_date', label: 'Data / desde', type: 'date', required: true, half: true },
+      { name: 'end_date', label: 'Até (opcional)', type: 'date', half: true },
+      { name: 'start_time', label: 'Começa às', type: 'time', half: true }, { name: 'end_time', label: 'Acaba às', type: 'time', half: true },
+      { name: 'contact', label: 'Responsável / contacto' }, { name: 'notes', label: 'Notas', type: 'textarea' },
+      ...(b ? [{ name: 'remove', label: 'Apagar este evento', type: 'checkbox' }] : []),
+    ],
+    validate: x => x.kind === 'semanal' && !VS_WD.some((w, i) => x['wd' + (i + 1)]) ? 'Escolhe pelo menos um dia da semana.' : x.end_date && x.end_date < x.start_date ? 'A data de fim é anterior à de início.' : null,
+    onSubmit: async x => {
+      if(x.remove) return save('venue_bookings', { deleted_at: new Date().toISOString() }, b.id);
+      await save('venue_bookings', { venue_series_id: v.id, title: x.title.trim(), kind: x.kind, room: x.room || null, start_date: x.start_date, end_date: x.end_date || null,
+        weekdays: x.kind === 'semanal' ? VS_WD.map((w, i) => x['wd' + (i + 1)] ? i + 1 : 0).filter(Boolean) : null,
+        start_time: x.start_time || null, end_time: x.end_time || null, contact: x.contact || null, notes: x.notes || null, updated_at: new Date().toISOString() }, b?.id);
+    },
+  });
+}
 function vsCalendar(v){
   const all = state.projects.filter(p => p.venue_series_id === v.id && p.event_date && p.status !== 'cancelado');
   const byDay = {}; all.forEach(p => { (byDay[p.event_date] = byDay[p.event_date] || []).push(p); });
+  const BK = vsBookings(v), own = k => BK.filter(b => vsOccurs(b, k));
   const col = s => s === 'em_analise' ? 'var(--faint)' : s === 'por_aprovar' ? '#FF9F43' : 'var(--accent)';
   const t0 = new Date(todayISO() + 'T12:00:00'), months = [0, 1, 2].map(i => new Date(t0.getFullYear(), t0.getMonth() + i, 1, 12));
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const month = m => { const first = (m.getDay() + 6) % 7, days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(), cells = [];
     for(let i = 0; i < first; i++) cells.push('<div></div>');
-    for(let d = 1; d <= days; d++){ const k = iso(new Date(m.getFullYear(), m.getMonth(), d, 12)), ev = byDay[k] || [], past = k < todayISO();
-      cells.push(`<div title="${esc(ev.map(p => `${p.name} · ${label(PROJECT_STATUS, p.status)}`).join('\n'))}" style="aspect-ratio:1;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;${ev.length ? `background:${col(ev[0].status)};color:${ev[0].status === 'em_analise' ? 'var(--text)' : '#08080a'};font-weight:800;cursor:pointer` : `border:1px solid var(--line);${past ? 'opacity:.4' : ''}`}" ${ev.length ? `onclick="location.hash='#/projeto/${ev[0].id}'"` : ''}>${d}${ev.length > 1 ? `<span style="font-size:9px">+${ev.length - 1}</span>` : ''}</div>`); }
+    for(let d = 1; d <= days; d++){ const k = iso(new Date(m.getFullYear(), m.getMonth(), d, 12)), ev = byDay[k] || [], ob = own(k), past = k < todayISO(), n = ev.length + ob.length;
+      const tip = [...ev.map(p => `${p.name} · ${label(PROJECT_STATUS, p.status)}`), ...ob.map(b => `${b.title}${vsHrs(b) ? ' · ' + vsHrs(b) : ''} · do espaço`)].join('\n');
+      cells.push(`<div title="${esc(tip)}" style="aspect-ratio:1;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;${ev.length ? `background:${col(ev[0].status)};color:${ev[0].status === 'em_analise' ? 'var(--text)' : '#08080a'};font-weight:800;cursor:pointer` : ob.length ? 'background:#5AA9FF;color:#08080a;font-weight:800' : `border:1px solid var(--line);${past ? 'opacity:.4' : ''}`}${ev.length && ob.length ? ';box-shadow:inset 0 -4px 0 #5AA9FF' : ''}" ${ev.length ? `onclick="location.hash='#/projeto/${ev[0].id}'"` : ''}>${d}${n > 1 ? `<span style="font-size:9px">+${n - 1}</span>` : ''}</div>`); }
     return `<div><div style="font-weight:800;text-transform:capitalize;margin-bottom:6px">${esc(m.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' }))}</div>
       <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:10.5px;color:var(--faint);text-align:center;margin-bottom:4px">${['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map(x => `<div>${x}</div>`).join('')}</div>
       <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">${cells.join('')}</div></div>`; };
   return `<div class="card" style="margin-bottom:16px"><h3>${icon('cal')}Ocupação</h3>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px">${months.map(month).join('')}</div>
-    <div class="tsm" style="margin-top:10px;display:flex;gap:14px;flex-wrap:wrap"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--accent)"></i> Marcada</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#FF9F43"></i> Por aprovar</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--faint)"></i> Em análise</span><span>Toquem num dia para abrir a data.</span></div></div>`;
+    <div class="tsm" style="margin-top:10px;display:flex;gap:14px;flex-wrap:wrap"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--accent)"></i> Marcada</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#FF9F43"></i> Por aprovar</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--faint)"></i> Em análise</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#5AA9FF"></i> Evento do espaço</span><span>Toquem num dia para abrir a data.</span></div></div>`;
 }
 // v58: fundo de reserva do parceiro com os gastos registados
 function vsReserveCard(v, accrued){
@@ -10598,6 +10645,7 @@ function viewSala(id){
         <tr><td><b>Total</b></td><td class="r"><b>${eur(areCost)}</b></td><td class="r"><b>${eur(cliCost)}</b></td></tr></tbody></table></div>` : '<div class="empty">Sem custos nos orçamentos das datas.</div>'}
         <div class="faint" style="font-size:12px;margin-top:8px">Custos do orçamento de cada data. O IVA dos bilhetes e as comissões BOL saem da parte de ${party}.</div></div>` : ''}
     </div>
+    ${vsBookingsCard(v, adm)}
     ${adm ? vsReserveCard(v, reserve) : ''}
     ${adm ? (() => { const R = vsRequests(v); return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('flag')}Pedidos de data${R.length ? ` <span class="faint">${R.length}</span>` : ''}${v.request_slug ? `<span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm ghost" data-act="copy" data-text="${esc(vsRequestLink(v))}">${icon('copy')}Link da landing (pedidos)</button><a class="btn sm ghost" href="${esc(vsRequestLink(v))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a></span>` : ''}</h3>
       ${R.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Pedido</th><th>Sala</th><th>Estado</th><th></th></tr></thead><tbody>${R.map(p => { const c = vsClash(p); return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '—'}${c.length ? ' <span class="chip danger" style="font-size:11px" title="Já há outra data marcada neste dia">conflito</span>' : ''}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a>${p.venue_request?.contact || p.venue_request?.email ? `<div class="tsm">${esc([p.venue_request.contact, p.venue_request.email].filter(Boolean).join(' · '))}</div>` : ''}</td><td class="tsm">${esc(vsRoomTxt(v, p))}</td><td><span class="chip ${PS_CHIP[p.status] || ''}">${esc(label(PROJECT_STATUS, p.status))}</span></td>
@@ -13668,6 +13716,8 @@ const ACTIONS = {
   'bil-setup': d => { const p = project(d.id); if(p) tkSetupForm(p); },
   'vs-new': d => { const v = vsById(d.id); if(v) vsNewDate(v); },
   'lp-edit': d => lpEdit(d.slug || 'areandbe'),
+  'vs-bk-new': d => { const v = vsById(d.id); if(v) vsBookingForm(v); },
+  'vs-bk-edit': d => { const b = (state.venue_bookings || []).find(x => x.id === d.id); const v = b && vsById(b.venue_series_id); if(v) vsBookingForm(v, b); },
   'vs-res-new': d => { const v = vsById(d.id); if(v) vsReserveForm(v); },
   'vs-res-edit': d => { const m = (state.venue_reserve_moves || []).find(x => x.id === d.id); const v = m && vsById(m.venue_series_id); if(v) vsReserveForm(v, m); },
   'vs-req-approve': d => { const p = project(d.id); if(p) act(() => vsRequestApproval(p), 'Passou a “Por aprovar”. Envia o email ao cliente.'); },
