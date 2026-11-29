@@ -14,9 +14,6 @@ https://www.auditoriobombeiros.online/*         https://auditoriobombeiros.onlin
 http://auditoriobombeiros.online/*              https://auditoriobombeiros.online/:splat  301!
 
 # Endereços curtos para as redes sociais (subdomínios juntos ao site no Netlify: Domain management › Add domain alias)
-# endereços antigos do Auditório passam para o domínio próprio
-https://auditoriobombeiros.areandbe.pt/*  https://auditoriobombeiros.online/:splat  301!
-https://auditorio.areandbe.pt/*  https://auditoriobombeiros.online/:splat  301!
 https://eventos.areandbe.pt/  /bilhetes.html?p=areandbe  200!
 https://bilhetes.areandbe.pt/  /bilhetes.html?p=areandbe  200!
 
