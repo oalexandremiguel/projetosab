@@ -10622,6 +10622,7 @@ function vsEditForm(v){
       { name: 'client_name', idField: 'client_id', type: 'combo', label: 'Cliente (parceiro)', required: true, source: clientSource, createLabel: 'Criar cliente' },
       { name: 'default_share_pct', label: 'Are&Be fica com (% do total das vendas)', type: 'number', step: '0.5', half: true, hint: 'Usado nas datas novas. Em cada data pode ser mudado.' },
       { name: 'reserve_pct', label: 'Reserva do parceiro (%)', type: 'number', step: '0.5', half: true, hint: 'Do valor que fica para o parceiro, a parte que ele guarda para alterações e material.' },
+      { name: 'google_review_url', label: 'Link de avaliação no Google', placeholder: 'https://g.page/r/…/review', hint: 'Aparece a quem organizou um espetáculo, depois de preencher o nosso formulário de opinião.' },
       { name: 'rooms_txt', label: 'Salas, formatos e lotação', type: 'textarea', placeholder: 'Auditório | Plateia sentada | 124\nSalão Nobre | Jantar / gala | 150\nSalão Nobre | Plateia sentada | 400', hint: 'Uma linha por formato: sala | formato | lotação.' },
       { name: 'notes', label: 'Notas', type: 'textarea' },
     ],
@@ -10634,7 +10635,7 @@ function vsEditForm(v){
         const of = (old.find(x => x.key === r.key)?.formats || []).find(x => norm(x.name) === norm(fn || rn));
         r.formats.push({ key: of?.key || vsKey(fn || 'unico'), name: fn || 'Formato único', capacity: cap ? Math.round(num(cap)) : null });
       });
-      const r = await save('venue_series', { name: v2.name.trim(), client_id: cl?.id || null, client_name: cl?.name || v2.client_name, default_share_pct: num(v2.default_share_pct), reserve_pct: num(v2.reserve_pct), rooms, notes: v2.notes || null, updated_at: new Date().toISOString() }, v?.id);
+      const r = await save('venue_series', { name: v2.name.trim(), client_id: cl?.id || null, client_name: cl?.name || v2.client_name, default_share_pct: num(v2.default_share_pct), reserve_pct: num(v2.reserve_pct), google_review_url: (v2.google_review_url || '').trim() || null, rooms, notes: v2.notes || null, updated_at: new Date().toISOString() }, v?.id);
       if(!v) location.hash = '#/sala/' + r.id;
     },
     okMsg: v ? 'Definições guardadas.' : 'Espaço criado.',

@@ -1,8 +1,8 @@
 // Are&Be · Plataforma interna — email automático de confirmação aos pedidos da landing do Auditório Bombeiros Pinhal Novo
 // Chamado apenas pelo servidor (zm_call, a partir de submit_venue_lead / venue_request), com a chave interna de app_secrets ('mail_draft_key').
 // Envia pelo Brevo (segredo BREVO_API_KEY) com remetente e resposta para o Alexandre Miguel, e junta a assinatura dele (profiles.mail_signature).
-// POST { key, kind: 'reuniao' | 'data' | 'decisao' | 'avaliacao', to, name, company?, event_type?, room?, when?, artist?, title?, date?, agenda?, decision?, link? }
-// decisao: o espaço aprovou/recusou o pedido de data (para o artista) · avaliacao: lembrete ao espaço no dia seguinte ao espetáculo
+// POST { key, kind: 'reuniao' | 'data' | 'decisao' | 'avaliacao' | 'opiniao', to, name, company?, event_type?, room?, when?, artist?, title?, date?, agenda?, decision?, link? }
+// decisao: o espaço aprovou/recusou o pedido de data (para o artista) · avaliacao: lembrete ao espaço no dia seguinte ao espetáculo · opiniao: pedido de opinião a quem organizou (só o formulário; o Google aparece no fim)
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -38,6 +38,11 @@ Deno.serve(async (req) => {
       subject = `Como correu? · ${String(b.title || "Espetáculo").slice(0, 80)}`;
       body = P(`Olá ${first(b.name)},`) + P(`Obrigado por receberem <b>${esc(b.title || "o espetáculo")}</b>${quando ? ` (${esc(quando)})` : ""}. Gostávamos muito de saber como correu do vosso lado: horários, estado da sala, público e comunicação.`)
         + (b.link ? P(`São 2 minutos: <a href="${esc(b.link)}" style="color:#00285A;font-weight:bold">deixar a avaliação</a>.`) : "") + P("Obrigado,");
+    } else if (b.kind === "opiniao") {
+      const quando = b.date ? longDate(String(b.date)) : "";
+      subject = `Como correu? · ${String(b.title || "O seu espetáculo").slice(0, 80)}`;
+      body = P(`Olá ${first(b.name)},`) + P(`Obrigado por ter escolhido o Auditório Bombeiros Pinhal Novo para <b>${esc(b.title || "o seu espetáculo")}</b>${quando ? ` (${esc(quando)})` : ""}. Gostávamos muito de saber como correu do seu lado.`)
+        + (b.link ? P(`São 2 minutos: <a href="${esc(b.link)}" style="color:#00285A;font-weight:bold">dar a sua opinião</a>.`) : "") + P("Obrigado e até à próxima,");
     } else if (b.kind === "data") {
       subject = "Recebemos o seu pedido de data · Auditório Bombeiros Pinhal Novo";
       const det = rows([["Artista / banda", b.artist], ["Espetáculo", b.title], ["Sala", b.room], ["Data pretendida", b.date ? longDate(String(b.date)) : ""]]);

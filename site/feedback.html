@@ -22,7 +22,7 @@
 <meta name="description" content="Conta-nos como correu o nosso trabalho. Demora menos de 2 minutos.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Unbounded:wght@500;600;700&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
   color-scheme:dark;
@@ -84,6 +84,12 @@ textarea:focus,input[type=text]:focus{border-color:var(--accent)}
 footer{margin-top:48px;padding-top:24px;border-top:1px solid var(--line);color:var(--muted);font-family:var(--mono);font-size:12px;text-align:center}
 footer a{color:var(--muted)}
 @media (max-width:540px){.two,.mini{grid-template-columns:1fr}.nps{grid-template-columns:repeat(6,1fr)}}
+.g-rev{margin-top:26px;padding-top:22px;border-top:1px solid var(--line, #e5e5e5)}.g-rev p{margin:0 auto 14px;max-width:440px}.g-rev .btn{display:inline-block;width:auto;padding-inline:26px;text-decoration:none}
+.venue{--bg:#001a3d;--card:#00285A;--card-2:#0a3470;--line:rgba(255,255,255,.14);--line-strong:rgba(255,255,255,.26);--accent:#FBC108;--accent-2:#FFD24D;--accent-ink:#00285A;--accent-line:rgba(251,193,8,.45);--font:"Montserrat",system-ui,sans-serif;--display:"Montserrat",system-ui,sans-serif}
+body.venue{background:radial-gradient(1000px 560px at 15% -10%,rgba(251,193,8,.12),transparent 60%),var(--bg)}
+.venue .brand img{height:72px;background:#fff;padding:6px 10px;border-radius:8px}
+.venue .eyebrow{font-family:var(--font);font-weight:600;letter-spacing:.04em;text-transform:uppercase;font-size:13px}
+.venue .eyebrow::before{content:"";display:inline-block;width:22px;height:4px;margin-right:10px;vertical-align:middle;background:linear-gradient(90deg,#C20E13 0 33%,#fff 33% 66%,#C20E13 66%)}
 </style>
 </head>
 <body>
@@ -124,8 +130,24 @@ function starsHTML(name, size){
 function render(sb, p){
   const who = (new URLSearchParams(location.search).get('n') || '').trim().slice(0, 120);
   const names = who.split(/\s*(?:,|&|\/|\s+e\s+)\s*/i).map(x => x.trim().split(/\s+/)[0]).filter(Boolean), pl = names.length > 1;
-  const first = names.length ? (pl ? names.slice(0, -1).join(', ') + ' e ' + names[names.length - 1] : names[0]) : ((p.contact_name||'').trim().split(/\s+/)[0] || (p.client_name||'').trim());
-  app.innerHTML = `
+  const V = p.venue_name, org = (p.organizer || '').trim().split(/\s+/)[0];
+  if(V){
+    document.title = `A sua opinião · ${V}`; document.body.classList.add('venue');
+    const lg = document.querySelector('.brand img'); lg.src = '/img/auditorio/logo-auditorio.jpg'; lg.alt = V;
+    document.querySelector('footer').innerHTML = `${esc(V)} · Programação Are&amp;Be · <a href="https://auditoriobombeiros.areandbe.pt/eventos" target="_blank" rel="noopener">auditoriobombeiros.areandbe.pt</a>`;
+  }
+  const first = names.length ? (pl ? names.slice(0, -1).join(', ') + ' e ' + names[names.length - 1] : names[0]) : (V ? org : ((p.contact_name||'').trim().split(/\s+/)[0] || (p.client_name||'').trim()));
+  app.innerHTML = (V ? `
+  <div class="eyebrow">A sua opinião conta · ${esc(V)}</div>
+  <h1>Como correu ${esc(p.project_name)}?</h1>
+  <p class="lead">Obrigado por ter escolhido o ${esc(V)}${p.venue_room && !V.includes(p.venue_room) ? ` (${esc(p.venue_room)})` : ''}${first?`, ${esc(first)}`:''}. São 2 minutos e ajudam-nos a receber ainda melhor o próximo espetáculo.</p>
+  <form id="fb" novalidate>
+    <div class="q" data-q="overall"><span class="lbl">Avaliação geral</span><div class="help">De 1 a 5, como correu a experiência no espaço?</div>${starsHTML('overall')}</div>
+    <div class="q"><div class="mini">
+      <div><span class="lbl">Comunicação e acompanhamento <span class="opt">opcional</span></span>${starsHTML('comm')}</div>
+      <div><span class="lbl">Sala e condições técnicas <span class="opt">opcional</span></span>${starsHTML('qual')}</div>
+    </div></div>
+    <div class="q"><span class="lbl">Recomendaria o espaço a outro artista ou promotor? <span class="opt">opcional</span></span>` : `
   <div class="eyebrow">A tua opinião conta · Are&amp;Be</div>
   <h1>Como correu ${esc(p.project_name)}?</h1>
   <p class="lead">Obrigado por ${pl ? 'trabalharem' : 'trabalhares'} connosco${first?`, ${esc(first)}`:''}.${pl ? ' Cada pessoa pode responder aqui, uma vez.' : ''} São 2 minutos e ajudam-nos a fazer ainda melhor no próximo projeto.</p>
@@ -135,15 +157,15 @@ function render(sb, p){
       <div><span class="lbl">Comunicação e acompanhamento <span class="opt">opcional</span></span>${starsHTML('comm')}</div>
       <div><span class="lbl">Qualidade técnica <span class="opt">opcional</span></span>${starsHTML('qual')}</div>
     </div></div>
-    <div class="q"><span class="lbl">Recomendarias a Are&amp;Be a um colega ou parceiro? <span class="opt">opcional</span></span><div class="help">0 = de certeza que não · 10 = de certeza que sim</div>
+    <div class="q"><span class="lbl">Recomendarias a Are&amp;Be a um colega ou parceiro? <span class="opt">opcional</span></span>`) + `<div class="help">0 = de certeza que não · 10 = de certeza que sim</div>
       <div class="nps">${Array.from({length:11},(_,n)=>`<input type="radio" id="nps${n}" name="nps" value="${n}"><label for="nps${n}">${n}</label>`).join('')}</div>
       <div class="nps-ends"><span>Nada provável</span><span>Muito provável</span></div></div>
-    <div class="q"><label for="most">O que mais gostaste?</label><textarea id="most" name="most" placeholder="Um momento, uma pessoa, um detalhe…"></textarea></div>
-    <div class="q"><label for="least">O que menos gostaste?</label><textarea id="least" name="least" placeholder="Sê franco/a, ajuda-nos a sério."></textarea></div>
+    <div class="q"><label for="most">${V ? 'O que mais gostou?' : 'O que mais gostaste?'}</label><textarea id="most" name="most" placeholder="Um momento, uma pessoa, um detalhe…"></textarea></div>
+    <div class="q"><label for="least">${V ? 'O que menos gostou?' : 'O que menos gostaste?'}</label><textarea id="least" name="least" placeholder="${V ? 'Seja franco/a, ajuda-nos a sério.' : 'Sê franco/a, ajuda-nos a sério.'}"></textarea></div>
     <div class="q"><label for="improve">O que podemos melhorar da próxima vez?</label><textarea id="improve" name="improve"></textarea></div>
-    <div class="q"><span class="lbl">Sobre ti <span class="opt">opcional</span></span>
+    <div class="q"><span class="lbl">${V ? 'Sobre si' : 'Sobre ti'} <span class="opt">opcional</span></span>
       <div class="two" style="margin-top:8px"><input type="text" name="name" placeholder="Nome" autocomplete="name" aria-label="Nome" value="${pl ? '' : esc(who)}"><input type="text" name="role" placeholder="Cargo / entidade" aria-label="Cargo ou entidade"></div>
-      <label class="chk"><input type="checkbox" name="testimonial"><span style="font-size:14px;color:var(--body)">Autorizo a Are&amp;Be a usar as minhas respostas como testemunho (com o meu nome, se o indiquei).</span></label>
+      <label class="chk"><input type="checkbox" name="testimonial"><span style="font-size:14px;color:var(--body)">Autorizo ${V ? 'o espaço e a Are&amp;Be' : 'a Are&amp;Be'} a usar as minhas respostas como testemunho (com o meu nome, se o indiquei).</span></label>
     </div>
     <button class="btn" type="submit">Enviar opinião</button>
     <p class="err" id="err" role="alert"></p>
@@ -166,7 +188,12 @@ function render(sb, p){
     });
     if(error){ btn.disabled = false; btn.textContent = 'Enviar opinião'; err.textContent = /máximo/.test(error.message) ? error.message : 'Não foi possível enviar. Tenta novamente.'; return; }
     window.scrollTo({top:0,behavior:'smooth'});
-    stateMsg('★','Obrigado!','Recebemos a tua opinião. Vamos lê-la com atenção — e esperamos voltar a trabalhar contigo em breve.');
+    if(V){
+      stateMsg('★', 'Obrigado!', 'Recebemos a sua opinião. Vamos lê-la com atenção e esperamos recebê-lo de novo em breve.');
+      if(/^https:\/\/(g\.page|maps\.app\.goo\.gl|(www\.)?google\.[a-z.]+|search\.google\.com)\//.test(p.google_review_url || '')){
+        app.querySelector('.state').insertAdjacentHTML('beforeend', `<div class="g-rev"><p>Tem mais um minuto? Uma avaliação no Google ajuda outros artistas e o público a conhecer o ${esc(V)}.</p><a class="btn" href="${esc(p.google_review_url)}" target="_blank" rel="noopener">Avaliar no Google</a></div>`);
+      }
+    } else stateMsg('★','Obrigado!','Recebemos a tua opinião. Vamos lê-la com atenção — e esperamos voltar a trabalhar contigo em breve.');
   });
 }
 </script>
