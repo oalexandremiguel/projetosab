@@ -26,5 +26,5 @@ http://contacto.areandbe.pt/*            https://contacto.areandbe.pt/:splat  30
 # Links curtos com contagem de cliques (tabelas short_links / short_link_clicks, função "go")
 /go/*  https://frnpnrfmcifsicvggkoz.supabase.co/functions/v1/go/:splat  200
 
-# Pedidos de data dos espaços parceiros (formulário público para artistas e bandas)
-/auditorio  /espaco.html?s=auditorio-bombeiros  302
+# Landing do Auditório Bombeiros Pinhal Novo (empresas: pedir reunião). Artistas pedem datas em /espaco.html?s=auditorio-bombeiros
+/auditorio  /auditorio-bombeiros.html  200
