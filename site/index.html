@@ -83,6 +83,22 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .catcard{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
 .catcard:hover{border-color:var(--accent-line);transform:translateY(-2px)}
 .catcard.inativo{opacity:.6}
+.pagrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-bottom:22px}
+.pacard{background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column}
+.pacard.inativo{opacity:.55}
+.pa-media{position:relative;aspect-ratio:16/7;background:var(--card-2);overflow:hidden;display:flex;align-items:flex-end;padding:12px 18px;border-left:5px solid var(--accent)}
+.pa-media .ini{position:absolute;right:-6px;bottom:-26px;font-family:var(--display);font-weight:700;font-size:110px;line-height:1;color:rgba(247,245,240,.06)}
+.pa-media .k{position:relative;font-family:var(--mono);font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.pa-b{padding:16px 18px 18px;display:flex;flex-direction:column;flex:1}
+.pa-tag{align-self:flex-start;font-family:var(--mono);font-size:11px;color:var(--accent);border:1px solid var(--accent-line);border-radius:99px;padding:2px 9px;text-transform:uppercase;letter-spacing:.05em}
+.pa-b h3{font-family:var(--display);font-size:19px;margin:10px 0 6px;line-height:1.2}
+.pa-desc{color:var(--body);font-size:13.5px;margin:0 0 12px;flex:1}
+.pa-pr{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid var(--line);padding-top:12px;margin-bottom:8px}
+.pa-l{font-family:var(--mono);font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.pa-cost{font-family:var(--display);font-size:15px;color:var(--body)}
+.pa-sale{font-family:var(--display);font-size:20px;color:var(--accent);font-weight:700}
+.pa-meta{display:flex;justify-content:space-between;gap:8px;font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-bottom:12px}
+.pa-acts{display:flex;gap:8px;flex-wrap:wrap}
 .cc-img{position:relative;aspect-ratio:4/3;background:var(--card-2);display:grid;place-items:center;overflow:hidden}
 .cc-img img{width:100%;height:100%;object-fit:cover}.cc-img span{font-family:var(--display);font-size:34px;color:var(--muted)}
 .cc-img i{position:absolute;top:8px;left:8px;font-style:normal}
@@ -1071,7 +1087,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[], service_sheets:[], project_ticket_sales:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], partner_artists:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[], service_sheets:[], project_ticket_sales:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ budView:'lado', crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', taskKind:'dia', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1334,6 +1350,8 @@ async function loadAll(){
   try{ const r = await sb.from('venue_bookings').select('*').is('deleted_at', null).order('start_date'); if(!r.error) state.venue_bookings = r.data || []; }catch(e){}
   state.venue_reserve_moves = [];
   if(isAdmin()) try{ const r = await sb.from('venue_reserve_moves').select('*').is('deleted_at', null).order('move_date', { ascending: false }); if(!r.error) state.venue_reserve_moves = r.data || []; }catch(e){}
+  state.partner_artists = [];
+  if(isAdmin()) try{ const r = await sb.from('partner_artists').select('*').neq('status', 'apagado').order('position').order('name'); if(!r.error) state.partner_artists = r.data || []; }catch(e){}
   state.client_link_views = [];
   if(isAdmin()) try{ const r = await sb.from('client_link_views').select('id,kind,venue_series_id,project_id,viewed_at,device,suspect').eq('suspect', false).order('viewed_at', { ascending: false }).limit(500); if(!r.error) state.client_link_views = r.data || []; }catch(e){}
   DATA_REV++;
@@ -1605,9 +1623,9 @@ function render(){
   updateNav(page); updateBell();
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id), imprensa:viewImprensa, recrutamento:viewRecrutamento, concursos:viewConcursos,
-                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), sala:()=>viewSala(id), catalogo:()=>viewCatalogo(id), oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:()=>viewDocumentacao(id) };
+                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), sala:()=>viewSala(id), catalogo:()=>viewCatalogo(id), 'outros-artistas':viewOutrosArtistas, oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:()=>viewDocumentacao(id) };
   let fn = views[page] || viewHoje;
-  if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores'].includes(page)) fn = viewHoje;
+  if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores','outros-artistas'].includes(page)) fn = viewHoje;
   const kbKey = location.hash, kbPos = [...document.querySelectorAll('#view .kanban')].map(k => k.scrollLeft);
   document.getElementById('view').innerHTML = fn();
   kanbanJumps(kbKey === render.lastKey ? kbPos : []); render.lastKey = kbKey;
@@ -1653,6 +1671,7 @@ function shell(){
         ${vsList().map(v => `<a href="#/sala/${v.id}" data-p="sala-${v.id}">${icon('building')}<span class="lbl">${esc(v.name)}</span></a>`).join('')}
         ${admin?`<div class="sep"></div>
         <a href="#/comercial" data-p="comercial">${icon('board')}<span class="lbl">Painel comercial</span></a>
+        <a href="#/outros-artistas" data-p="outros-artistas">${icon('star')}<span class="lbl">Board Outros Artistas</span></a>
         <a href="#/financeiro" data-p="financeiro">${icon('chart')}<span class="lbl">Financeiro</span></a>
         <a href="#/tour" data-p="tour">${icon('ticket')}<span class="lbl">${state.tours.length === 1 ? esc(state.tours[0].name) : state.tours.length ? 'Tours' : 'Tour Vistoria'}</span></a>
         <a href="#/pagamentos" data-p="pagamentos">${icon('out')}<span class="lbl">Pagamentos</span><span class="count" data-c="pagamentos"></span></a>
@@ -12232,6 +12251,83 @@ function collectionForm(c){
 }
 const initials = s => String(s || '?').split(/ +/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
+/* =====================================================================
+   BOARD OUTROS ARTISTAS · artistas de agências parceiras (só administradores)
+   Custo interno = cachet da agência; venda = cachet × (1 + markup). A agência de origem não aparece no board.
+   ===================================================================== */
+const PA_CATS = [['AL', 'Ar Livre'], ['PA', 'Passagem de Ano'], ['AU', 'Auditórios'], ['PE', 'Projetos Especiais']];
+const PA_STAGE = '12m x 10m + abas; palco e régie com cobertura';
+const paCatLbl = k => (PA_CATS.find(x => x[0] === k) || [])[1] || k;
+const paSale = (a, c) => c == null ? null : Math.round(num(c) * (1 + num(a.markup_pct ?? 10) / 100));
+const paList = () => (state.partner_artists || []).filter(a => a.status !== 'apagado');
+function viewOutrosArtistas(){
+  if(!isAdmin()) return '<div class="card"><div class="empty">Só para administradores.</div></div>';
+  const ui = state.ui; if(!ui.paSort) ui.paSort = 'az'; if(!ui.paSt) ui.paSt = 'ativo';
+  const cat = PA_CATS.some(x => x[0] === ui.paCat) ? ui.paCat : 'AL', q = norm(ui.paQ || ''), sort = ui.paSort || 'az', st = ui.paSt || 'ativo';
+  let list = paList().filter(a => a.prices && a.prices[cat]);
+  if(st !== 'todos') list = list.filter(a => a.status === st);
+  if(q) list = list.filter(a => norm(`${a.name} ${a.tag || ''}`).includes(q));
+  const c = a => a.prices[cat].cachet;
+  if(sort === 'az') list.sort((x, y) => x.name.localeCompare(y.name, 'pt'));
+  else list.sort((x, y) => { const a = c(x), b = c(y); if(a == null) return 1; if(b == null) return -1; return sort === 'up' ? a - b : b - a; });
+  const n = k => paList().filter(a => a.prices && a.prices[k] && (st === 'todos' || a.status === st)).length;
+  const card = a => { const d = a.prices[cat], s = paSale(a, d.cachet);
+    return `<div class="pacard ${a.status}"><div class="pa-media"><span class="ini">${esc(initials(a.name.replace(/[^\p{L} ]/gu, '')))}</span><span class="k">${esc(paCatLbl(cat))}${a.status === 'inativo' ? ' · inativo' : ''}</span></div>
+      <div class="pa-b">${a.tag ? `<span class="pa-tag">${esc(a.tag)}</span>` : ''}<h3>${esc(a.name)}</h3><p class="pa-desc">${esc(a.description || '')}</p>
+      ${d.cachet == null ? `<div class="pa-pr"><div><div class="pa-l">Valores</div><div class="pa-sale" style="font-size:16px">Sob consulta</div></div></div>`
+        : `<div class="pa-pr"><div><div class="pa-l">Custo interno</div><div class="pa-cost">${eur0(d.cachet)} <span class="faint" style="font-size:11px">+ IVA</span></div></div><div><div class="pa-l">Venda (+${String(num(a.markup_pct ?? 10)).replace('.', ',')}%)</div><div class="pa-sale">${eur0(s)} <span class="faint" style="font-size:11px">+ IVA</span></div></div></div>`}
+      <div class="pa-meta"><span>${d.crew ? `${d.crew} pessoas na comitiva` : '&nbsp;'}</span><span>${d.cachet != null ? 'Margem ' + eur0(s - d.cachet) : ''}</span></div>
+      <div class="pa-acts">${a.youtube_id ? `<a class="btn sm ghost" href="https://www.youtube.com/watch?v=${esc(a.youtube_id)}" target="_blank" rel="noopener">▶ Ouvir</a>` : ''}<button class="btn sm primary" data-act="pa-cond" data-id="${a.id}">Condições</button><button class="icon-btn" data-act="pa-edit" data-id="${a.id}" title="Editar">${icon('edit')}</button></div></div></div>`; };
+  return `<div class="top"><div><h1>Board Outros Artistas</h1><div class="sub">Artistas de agências parceiras. Custo interno (cachet) e preço de venda ao cliente. Só administradores veem esta página.</div></div><span class="sp"></span>
+      <button class="btn primary" data-act="pa-edit">${icon('plus')}Artista</button></div>
+    <div class="bar"><div class="seg">${PA_CATS.map(([k, l]) => `<button data-act="ui" data-k="paCat" data-v="${k}" class="${k === cat ? 'on' : ''}">${l} · ${n(k)}</button>`).join('')}</div></div>
+    <div class="bar">${seg('paSort', [['az', 'A–Z'], ['up', 'Preço ↑'], ['down', 'Preço ↓']])}${seg('paSt', [['ativo', 'Ativos'], ['inativo', 'Inativos'], ['todos', 'Todos']])}<label class="search">${icon('search')}<input id="paQ" data-ui="paQ" placeholder="Artista ou estilo" value="${esc(ui.paQ || '')}"></label></div>
+    ${list.length ? `<div class="pagrid">${list.map(card).join('')}</div>` : '<div class="card"><div class="empty">Nenhum artista com estes filtros.</div></div>'}
+    <div class="note">Valores + IVA. O cachet não inclui alojamento, refeições, voos (se aplicável) e licenças SPA/IGAC, a cargo do promotor (ver “Condições”). Riders técnicos a enviar; disponibilidade confirma-se caso a caso. Não enviar esta página ao cliente.</div>`;
+}
+function paCondDialog(a){
+  const rows = PA_CATS.filter(([k]) => a.prices && a.prices[k]).map(([k, l]) => { const d = a.prices[k];
+    if(d.cachet == null) return `<tr><th colspan="2" style="color:var(--accent);padding-top:14px">${esc(l)}</th></tr><tr><th>Valores</th><td>Sob consulta</td></tr>`;
+    const tr = (t, v) => v ? `<tr><th>${t}</th><td>${v}</td></tr>` : '';
+    return `<tr><th colspan="2" style="color:var(--accent);padding-top:14px">${esc(l)}</th></tr>` + tr('Custo interno', eur0(d.cachet) + ' + IVA') + tr('Venda', `<b style="color:var(--accent)">${eur0(paSale(a, d.cachet))} + IVA</b>`) + tr('Comitiva', d.crew ? d.crew + ' pessoas' : '') + tr('Palco', d.stage ? PA_STAGE : '') + tr('Alojamento', esc(d.lodging || '')) + tr('Refeições', esc(d.meals || '')) + tr('Voos (se aplicável)', esc(d.flights || (d.crew && d.lodging && d.lodging !== 'A definir' ? d.crew + ' voos' : ''))) + tr('Rider técnico', d.lodging ? 'A enviar' : ''); }).join('');
+  openForm({ title: a.name, submitLabel: 'Fechar', fields: [], values: {}, onSubmit: async () => {},
+    intro: `${a.description ? `<p style="margin:0 0 10px">${esc(a.description)}</p>` : ''}<table class="taxtbl" style="width:100%">${rows}<tr><th>Licenças</th><td>SPA e IGAC a cargo do promotor</td></tr></table>${a.notes ? `<p class="muted" style="margin-top:10px">${esc(a.notes)}</p>` : ''}` });
+}
+function paForm(a){
+  const v = a ? { name: a.name, tag: a.tag, description: a.description, youtube_id: a.youtube_id, markup_pct: a.markup_pct ?? 10, status: a.status, source: a.source, notes: a.notes } : { markup_pct: 10, status: 'ativo' };
+  PA_CATS.forEach(([k]) => { const d = (a && a.prices && a.prices[k]) || null; v['on_' + k] = !!d; v['c_' + k] = d ? d.cachet : null; v['n_' + k] = d ? d.crew : null; v['l_' + k] = d ? d.lodging : null; v['m_' + k] = d ? d.meals : null; v['f_' + k] = d ? d.flights : null; v['s_' + k] = d ? !!d.stage : false; });
+  openForm({
+    title: a ? `Editar · ${a.name}` : 'Novo artista', submitLabel: a ? 'Guardar' : 'Criar', wide: true, values: v,
+    intro: 'O custo é o cachet da agência; a venda é calculada com a margem. Deixem o cachet vazio para “Sob consulta”. A agência de origem fica só aqui, nunca aparece no board.',
+    fields: [
+      { name: 'name', label: 'Nome', required: true, half: true }, { name: 'tag', label: 'Estilo / formato', half: true, placeholder: 'Ex.: Pop · R&B' },
+      { name: 'description', label: 'Descrição curta', type: 'textarea' },
+      { name: 'youtube_id', label: 'Vídeo do YouTube (link ou ID)', half: true }, { name: 'markup_pct', label: 'Margem de venda (%)', type: 'number', half: true },
+      ...PA_CATS.flatMap(([k, l]) => [
+        { name: 'on_' + k, label: `Disponível para ${l}`, type: 'checkbox' },
+        { name: 'c_' + k, label: `${l} · cachet (€, + IVA)`, type: 'number', half: true, showIf: f => f['on_' + k] },
+        { name: 'n_' + k, label: `${l} · comitiva (pessoas)`, type: 'number', half: true, showIf: f => f['on_' + k] },
+        { name: 'l_' + k, label: `${l} · alojamento`, half: true, showIf: f => f['on_' + k] },
+        { name: 'm_' + k, label: `${l} · refeições`, half: true, showIf: f => f['on_' + k] },
+        { name: 'f_' + k, label: `${l} · voos (se diferente da comitiva)`, half: true, showIf: f => f['on_' + k] },
+        { name: 's_' + k, label: `${l} · exige palco 12x10 com cobertura`, type: 'checkbox', half: true, showIf: f => f['on_' + k] },
+      ]),
+      { name: 'status', label: 'Estado', type: 'select', options: [['ativo', 'Ativo'], ['inativo', 'Inativo']], half: true },
+      { name: 'source', label: 'Agência de origem (interno)', half: true },
+      { name: 'notes', label: 'Notas internas', type: 'textarea' },
+    ],
+    onSubmit: async x => {
+      const prices = {};
+      PA_CATS.forEach(([k]) => { if(x['on_' + k]) prices[k] = { cachet: x['c_' + k], crew: x['n_' + k], lodging: x['l_' + k], meals: x['m_' + k], stage: !!x['s_' + k], flights: x['f_' + k] }; });
+      const yt = x.youtube_id ? (ytId(x.youtube_id) || x.youtube_id) : null;
+      await save('partner_artists', { name: x.name, tag: x.tag, description: x.description, youtube_id: yt, markup_pct: x.markup_pct ?? 10, prices, status: x.status || 'ativo', source: x.source, notes: x.notes, updated_at: new Date().toISOString(), ...(a ? {} : { position: (Math.max(0, ...paList().map(r => num(r.position))) + 10) }) }, a?.id);
+    },
+    onDelete: a ? async () => { await save('partner_artists', { status: 'apagado', deleted_at: new Date().toISOString() }, a.id); state.partner_artists = state.partner_artists.filter(r => r.id !== a.id); render(); } : null,
+    deleteConfirm: 'Sai do board (fica guardado na base de dados como apagado). Carrega de novo para confirmar.',
+    okMsg: a ? 'Artista guardado.' : 'Artista criado.',
+  });
+}
+
 /* ---------- Catálogo de filmes (Cinema ao Ar Livre) ---------- */
 const FILM_AGES = [['', '—'], ['M/3', 'M/3'], ['M/6', 'M/6'], ['M/12', 'M/12'], ['M/14', 'M/14'], ['M/16', 'M/16'], ['M/18', 'M/18']];
 const filmsOf = id => (state.catalog_films || []).filter(f => f.item_id === id);
@@ -13592,6 +13688,8 @@ const ACTIONS = {
   tsurvey: d => showSurveyDialog(d.id),
   'cat-new': d => catItemForm(null, d.kind),
   'col-new': () => collectionForm(null),
+  'pa-cond': d => { const a = byId('partner_artists', d.id); if(a) paCondDialog(a); },
+  'pa-edit': d => paForm(d.id ? byId('partner_artists', d.id) : null),
   'cad-week': d => cadWeekForm(d.ws),
   'goal-new': d => goalForm(d.id, null, d.y),
   'goal-edit': d => { const g = byId('catalog_goals', d.id); if(g) goalForm(g.item_id, g); },
