@@ -67,7 +67,7 @@ footer a{text-decoration:none}
 // Página de links tipo Linktree: as datas à venda vêm sozinhas da plataforma (projetos de bilheteira e datas da Tour com link de compra)
 (function(){
   const CFG = window.ARE_BE_CONFIG || {}, app = document.getElementById('app');
-  const slug = (new URLSearchParams(location.search).get('p') || (/^\/auditorio/.test(location.pathname) || /^auditorio\./.test(location.hostname) ? 'auditorio-bombeiros' : 'areandbe')).replace(/[^a-z0-9-]/gi, '').slice(0, 60);
+  const slug = (new URLSearchParams(location.search).get('p') || (/^\/auditorio/.test(location.pathname) || /^auditorio/.test(location.hostname) ? 'auditorio-bombeiros' : 'areandbe')).replace(/[^a-z0-9-]/gi, '').slice(0, 60);
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const safe = u => /^https?:\/\//i.test(String(u || '')) ? String(u) : '#';
   const API = (CFG.SUPABASE_URL || '').replace(/\/$/, '') + '/rest/v1/rpc/';

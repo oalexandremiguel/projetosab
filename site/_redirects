@@ -1,7 +1,10 @@
 # Endereços curtos para as redes sociais (subdomínios juntos ao site no Netlify: Domain management › Add domain alias)
+https://auditoriobombeiros.areandbe.pt/  /bilhetes.html?p=auditorio-bombeiros  200!
+https://auditoriobombeiros.areandbe.pt/eventos  /auditorio-bombeiros.html  200!
 https://auditorio.areandbe.pt/  /bilhetes.html?p=auditorio-bombeiros  200!
-https://bilhetes.areandbe.pt/  /bilhetes.html?p=areandbe  200!
 https://auditorio.areandbe.pt/eventos  /auditorio-bombeiros.html  200!
+https://eventos.areandbe.pt/  /bilhetes.html?p=areandbe  200!
+https://bilhetes.areandbe.pt/  /bilhetes.html?p=areandbe  200!
 
 # Os ficheiros de instalação não ficam visíveis online
 /instalacao/*  /index.html  404!
