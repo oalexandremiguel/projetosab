@@ -10647,7 +10647,7 @@ const VS_PENDING = ['em_analise', 'por_aprovar'];
 const vsPending = p => VS_PENDING.includes(p?.status);
 const vsBase = () => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}`;
 const vsApprovalLink = p => `${vsBase()}aprovar.html?t=${p.approval_token}`;
-const vsRequestLink = v => v.request_slug === 'auditorio-bombeiros' ? `${vsBase()}auditorio?pedido=data#reuniao` : `${vsBase()}espaco.html?s=${encodeURIComponent(v.request_slug || '')}`;
+const vsRequestLink = v => v.request_slug === 'auditorio-bombeiros' ? 'https://auditoriobombeiros.areandbe.pt/eventos?pedido=data#reuniao' : `${vsBase()}espaco.html?s=${encodeURIComponent(v.request_slug || '')}`;
 const vsRequests = v => state.projects.filter(p => p.venue_series_id === v.id && vsPending(p)).sort((a, b) => (a.event_date || '9999').localeCompare(b.event_date || '9999'));
 // conflitos de data com outras datas do mesmo espaço (já marcadas ou por aprovar)
 const vsClash = p => p.event_date ? state.projects.filter(x => x.id !== p.id && x.venue_series_id === p.venue_series_id && x.event_date === p.event_date && !['cancelado'].includes(x.status) && x.status !== 'em_analise') : [];
@@ -10717,7 +10717,7 @@ const VS_FB_Q = [['schedule', 'Horários de montagem e desmontagem'], ['room', '
 const vsFbAnswers = r => r.answers && typeof r.answers === 'object' ? VS_FB_Q.filter(([k]) => r.answers[k] != null && r.answers[k] !== '').map(([k, l]) => `${l}: ${k === 'again' ? esc(r.answers[k]) : esc(r.answers[k]) + '/5'}`).join(' · ') : '';
 
 /* ---------- v57 · Páginas de links tipo Linktree (bilhetes.html): /bilhetes (Are&Be) e /auditorio/bilhetes ---------- */
-const lpUrl = l => l.slug === 'auditorio-bombeiros' ? `${location.origin}/auditorio/bilhetes` : l.slug === 'areandbe' ? `${location.origin}/bilhetes` : `${location.origin}/bilhetes.html?p=${encodeURIComponent(l.slug)}`;
+const lpUrl = l => l.slug === 'auditorio-bombeiros' ? 'https://auditoriobombeiros.areandbe.pt' : l.slug === 'areandbe' ? 'https://eventos.areandbe.pt' : `${location.origin}/bilhetes.html?p=${encodeURIComponent(l.slug)}`;
 // cartaz escolhido no formulário aberto → armazenamento público (catalog/cartazes) → poster_url
 async function lpPoster(table, id){
   const el = [...document.querySelectorAll('dialog[open] input[type=file][name=poster]')].pop(), fl = el?.files?.[0];

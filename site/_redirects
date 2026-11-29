@@ -1,7 +1,7 @@
 # Endereços curtos para as redes sociais (subdomínios juntos ao site no Netlify: Domain management › Add domain alias)
-https://auditoriobombeiros.areandbe.pt/  /bilhetes.html?p=auditorio-bombeiros  200!
+https://auditoriobombeiros.areandbe.pt/  /bilhetes-auditorio.html  200!
 https://auditoriobombeiros.areandbe.pt/eventos  /auditorio-bombeiros.html  200!
-https://auditorio.areandbe.pt/  /bilhetes.html?p=auditorio-bombeiros  200!
+https://auditorio.areandbe.pt/  /bilhetes-auditorio.html  200!
 https://auditorio.areandbe.pt/eventos  /auditorio-bombeiros.html  200!
 https://eventos.areandbe.pt/  /bilhetes.html?p=areandbe  200!
 https://bilhetes.areandbe.pt/  /bilhetes.html?p=areandbe  200!
@@ -36,6 +36,6 @@ http://contacto.areandbe.pt/*            https://contacto.areandbe.pt/:splat  30
 
 # Landing do Auditório Bombeiros Pinhal Novo (empresas: pedir reunião). Artistas pedem datas em /espaco.html?s=auditorio-bombeiros
 # Páginas de links (bilhetes) para as redes sociais
-/auditorio/bilhetes  /bilhetes.html?p=auditorio-bombeiros  200
+/auditorio/bilhetes  /bilhetes-auditorio.html  200
 /bilhetes  /bilhetes.html  200
 /auditorio  /auditorio-bombeiros.html  200
