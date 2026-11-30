@@ -11852,9 +11852,9 @@ function indTile(label, value, sub, how, cls = ''){
 // Custos diretos = produção do serviço; os restantes custos do projeto são variáveis (mudam com cada projeto mas não são a produção em si)
 const DIRECT_CATS = ['Som','Luz','Vídeo','Fotografia','Streaming','Artista / Talento','Produção'];
 const isDirect = cat => !cat || DIRECT_CATS.includes(cat);
-function fixedCostsIn(from, to){
+function fixedCostsIn(from, to, only){
   let tot = 0;
-  (state.fixed_costs || []).forEach(fc => {
+  (state.fixed_costs || []).filter(fc => !only || only(fc)).forEach(fc => {
     if(fc.frequency === 'pontual'){ const d = fc.start_date; if(d && d >= from && d <= to) tot += num(fc.amount_net); return; }
     const a = fc.start_date && fc.start_date > from ? fc.start_date : from, b = fc.end_date && fc.end_date < to ? fc.end_date : to;
     if(a > b) return;
@@ -11918,10 +11918,12 @@ function marginsData(R){
     f.sp.forEach(x => { const l = x.budget_item_id && state.budget_items.find(y => y.id === x.budget_item_id); const v = num(x.amount_net) * k; if(isDirect(l?.category)) X.dir += v; else X.varc += v; });
   });
   const fixed = fixedCostsIn(R.from, R.to), irc = num(state.company?.irc_rate ?? 21);
+  // EBITDA: resultado operacional sem juros, amortizações e depreciações (se algum dia forem lançados como custos fixos com esse nome ou categoria)
+  const NONOP = /juro|amortiza|deprecia/i, da = fixedCostsIn(R.from, R.to, fc => NONOP.test(`${fc.category || ''} ${fc.name || ''}`));
   const calc = o => {
-    const own = o.rev - o.pass, gross = o.rev - o.dir, contrib = gross - o.varc, op = contrib - fixed, tax = op > 0 ? op * irc / 100 : 0, net = op - tax;
+    const own = o.rev - o.pass, gross = o.rev - o.dir, contrib = gross - o.varc, op = contrib - fixed, tax = op > 0 ? op * irc / 100 : 0, net = op - tax, ebitda = op + da;
     const pc = v => o.rev ? v / o.rev * 100 : null;
-    return { ...o, own, fixed, gross, contrib, op, tax, net, gP: pc(gross), cP: pc(contrib), oP: pc(op), nP: pc(net), ownP: o.rev ? own / o.rev * 100 : null };
+    return { ...o, own, fixed, gross, contrib, op, tax, net, ebitda, da, gP: pc(gross), cP: pc(contrib), oP: pc(op), nP: pc(net), eP: pc(ebitda), ownP: o.rev ? own / o.rev * 100 : null };
   };
   return { B: calc(B), X: calc(X), projs: projs.length, irc };
 }
@@ -11937,6 +11939,7 @@ function marginsSection(R){
       ${tile('Margem bruta', X, 'gP', 'Faturação − custos diretos de produção (som, luz, vídeo, fotografia, streaming, artistas, produção e a parte dos artistas/espaços na bilheteira) ÷ faturação. Os custos de cada projeto entram na mesma proporção da receita dele que cai no período.')}
       ${tile('Margem de contribuição', X, 'cP', 'Margem bruta − restantes custos variáveis dos projetos (logística, comunicação, comissões das bilheteiras e outros) ÷ faturação. É o que os projetos deixam para pagar os custos fixos: se esta é positiva e a operacional negativa, o problema está nos custos fixos e não nos projetos.')}
       ${indTile('Margem operacional', X.oP == null ? '—' : pctTxt(X.oP), `${eur(X.op)} · contribuição ${eur(X.contrib)} − fixos ${eur(X.fixed)}`, 'Margem de contribuição − custos fixos do período (renda, salários, software… do separador Financeiro, proporcionais ao período) ÷ faturação.', 'hl')}
+      ${indTile('EBITDA', eur(X.ebitda), `${X.eP == null ? '—' : pctTxt(X.eP)} da faturação · orçamentos ${eur(B.ebitda)}`, `Resultado antes de juros, impostos, depreciações e amortizações = margem de contribuição − custos fixos, sem contar juros nem amortizações. ${X.da ? `Neste período soma de volta ${eur(X.da)} de juros e amortizações.` : 'Hoje não há juros nem amortizações lançados nos custos fixos, por isso o EBITDA (e o EBITA) é igual ao resultado operacional.'} Para que se separe, lancem nos custos fixos as amortizações de equipamento e os juros de empréstimos ou leasings financeiros com essas palavras no nome ou na categoria.`)}
       ${tile('Margem líquida', X, 'nP', `Margem operacional − IRC estimado (${String(M.irc).replace('.', ',')}% sobre o resultado positivo) ÷ faturação. Com prejuízo não há IRC, por isso fica igual à operacional. É uma estimativa: o valor final apura-se no fecho de contas.`)}
     </div>
     <div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Demonstração de margens <span class="faint" style="font-weight:500">previsto: ${M.projs} projeto${M.projs === 1 ? '' : 's'} com data ${R.label} · real: ${X.n} com receita ${R.label}</span><button class="btn sm ghost" data-act="irc-rate" style="margin-left:auto">IRC estimado: ${String(M.irc).replace('.', ',')}%</button></h3>
@@ -11949,6 +11952,7 @@ function marginsSection(R){
         ${row('<b>Margem de contribuição</b>', cell(B.contrib, B.cP), cell(X.contrib, X.cP), 'qrow')}
         ${row('Custos fixos do período', money(B.fixed), money(X.fixed), '', 'proporcionais ao período')}
         ${row('<b>Margem operacional</b>', cell(B.op, B.oP), cell(X.op, X.oP), 'qrow')}
+        ${row('EBITDA', cell(B.ebitda, B.eP), cell(X.ebitda, X.eP), '', 'resultado operacional sem juros nem amortizações')}
         ${row('IRC estimado', money(B.tax), money(X.tax))}
         ${row('<b>Margem líquida</b>', cell(B.net, B.nP), cell(X.net, X.nP), 'trow')}
       </tbody></table></div>
