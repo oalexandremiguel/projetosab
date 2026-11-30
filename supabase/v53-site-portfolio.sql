@@ -52,3 +52,6 @@ alter table public.site_works add column if not exists reviewed_at timestamptz;
 alter table public.site_works add column if not exists metrics jsonb not null default '[]'::jsonb;
 alter table public.site_works add column if not exists cover_w int;
 -- site_works_public: só status = 'aprovado' e com foto principal (ver migração v54_site_works_aprovacao)
+
+-- v55: quando um projeto passa a concluído/arquivado, cria sozinho um rascunho "Por aprovar" no portfólio do site
+-- (função site_works_from_project + trigger em projects; ver migração v55_site_works_auto_from_projects)
