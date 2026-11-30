@@ -4242,7 +4242,7 @@ function acqSection(){
 
 /* ---------- Funil e angariação por período (mês, trimestre, ano): MQL, SQL, conversões, CAC, LTV, LTV lucro bruto e LTV : CAC ---------- */
 const SQL_STAGES = ['reuniao_agendada', 'proposta', 'negociacao', 'adjudicado'];
-const ACQ_FIELDS = [['meta', 'Meta Ads'], ['google', 'Google Ads'], ['other', 'Outros custos de angariação']];
+const ACQ_FIELDS = [['meta', 'Meta Ads (leads)'], ['google', 'Google Ads (leads)'], ['other', 'Outros custos de angariação']];
 const acqCosts = () => state.company?.kpi_config?.acqCosts || {};
 const acqHourCost = () => num(state.company?.kpi_config?.hourCost) || 0;
 const ymOf = d => String(d).slice(0, 7);
@@ -4314,7 +4314,7 @@ function funnelSection(){
       ${indTile(`Leads (MQL) · ${perLbl}`, cur.funnelOk ? String(cur.mql) : '—', D.length > 1 && D[D.length - 2].funnelOk ? `${D[D.length - 2].mql} no período anterior` : '', 'Oportunidades novas que entram no CRM no período: pedidos pelo formulário, respostas aos envios comerciais, pedidos por email, WhatsApp, referências, etc. Não contam as oportunidades importadas do histórico.', 'hl')}
       ${indTile('Conversão MQL → SQL', pctTxt(cur.mqlSql), cur.funnelOk ? `${cur.sql} de ${cur.mql} leads já são SQL` : '', 'Das leads que entraram no período, quantas passaram a oportunidade qualificada para venda (SQL): chegaram a reunião agendada, proposta, negociação ou adjudicação, ou têm uma proposta enviada. Conta pela data de entrada da lead, por isso o período atual ainda vai subir.')}
       ${indTile('Conversão SQL → adjudicado', pctTxt(cur.sqlWon), cur.funnelOk ? `${cur.won} de ${cur.sql} SQL adjudicadas${cur.open ? ` · ${cur.open} em aberto` : ''}` : '', 'Das SQL que vieram das leads do período, quantas foram adjudicadas. As que ainda estão em aberto contam como não adjudicadas até fecharem, por isso nos períodos recentes o valor ainda vai subir.')}
-      ${indTile(`CAC · ${perLbl}`, cur.cac != null ? eur(cur.cac) : '—', cur.spend != null ? `${eur(cur.spend)} ÷ ${cur.newN ?? 0} novo${cur.newN === 1 ? '' : 's'} cliente${cur.newN === 1 ? '' : 's'}${cur.manual < cur.nMonths ? ' · investimento estimado' : ''}` : '', `Investimento em angariar clientes no período ÷ clientes novos (que nunca tinham comprado) adjudicados no período. O investimento é o que indicarem em cada mês: anúncios (Meta e Google), horas dedicadas a vendas × custo por hora${hc ? ` (${eur(hc)})` : ''} e outros custos. Nos meses sem valores, usa a estimativa da configuração anual (linhas de despesa e parte dos vencimentos).`)}
+      ${indTile(`CAC · ${perLbl}`, cur.cac != null ? eur(cur.cac) : '—', cur.spend != null ? `${eur(cur.spend)} ÷ ${cur.newN ?? 0} novo${cur.newN === 1 ? '' : 's'} cliente${cur.newN === 1 ? '' : 's'}${cur.manual < cur.nMonths ? ' · investimento estimado' : ''}` : '', `Investimento em angariar clientes no período ÷ clientes novos (que nunca tinham comprado) adjudicados no período. O investimento é o que indicarem em cada mês: anúncios de angariação de leads (Meta e Google; os de venda de bilhetes ficam de fora), horas dedicadas a vendas × custo por hora${hc ? ` (${eur(hc)})` : ''} e outros custos. Nos meses sem valores, usa a estimativa da configuração anual (linhas de despesa e parte dos vencimentos).`)}
       ${indTile('LTV · valor do cliente', cur.ltv != null ? eur(cur.ltv) : '—', cur.ltv != null ? `faturação média por cliente × duração da relação (${cur.y})` : '', 'Quanto um cliente fatura, em média, ao longo de toda a relação connosco: faturação média por cliente num ano × duração média da relação em anos (pela retenção de um ano para o outro, ou o valor indicado em Configurar). Sem IVA.')}
       ${indTile('LTV · lucro bruto', cur.ltvGP != null ? eur(cur.ltvGP) : '—', cur.ltvGP != null ? `LTV × ${pct(cur.gm * 100)} de margem bruta` : '', 'A parte do LTV que fica realmente para nós: LTV × margem bruta (faturação − fornecedores ÷ faturação). É este valor que se compara com o CAC.', 'hl')}
       ${indTile('LTV : CAC', ratioTxt(cur.ratio), ratioSub(cur.ratio), 'LTV lucro bruto ÷ CAC: quantas vezes o lucro bruto de um cliente cobre o custo de o angariar. 3 : 1 ou mais é saudável; entre 1 e 3 a angariação é cara; abaixo de 1 perde-se dinheiro em cada cliente novo.', ratioCls(cur.ratio))}
@@ -4326,11 +4326,11 @@ function acqEditDialog(ym){
   const auto = (() => { const a = acqYear(+yy); return a && a.yf?.months ? a.spend / a.yf.months : null; })();
   openForm({
     title: `Investimento em angariação · ${MONTHS[+mm - 1]} ${yy}`, submitLabel: 'Guardar',
-    intro: `Valores sem IVA. ${auto != null ? `Sem valores indicados, o mês conta com a estimativa de ${eur(auto)} (média mensal da configuração do CAC).` : ''} Deixem tudo vazio para voltar à estimativa.`,
+    intro: `Valores sem IVA. Os anúncios para vender bilhetes não são angariação de clientes: lancem-nos como custo do espetáculo (pagamento a fornecedor no projeto, linha de comunicação), para entrarem na margem e no ponto de equilíbrio dele. ${auto != null ? `Sem valores indicados, o mês conta com a estimativa de ${eur(auto)} (média mensal da configuração do CAC).` : ''} Deixem tudo vazio para voltar à estimativa.`,
     values: { meta: c.meta ?? '', google: c.google ?? '', hours: c.hours ?? '', hourCost: c.hourCost ?? '', other: c.other ?? '', note: c.note ?? '' },
     fields: [
-      { name: 'meta', label: 'Meta Ads (€)', type: 'number', step: '0.01', half: true },
-      { name: 'google', label: 'Google Ads (€)', type: 'number', step: '0.01', half: true },
+      { name: 'meta', label: 'Meta Ads · angariação de leads (€)', type: 'number', step: '0.01', half: true, hint: 'Só campanhas para angariar clientes e leads. As de venda de bilhetes não entram aqui.' },
+      { name: 'google', label: 'Google Ads · angariação de leads (€)', type: 'number', step: '0.01', half: true },
       { name: 'hours', label: 'Horas dedicadas a vendas', type: 'number', step: '0.5', half: true, hint: 'Prospeção, envios, chamadas, reuniões e propostas, somando as duas pessoas.' },
       { name: 'hourCost', label: 'Custo por hora (€)', type: 'number', step: '0.01', half: true, hint: hc ? `Vazio = ${eur(hc)} (valor geral)` : 'Ou definam o valor geral no botão "Custo por hora".' },
       { name: 'other', label: 'Outros custos de angariação (€)', type: 'number', step: '0.01', hint: 'Ex.: deslocações a reuniões comerciais, ferramentas de prospeção, brindes.' },
