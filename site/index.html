@@ -11869,7 +11869,30 @@ function marginsData(R){
   const live = state.projects.filter(p => p.status !== 'cancelado' && !p.deleted_at);
   // Previsto: orçamentos dos projetos com data no período (como antes)
   const projs = live.filter(p => inR(p.event_date || dOf(p.created_at)));
-  const B = { rev: 0, dir: 0, varc: 0, pass: 0, n: 0 }, X = { rev: 0, dir: 0, varc: 0, pass: 0, n: 0, inv: 0, tk: 0 };
+  const B = { rev: 0, dir: 0, varc: 0, pass: 0, n: 0 }, X = { rev: 0, dir: 0, varc: 0, pass: 0, n: 0, inv: 0, tk: 0, tour: 0, fecho: 0, fechoM: 0 };
+  // Meses com fecho mensal (faturação real sem BOL): nesses meses o fecho é a verdade e as faturas e pagamentos dos projetos ficam de fora
+  const A = {}, E = {}, mk = d => String(d || '').slice(0, 7);
+  (state.fin_month_actuals || []).forEach(x => { const k = `${x.year}-${String(x.month).padStart(2, '0')}`; if(x.sales_ex_bol != null) A[k] = num(x.sales_ex_bol); if(x.expenses_ex_fixed != null) E[k] = num(x.expenses_ex_fixed); });
+  const fechado = d => A[mk(d)] != null;
+  for(let d = R.from.slice(0, 7) + '-01'; d <= R.to; ){
+    const k = mk(d), y = +k.slice(0, 4), m = +k.slice(5, 7), last = `${k}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+    if(A[k] != null){ // proporcional aos dias do mês que caem no período
+      const a = d < R.from ? R.from : d, b = last > R.to ? R.to : last, f = (daysBetween(a, b) + 1) / (daysBetween(d, last) + 1);
+      X.fecho += A[k] * f; X.rev += A[k] * f; X.dir += num(E[k]) * f; X.fechoM++;
+    }
+    d = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+  }
+  // Tour (ex.: Tour Vistoria): vendas da BOL e despesas da conta corrente, como no Financeiro. A conta corrente é do artista:
+  // a Are&Be fica só com a sua % sobre as vendas (com IVA); o que sobra depois das despesas é a parte do artista (custo direto)
+  let tourCost = 0, tourFee = 0;
+  for(let y = +R.from.slice(0, 4); y <= +R.to.slice(0, 4); y++){
+    const cl = finClosed(y);
+    tourFinItemsEff(y).filter(it => inR(it.effDate)).forEach(it => { const mi = +it.effDate.slice(5, 7) - 1;
+      if(it.kind === 'venda'){ if(cl.v[mi] && !fechado(it.effDate)) return; X.tour += it.net; X.rev += it.net; tourFee += num(it.total) * num(it.tour?.arebe_pct) / 100; }   // o fecho mensal não tem a BOL
+      else { if(cl.d[mi] && E[mk(it.effDate)] == null) return; tourCost += it.net; X.dir += it.net; } });
+  }
+  const tourPass = X.tour - tourCost - tourFee;
+  X.tourFee = tourFee; X.pass += tourPass; X.dir += tourPass;
   projs.forEach(p => {
     const f = projFin(p.id);
     if(f.bPrice > 0){ B.n++; B.rev += f.bPrice; f.bi.filter(l => !l.excluded).forEach(l => { if(isDirect(l.category)) B.dir += num(l.cost_total); else B.varc += num(l.cost_total); }); }
@@ -11878,7 +11901,7 @@ function marginsData(R){
   // Os custos de cada projeto entram na mesma proporção da receita do projeto que cai no período.
   live.forEach(p => {
     const f = projFin(p.id), inv = f.cp.filter(x => ['faturado', 'recebido'].includes(x.status));
-    const invAll = sum(inv, 'amount_net'), invR = sum(inv.filter(x => inR(cpDate(x))), 'amount_net');
+    const invAll = sum(inv, 'amount_net'), invR = sum(inv.filter(x => inR(cpDate(x)) && !fechado(cpDate(x))), 'amount_net');
     let tkAll = 0, tkR = 0, tkPass = 0, tkFees = 0, clientCostsR = 0;
     if(isTicketed(p)){
       const t = tkSum(p), vat = num(p.ticket_vat_rate ?? 6), L = t.L.filter(x => inR(x.sale_date));
@@ -11910,7 +11933,7 @@ function marginsSection(R){
   const tile = (label, o, key, how) => indTile(label, o[key] == null ? '—' : pctTxt(o[key]), `${eur(o[{ gP: 'gross', cP: 'contrib', oP: 'op', nP: 'net' }[key]])} · orçamentos ${B[key] == null ? '—' : pctTxt(B[key])}`, how, key === 'oP' ? 'hl' : '');
   return `<h2 class="ind-h">Margens <span class="faint">${R.label} · real (faturas emitidas, bilheteira e pagamentos) comparado com os orçamentos</span></h2>
     <div class="kpis ind-g">
-      ${indTile('Faturação', eur(X.rev), `${X.tk ? `faturas ${eur(X.inv)} · bilheteira ${eur(X.tk)} · ` : ''}receita própria <b>${eur(X.own)}</b>${X.ownP != null && X.pass ? ` (${pctTxt(X.ownP)})` : ''}`, 'Faturas a clientes emitidas no período (pela data da fatura) + bilhetes vendidos no período (sem IVA, pela data da venda). Receita própria = faturação − a parte dos artistas e espaços na bilheteira, ou seja, o que fica realmente para a Are&amp;Be.')}
+      ${indTile('Faturação', eur(X.rev), `${[X.fecho ? `fecho mensal ${eur(X.fecho)}` : '', X.inv ? `faturas ${eur(X.inv)}` : '', X.tk ? `bilheteira ${eur(X.tk)}` : '', X.tour ? `tour ${eur(X.tour)}` : ''].filter(Boolean).join(' · ')} · receita própria <b>${eur(X.own)}</b>${X.ownP != null && X.pass ? ` (${pctTxt(X.ownP)})` : ''}`, 'Faturas a clientes emitidas no período (pela data da fatura) + bilhetes vendidos no período (sem IVA, pela data da venda) + vendas da tour (BOL). Nos meses com fecho mensal, as faturas e os pagamentos dos projetos são substituídos pelo valor do fecho (sem BOL). Receita própria = faturação − a parte dos artistas e espaços (na bilheteira e na tour, onde a Are&amp;Be fica com a sua % sobre as vendas), ou seja, o que fica realmente para a Are&amp;Be.')}
       ${tile('Margem bruta', X, 'gP', 'Faturação − custos diretos de produção (som, luz, vídeo, fotografia, streaming, artistas, produção e a parte dos artistas/espaços na bilheteira) ÷ faturação. Os custos de cada projeto entram na mesma proporção da receita dele que cai no período.')}
       ${tile('Margem de contribuição', X, 'cP', 'Margem bruta − restantes custos variáveis dos projetos (logística, comunicação, comissões das bilheteiras e outros) ÷ faturação. É o que os projetos deixam para pagar os custos fixos: se esta é positiva e a operacional negativa, o problema está nos custos fixos e não nos projetos.')}
       ${indTile('Margem operacional', X.oP == null ? '—' : pctTxt(X.oP), `${eur(X.op)} · contribuição ${eur(X.contrib)} − fixos ${eur(X.fixed)}`, 'Margem de contribuição − custos fixos do período (renda, salários, software… do separador Financeiro, proporcionais ao período) ÷ faturação.', 'hl')}
@@ -11918,9 +11941,9 @@ function marginsSection(R){
     </div>
     <div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Demonstração de margens <span class="faint" style="font-weight:500">previsto: ${M.projs} projeto${M.projs === 1 ? '' : 's'} com data ${R.label} · real: ${X.n} com receita ${R.label}</span><button class="btn sm ghost" data-act="irc-rate" style="margin-left:auto">IRC estimado: ${String(M.irc).replace('.', ',')}%</button></h3>
       <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th></th><th class="r" colspan="2">Orçamentos (previsto)</th><th class="r" colspan="2">Real (faturado)</th></tr></thead><tbody>
-        ${row('Faturação (sem IVA)', `<td class="r money">${eur(B.rev)}</td><td class="r faint">${B.n} proj.</td>`, `<td class="r money">${eur(X.rev)}</td><td class="r faint">${X.n} proj.</td>`, '', X.tk ? `faturas ${eur(X.inv)} · bilheteira ${eur(X.tk)}` : '')}
-        ${X.pass ? row('Receita própria', `<td class="r money faint">—</td><td></td>`, cell(X.own, X.ownP), '', 'sem a parte dos artistas e espaços na bilheteira') : ''}
-        ${row('Custos diretos de produção', money(B.dir), money(X.dir), '', `som, luz, vídeo, foto, streaming, artistas, produção${X.pass ? ` · inclui ${eur(X.pass)} da parte de artistas/espaços na bilheteira` : ''}`)}
+        ${row('Faturação (sem IVA)', `<td class="r money">${eur(B.rev)}</td><td class="r faint">${B.n} proj.</td>`, `<td class="r money">${eur(X.rev)}</td><td class="r faint">${X.n} proj.</td>`, '', [X.fecho ? `fecho mensal ${eur(X.fecho)} (${X.fechoM} ${X.fechoM === 1 ? 'mês' : 'meses'})` : '', X.inv ? `faturas ${eur(X.inv)}` : '', X.tk ? `bilheteira ${eur(X.tk)}` : '', X.tour ? `tour ${eur(X.tour)}` : ''].filter(Boolean).join(' · '))}
+        ${X.pass ? row('Receita própria', `<td class="r money faint">—</td><td></td>`, cell(X.own, X.ownP), '', 'sem a parte dos artistas e espaços (bilheteira e tour)') : ''}
+        ${row('Custos diretos de produção', money(B.dir), money(X.dir), '', `som, luz, vídeo, foto, streaming, artistas, produção${X.fecho ? ' · nos meses com fecho mensal, o valor das despesas sem gastos fixos' : ''}${X.tour ? ' · despesas da tour' : ''}${X.pass ? ` · inclui ${eur(X.pass)} da parte de artistas/espaços (bilheteira e tour)` : ''}`)}
         ${row('<b>Margem bruta</b>', cell(B.gross, B.gP), cell(X.gross, X.gP), 'qrow')}
         ${row('Outros custos variáveis', money(B.varc), money(X.varc), '', 'logística, comunicação, outros')}
         ${row('<b>Margem de contribuição</b>', cell(B.contrib, B.cP), cell(X.contrib, X.cP), 'qrow')}
@@ -11929,7 +11952,7 @@ function marginsSection(R){
         ${row('IRC estimado', money(B.tax), money(X.tax))}
         ${row('<b>Margem líquida</b>', cell(B.net, B.nP), cell(X.net, X.nP), 'trow')}
       </tbody></table></div>
-      <div class="faint" style="font-size:12px;margin-top:10px">Previsto: preço ao cliente e custos das linhas do orçamento dos projetos com data no período (sem as linhas ocultas). Real: faturas emitidas no período (pela data da fatura) e bilhetes vendidos no período; os pagamentos a fornecedores de cada projeto entram na mesma proporção da receita dele que cai no período; um pagamento conta como custo direto quando vem de uma linha de orçamento de produção ou não tem linha associada. A tour tem contas próprias e não entra aqui.</div></div>`;
+      <div class="faint" style="font-size:12px;margin-top:10px">Previsto: preço ao cliente e custos das linhas do orçamento dos projetos com data no período (sem as linhas ocultas). Real: faturas emitidas no período (pela data da fatura) e bilhetes vendidos no período; os pagamentos a fornecedores de cada projeto entram na mesma proporção da receita dele que cai no período; um pagamento conta como custo direto quando vem de uma linha de orçamento de produção ou não tem linha associada. Nos meses com fecho mensal, a receita e as despesas (sem gastos fixos) vêm do fecho; as vendas e despesas da tour entram sempre, porque o fecho não tem a BOL.</div></div>`;
 }
 function comIndicators(){
   const t = todayISO(), R = indRange(), withImp = state.ui.comImp === '1';
