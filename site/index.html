@@ -12198,6 +12198,7 @@ async function catRestore(id){
   await loadAll(); location.hash = `#/catalogo/${id}`; render();
 }
 function colItems(c){
+  if(c.partner_cat) return paList().filter(a => a.status === 'ativo' && a.prices && a.prices[c.partner_cat]);
   const ids = c.item_ids || [];
   return ids.length ? ids.map(id => byId('catalog_items', id)).filter(x => x && x.status === 'ativo')
     : state.catalog_items.filter(x => x.status === 'ativo' && (c.kinds || []).includes(x.kind)).sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name, 'pt'));
@@ -12205,7 +12206,7 @@ function colItems(c){
 // páginas de campanha que funcionam como catálogo (Cinema ao Ar Livre, Board de Criadores)
 const isCatPage = it => !!it && (isFilmCat(it) || (it.sections || []).some(x => x && x.type === 'board'));
 function collectionsCard(){
-  const cols = state.catalog_collections || [];
+  const cols = (state.catalog_collections || []).filter(c => !c.partner_cat || isAdmin());
   const pages = state.catalog_items.filter(x => isCatPage(x) && x.status === 'ativo').sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name, 'pt'));
   const pageRow = it => { const nf = filmsOf(it.id).filter(f => f.active).length, nc = state.catalog_items.filter(x => x.kind === 'criador' && x.status === 'ativo').length;
     return `<div class="row"><div class="t"><a class="link" href="#/catalogo/${it.id}"><b>${esc(it.name)}</b></a><div class="s">${isFilmCat(it) ? `${nf} filme${nf === 1 ? '' : 's'}` : `${nc} criador${nc === 1 ? '' : 'es'}`} · com seleção e pedido de proposta${it.share_enabled ? '' : ' · <span class="faint">link desativado</span>'}</div></div>
@@ -12215,13 +12216,13 @@ function collectionsCard(){
     <p class="muted" style="font-size:13.5px;margin:0 0 10px">Páginas geradas a partir das fichas ativas, com o design da Are&amp;Be. Cada catálogo tem o seu link e PDF; escolhem se mostra valores e condições. Quando atualizam uma ficha, o catálogo atualiza-se sozinho.</p>
     ${pages.length ? `<div class="rows" style="margin-bottom:${cols.length ? '8px' : '0'}">${pages.map(pageRow).join('')}</div>` : ''}
     ${cols.length ? `<div class="rows">${cols.map(c => { const n = colItems(c).length;
-      return `<div class="row"><div class="t"><b>${esc(c.name)}</b><div class="s">${n} ${n === 1 ? 'ficha' : 'fichas'} · ${(c.item_ids || []).length ? 'seleção' : (c.kinds || []).map(k => (CAT_KINDS.find(x => x[0] === k) || [])[1] || k).join(', ').toLowerCase()} · ${c.show_prices ? '<b>com valores</b>' : 'sem valores'}${c.show_conditions ? ' · com condições' : ''}${c.share_enabled ? '' : ' · <span class="faint">link desativado</span>'}</div></div>
+      return `<div class="row"><div class="t"><b>${esc(c.name)}</b><div class="s">${n} ${n === 1 ? 'ficha' : 'fichas'} · ${c.partner_cat ? `<b>outros artistas</b> · ${esc(paCatLbl(c.partner_cat))}` : (c.item_ids || []).length ? 'seleção' : (c.kinds || []).map(k => (CAT_KINDS.find(x => x[0] === k) || [])[1] || k).join(', ').toLowerCase()} · ${c.show_prices ? '<b>com valores</b>' : 'sem valores'}${c.show_conditions ? ' · com condições' : ''}${c.share_enabled ? '' : ' · <span class="faint">link desativado</span>'}</div></div>
         ${c.share_enabled ? `<button class="btn sm" data-act="copy" data-text="${esc(colLink(c))}">${icon('copy')}Link</button><a class="btn sm ghost" href="${esc(colLink(c))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a><a class="btn sm ghost" href="${esc(colLink(c))}&pdf=1" target="_blank" rel="noopener">${icon('download')}PDF</a>` : ''}
         <button class="icon-btn" data-act="col-dup" data-id="${c.id}" title="Duplicar">${icon('copy')}</button><button class="icon-btn" data-act="col-edit" data-id="${c.id}" title="Editar">${icon('edit')}</button></div>`; }).join('')}</div>` : '<div class="empty">Ainda sem catálogos. Criem por exemplo “Catálogo de Artistas 2027”, com e sem valores.</div>'}</div>`;
 }
 function collectionForm(c){
   const items = state.catalog_items.filter(x => x.status === 'ativo').sort((a, b) => a.kind.localeCompare(b.kind) || (a.position - b.position) || a.name.localeCompare(b.name, 'pt'));
-  const v = c ? { ...c, kind: (c.kinds || [])[0] || 'artista', all: !(c.item_ids || []).length } : { kind: 'artista', all: true, show_prices: false, show_conditions: false, share_enabled: true, title: 'O nosso ritmo é Are&Be.', conditions: 'Estadia e alimentação de toda a comitiva ficam a cargo do promotor, para todos os artistas do catálogo.' };
+  const v = c ? { ...c, kind: (c.kinds || [])[0] || 'artista', all: !(c.item_ids || []).length, partner_cat: c.partner_cat || '' } : { kind: 'artista', all: true, show_prices: false, show_conditions: false, share_enabled: true, title: 'O nosso ritmo é Are&Be.', conditions: 'Estadia e alimentação de toda a comitiva ficam a cargo do promotor, para todos os artistas do catálogo.' };
   items.forEach(x => { v['i_' + x.id] = c ? (c.item_ids || []).includes(x.id) : false; });
   openForm({
     title: c ? `Editar · ${c.name}` : 'Novo catálogo', submitLabel: c ? 'Guardar' : 'Criar',
@@ -12231,17 +12232,19 @@ function collectionForm(c){
       { name:'name', label:'Nome (aparece no topo e no PDF)', required:true, placeholder:'Ex.: Catálogo de Artistas 2027' },
       { name:'title', label:'Título', placeholder:'Ex.: O nosso ritmo é Are&Be.' },
       { name:'intro', label:'Texto de abertura', type:'textarea' },
-      { name:'kind', label:'Tipo de fichas', type:'select', options: CAT_KINDS.map(([k, l]) => [k, l]), half:true },
-      { name:'all', label:'Incluir todas as fichas ativas deste tipo', type:'checkbox', half:true },
-      ...items.map(x => ({ name: 'i_' + x.id, label: x.name, type:'checkbox', half:true, showIf: f => !f.all && f.kind === x.kind })),
+      ...(isAdmin() ? [{ name:'partner_cat', label:'Fichas do Board Outros Artistas (só o preço de venda sai no link)', type:'select', options: [['', 'Não — usar as nossas fichas'], ...PA_CATS.map(([k, l]) => [k, 'Outros artistas · ' + l])] }] : []),
+      { name:'kind', label:'Tipo de fichas', type:'select', options: CAT_KINDS.map(([k, l]) => [k, l]), half:true, showIf: f => !f.partner_cat },
+      { name:'all', label:'Incluir todas as fichas ativas deste tipo', type:'checkbox', half:true, showIf: f => !f.partner_cat },
+      ...items.map(x => ({ name: 'i_' + x.id, label: x.name, type:'checkbox', half:true, showIf: f => !f.partner_cat && !f.all && f.kind === x.kind })),
       { name:'show_prices', label:'Mostrar valores (+ IVA)', type:'checkbox', half:true },
       { name:'show_conditions', label:'Mostrar condições e comitiva', type:'checkbox', half:true },
       { name:'conditions', label:'Nota geral de condições', type:'textarea', showIf: f => f.show_conditions },
       { name:'share_enabled', label:'Link ativo', type:'checkbox' },
     ],
     onSubmit: async x => {
-      const ids = x.all ? [] : items.filter(it => it.kind === x.kind && x['i_' + it.id]).map(it => it.id);
-      await save('catalog_collections', { name: x.name.trim(), title: x.title || null, intro: x.intro || null, kinds: [x.kind], item_ids: ids, show_prices: !!x.show_prices, show_conditions: !!x.show_conditions, conditions: x.conditions || null, share_enabled: !!x.share_enabled, updated_at: new Date().toISOString() }, c?.id);
+      const pc = isAdmin() ? (x.partner_cat || null) : (c?.partner_cat || null);
+      const ids = pc || x.all ? [] : items.filter(it => it.kind === x.kind && x['i_' + it.id]).map(it => it.id);
+      await save('catalog_collections', { name: x.name.trim(), title: x.title || null, intro: x.intro || null, kinds: [pc ? 'artista' : (x.kind || 'artista')], item_ids: ids, partner_cat: pc, show_prices: !!x.show_prices, show_conditions: !!x.show_conditions, conditions: x.conditions || null, share_enabled: !!x.share_enabled, updated_at: new Date().toISOString() }, c?.id);
     },
     onDelete: c ? async () => { await remove('catalog_collections', c.id); } : null,
     deleteConfirm: 'O link deste catálogo deixa de funcionar (as fichas ficam). Carrega de novo para confirmar.',
@@ -12279,6 +12282,7 @@ function viewOutrosArtistas(){
       <div class="pa-acts">${a.youtube_id ? `<a class="btn sm ghost" href="https://www.youtube.com/watch?v=${esc(a.youtube_id)}" target="_blank" rel="noopener">▶ Ouvir</a>` : ''}<button class="btn sm primary" data-act="pa-cond" data-id="${a.id}">Condições</button><button class="icon-btn" data-act="pa-edit" data-id="${a.id}" title="Editar">${icon('edit')}</button></div></div></div>`; };
   return `<a class="link" href="#/catalogo" style="display:inline-flex;gap:6px;align-items:center;margin-bottom:8px;font-size:13px">${icon('back')}Catálogo</a>
     <div class="top"><div><h1>Board Outros Artistas</h1><div class="sub">Artistas de agências parceiras. Custo interno (cachet) e preço de venda ao cliente. Só administradores veem esta página.</div></div><span class="sp"></span>
+      ${(() => { const lc = (state.catalog_collections || []).find(x => x.partner_cat === cat && x.share_enabled); return lc ? `<button class="btn" data-act="copy" data-text="${esc(colLink(lc))}">${icon('copy')}Link público · ${esc(paCatLbl(cat))}</button><a class="btn ghost" href="${esc(colLink(lc))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a>` : ''; })()}
       <button class="btn primary" data-act="pa-edit">${icon('plus')}Artista</button></div>
     <div class="bar"><div class="seg">${PA_CATS.map(([k, l]) => `<button data-act="ui" data-k="paCat" data-v="${k}" class="${k === cat ? 'on' : ''}">${l} · ${n(k)}</button>`).join('')}</div></div>
     <div class="bar">${seg('paSort', [['az', 'A–Z'], ['up', 'Preço ↑'], ['down', 'Preço ↓']])}${seg('paSt', [['ativo', 'Ativos'], ['inativo', 'Inativos'], ['todos', 'Todos']])}<label class="search">${icon('search')}<input id="paQ" data-ui="paQ" placeholder="Artista ou estilo" value="${esc(ui.paQ || '')}"></label></div>
@@ -13716,7 +13720,7 @@ const ACTIONS = {
   'cat-sec-edit': d => act(async () => catSectionForm(await catFresh(d.id), +d.i)),
   'cat-sec-move': d => act(() => catSectionMove(d.id, +d.i, +d.dir)),
   'cat-sec-del': d => act(async () => { if(await catSectionDel(d.id, +d.i)) toast('Bloco retirado.'); }),
-  'col-dup': d => { const c = (state.catalog_collections || []).find(x => x.id === d.id); if(c) act(() => save('catalog_collections', { name: c.name + ' (cópia)', title: c.title, intro: c.intro, kinds: c.kinds, item_ids: c.item_ids, show_prices: c.show_prices, show_conditions: c.show_conditions, conditions: c.conditions, share_enabled: c.share_enabled }), 'Catálogo duplicado (com link novo).'); },
+  'col-dup': d => { const c = (state.catalog_collections || []).find(x => x.id === d.id); if(c) act(() => save('catalog_collections', { name: c.name + ' (cópia)', title: c.title, intro: c.intro, kinds: c.kinds, item_ids: c.item_ids, show_prices: c.show_prices, show_conditions: c.show_conditions, conditions: c.conditions, share_enabled: c.share_enabled, partner_cat: c.partner_cat || null }), 'Catálogo duplicado (com link novo).'); },
   'cat-dup': d => { const it = byId('catalog_items', d.id); if(it) catDuplicate(it); },
   'cat-import-kit': d => act(async () => catImportKit(await catFresh(d.id))),
   'cat-del': d => { const it = byId('catalog_items', d.id); if(it) act(() => catSoftDelete(it), 'Apagada. Podem recuperá-la em Catálogo › Apagados.'); },

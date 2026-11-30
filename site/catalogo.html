@@ -36,6 +36,7 @@ h1{font-family:var(--display);font-size:clamp(38px,7vw,84px);line-height:.98;let
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden;display:flex;flex-direction:column;break-inside:avoid}
 .media{aspect-ratio:4/3;background:var(--card2);overflow:hidden;position:relative}
+.media .ini{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:flex-end;padding-right:4px;font-family:var(--display);font-weight:800;font-size:150px;line-height:.8;color:rgba(247,245,240,.07);border-left:6px solid var(--accent)}
 .media img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s}
 .card:hover .media img{transform:scale(1.03)}
 .body{padding:20px 22px 22px;display:flex;flex-direction:column;flex:1}
@@ -108,7 +109,7 @@ function card(it){
   const price = D.show_prices ? (f.price != null && f.price !== '' ? `<div class="price">${eurf(f.price)}<small>+ IVA</small></div>` : f.note || it.kind === 'artista' ? `<div class="price so">${esc(f.note || 'Sob consulta')}</div>` : '') : '';
   const crew = f.crew ? `${n(f.crew)} pessoa${n(f.crew) === 1 ? '' : 's'} na comitiva` : '';
   const specs = price || crew || fol ? `<div class="specs"><div>${price || (fol ? `<div class="price">${compact(fol)}<small>seguidores</small></div>` : '')}</div>${crew ? `<div class="crew">${esc(crew)}</div>` : ''}</div>` : '';
-  return `<div class="card"><div class="media">${cover ? `<img src="${esc(img(cover))}" alt="${esc(it.name)}" loading="${autoPdf ? 'eager' : 'lazy'}"${it.hero_pos ? ` style="object-position:${esc(it.hero_pos)}"` : ''}>` : ''}</div>
+  return `<div class="card"><div class="media">${cover ? `<img src="${esc(img(cover))}" alt="${esc(it.name)}" loading="${autoPdf ? 'eager' : 'lazy'}"${it.hero_pos ? ` style="object-position:${esc(it.hero_pos)}"` : ''}>` : `<span class="ini" aria-hidden="true">${esc(String(it.name || '').replace(/[^\p{L} ]/gu, '').split(/ +/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase())}</span>`}</div>
     <div class="body">${tag ? `<span class="tag">${esc(tag)}</span>` : ''}<h3>${esc(it.name)}</h3><p class="desc">${esc(it.tagline || it.bio || '')}</p>${specs}
       <div class="acts">${v ? `<a class="act y" href="${esc(v.url)}" target="_blank" rel="noopener">▶ ${esc(v.title || 'Ouvir')}</a>` : ''}${it.rider_path ? `<a class="act" href="${esc(img(it.rider_path))}" target="_blank" rel="noopener">Rider técnico</a>` : ''}${it.kit ? `<a class="act" href="${esc(kitUrl(it.kit))}">${it.kind === 'criador' ? 'Media kit' : 'Saber mais'}</a>` : ''}</div></div></div>`;
 }
