@@ -11861,23 +11861,43 @@ function fixedCostsIn(from, to){
   });
   return tot;
 }
+// Data em que uma fatura a cliente conta (ponto 2: pela emissão, não pela data do evento)
+const cpDate = x => x.invoice_date || x.received_at || dOf(x.created_at);
 function marginsData(R){
-  const projs = state.projects.filter(p => p.status !== 'cancelado').filter(p => { const d = p.event_date || dOf(p.created_at); return d && d >= R.from && d <= R.to; });
-  const B = { rev: 0, dir: 0, varc: 0, n: 0 }, X = { rev: 0, dir: 0, varc: 0, n: 0 };
+  const inR = d => d && d >= R.from && d <= R.to;
+  const live = state.projects.filter(p => p.status !== 'cancelado' && !p.deleted_at);
+  // Previsto: orçamentos dos projetos com data no período (como antes)
+  const projs = live.filter(p => inR(p.event_date || dOf(p.created_at)));
+  const B = { rev: 0, dir: 0, varc: 0, pass: 0, n: 0 }, X = { rev: 0, dir: 0, varc: 0, pass: 0, n: 0, inv: 0, tk: 0 };
   projs.forEach(p => {
     const f = projFin(p.id);
     if(f.bPrice > 0){ B.n++; B.rev += f.bPrice; f.bi.filter(l => !l.excluded).forEach(l => { if(isDirect(l.category)) B.dir += num(l.cost_total); else B.varc += num(l.cost_total); }); }
-    const inv = f.cp.filter(x => ['faturado', 'recebido'].includes(x.status));
-    if(inv.length){
-      X.n++; X.rev += sum(inv, 'amount_net');
-      f.sp.forEach(x => { const l = x.budget_item_id && state.budget_items.find(y => y.id === x.budget_item_id); if(isDirect(l?.category)) X.dir += num(x.amount_net); else X.varc += num(x.amount_net); });
+  });
+  // Real: faturas emitidas no período (pela data da fatura) + bilheteira vendida no período (pela data da venda).
+  // Os custos de cada projeto entram na mesma proporção da receita do projeto que cai no período.
+  live.forEach(p => {
+    const f = projFin(p.id), inv = f.cp.filter(x => ['faturado', 'recebido'].includes(x.status));
+    const invAll = sum(inv, 'amount_net'), invR = sum(inv.filter(x => inR(cpDate(x))), 'amount_net');
+    let tkAll = 0, tkR = 0, tkPass = 0, tkFees = 0, clientCostsR = 0;
+    if(isTicketed(p)){
+      const t = tkSum(p), vat = num(p.ticket_vat_rate ?? 6), L = t.L.filter(x => inR(x.sale_date));
+      const gross = L.reduce((s, x) => s + num(x.amount), 0), fees = L.reduce((s, x) => s + num(x.fees), 0), net = gross / (1 + vat / 100);
+      tkAll = t.net; tkR = net; tkFees = fees;
+      tkPass = tkClientPart(p, net, fees, gross);                       // parte do artista / espaço (sai da receita como custo)
+      clientCostsR = t.net ? t.clientCosts * net / t.net : 0;            // custos do orçamento a cargo do cliente (recuperados da parte dele)
     }
+    const all = invAll + tkAll, inPer = invR + tkR;
+    if(!(inPer > 0) && !(tkR < 0)) return;
+    const k = all > 0 ? inPer / all : 1;                                // proporção da receita do projeto que cai neste período
+    X.n++; X.inv += invR; X.tk += tkR; X.rev += inPer;
+    X.pass += tkPass; X.dir += tkPass - clientCostsR; X.varc += tkFees;
+    f.sp.forEach(x => { const l = x.budget_item_id && state.budget_items.find(y => y.id === x.budget_item_id); const v = num(x.amount_net) * k; if(isDirect(l?.category)) X.dir += v; else X.varc += v; });
   });
   const fixed = fixedCostsIn(R.from, R.to), irc = num(state.company?.irc_rate ?? 21);
   const calc = o => {
-    const gross = o.rev - o.dir, contrib = gross - o.varc, op = contrib - fixed, tax = op > 0 ? op * irc / 100 : 0, net = op - tax;
+    const own = o.rev - o.pass, gross = o.rev - o.dir, contrib = gross - o.varc, op = contrib - fixed, tax = op > 0 ? op * irc / 100 : 0, net = op - tax;
     const pc = v => o.rev ? v / o.rev * 100 : null;
-    return { ...o, fixed, gross, contrib, op, tax, net, gP: pc(gross), cP: pc(contrib), oP: pc(op), nP: pc(net) };
+    return { ...o, own, fixed, gross, contrib, op, tax, net, gP: pc(gross), cP: pc(contrib), oP: pc(op), nP: pc(net), ownP: o.rev ? own / o.rev * 100 : null };
   };
   return { B: calc(B), X: calc(X), projs: projs.length, irc };
 }
@@ -11887,17 +11907,19 @@ function marginsSection(R){
   const row = (label, a, b, cls = '', hint = '') => `<tr class="${cls}"><td>${label}${hint ? `<div class="faint" style="font-size:11.5px">${hint}</div>` : ''}</td>${a}${b}</tr>`;
   const money = v => `<td class="r money">${v ? '−' + eur(v) : '—'}</td><td></td>`;
   const tile = (label, o, key, how) => indTile(label, o[key] == null ? '—' : pctTxt(o[key]), `${eur(o[{ gP: 'gross', cP: 'contrib', oP: 'op', nP: 'net' }[key]])} · orçamentos ${B[key] == null ? '—' : pctTxt(B[key])}`, how, key === 'oP' ? 'hl' : '');
-  return `<h2 class="ind-h">Margens <span class="faint">${R.label} · real (faturação e pagamentos) comparado com os orçamentos</span></h2>
+  return `<h2 class="ind-h">Margens <span class="faint">${R.label} · real (faturas emitidas, bilheteira e pagamentos) comparado com os orçamentos</span></h2>
     <div class="kpis ind-g">
-      ${tile('Margem bruta', X, 'gP', 'Receita faturada − custos diretos de produção (som, luz, vídeo, fotografia, streaming, artistas e produção) ÷ receita. Só conta projetos do período que já têm faturas.')}
-      ${tile('Margem de contribuição', X, 'cP', 'Margem bruta − restantes custos variáveis dos projetos (logística, comunicação e outros) ÷ receita. É o que cada projeto deixa para pagar os custos fixos.')}
-      ${tile('Margem operacional', X, 'oP', 'Margem de contribuição − custos fixos do período (renda, salários, software… do separador Financeiro, proporcionais ao período) ÷ receita.')}
-      ${tile('Margem líquida', X, 'nP', `Margem operacional − IRC estimado (${String(M.irc).replace('.', ',')}% sobre o resultado positivo) ÷ receita. É uma estimativa: o valor final apura-se no fecho de contas.`)}
+      ${indTile('Faturação', eur(X.rev), `${X.tk ? `faturas ${eur(X.inv)} · bilheteira ${eur(X.tk)} · ` : ''}receita própria <b>${eur(X.own)}</b>${X.ownP != null && X.pass ? ` (${pctTxt(X.ownP)})` : ''}`, 'Faturas a clientes emitidas no período (pela data da fatura) + bilhetes vendidos no período (sem IVA, pela data da venda). Receita própria = faturação − a parte dos artistas e espaços na bilheteira, ou seja, o que fica realmente para a Are&amp;Be.')}
+      ${tile('Margem bruta', X, 'gP', 'Faturação − custos diretos de produção (som, luz, vídeo, fotografia, streaming, artistas, produção e a parte dos artistas/espaços na bilheteira) ÷ faturação. Os custos de cada projeto entram na mesma proporção da receita dele que cai no período.')}
+      ${tile('Margem de contribuição', X, 'cP', 'Margem bruta − restantes custos variáveis dos projetos (logística, comunicação, comissões das bilheteiras e outros) ÷ faturação. É o que os projetos deixam para pagar os custos fixos: se esta é positiva e a operacional negativa, o problema está nos custos fixos e não nos projetos.')}
+      ${indTile('Margem operacional', X.oP == null ? '—' : pctTxt(X.oP), `${eur(X.op)} · contribuição ${eur(X.contrib)} − fixos ${eur(X.fixed)}`, 'Margem de contribuição − custos fixos do período (renda, salários, software… do separador Financeiro, proporcionais ao período) ÷ faturação.', 'hl')}
+      ${tile('Margem líquida', X, 'nP', `Margem operacional − IRC estimado (${String(M.irc).replace('.', ',')}% sobre o resultado positivo) ÷ faturação. Com prejuízo não há IRC, por isso fica igual à operacional. É uma estimativa: o valor final apura-se no fecho de contas.`)}
     </div>
-    <div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Demonstração de margens <span class="faint" style="font-weight:500">${M.projs} projeto${M.projs === 1 ? '' : 's'} com data ${R.label}</span><button class="btn sm ghost" data-act="irc-rate" style="margin-left:auto">IRC estimado: ${String(M.irc).replace('.', ',')}%</button></h3>
+    <div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Demonstração de margens <span class="faint" style="font-weight:500">previsto: ${M.projs} projeto${M.projs === 1 ? '' : 's'} com data ${R.label} · real: ${X.n} com receita ${R.label}</span><button class="btn sm ghost" data-act="irc-rate" style="margin-left:auto">IRC estimado: ${String(M.irc).replace('.', ',')}%</button></h3>
       <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th></th><th class="r" colspan="2">Orçamentos (previsto)</th><th class="r" colspan="2">Real (faturado)</th></tr></thead><tbody>
-        ${row('Receita (sem IVA)', `<td class="r money">${eur(B.rev)}</td><td class="r faint">${B.n} proj.</td>`, `<td class="r money">${eur(X.rev)}</td><td class="r faint">${X.n} proj.</td>`)}
-        ${row('Custos diretos de produção', money(B.dir), money(X.dir), '', 'som, luz, vídeo, foto, streaming, artistas, produção')}
+        ${row('Faturação (sem IVA)', `<td class="r money">${eur(B.rev)}</td><td class="r faint">${B.n} proj.</td>`, `<td class="r money">${eur(X.rev)}</td><td class="r faint">${X.n} proj.</td>`, '', X.tk ? `faturas ${eur(X.inv)} · bilheteira ${eur(X.tk)}` : '')}
+        ${X.pass ? row('Receita própria', `<td class="r money faint">—</td><td></td>`, cell(X.own, X.ownP), '', 'sem a parte dos artistas e espaços na bilheteira') : ''}
+        ${row('Custos diretos de produção', money(B.dir), money(X.dir), '', `som, luz, vídeo, foto, streaming, artistas, produção${X.pass ? ` · inclui ${eur(X.pass)} da parte de artistas/espaços na bilheteira` : ''}`)}
         ${row('<b>Margem bruta</b>', cell(B.gross, B.gP), cell(X.gross, X.gP), 'qrow')}
         ${row('Outros custos variáveis', money(B.varc), money(X.varc), '', 'logística, comunicação, outros')}
         ${row('<b>Margem de contribuição</b>', cell(B.contrib, B.cP), cell(X.contrib, X.cP), 'qrow')}
@@ -11906,7 +11928,7 @@ function marginsSection(R){
         ${row('IRC estimado', money(B.tax), money(X.tax))}
         ${row('<b>Margem líquida</b>', cell(B.net, B.nP), cell(X.net, X.nP), 'trow')}
       </tbody></table></div>
-      <div class="faint" style="font-size:12px;margin-top:10px">Previsto: preço ao cliente e custos das linhas do orçamento de cada projeto (sem as linhas ocultas). Real: faturas emitidas e pagamentos a fornecedores desses projetos; um pagamento conta como custo direto quando vem de uma linha de orçamento de produção ou não tem linha associada. A tour tem contas próprias e não entra aqui.</div></div>`;
+      <div class="faint" style="font-size:12px;margin-top:10px">Previsto: preço ao cliente e custos das linhas do orçamento dos projetos com data no período (sem as linhas ocultas). Real: faturas emitidas no período (pela data da fatura) e bilhetes vendidos no período; os pagamentos a fornecedores de cada projeto entram na mesma proporção da receita dele que cai no período; um pagamento conta como custo direto quando vem de uma linha de orçamento de produção ou não tem linha associada. A tour tem contas próprias e não entra aqui.</div></div>`;
 }
 function comIndicators(){
   const t = todayISO(), R = indRange(), withImp = state.ui.comImp === '1';
