@@ -11864,6 +11864,8 @@ function fixedCostsIn(from, to, only){
 }
 // Data em que uma fatura a cliente conta (ponto 2: pela emissão, não pela data do evento)
 const cpDate = x => x.invoice_date || x.received_at || dOf(x.created_at);
+// Despesas da tour que são logística/comunicação (custos variáveis) e não produção do espetáculo
+const TOUR_VAR = /desloca|alojamento|publicidade|refei|restaura|combust|portage|viatura|outros/i;
 function marginsData(R){
   const inR = d => d && d >= R.from && d <= R.to;
   const live = state.projects.filter(p => p.status !== 'cancelado' && !p.deleted_at);
@@ -11874,11 +11876,18 @@ function marginsData(R){
   const A = {}, E = {}, mk = d => String(d || '').slice(0, 7);
   (state.fin_month_actuals || []).forEach(x => { const k = `${x.year}-${String(x.month).padStart(2, '0')}`; if(x.sales_ex_bol != null) A[k] = num(x.sales_ex_bol); if(x.expenses_ex_fixed != null) E[k] = num(x.expenses_ex_fixed); });
   const fechado = d => A[mk(d)] != null;
+  // O fecho mensal só tem o total das despesas sem gastos fixos: separa-se em custos diretos e variáveis pela proporção das
+  // despesas importadas da contabilidade desse mês (ou, sem detalhe nesse mês, de todos os meses importados)
+  const isVarCat = c => VAR_CATS.includes(c) || c === 'Outros', isFixCat = c => FIXED_CATS.includes(c) && !isVarCat(c);
+  const vs = {}, vsAll = { v: 0, t: 0 };
+  state.fin_entries.forEach(e => { if(e.kind !== 'despesa' || e.source !== 'importacao' || isFixCat(e.category)) return; const k = mk(e.entry_date), o = vs[k] ||= { v: 0, t: 0 }, a = num(e.amount_net);
+    o.t += a; vsAll.t += a; if(isVarCat(e.category)){ o.v += a; vsAll.v += a; } });
+  const varShare = k => vs[k]?.t > 0 ? vs[k].v / vs[k].t : vsAll.t > 0 ? vsAll.v / vsAll.t : 0;
   for(let d = R.from.slice(0, 7) + '-01'; d <= R.to; ){
     const k = mk(d), y = +k.slice(0, 4), m = +k.slice(5, 7), last = `${k}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
     if(A[k] != null){ // proporcional aos dias do mês que caem no período
       const a = d < R.from ? R.from : d, b = last > R.to ? R.to : last, f = (daysBetween(a, b) + 1) / (daysBetween(d, last) + 1);
-      X.fecho += A[k] * f; X.rev += A[k] * f; X.dir += num(E[k]) * f; X.fechoM++;
+      const ex = num(E[k]) * f, sh = varShare(k); X.fecho += A[k] * f; X.rev += A[k] * f; X.dir += ex * (1 - sh); X.varc += ex * sh; X.fechoM++;
     }
     d = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
   }
@@ -11889,7 +11898,7 @@ function marginsData(R){
     const cl = finClosed(y);
     tourFinItemsEff(y).filter(it => inR(it.effDate)).forEach(it => { const mi = +it.effDate.slice(5, 7) - 1;
       if(it.kind === 'venda'){ if(cl.v[mi] && !fechado(it.effDate)) return; X.tour += it.net; X.rev += it.net; tourFee += num(it.total) * num(it.tour?.arebe_pct) / 100; }   // o fecho mensal não tem a BOL
-      else { if(cl.d[mi] && E[mk(it.effDate)] == null) return; tourCost += it.net; X.dir += it.net; } });
+      else { if(cl.d[mi] && E[mk(it.effDate)] == null) return; tourCost += it.net; if(TOUR_VAR.test(it.cat || '')) X.varc += it.net; else X.dir += it.net; } });
   }
   const tourPass = X.tour - tourCost - tourFee;
   X.tourFee = tourFee; X.pass += tourPass; X.dir += tourPass;
@@ -11946,9 +11955,9 @@ function marginsSection(R){
       <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th></th><th class="r" colspan="2">Orçamentos (previsto)</th><th class="r" colspan="2">Real (faturado)</th></tr></thead><tbody>
         ${row('Faturação (sem IVA)', `<td class="r money">${eur(B.rev)}</td><td class="r faint">${B.n} proj.</td>`, `<td class="r money">${eur(X.rev)}</td><td class="r faint">${X.n} proj.</td>`, '', [X.fecho ? `fecho mensal ${eur(X.fecho)} (${X.fechoM} ${X.fechoM === 1 ? 'mês' : 'meses'})` : '', X.inv ? `faturas ${eur(X.inv)}` : '', X.tk ? `bilheteira ${eur(X.tk)}` : '', X.tour ? `tour ${eur(X.tour)}` : ''].filter(Boolean).join(' · '))}
         ${X.pass ? row('Receita própria', `<td class="r money faint">—</td><td></td>`, cell(X.own, X.ownP), '', 'sem a parte dos artistas e espaços (bilheteira e tour)') : ''}
-        ${row('Custos diretos de produção', money(B.dir), money(X.dir), '', `som, luz, vídeo, foto, streaming, artistas, produção${X.fecho ? ' · nos meses com fecho mensal, o valor das despesas sem gastos fixos' : ''}${X.tour ? ' · despesas da tour' : ''}${X.pass ? ` · inclui ${eur(X.pass)} da parte de artistas/espaços (bilheteira e tour)` : ''}`)}
+        ${row('Custos diretos de produção', money(B.dir), money(X.dir), '', `som, luz, vídeo, foto, streaming, artistas, produção${X.fecho ? ' · nos meses com fecho mensal, a parte de produção das despesas sem gastos fixos' : ''}${X.tour ? ' · cachets, material e salas da tour' : ''}${X.pass ? ` · inclui ${eur(X.pass)} da parte de artistas/espaços (bilheteira e tour)` : ''}`)}
         ${row('<b>Margem bruta</b>', cell(B.gross, B.gP), cell(X.gross, X.gP), 'qrow')}
-        ${row('Outros custos variáveis', money(B.varc), money(X.varc), '', 'logística, comunicação, outros')}
+        ${row('Outros custos variáveis', money(B.varc), money(X.varc), '', `logística (deslocações, combustível, refeições, alojamento), comunicação, comissões e outros${X.fecho ? ' · nos meses com fecho mensal, estimados pela proporção das despesas importadas da contabilidade' : ''}`)}
         ${row('<b>Margem de contribuição</b>', cell(B.contrib, B.cP), cell(X.contrib, X.cP), 'qrow')}
         ${row('Custos fixos do período', money(B.fixed), money(X.fixed), '', 'proporcionais ao período')}
         ${row('<b>Margem operacional</b>', cell(B.op, B.oP), cell(X.op, X.oP), 'qrow')}
