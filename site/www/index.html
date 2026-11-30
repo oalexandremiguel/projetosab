@@ -86,7 +86,7 @@ header.top.hide{transform:translateY(-100%)}
 .mrow span:nth-child(even){color:transparent;-webkit-text-stroke:1.2px rgba(247,245,240,.55)}
 .mrow span i{font-style:normal;color:var(--y);margin-left:54px;font-size:.5em;vertical-align:.4em;-webkit-text-stroke:0}
 @keyframes mq{to{transform:translateX(-50%)}}
-.mf{padding:150px 0 110px}
+.mf{padding:130px 0 90px}
 .mf .txt{font:700 clamp(26px,3.8vw,54px)/1.18 'Unbounded';letter-spacing:-.025em;max-width:1150px;margin:30px 0 0}
 .mf .txt span{color:rgba(247,245,240,.16);transition:color .4s}
 .mf .txt span.on{color:var(--w)}.mf .txt span.hl.on{color:var(--y)}
@@ -195,6 +195,14 @@ header.top.hide{transform:translateY(-100%)}
 .duo .nm{position:absolute;bottom:-16px;background:var(--k);border:1px solid var(--ln);border-radius:16px;padding:12px 16px;font-size:13px;line-height:1.3;color:var(--mu)}
 .duo .nm b{display:block;font:700 15px/1.2 'Unbounded';color:var(--w)}
 .duo .nm.a{left:2%}.duo .nm.m{right:2%;text-align:right}
+.team{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+.pp{text-align:center}
+.pp .av{aspect-ratio:1;border-radius:50%;overflow:hidden;background:#fff;box-shadow:0 0 0 6px var(--k),0 0 0 10px var(--y);margin:0 auto 22px;transition:transform .6s var(--e)}
+.pp:nth-child(2){margin-top:70px}
+.pp:hover .av{transform:translateY(-8px) rotate(-2deg)}
+.pp .av img{width:100%;height:100%;object-fit:cover}
+.pp b{font:700 19px/1.2 'Unbounded';display:block}.pp span{color:var(--mu);font-size:14.5px}
+@media(max-width:560px){.team{gap:16px}.pp:nth-child(2){margin-top:40px}.pp b{font-size:15px}.pp span{font-size:12.5px}}
 .ab .story p{font-size:18px;color:#d6d4cd;margin:0 0 18px}
 .ab .story .big{font:700 clamp(22px,2.4vw,30px)/1.3 'Unbounded';color:var(--w);letter-spacing:-.01em}
 .ab .sig{font:600 20px/1.4 'Unbounded'!important;color:var(--w)!important;margin-top:28px!important}
@@ -282,8 +290,8 @@ dialog.md[open]{animation:pop .5s var(--e)}
   <div class="in nav">
     <a class="logo" href="#" aria-label="Are&amp;Be, início"><img src="../img/areandbe-logo.png" alt="Are&amp;Be"></a>
     <nav id="menu">
-      <a href="#o-que-fazemos">O que fazemos</a>
       <a href="#portfolio">Portfólio</a>
+      <a href="#o-que-fazemos">O que fazemos</a>
       <a href="#talentos">Talentos</a>
       <a href="#quem-somos">Quem somos</a>
     </nav>
@@ -313,30 +321,22 @@ dialog.md[open]{animation:pop .5s var(--e)}
   <div class="mrow" id="mq1"></div>
   <div class="mrow r" id="mq2"></div>
 </section>
-
-<section class="mf">
+<section class="pf" id="portfolio">
   <div class="in">
-    <span class="kick rv">Porque existimos</span>
-    <p class="txt" id="mft">Criámos a ==Are&Be== para que marcas, artistas e criadores tenham uma relação ==transparente== com quem os acompanha. Mudamos a forma de fazer sempre que existe uma melhor e estamos sempre atentos à ==próxima tendência==. E criamos ==sem fronteiras==, porque somos pessoas a comunicar para pessoas, e as pessoas são ==excecionais==.</p>
-    <div class="pil">
-      <div class="rv"><b>Transparência</b><span>Relações claras entre marcas, agência e criadores, do orçamento ao relatório.</span></div>
-      <div class="rv"><b>Inovação</b><span>Mudamos o que está estabelecido sempre que há uma forma melhor de fazer.</span></div>
-      <div class="rv"><b>Criatividade</b><span>É o que nos mantém vivos: ideias sem fronteiras nem barreiras.</span></div>
-      <div class="rv"><b>Pessoas</b><span>Comunicamos para pessoas, com o cuidado de quem está do vosso lado.</span></div>
+    <div class="pf-h">
+      <div><span class="kick rv">Portfólio</span><h2 class="h2 rv" style="margin-top:22px">O que fazemos<br><span class="y">fala por nós.</span></h2></div>
+      <div class="flt rv" id="flt" role="group" aria-label="Filtrar por área">
+        <button type="button" data-l="" aria-pressed="true">Tudo</button><button type="button" data-l="audiovisual" aria-pressed="false">Audiovisual</button><button type="button" data-l="comunicacao" aria-pressed="false">Comunicação</button><button type="button" data-l="artistas" aria-pressed="false">Artistas</button><button type="button" data-l="outros" aria-pressed="false" hidden>Outros</button>
+      </div>
     </div>
+    <div class="bento" id="bento"></div>
+  </div>
+  <div class="arq">
+    <div class="in lb rv"><b>Do nosso arquivo</b><span>Arte urbana, eventos, palcos e formação, desde 2019.</span></div>
+    <div class="arow" id="ar1"></div>
+    <div class="arow r" id="ar2"></div>
   </div>
 </section>
-
-<section class="nb" aria-label="Em números">
-  <div class="in g">
-    <div><b data-n="2019" data-from="2000">2019</b><span>o ano em que começámos, em Pinhal Novo</span></div>
-    <div><b data-n="200" data-p="+">+200</b><span>clientes, de autarquias a marcas nacionais</span></div>
-    <div><b data-n="50" data-p="+">+50</b><span>marcas com quem já trabalhámos</span></div>
-    <div><b data-n="26">26</b><span>cidades na tour "Vistoria" que produzimos</span></div>
-    <div><b data-n="4.9" data-d="1" data-s=" ★">4,9 ★</b><span>avaliação média dos nossos clientes</span></div>
-  </div>
-</section>
-
 <section class="sv" id="o-que-fazemos">
   <div class="in">
     <span class="kick rv">O que fazemos</span>
@@ -359,7 +359,7 @@ dialog.md[open]{animation:pop .5s var(--e)}
         <div class="sv-it" data-i="2"><div class="mob"><img data-img="5c1a7e0b-2f43-4d0e-9b61-7a3f0c2d9e11/foto/7a80986d-320b-462f-b5e0-c97d337dd01f.jpg" alt="" loading="lazy"></div>
           <span class="no">03</span><h3>Artistas e espetáculos</h3>
           <p>Ligamos artistas a palcos, públicos e oportunidades, e produzimos espetáculos de ponta a ponta.</p>
-          <ul><li>Booking de artistas</li><li>Gestão de carreira</li><li>Vistoria Corporate</li><li>Produção de espetáculos</li><li>Programação para municípios</li><li>Assessoria de imprensa</li></ul></div>
+          <ul><li>Booking de artistas e criadores</li><li>Vistoria Corporate</li><li>Programação para salas e municípios</li><li>Produção de espetáculos e bilheteira</li></ul></div>
       </div>
     </div>
     <div class="rv" style="margin-top:60px"><span class="kick">E também</span></div>
@@ -373,24 +373,15 @@ dialog.md[open]{animation:pop .5s var(--e)}
     </div>
   </div>
 </section>
-
-<section class="pf" id="portfolio">
-  <div class="in">
-    <div class="pf-h">
-      <div><span class="kick rv">Portfólio</span><h2 class="h2 rv" style="margin-top:22px">O que fazemos<br><span class="y">fala por nós.</span></h2></div>
-      <div class="flt rv" id="flt" role="group" aria-label="Filtrar por área">
-        <button type="button" data-l="" aria-pressed="true">Tudo</button><button type="button" data-l="audiovisual" aria-pressed="false">Audiovisual</button><button type="button" data-l="comunicacao" aria-pressed="false">Comunicação</button><button type="button" data-l="artistas" aria-pressed="false">Artistas</button><button type="button" data-l="outros" aria-pressed="false" hidden>Outros</button>
-      </div>
-    </div>
-    <div class="bento" id="bento"></div>
-  </div>
-  <div class="arq">
-    <div class="in lb rv"><b>Do nosso arquivo</b><span>Arte urbana, eventos, palcos e formação, desde 2019.</span></div>
-    <div class="arow" id="ar1"></div>
-    <div class="arow r" id="ar2"></div>
+<section class="nb" aria-label="Em números">
+  <div class="in g">
+    <div><b data-n="2019" data-from="2000">2019</b><span>o ano em que começámos, em Pinhal Novo</span></div>
+    <div><b data-n="200" data-p="+">+200</b><span>clientes, de autarquias a marcas nacionais</span></div>
+    <div><b data-n="50" data-p="+">+50</b><span>marcas com quem já trabalhámos</span></div>
+    <div><b data-n="26">26</b><span>cidades na tour "Vistoria" que produzimos</span></div>
+    <div><b data-n="4.9" data-d="1" data-s=" ★">4,9 ★</b><span>avaliação média dos nossos clientes</span></div>
   </div>
 </section>
-
 <section class="tal" id="talentos">
   <div class="in">
     <span class="kick rv">Talentos</span>
@@ -399,7 +390,6 @@ dialog.md[open]{animation:pop .5s var(--e)}
   </div>
   <div class="trow" id="trow"></div>
 </section>
-
 <section class="qt">
   <div class="in"><div class="qbox rv">
     <div class="qq" id="qs">
@@ -411,10 +401,24 @@ dialog.md[open]{animation:pop .5s var(--e)}
     <div class="rate"><b>4,9 ★</b><span>avaliação média dos clientes no fim de cada projeto</span></div>
   </div></div>
 </section>
-
+<section class="mf">
+  <div class="in">
+    <span class="kick rv">Porque existimos</span>
+    <p class="txt" id="mft">Criámos a ==Are&Be== para que marcas, artistas e criadores tenham uma relação ==transparente== com quem os acompanha. Mudamos a forma de fazer sempre que existe uma melhor e estamos sempre atentos à ==próxima tendência==. E criamos ==sem fronteiras==, porque somos pessoas a comunicar para pessoas, e as pessoas são ==excecionais==.</p>
+    <div class="pil">
+      <div class="rv"><b>Transparência</b><span>Relações claras entre marcas, agência e criadores, do orçamento ao relatório.</span></div>
+      <div class="rv"><b>Inovação</b><span>Mudamos o que está estabelecido sempre que há uma forma melhor de fazer.</span></div>
+      <div class="rv"><b>Criatividade</b><span>É o que nos mantém vivos: ideias sem fronteiras nem barreiras.</span></div>
+      <div class="rv"><b>Pessoas</b><span>Comunicamos para pessoas, com o cuidado de quem está do vosso lado.</span></div>
+    </div>
+  </div>
+</section>
 <section class="ab" id="quem-somos">
   <div class="in ab-g">
-    <div class="duo rv"><div class="blob"></div><img src="../img/equipa/mariana-alexandre.webp" alt="Alexandre Miguel e Mariana Morado" loading="lazy"><div class="nm a"><b>Alexandre Miguel</b>Partner &amp; Head of Operations</div><div class="nm m"><b>Mariana Morado</b>Partner &amp; Head of Communication</div></div>
+    <div class="team rv">
+      <div class="pp"><div class="av"><img src="../img/equipa/mariana-morado.jpg" alt="Mariana Morado" loading="lazy"></div><b>Mariana Morado</b><span>Partner &amp; Head of Communication</span></div>
+      <div class="pp"><div class="av"><img src="../img/equipa/alexandre-miguel.jpg" alt="Alexandre Miguel" loading="lazy"></div><b>Alexandre Miguel</b><span>Partner &amp; Head of Operations</span></div>
+    </div>
     <div class="story rv">
       <span class="kick">Quem somos</span>
       <h2 class="h2" style="margin:22px 0 30px">De Pinhal Novo para o <span class="y">país inteiro.</span></h2>
@@ -425,7 +429,6 @@ dialog.md[open]{animation:pop .5s var(--e)}
     </div>
   </div>
 </section>
-
 <section class="ct" id="contacto">
   <div class="in">
     <span class="kick">Falar connosco</span>
@@ -480,7 +483,7 @@ dialog.md[open]{animation:pop .5s var(--e)}
   burger.onclick = () => { const o = menu.classList.toggle('open'); burger.setAttribute('aria-expanded', o); burger.textContent = o ? '✕' : '☰'; };
   menu.onclick = e => { if(e.target.closest('a')){ menu.classList.remove('open'); burger.textContent = '☰'; burger.setAttribute('aria-expanded', false); } };
   const secIO = new IntersectionObserver(es => es.forEach(x => { if(x.isIntersecting) $$('#menu a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + x.target.id)); }), { rootMargin: '-45% 0px -50% 0px' });
-  ['o-que-fazemos', 'portfolio', 'talentos', 'quem-somos'].forEach(id => secIO.observe(document.getElementById(id)));
+  ['portfolio', 'o-que-fazemos', 'talentos', 'quem-somos'].forEach(id => secIO.observe(document.getElementById(id)));
 
   // cursor (só com rato)
   const cur = $('#cur');
