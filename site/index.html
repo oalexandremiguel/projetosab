@@ -14328,9 +14328,11 @@ function handleDrop(kind, id, to){
 }
 
 /* ---------- Site público · portfólio (tabela site_works) ----------
-   Cada trabalho pode estar ligado a um projeto. Os publicados aparecem sozinhos no site (www), sem publicar código. */
+   Cada trabalho pode estar ligado a um projeto. Só aparece no site depois de um administrador o aprovar (✓) e com foto principal de qualidade. */
 const SITE_LINES = [['audiovisual', 'Audiovisual'], ['comunicacao', 'Comunicação digital'], ['artistas', 'Artistas e espetáculos'], ['outros', 'Outros trabalhos']];
+const SITE_ST = { pendente: ['Por aprovar', 'warn'], aprovado: ['No site', 'ok'], recusado: ['Não publicado', ''] };
 const SITE_URL = 'https://projetosab.areandbe.pt/www/';
+const SITE_MIN_W = 1000, SITE_GOOD_W = 1600;
 let siteLoading = null;
 function siteWorksLoad(force){
   if(state.site_works && !force) return Promise.resolve(state.site_works);
@@ -14342,25 +14344,40 @@ function siteWorksLoad(force){
 }
 const siteImg = w => w.cover_path ? catImg(w.cover_path) : (w.cover_url || '');
 const siteLineOf = p => { const b = norm(p?.business_line); return b.includes('comunic') ? 'comunicacao' : b.includes('artist') ? 'artistas' : b.includes('audio') ? 'audiovisual' : 'outros'; };
-const siteMissing = w => [!w.summary && 'texto', !(w.cover_path || w.cover_url) && 'fotografia'].filter(Boolean);
+const siteMissing = w => [!w.summary && 'texto', !(w.cover_path || w.cover_url) && 'foto principal', w.line === 'comunicacao' && !(w.metrics || []).length && 'resultados'].filter(Boolean);
+const siteMetricTxt = m => `${String(m.value).replace('.', ',')}${m.suffix || ''} ${m.label || ''}`.trim();
+function siteParseMetrics(t){
+  return String(t || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const m = l.match(/^([\d][\d\s.,]*)\s*(%|k|K|mil|M|milhões|\+)?\s*(.*)$/); if(!m) return null;
+    let raw = m[1].replace(/\s/g, ''); raw = /,\d{1,2}$/.test(raw) ? raw.replace(/\./g, '').replace(',', '.') : raw.replace(/[.,](?=\d{3}(\D|$))/g, '');
+    const suf = m[2] === 'K' ? 'k' : m[2] === 'milhões' ? 'M' : (m[2] || '');
+    return { value: parseFloat(raw), suffix: suf, label: m[3].replace(/^[-·:–\s]+/, '') }; }).filter(x => x && isFinite(x.value));
+}
+// largura real de uma imagem (para garantir qualidade no site)
+const imgWidth = src => new Promise(r => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => r(i.naturalWidth); i.onerror = () => r(0); i.src = src; });
 function siteWorkCard(w, opt = {}){
-  const img = siteImg(w), miss = siteMissing(w), p = w.project_id ? project(w.project_id) : null;
-  const gal = (w.gallery || []).map(g => `<span style="position:relative;display:inline-block"><img src="${esc(catImg(g))}" alt="" loading="lazy" style="width:54px;height:40px;object-fit:cover;border-radius:6px;display:block">
-      <button class="icon-btn" data-act="site-cover" data-id="${w.id}" data-path="${esc(g)}" title="Usar como capa" style="position:absolute;left:-6px;top:-8px;padding:1px 4px;font-size:11px;background:var(--bg)">★</button>
+  const img = siteImg(w), miss = siteMissing(w), p = w.project_id ? project(w.project_id) : null, adm = isAdmin(), st = SITE_ST[w.status] || SITE_ST.pendente;
+  const lowq = w.cover_w && w.cover_w < SITE_GOOD_W;
+  const gal = (w.gallery || []).filter(g => g !== w.cover_path).map(g => `<span style="position:relative;display:inline-block"><img src="${esc(catImg(g))}" alt="" loading="lazy" style="width:54px;height:40px;object-fit:cover;border-radius:6px;display:block">
+      <button class="icon-btn" data-act="site-cover" data-id="${w.id}" data-path="${esc(g)}" title="Usar como foto principal" style="position:absolute;left:-6px;top:-8px;padding:1px 4px;font-size:11px;background:var(--bg)">★</button>
       <button class="icon-btn" data-act="site-unphoto" data-id="${w.id}" data-path="${esc(g)}" title="Tirar do site (o ficheiro fica guardado)" style="position:absolute;right:-6px;top:-8px;padding:1px 4px;font-size:11px;background:var(--bg)">✕</button></span>`).join('');
-  return `<div class="card" style="display:grid;grid-template-columns:${opt.compact ? '1fr' : '160px 1fr'};gap:14px;align-items:start">
-    ${opt.compact ? '' : `<div style="aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--line);display:grid;place-items:center">${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">` : '<span class="faint" style="font-size:12px">sem fotografia</span>'}</div>`}
+  return `<div class="card" style="display:grid;grid-template-columns:${opt.compact ? '1fr' : '170px 1fr'};gap:14px;align-items:start">
+    ${opt.compact ? '' : `<div style="position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--line);display:grid;place-items:center">${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">` : '<span class="faint" style="font-size:12px;text-align:center;padding:8px">sem foto principal</span>'}${img ? '<i class="chip" style="position:absolute;left:6px;top:6px;font-size:10.5px;padding:1px 7px">foto principal</i>' : ''}</div>`}
     <div style="min-width:0">
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(w.title)}</b>
-        <span class="chip ${w.published ? 'ok' : ''}">${w.published ? 'No site' : 'Rascunho'}</span>${w.featured ? '<span class="chip info">Destaque</span>' : ''}
-        ${miss.length ? `<span class="chip warn">falta ${miss.join(' e ')}</span>` : ''}</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(w.title)}</b><span class="chip ${st[1]}">${st[0]}</span>${w.featured ? '<span class="chip info">Destaque</span>' : ''}
+        ${miss.length ? `<span class="chip warn">falta ${miss.join(', ')}</span>` : ''}${lowq ? `<span class="chip warn" title="Para o site, a foto principal deve ter pelo menos ${SITE_GOOD_W} px de largura">foto com pouca qualidade (${w.cover_w} px)</span>` : ''}</div>
       <div class="faint" style="font-size:13px;margin-top:2px">${esc(label(SITE_LINES, w.line))}${w.client ? ` · ${esc(w.client)}` : ''}${w.event_date ? ` · ${esc(fmtShort(w.event_date))}` : ''}${p && !opt.compact ? ` · <a class="u" href="#/projeto/${p.id}">projeto</a>` : ''}</div>
       ${w.summary ? `<div style="font-size:14px;margin-top:6px">${esc(w.summary)}</div>` : ''}
-      ${gal ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${gal}</div>` : ''}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      ${(w.metrics || []).length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${w.metrics.map(m => `<span class="chip info">${esc(siteMetricTxt(m))}</span>`).join('')}</div>` : ''}
+      ${gal ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">${gal}</div>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
         <button class="btn sm" data-act="site-edit" data-id="${w.id}">${icon('edit')}Editar</button>
-        <button class="btn sm" data-act="site-photos" data-id="${w.id}">${icon('plus')}Fotografias</button>
-        <button class="btn sm ${w.published ? '' : 'primary'}" data-act="site-pub" data-id="${w.id}" data-v="${w.published ? '0' : '1'}">${w.published ? 'Tirar do site' : 'Publicar no site'}</button>
+        <button class="btn sm ${img ? '' : 'primary'}" data-act="site-cover-up" data-id="${w.id}">${icon('star')}${img ? 'Trocar foto principal' : 'Escolher foto principal'}</button>
+        <button class="btn sm" data-act="site-photos" data-id="${w.id}">${icon('plus')}Mais fotografias</button>
+        ${adm ? `<span class="sp" style="flex:1"></span>
+          ${w.status !== 'aprovado' ? `<button class="btn sm primary" data-act="site-ok" data-id="${w.id}" title="Aprovar a publicação no site">✓ Aprovar</button>` : ''}
+          ${w.status !== 'recusado' ? `<button class="btn sm ghost danger" data-act="site-no" data-id="${w.id}" title="Não publicar no site (fica guardado)">✕ Não publicar</button>` : ''}`
+          : `<span class="faint" style="font-size:12.5px">${w.status === 'pendente' ? 'À espera de aprovação de um administrador.' : ''}</span>`}
       </div></div></div>`;
 }
 function siteProjectCard(p){
@@ -14369,32 +14386,36 @@ function siteProjectCard(p){
   const done = ['concluido', 'fechado'].includes(p.status);
   return `<div class="card"><h3>${icon('star')}No site</h3>
     ${ws.length ? ws.map(w => siteWorkCard(w, { compact: true })).join('') :
-      `<div class="muted" style="font-size:14px;margin-bottom:10px">${done ? 'Correu bem? Mostrem este trabalho no portfólio do site: uma frase, duas ou três fotografias e fica online.' : 'Quando o projeto acabar, podem mostrá-lo no portfólio do site.'}</div>
-       <button class="btn sm ${done ? 'primary' : ''}" data-act="site-new" data-project="${p.id}">${icon('plus')}Preparar para o site</button>`}
+      `<div class="muted" style="font-size:14px;margin-bottom:10px">${done ? 'Correu bem? Proponham este trabalho para o portfólio do site: duas frases, uma foto principal com qualidade e, nas campanhas, os resultados. Só fica online depois de aprovado.' : 'Quando o projeto acabar, podem propô-lo para o portfólio do site.'}</div>
+       <button class="btn sm ${done ? 'primary' : ''}" data-act="site-new" data-project="${p.id}">${icon('plus')}Propor para o site</button>`}
     <div class="faint" style="font-size:12px;margin-top:8px"><a class="u" href="#/catalogo/site">Ver todo o portfólio do site</a></div></div>`;
 }
 function viewSiteWorks(){
+  if(!state.ui.siteSt) state.ui.siteSt = 'todos';
   if(!state.site_works){ siteWorksLoad(); return `<a class="crumb" href="#/catalogo">${icon('back')}Catálogo</a><div class="card">A carregar…</div>`; }
-  const ws = state.site_works.slice().sort((a, b) => (b.published - a.published) || (b.featured - a.featured) || String(b.event_date || '').localeCompare(String(a.event_date || '')) || a.position - b.position);
+  const f = state.ui.siteSt || 'todos', ord = { pendente: 0, aprovado: 1, recusado: 2 };
+  const ws = state.site_works.filter(w => f === 'todos' || w.status === f)
+    .sort((a, b) => (ord[a.status] - ord[b.status]) || (b.featured - a.featured) || String(b.event_date || '').localeCompare(String(a.event_date || '')) || a.position - b.position);
   const linked = new Set(state.site_works.map(w => w.project_id).filter(Boolean));
   const todo = state.projects.filter(p => !p.deleted_at && ['concluido', 'fechado'].includes(p.status) && p.event_date && p.event_date >= addDays(todayISO(), -45) && p.event_date <= todayISO() && !linked.has(p.id))
     .sort((a, b) => b.event_date.localeCompare(a.event_date));
-  const pub = ws.filter(w => w.published).length;
+  const n = s => state.site_works.filter(w => w.status === s).length;
   return `<a class="crumb" href="#/catalogo">${icon('back')}Catálogo</a>
-  <div class="top"><div><h1>Portfólio do site</h1><div class="sub">O que está aqui “No site” aparece sozinho no portfólio do site, em poucos segundos. ${pub} trabalho${pub === 1 ? '' : 's'} publicado${pub === 1 ? '' : 's'}.</div></div><span class="sp"></span>
+  <div class="top"><div><h1>Portfólio do site</h1><div class="sub">Só aparece no site o que um administrador aprovar (✓), com foto principal. ${n('aprovado')} no site · ${n('pendente')} por aprovar.</div></div><span class="sp"></span>
     <a class="btn" href="${SITE_URL}#portfolio" target="_blank" rel="noopener">Ver o site</a>
     <button class="btn primary" data-act="site-new">${icon('plus')}Novo trabalho</button></div>
-  ${todo.length ? `<div class="card"><h3>Trabalhos recentes por mostrar <span class="faint" style="font-weight:500">últimos 45 dias</span></h3>
+  <div class="bar">${seg('siteSt', [['todos', 'Todos'], ['pendente', `Por aprovar (${n('pendente')})`], ['aprovado', `No site (${n('aprovado')})`], ['recusado', 'Não publicados']])}</div>
+  ${todo.length ? `<div class="card"><h3>Trabalhos recentes por propor <span class="faint" style="font-weight:500">últimos 45 dias</span></h3>
     <div class="rows">${todo.map(p => `<div class="row"><div class="t"><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a><div class="s">${esc(p.client_name || '')} · ${esc(fmtShort(p.event_date))}</div></div>
-      <button class="btn sm" data-act="site-new" data-project="${p.id}">${icon('plus')}Preparar para o site</button></div>`).join('')}</div></div>` : ''}
-  ${ws.map(w => siteWorkCard(w)).join('') || '<div class="empty">Ainda não há trabalhos.</div>'}`;
+      <button class="btn sm" data-act="site-new" data-project="${p.id}">${icon('plus')}Propor para o site</button></div>`).join('')}</div></div>` : ''}
+  ${ws.map(w => siteWorkCard(w)).join('') || '<div class="empty">Nada nesta lista.</div>'}`;
 }
 function siteForm(w, pid){
   const p = pid ? project(pid) : (w?.project_id ? project(w.project_id) : null);
-  const v = w ? { ...w, tags: (w.tags || []).join(', '), done: (w.done || []).join('\n') } :
-    { title: p?.name || '', client: p?.client_name || '', event_date: p?.event_date || null, place: p?.location || '', line: siteLineOf(p), published: false };
-  openForm({ title: w ? 'Trabalho no site' : 'Preparar para o site', wide: true,
-    intro: 'Escrevam para um cliente que não vos conhece: o que era o evento e o que a Are&amp;Be fez. Sem preços. As fotografias juntam-se a seguir, no botão “Fotografias”.',
+  const v = w ? { ...w, tags: (w.tags || []).join(', '), done: (w.done || []).join('\n'), metrics: (w.metrics || []).map(siteMetricTxt).join('\n') } :
+    { title: p?.name || '', client: p?.client_name || '', event_date: p?.event_date || null, place: p?.location || '', line: siteLineOf(p) };
+  openForm({ title: w ? 'Trabalho no site' : 'Propor para o site', wide: true,
+    intro: 'Escrevam para um cliente que não vos conhece: o que era o evento e o que a Are&amp;Be fez. Sem preços. A foto principal escolhe-se a seguir. Só fica online depois de aprovado por um administrador.',
     values: v,
     fields: [
       { name: 'title', label: 'Título', required: true, placeholder: 'Ex.: Doclisboa 2026' },
@@ -14402,55 +14423,78 @@ function siteForm(w, pid){
       { name: 'line', label: 'Área', type: 'select', half: true, options: SITE_LINES },
       { name: 'event_date', label: 'Data', type: 'date', half: true },
       { name: 'place', label: 'Local', half: true },
-      { name: 'summary', label: 'Em duas frases', type: 'textarea', fmt: false, hint: 'Aparece no cartão e no início da janela do trabalho.' },
+      { name: 'summary', label: 'Em duas frases', type: 'textarea', fmt: false, required: true, hint: 'Aparece no cartão e no início da janela do trabalho.' },
       { name: 'done', label: 'O que fizemos (uma linha por ponto)', type: 'textarea', fmt: false },
+      { name: 'metrics', label: 'Resultados (um por linha)', type: 'textarea', fmt: false, placeholder: '250 mil visualizações\n12,4% de interação\n3 reels e 10 stories', hint: 'Nas campanhas, os números que chamam a atenção de futuras marcas. No site, os números sobem a contar.' },
       { name: 'tags', label: 'Etiquetas', placeholder: 'Som, Luz, Transmissão em direto', hint: 'Separadas por vírgulas.' },
-      { name: 'video_url', label: 'Vídeo (YouTube ou Instagram)', half: true },
+      { name: 'video_url', label: 'Vídeo (YouTube)', half: true, hint: 'Começa a tocar sozinho (sem som) quando se abre o trabalho.' },
       { name: 'link_url', label: 'Link para saber mais', half: true },
       { name: 'quote', label: 'Testemunho do cliente', type: 'textarea', fmt: false },
       { name: 'quote_author', label: 'Quem disse', half: true },
-      { name: 'featured', label: 'Destaque (aparece primeiro)', type: 'checkbox', half: true },
-      { name: 'published', label: 'Publicar já no site', type: 'checkbox', half: true }
+      { name: 'featured', label: 'Destaque (aparece primeiro e no topo do site)', type: 'checkbox', half: true }
     ],
     onSubmit: async x => {
       const row = { title: x.title, client: x.client, event_date: x.event_date, place: x.place, line: x.line || 'audiovisual',
         summary: x.summary, done: String(x.done || '').split('\n').map(s => s.replace(/^[-•·\s]+/, '').trim()).filter(Boolean),
-        tags: String(x.tags || '').split(',').map(s => s.trim()).filter(Boolean), video_url: x.video_url, link_url: x.link_url,
-        quote: x.quote, quote_author: x.quote_author, featured: !!x.featured, published: !!x.published };
+        metrics: siteParseMetrics(x.metrics), tags: String(x.tags || '').split(',').map(s => s.trim()).filter(Boolean),
+        video_url: x.video_url, link_url: x.link_url, quote: x.quote, quote_author: x.quote_author, featured: !!x.featured };
+      if(w && !isAdmin() && w.status === 'aprovado') row.status = 'pendente'; // alterações de quem não é administrador voltam a aprovação
       if(!w && p) row.project_id = p.id;
       const { data, error } = w ? await sb.from('site_works').update(row).eq('id', w.id).select().single() : await sb.from('site_works').insert(row).select().single();
       if(error) throw error;
       const i = state.site_works.findIndex(r => r.id === data.id); if(i >= 0) state.site_works[i] = data; else state.site_works.push(data);
       DATA_REV++; render();
-      if(!w) toast(siteMissing(data).includes('fotografia') ? 'Guardado. Juntem agora as fotografias.' : 'Guardado.');
+      if(!w){ toast('Guardado. Agora escolham a foto principal.'); setTimeout(() => siteCoverUp(data.id), 400); }
     }, okMsg: w ? 'Guardado.' : '' });
 }
 async function siteUpdate(id, vals){
   const { data, error } = await sb.from('site_works').update(vals).eq('id', id).select().single(); if(error) throw error;
   const i = state.site_works.findIndex(r => r.id === id); if(i >= 0) state.site_works[i] = data; DATA_REV++; render(); return data;
 }
+const pickFiles = (multiple, cb) => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/jpeg,image/png,image/webp'; inp.multiple = multiple; inp.onchange = () => cb([...inp.files]); inp.click(); };
+async function siteUploadOne(id, f){ const s = await shrinkImage(f, 2400); const path = `site/${id}/${crypto.randomUUID()}.jpg`;
+  const { error } = await sb.storage.from('catalog').upload(path, s, { contentType: s.type || 'image/jpeg', upsert: false }); if(error) throw error; return path; }
+function siteCoverUp(id){
+  const w = state.site_works.find(r => r.id === id); if(!w) return;
+  pickFiles(false, files => act(async () => {
+    const f = files[0]; if(!f) return;
+    let width = 0; try{ const b = await createImageBitmap(f); width = b.width; }catch(e){}
+    if(width && width < SITE_MIN_W) throw new Error(`Esta fotografia é pequena demais para o site (${width} px de largura). Escolham uma com pelo menos ${SITE_GOOD_W} px.`);
+    toast('A enviar a foto principal…');
+    const path = await siteUploadOne(id, f);
+    await siteUpdate(id, { cover_path: path, cover_url: null, cover_w: Math.min(width || 0, 2400) || null, gallery: [path, ...(w.gallery || []).filter(g => g !== path)] });
+    if(width && width < SITE_GOOD_W) toast(`Foto principal guardada, mas com pouca qualidade (${width} px). Se tiverem uma maior, troquem-na.`, 'error');
+  }, 'Foto principal escolhida.'));
+}
 function sitePhotos(id){
   const w = state.site_works.find(r => r.id === id); if(!w) return;
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/jpeg,image/png,image/webp'; inp.multiple = true;
-  inp.onchange = () => act(async () => {
-    const files = [...inp.files].slice(0, 12); if(!files.length) return;
+  pickFiles(true, files => act(async () => {
+    files = files.slice(0, 12); if(!files.length) return;
     toast(`A enviar ${files.length} fotografia${files.length === 1 ? '' : 's'}…`);
-    const paths = [];
-    for(const f of files){ const s = await shrinkImage(f, 2200); const path = `site/${id}/${crypto.randomUUID()}.jpg`;
-      const { error } = await sb.storage.from('catalog').upload(path, s, { contentType: s.type || 'image/jpeg', upsert: false }); if(error) throw error; paths.push(path); }
-    const gallery = [...(w.gallery || []), ...paths];
-    await siteUpdate(id, { gallery, cover_path: w.cover_path || paths[0] });
-  }, 'Fotografias juntas. A primeira ficou como capa (podem mudar na ★).');
-  inp.click();
+    const paths = []; for(const f of files) paths.push(await siteUploadOne(id, f));
+    await siteUpdate(id, { gallery: [...(w.gallery || []), ...paths] });
+  }, 'Fotografias juntas. Passam no site em galeria; a ★ torna uma delas a foto principal.'));
+}
+async function siteApprove(id){
+  const w = state.site_works.find(r => r.id === id); if(!w) return;
+  const miss = siteMissing(w).filter(m => m !== 'resultados');
+  if(miss.length){ toast(`Antes de aprovar falta: ${miss.join(' e ')}.`, 'error'); return; }
+  let cw = w.cover_w; if(!cw){ cw = await imgWidth(siteImg(w)); }
+  if(cw && cw < SITE_MIN_W){ toast(`A foto principal tem pouca qualidade (${cw} px). Troquem-na antes de aprovar.`, 'error'); return; }
+  act(() => siteUpdate(id, { status: 'aprovado', published: true, reviewed_by: me.id, reviewed_at: new Date().toISOString(), cover_w: cw || null }), 'Aprovado. Já está no site.');
 }
 Object.assign(ACTIONS, {
   'site-new': d => siteWorksLoad().then(() => siteForm(null, d.project || null)),
   'site-edit': d => siteForm(state.site_works.find(r => r.id === d.id)),
-  'site-pub': d => act(() => siteUpdate(d.id, { published: d.v === '1' }), d.v === '1' ? 'Publicado. Já aparece no site.' : 'Saiu do site (fica como rascunho).'),
+  'site-ok': d => { if(isAdmin()) siteApprove(d.id); },
+  'site-no': d => { if(isAdmin()) act(() => siteUpdate(d.id, { status: 'recusado', published: false, reviewed_by: me.id, reviewed_at: new Date().toISOString() }), 'Não fica no site (o trabalho continua guardado).'); },
+  'site-cover-up': d => siteCoverUp(d.id),
   'site-photos': d => sitePhotos(d.id),
-  'site-cover': d => act(() => siteUpdate(d.id, { cover_path: d.path, cover_url: null }), 'Capa alterada.'),
+  'site-cover': d => act(async () => { const w = state.site_works.find(r => r.id === d.id); const cw = await imgWidth(catImg(d.path));
+    if(cw && cw < SITE_MIN_W) throw new Error(`Essa fotografia é pequena demais para foto principal (${cw} px).`);
+    await siteUpdate(d.id, { cover_path: d.path, cover_url: null, cover_w: cw || null }); }, 'Foto principal alterada.'),
   'site-unphoto': d => { const w = state.site_works.find(r => r.id === d.id); if(!w) return;
-    act(() => siteUpdate(d.id, { gallery: (w.gallery || []).filter(g => g !== d.path), cover_path: w.cover_path === d.path ? ((w.gallery || []).find(g => g !== d.path) || null) : w.cover_path }), 'Fotografia retirada do site.'); }
+    act(() => siteUpdate(d.id, { gallery: (w.gallery || []).filter(g => g !== d.path) }), 'Fotografia retirada do site.'); }
 });
 </script>
 </body>

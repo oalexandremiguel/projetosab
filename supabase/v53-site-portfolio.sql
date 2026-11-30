@@ -44,3 +44,11 @@ as $f$
 $f$;
 revoke execute on function public.site_works_public() from public;
 grant execute on function public.site_works_public() to anon, authenticated;
+
+-- v54: aprovação obrigatória, resultados (métricas) e largura da foto principal
+alter table public.site_works add column if not exists status text not null default 'pendente' check (status in ('pendente','aprovado','recusado'));
+alter table public.site_works add column if not exists reviewed_by uuid;
+alter table public.site_works add column if not exists reviewed_at timestamptz;
+alter table public.site_works add column if not exists metrics jsonb not null default '[]'::jsonb;
+alter table public.site_works add column if not exists cover_w int;
+-- site_works_public: só status = 'aprovado' e com foto principal (ver migração v54_site_works_aprovacao)

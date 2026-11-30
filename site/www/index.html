@@ -207,7 +207,7 @@ dialog.md[open]{animation:pop .45s var(--ease)}
 .qt p:before{content:"“";color:var(--y)}.qt p:after{content:"”";color:var(--y)}
 .qt cite{font-style:normal;color:var(--mu);font-size:15px}
 .rate{text-align:center;background:var(--y);color:var(--k);border-radius:24px;padding:28px 34px}
-.rate b{display:block;font:800 52px/1 'Unbounded'}
+.rate b{display:block;font:800 52px/1 'Unbounded';white-space:nowrap}
 .rate span{font-size:14px;line-height:1.35;display:block;max-width:180px;margin-top:8px}
 @media(max-width:760px){.qt{grid-template-columns:1fr}.qt .q{min-height:230px}}
 /* quem somos */
@@ -239,6 +239,58 @@ dialog.md[open]{animation:pop .45s var(--ease)}
 footer{padding:40px 0 54px;color:var(--mu);font-size:14px}
 footer .in{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
 footer img{height:38px}footer .sp{flex:1}footer a{text-decoration:none}footer a:hover{color:var(--y)}
+.brand{color:var(--y)}
+.soon{color:var(--mu);padding:30px 0}
+.wk .mt{position:absolute;left:14px;bottom:14px;background:var(--y);color:var(--k);font:700 12px/1.2 'Unbounded';padding:8px 11px;border-radius:12px;max-width:62%;text-align:right}
+.md .msl{position:absolute;inset:0;opacity:0;transition:opacity 1s ease}
+.md .msl.on{opacity:1}
+.md .msl img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.1);transition:transform 4.5s linear}
+.md .msl.on img{transform:scale(1)}
+.md .mbar{position:absolute;left:20px;right:20px;top:18px;display:flex;gap:6px;z-index:3}
+.md .mbar i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.3);overflow:hidden;position:relative}
+.md .mbar i.on:after{content:"";position:absolute;inset:0;background:var(--y);animation:dot 3.8s linear forwards}
+.md .mvid{position:absolute;inset:0;z-index:2}
+.md .mvid iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.md .mvid.vert{inset:16px 16px 16px auto;aspect-ratio:9/16;border-radius:16px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6);border:2px solid var(--y)}
+.md .strip{overflow:hidden;padding:12px 0 0}
+.md .st-tr{display:flex;gap:10px;width:max-content;animation:mq 30s linear infinite}
+.md .st-tr img{height:110px;width:165px;object-fit:cover;border-radius:12px;flex:none}
+.mets{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:0 0 22px}
+.met{background:rgba(252,203,0,.08);border:1px solid rgba(252,203,0,.28);border-radius:16px;padding:16px 18px}
+.met b{font:800 clamp(26px,3vw,36px)/1 'Unbounded';color:var(--y);display:block;margin-bottom:6px;white-space:nowrap}
+.met span{font-size:13.5px;line-height:1.35;color:#d6d4cd;display:block}
+@media(max-width:760px){
+ dialog.md{max-width:100vw;width:100vw;max-height:94svh;margin:auto 0 0;border-radius:24px 24px 0 0}
+ dialog.md[open]{animation:sheet .45s var(--ease)}
+ .md .sc{max-height:94svh}
+ .md .med{aspect-ratio:4/3}
+ .md .med.has-vid{aspect-ratio:16/10}
+ .md .mvid.vert{inset:12px 12px 12px auto}
+ .md .st-tr img{height:80px;width:120px}
+ .md .x{top:12px;right:12px}
+}
+@media(max-width:760px){
+ .sec{padding:84px 0}.mf{padding:84px 0 20px}
+ .hero{padding:96px 0 56px}
+ .hero .lede{margin-bottom:28px}
+ .hero .acts .btn{flex:1 1 auto}
+ .now .it{flex-wrap:wrap;gap:2px 8px}
+ .chip{padding:10px 13px;font-size:12px;border-radius:14px}.chip b{font-size:17px}
+ .chip.a{left:10px;top:-14px}.chip.b{right:10px;top:-14px;bottom:auto}
+ .stage .cap b{font-size:17px}
+ .svc{min-height:380px}.svc .tx{padding:24px 22px}
+ .flt{flex-wrap:nowrap;overflow-x:auto;margin:0 -24px;padding:0 24px 4px;scrollbar-width:none}.flt::-webkit-scrollbar{display:none}
+ .flt button{flex:none}
+ .arw{display:none}
+ .pf-top{margin-bottom:22px}
+ .qt{padding:40px 0;gap:26px}.rate{display:flex;align-items:center;gap:16px;text-align:left;padding:20px 22px}.rate b{font-size:40px}.rate span{margin:0}
+ .vals{margin-top:56px}
+ .ct h2{font-size:clamp(34px,9vw,48px)}
+ .ct .acts .btn{width:100%}
+ footer .in{gap:10px 20px}
+ .wa{width:50px;height:50px;right:14px;bottom:14px}
+}
+@keyframes sheet{from{transform:translateY(100%)}}
 .rv{opacity:0;transform:translateY(26px);transition:opacity .9s,transform .9s var(--ease)}
 .rv.on{opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.hero h1 .ln>span{transform:none}}
@@ -294,7 +346,7 @@ footer img{height:38px}footer .sp{flex:1}footer a{text-decoration:none}footer a:
       <div><b data-n="2019">2019</b><span>o ano em que começámos, em Pinhal Novo</span></div>
       <div><b data-n="200" data-p="+">+200</b><span>clientes, de autarquias a marcas nacionais</span></div>
       <div><b data-n="50" data-p="+">+50</b><span>marcas com quem já trabalhámos</span></div>
-      <div><b>10/10</b><span>clientes inquiridos recomendam a Are&amp;Be</span></div>
+      <div><b>10/10</b><span>clientes inquiridos recomendam a <span class="brand">Are&amp;Be</span></span></div>
     </div>
   </div>
 </section>
@@ -362,9 +414,9 @@ footer img{height:38px}footer .sp{flex:1}footer a{text-decoration:none}footer a:
       <div class="story rv">
         <span class="kick">Quem somos</span>
         <h2 style="font-size:clamp(32px,4.8vw,58px);font-weight:800;margin:20px 0 28px">De Pinhal Novo para o <span class="y">país inteiro.</span></h2>
-        <p class="lead">A Are&amp;Be nasceu em 2019, em Pinhal Novo, pelas mãos da Mariana Morado e do Alexandre Miguel.</p>
+        <p class="lead">A <span class="brand">Are&amp;Be</span> nasceu em 2019, em Pinhal Novo, pelas mãos da Mariana Morado e do Alexandre Miguel.</p>
         <p>Juntámos a exigência técnica de quem está atrás da mesa de som ao cuidado de quem pensa em cada mensagem. Hoje fazemos eventos, transmissões, campanhas e espetáculos de norte a sul, e tratamos cada projeto como se fosse nosso.</p>
-        <p style="color:var(--w)">O nosso ritmo é <b class="y">Are&amp;Be</b>. E o vosso, qual é?</p>
+        <p style="color:var(--w)">O nosso ritmo é <b class="brand">Are&amp;Be</b>. E o vosso, qual é?</p>
       </div>
       <div class="team rv">
         <div class="pp"><div class="av"><img src="../img/equipa/mariana-morado.jpg" alt="Mariana Morado"></div><b>Mariana Morado</b><span>Partner &amp; Head of Communication</span></div>
@@ -399,7 +451,7 @@ footer img{height:38px}footer .sp{flex:1}footer a{text-decoration:none}footer a:
 </section>
 </main>
 
-<footer><div class="in"><img src="../img/areandbe-logo.png" alt="Are&amp;Be"><span>Are&amp;Be, LDA · Pinhal Novo · De pessoas para pessoas, desde 2019.</span><span class="sp"></span><a href="../privacidade.html">Política de privacidade</a><span>© <span id="yr">2026</span></span></div></footer>
+<footer><div class="in"><img src="../img/areandbe-logo.png" alt="Are&amp;Be"><span><span class="brand">Are&amp;Be</span>, LDA · Pinhal Novo · De pessoas para pessoas, desde 2019.</span><span class="sp"></span><a href="../privacidade.html">Política de privacidade</a><span>© <span id="yr">2026</span></span></div></footer>
 
 <dialog class="md" id="md" aria-label="Trabalho"><button class="x" type="button" data-close aria-label="Fechar">✕</button><div class="sc" id="mdc"></div></dialog>
 
@@ -448,68 +500,72 @@ footer img{height:38px}footer .sp{flex:1}footer a{text-decoration:none}footer a:
   // testemunhos a rodar
   const qs = $$('#qs > div'); let qi = 0; setInterval(() => { qs[qi].classList.remove('on'); qi = (qi + 1) % qs.length; qs[qi].classList.add('on'); }, 6500);
 
-  // ---------- portfólio (vem da plataforma: Catálogo › Portfólio do site) ----------
-  const FALLBACK = [
-    { title: 'Doclisboa 2026', client: 'Apordoc · Doclisboa', line: 'audiovisual', summary: 'Apoio técnico no Cinema São Jorge e na Culturgest, com transmissão em direto de alguns painéis.', cover_url: '../img/portfolio/doclisboa-2026.jpg', featured: true, done: [], tags: [] },
-    { title: 'Conversa na ROCA Lisboa Gallery', client: 'ROCA', line: 'audiovisual', summary: 'Som e videoconferência para uma conversa com público.', cover_url: '../img/portfolio/roca-lisboa-gallery.jpg', featured: true, done: [], tags: [] },
-    { title: 'Vistoria Corporate', client: 'Elis · Grupel', line: 'artistas', summary: 'Stand-up do Rúben Branco escrito para cada empresa.', cover: '5c1a7e0b-2f43-4d0e-9b61-7a3f0c2d9e11/foto/7a80986d-320b-462f-b5e0-c97d337dd01f.jpg', featured: true, done: [], tags: [] }
-  ];
+  // ---------- portfólio (vem da plataforma: só os trabalhos aprovados em Catálogo › Portfólio do site) ----------
+  const brand = h => String(h).replace(/Are&amp;Be/g, '<span class="brand">Are&amp;Be</span>');
+  const nf = (v, d) => v.toLocaleString('pt-PT', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const decs = v => (String(v).split('.')[1] || '').length;
+  const metTxt = m => `${nf(+m.value, decs(m.value))}${m.suffix === 'mil' || m.suffix === 'M' ? ' ' + (m.suffix === 'M' ? 'M' : 'mil') : (m.suffix || '')}`;
+  function countUp(root){
+    $$('[data-cv]', root).forEach(el => { const v = +el.dataset.cv, d = decs(el.dataset.cv), suf = el.dataset.cs || '', t0 = performance.now(), dur = 1600;
+      const f = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 4); el.textContent = nf(v * e, d) + suf; if(k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  }
+  const metHTML = m => { const suf = m.suffix === 'mil' ? ' mil' : m.suffix === 'M' ? ' M' : (m.suffix || ''); return `<div class="met"><b data-cv="${esc(m.value)}" data-cs="${esc(suf)}">0${esc(suf)}</b><span>${esc(m.label || '')}</span></div>`; };
   let WORKS = [], view = [], line = '';
-  const typo = w => `<div class="typo"><i>${esc(LINES[w.line] || '')}</i><b>${esc(w.client || w.title)}</b><i>${esc(w.place || '')}</i></div>`;
-  const card = (w, i) => { const c = cover(w, 700);
-    return `<button type="button" class="wk" data-i="${i}" aria-label="Ver ${esc(w.title)}"><div class="im">${c ? `<img loading="lazy" src="${esc(c)}" alt="">` : typo(w)}<span class="ln">${esc(LINES[w.line] || '')}</span>${w.video ? '<span class="pl">▶</span>' : ''}</div>
-      <div class="tx"><small>${esc(w.client || '')}${w.date ? ` · ${esc(fmtDate(w.date))}` : ''}</small><b>${esc(w.title)}</b><span>${esc(w.summary || '')}</span></div></button>`; };
+  const card = (w, i) => { const c = cover(w, 760), m = (w.metrics || [])[0];
+    return `<button type="button" class="wk" data-i="${i}" aria-label="Ver ${esc(w.title)}"><div class="im"><img loading="lazy" src="${esc(c)}" alt=""><span class="ln">${esc(LINES[w.line] || '')}</span>${m ? `<span class="mt">${esc(metTxt(m))} ${esc(m.label || '')}</span>` : ''}${w.video ? '<span class="pl">▶</span>' : ''}</div>
+      <div class="tx"><small>${esc(w.client || '')}${w.date ? ` · ${esc(fmtDate(w.date))}` : ''}</small><b>${esc(w.title)}</b><span>${brand(esc(w.summary || ''))}</span></div></button>`; };
   function drawWorks(){
     view = WORKS.filter(w => !line || w.line === line);
-    $('#trk').innerHTML = view.map(card).join('') || '<p style="color:var(--mu)">Em breve.</p>';
+    $('#trk').innerHTML = view.map(card).join('') || '<p class="soon">Em breve, os nossos trabalhos mais recentes.</p>';
     $('#trk').scrollTo({ left: 0 });
   }
   $('#flt').onclick = e => { const b = e.target.closest('button'); if(!b) return; line = b.dataset.l; $$('#flt button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawWorks(); };
   $$('.arw button').forEach(b => b.onclick = () => { const t = $('#trk'); t.scrollBy({ left: +b.dataset.dir * t.clientWidth * .9, behavior: 'smooth' }); });
-  // arrastar com o rato
   (() => { const t = $('#trk'); let d = null, moved = false;
     t.addEventListener('pointerdown', e => { if(e.pointerType !== 'mouse') return; d = { x: e.clientX, l: t.scrollLeft }; moved = false; });
     addEventListener('pointermove', e => { if(!d) return; const dx = e.clientX - d.x; if(Math.abs(dx) > 5){ moved = true; t.classList.add('drag'); } t.scrollLeft = d.l - dx; });
     addEventListener('pointerup', () => { d = null; t.classList.remove('drag'); });
     t.addEventListener('click', e => { if(moved){ e.stopPropagation(); e.preventDefault(); moved = false; return; } const b = e.target.closest('.wk'); if(b) openWork(view[+b.dataset.i]); }, true); })();
 
-  // janela de cada trabalho
-  const md = $('#md'), mdc = $('#mdc');
+  // janela de cada trabalho: vídeo a tocar logo (sem som), fotografias a rolar sozinhas e números a contar
+  const md = $('#md'), mdc = $('#mdc'); let timer = null;
   function openWork(w){
-    if(!w) return;
-    const pics = [cover(w, 1400), ...(w.gallery || []).filter(g => g !== w.cover).map(g => img(g, 1400))].filter(Boolean);
-    const yt = ytId(w.video), ig = /instagram\.com/.test(w.video || '');
-    let k = 0;
-    const media = () => yt && k === -1 ? `<iframe src="https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="Vídeo"></iframe>`
-      : pics.length ? `<img src="${esc(pics[Math.max(0, k)])}" alt="">${pics.length > 1 ? '<button class="nv l" data-nv="-1" aria-label="Anterior">←</button><button class="nv r" data-nv="1" aria-label="Seguinte">→</button>' : ''}${yt ? '<button class="play" data-play aria-label="Ver o vídeo">▶</button>' : ''}`
-      : typo(w) + (yt ? '<button class="play" data-play aria-label="Ver o vídeo">▶</button>' : '');
+    if(!w) return; clearInterval(timer);
+    const pics = [cover(w, 1600), ...(w.gallery || []).filter(g => g !== w.cover).map(g => img(g, 1600))].filter(Boolean);
+    const yt = ytId(w.video), ig = /instagram\.com/.test(w.video || ''), vert = /shorts\//.test(w.video || '');
     const meta = [['Cliente', w.client], ['Quando', fmtDate(w.date)], ['Onde', w.place]].filter(x => x[1]);
-    mdc.innerHTML = `<div class="med" id="med">${media()}</div>
-      ${pics.length > 1 ? `<div class="thumbs">${pics.map((p, i) => `<img src="${esc(p.replace(/width=\d+/, 'width=200'))}" data-k="${i}" class="${i === 0 ? 'on' : ''}" alt="">`).join('')}</div>` : ''}
+    const slides = pics.map((p, i) => `<div class="msl ${i === 0 ? 'on' : ''}"><img src="${esc(p)}" alt=""></div>`).join('');
+    const video = yt ? `<div class="mvid ${vert ? 'vert' : ''}"><iframe src="https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&mute=1&loop=1&playlist=${yt}&playsinline=1&rel=0&modestbranding=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="Vídeo"></iframe></div>` : '';
+    mdc.innerHTML = `<div class="med ${yt ? 'has-vid' : ''}">${yt && !vert ? video : `${slides}${yt ? video : ''}`}
+        ${!yt || vert ? (pics.length > 1 ? `<div class="mbar">${pics.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div><button class="nv l" data-nv="-1" aria-label="Anterior">←</button><button class="nv r" data-nv="1" aria-label="Seguinte">→</button>` : '') : ''}</div>
+      ${yt && !vert && pics.length ? `<div class="strip"><div class="st-tr">${pics.concat(pics, pics).map(p => `<img src="${esc(p.replace(/width=\d+/, 'width=420'))}" alt="">`).join('')}</div></div>` : ''}
       <div class="bd"><div><span class="kick">${esc(LINES[w.line] || '')}</span><h3>${esc(w.title)}</h3>
-        ${w.summary ? `<p class="lead">${esc(w.summary)}</p>` : ''}
-        ${(w.done || []).length ? `<ul>${w.done.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
-        ${w.quote ? `<blockquote>“${esc(w.quote)}”${w.quote_author ? `<cite>${esc(w.quote_author)}</cite>` : ''}</blockquote>` : ''}
+        ${w.summary ? `<p class="lead">${brand(esc(w.summary))}</p>` : ''}
+        ${(w.metrics || []).length ? `<div class="mets">${w.metrics.map(metHTML).join('')}</div>` : ''}
+        ${(w.done || []).length ? `<ul>${w.done.map(d => `<li>${brand(esc(d))}</li>`).join('')}</ul>` : ''}
+        ${w.quote ? `<blockquote>“${brand(esc(w.quote))}”${w.quote_author ? `<cite>${esc(w.quote_author)}</cite>` : ''}</blockquote>` : ''}
         <div class="cta"><a class="btn p" href="#contacto" data-close>Quero algo assim</a>${ig ? `<a class="btn g" href="${esc(w.video)}" target="_blank" rel="noopener">Ver no Instagram</a>` : ''}${w.link ? `<a class="btn g" href="${esc(w.link)}" target="_blank" rel="noopener">Saber mais</a>` : ''}</div></div>
         <dl>${meta.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}${(w.tags || []).length ? `<div><dt>O que envolveu</dt><dd class="tg">${w.tags.map(t => `<span>${esc(t)}</span>`).join('')}</dd></div>` : ''}</dl></div>`;
-    const redraw = () => { $('#med').innerHTML = media(); $$('.thumbs img', mdc).forEach(t => t.classList.toggle('on', +t.dataset.k === k)); };
-    mdc.onclick = e => { const n = e.target.closest('[data-nv]'), t = e.target.closest('[data-k]'), p = e.target.closest('[data-play]');
-      if(n){ k = (Math.max(0, k) + +n.dataset.nv + pics.length) % pics.length; redraw(); } else if(t){ k = +t.dataset.k; redraw(); } else if(p){ k = -1; redraw(); } };
-    md.showModal(); mdc.parentElement.scrollTop = 0; mdc.scrollTop = 0;
+    let k = 0; const sl = $$('.msl', mdc), bars = $$('.mbar i', mdc);
+    const go = n => { if(sl.length < 2) return; sl[k].classList.remove('on'); bars[k]?.classList.remove('on'); k = (n + sl.length) % sl.length; sl[k].classList.add('on'); if(bars[k]){ void bars[k].offsetWidth; bars[k].classList.add('on'); } };
+    if(sl.length > 1) timer = setInterval(() => go(k + 1), 3800);
+    mdc.onclick = e => { const n = e.target.closest('[data-nv]'); if(n){ clearInterval(timer); go(k + +n.dataset.nv); timer = setInterval(() => go(k + 1), 3800); } };
+    md.showModal(); md.querySelector('.sc').scrollTop = 0;
+    setTimeout(() => countUp(mdc), 350);
   }
-  md.addEventListener('click', e => { if(e.target === md || e.target.closest('[data-close]')){ md.close(); } });
-  md.addEventListener('close', () => { mdc.innerHTML = ''; });
+  md.addEventListener('click', e => { if(e.target === md || e.target.closest('[data-close]')) md.close(); });
+  md.addEventListener('close', () => { clearInterval(timer); mdc.innerHTML = ''; });
 
-  // palco do topo: os trabalhos em destaque a passar
+  // palco do topo: trabalhos em destaque a passar (antes de haver aprovados, mostra imagens de bastidores)
+  const STAGE_FB = ['../img/portfolio/doclisboa-2026.jpg', '../img/portfolio/roca-lisboa-gallery.jpg', '../img/portfolio/assembleia-sao-sebastiao.jpg'];
   function stage(list){
-    const s = list.filter(w => cover(w)).slice(0, 5); if(!s.length) return;
-    $('#slides').innerHTML = s.map((w, i) => `<div class="sl ${i === 0 ? 'on' : ''}" data-i="${i}"><img src="${esc(cover(w, 1000))}" alt=""><div class="cap"><small>${esc(LINES[w.line] || '')}</small><b>${esc(w.title)}</b><span>${esc(w.client || '')}</span></div></div>`).join('')
-      + `<div class="dots">${s.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>`;
+    const s = list.slice(0, 5), fb = !s.length, items = fb ? STAGE_FB.map(u => ({ cover_url: u })) : s;
+    $('#slides').innerHTML = items.map((w, i) => `<div class="sl ${i === 0 ? 'on' : ''}"><img src="${esc(cover(w, 1000))}" alt="">${fb ? '' : `<div class="cap"><small>${esc(LINES[w.line] || '')}</small><b>${esc(w.title)}</b><span>${esc(w.client || '')}</span></div>`}</div>`).join('')
+      + `<div class="dots">${items.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>`;
     let i = 0; const sl = $$('#slides .sl'), dots = $$('#slides .dots i');
-    if(s.length > 1) setInterval(() => { sl[i].classList.remove('on'); dots[i].classList.remove('on'); i = (i + 1) % s.length; sl[i].classList.add('on'); void dots[i].offsetWidth; dots[i].classList.add('on'); }, 5000);
-    $('#slides').onclick = () => openWork(s[i]); $('#slides').style.cursor = 'pointer';
+    if(items.length > 1) setInterval(() => { sl[i].classList.remove('on'); dots[i].classList.remove('on'); i = (i + 1) % items.length; sl[i].classList.add('on'); void dots[i].offsetWidth; dots[i].classList.add('on'); }, 5000);
+    if(!fb){ $('#slides').onclick = () => openWork(s[i]); $('#slides').style.cursor = 'pointer'; }
   }
-  // "acabámos de fazer": os trabalhos mais recentes, com a data
   function recent(list){
     const r = list.filter(w => w.date && w.date <= new Date().toISOString().slice(0, 10)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2); if(!r.length) return;
     const n = $('#now'); n.hidden = false;
@@ -517,7 +573,7 @@ footer img{height:38px}footer .sp{flex:1}footer a{text-decoration:none}footer a:
     n.onclick = e => { const a = e.target.closest('[data-w]'); if(!a) return; e.preventDefault(); openWork(list.find(w => w.id === a.dataset.w)); };
   }
   rpc('site_works_public').then(list => {
-    WORKS = Array.isArray(list) && list.length ? list : FALLBACK;
+    WORKS = (Array.isArray(list) ? list : []).filter(w => cover(w));
     if(WORKS.some(w => w.line === 'outros')) $('#flt [data-l=outros]').hidden = false;
     drawWorks(); stage(WORKS.filter(w => w.featured).concat(WORKS.filter(w => !w.featured))); recent(WORKS);
   });
