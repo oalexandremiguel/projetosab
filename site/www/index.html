@@ -32,8 +32,8 @@ h1,h2,h3{font-family:'Unbounded',sans-serif;margin:0;line-height:1.02;letter-spa
 .rv{opacity:0;transform:translateY(34px);transition:opacity 1s,transform 1s var(--e)}
 .rv.on{opacity:1;transform:none}
 .prog{position:fixed;left:0;top:0;height:3px;background:var(--y);width:0;z-index:70}
-.cur{position:fixed;left:0;top:0;width:34px;height:34px;border:2px solid var(--y);border-radius:50%;pointer-events:none;z-index:80;transform:translate(-50%,-50%);transition:width .25s,height .25s,background .25s,opacity .3s;opacity:0;mix-blend-mode:difference}
-.cur.big{width:74px;height:74px;background:rgba(252,203,0,.9)}
+.cur{position:fixed;left:0;top:0;width:34px;height:34px;border:2px solid var(--y);border-radius:50%;pointer-events:none;z-index:80;transform:translate(-50%,-50%);transition:width .25s,height .25s,background .25s,opacity .3s;opacity:0;box-shadow:0 0 0 1px rgba(11,11,12,.35)}
+.cur.big{width:74px;height:74px;background:rgba(252,203,0,.35);border-color:var(--y)}
 @media(hover:none){.cur{display:none}}
 header.top{position:fixed;inset:0 0 auto;z-index:60;transition:background .4s,border-color .4s,transform .4s;border-bottom:1px solid transparent}
 header.top.s{background:rgba(11,11,12,.82);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-color:var(--ln)}
@@ -203,6 +203,62 @@ header.top.hide{transform:translateY(-100%)}
 .pp .av img{width:100%;height:100%;object-fit:cover}
 .pp b{font:700 19px/1.2 'Unbounded';display:block}.pp span{color:var(--mu);font-size:14.5px}
 @media(max-width:560px){.team{gap:16px}.pp:nth-child(2){margin-top:40px}.pp b{font-size:15px}.pp span{font-size:12.5px}}
+/* secções claras (quebram o ritmo escuro) */
+.lt{background:var(--w);color:var(--k)}
+.lt .kick{color:var(--k)}.lt .kick:before{background:var(--y);height:4px}
+/* serviços: índice tipográfico */
+.sv.lt{padding:120px 0 110px;position:relative;overflow:hidden}
+.sv-top{display:flex;justify-content:space-between;align-items:flex-start;gap:30px;flex-wrap:wrap;margin-bottom:50px}
+.sv-top p{max-width:460px;margin:0;font-size:18px;color:#3c3a33}
+.sx{border-top:2px solid var(--k)}
+.sx .row{display:grid;grid-template-columns:80px 1fr 60px;align-items:center;column-gap:20px;border-bottom:2px solid var(--k);padding:26px 0;cursor:pointer;position:relative;outline:0}
+.sx .row:before{content:"";position:absolute;inset:0;background:var(--y);transform:scaleY(0);transform-origin:bottom;transition:transform .5s var(--e);z-index:0}
+.sx .row:hover:before,.sx .row.open:before,.sx .row:focus-visible:before{transform:scaleY(1)}
+.sx .row>*{position:relative;z-index:1}
+.sx .no{font:800 15px/1 'Unbounded'}
+.sx h3{font-size:clamp(38px,7.4vw,112px);font-weight:900;letter-spacing:-.045em;line-height:.95;transition:transform .5s var(--e)}
+.sx .row:hover h3{transform:translateX(18px)}
+.sx .arr{font:700 34px/1 'Unbounded';justify-self:end;transition:transform .5s var(--e)}
+.sx .row.open .arr{transform:rotate(90deg)}
+.sx .ex{grid-column:2/4;display:grid;grid-template-columns:1fr 300px;gap:40px;max-height:0;overflow:hidden;opacity:0;transition:max-height .7s var(--e),opacity .5s,margin .5s}
+.sx .row.open .ex{max-height:520px;opacity:1;margin-top:26px}
+.sx .ex p{font-size:19px;margin:0 0 20px;max-width:560px;color:#1d1c17}
+.sx .ex ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.sx .ex li{border:2px solid var(--k);border-radius:999px;padding:8px 14px;font-weight:600;font-size:14.5px}
+.sx .mpic{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:18px}
+.also{margin-top:70px}
+.aw{margin-top:22px;font:800 clamp(24px,3.6vw,50px)/1.25 'Unbounded';letter-spacing:-.03em}
+.aw a{cursor:pointer;background:linear-gradient(var(--y),var(--y)) 0 88%/0 32% no-repeat;transition:background-size .5s var(--e)}
+.aw a:hover{background-size:100% 32%}
+.aw i{font-style:normal;color:var(--y);font-size:.5em;vertical-align:.35em;margin:0 .45em;-webkit-text-stroke:1px var(--k)}
+.float{position:fixed;left:0;top:0;width:340px;aspect-ratio:4/5;border-radius:22px;overflow:hidden;pointer-events:none;z-index:40;opacity:0;transform:translate(-50%,-50%) scale(.6) rotate(-6deg);transition:opacity .35s,transform .5s var(--e);box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.float.on{opacity:1;transform:translate(-50%,-50%) scale(1) rotate(-3deg)}
+.float img{width:100%;height:100%;object-fit:cover}
+@media(hover:none),(max-width:980px){.float{display:none}}
+@media(max-width:760px){.sx .row{grid-template-columns:44px 1fr 36px;padding:20px 0}.sx .arr{font-size:24px}.sx .ex{grid-column:1/4;grid-template-columns:1fr;gap:20px}.sx .row:hover h3{transform:none}.sv.lt{padding:90px 0 80px}}
+/* talentos: cartões altos em duotone */
+.tal-h{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
+.tg2{display:flex;gap:18px;width:max-content;margin-top:56px;padding:30px 0 40px;animation:mq 60s linear infinite}
+.tal:hover .tg2{animation-play-state:paused}
+.tc2{position:relative;flex:none;width:250px;aspect-ratio:3/4.3;border-radius:20px;overflow:hidden;text-decoration:none;background:var(--k3);isolation:isolate;transition:transform .6s var(--e)}
+.tc2:nth-child(even){transform:translateY(34px)}
+.tc2:hover{transform:translateY(-10px) scale(1.03);z-index:2}
+.tc2:nth-child(even):hover{transform:translateY(24px) scale(1.03)}
+.tc2 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.15) brightness(.95);transition:filter .6s,transform 1.2s var(--e);z-index:-2}
+.tc2:before{content:"";position:absolute;inset:0;background:var(--y);mix-blend-mode:multiply;z-index:-1;transition:opacity .6s}
+.tc2:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(11,11,12,.9));z-index:-1}
+.tc2:hover img{filter:none;transform:scale(1.06)}.tc2:hover:before{opacity:0}
+.tc2 .nm{position:absolute;left:18px;right:18px;bottom:18px}
+.tc2 .nm b{display:block;font:800 21px/1.05 'Unbounded';letter-spacing:-.02em;color:#fff}
+.tc2 .nm span{display:block;font-size:13.5px;color:#e2e0d9;margin-top:6px}
+.tc2 .go{position:absolute;right:14px;top:14px;width:40px;height:40px;border-radius:50%;background:var(--k);color:var(--y);display:grid;place-items:center;font-weight:700;opacity:0;transform:scale(.6);transition:.4s var(--e)}
+.tc2:hover .go{opacity:1;transform:none}
+@media(max-width:560px){.tc2{width:190px}.tg2{gap:12px}}
+/* testemunhos em claro */
+.qt.lt{padding:110px 0}
+.qt.lt .qbox{border-color:rgba(11,11,12,.15)}
+.qt.lt .qq cite{color:#5c5a52}
+.qt.lt .rate{background:var(--k);color:var(--y)}
 .ab .story p{font-size:18px;color:#d6d4cd;margin:0 0 18px}
 .ab .story .big{font:700 clamp(22px,2.4vw,30px)/1.3 'Unbounded';color:var(--w);letter-spacing:-.01em}
 .ab .sig{font:600 20px/1.4 'Unbounded'!important;color:var(--w)!important;margin-top:28px!important}
@@ -337,41 +393,41 @@ dialog.md[open]{animation:pop .5s var(--e)}
     <div class="arow r" id="ar2"></div>
   </div>
 </section>
-<section class="sv" id="o-que-fazemos">
+<section class="sv lt" id="o-que-fazemos">
   <div class="in">
-    <span class="kick rv">O que fazemos</span>
-    <h2 class="h2 rv" style="margin-top:22px">Três áreas.<br><span class="y">Uma só equipa.</span></h2>
-    <div class="sv-g">
-      <div class="sv-pic" id="svpic">
-        <div class="p on"><img data-img="e6188952-e6b8-4bb3-9f7c-2a52de6813a8/foto/93bda466-54c4-42ed-b347-cb01f1c4c7f6.jpg" alt=""><span class="tag">Audiovisual</span></div>
-        <div class="p"><img data-img="3d212389-f8cd-4bc4-a1d8-e6171d90071a/foto/261c87e2-6c44-4c4b-ad9f-02c136c143e1.jpg" alt=""><span class="tag">Comunicação digital</span></div>
-        <div class="p"><img data-img="5c1a7e0b-2f43-4d0e-9b61-7a3f0c2d9e11/foto/7a80986d-320b-462f-b5e0-c97d337dd01f.jpg" alt=""><span class="tag">Artistas e espetáculos</span></div>
+    <div class="sv-top">
+      <span class="kick rv">O que fazemos</span>
+      <p class="rv">Três áreas, uma só equipa. Quem monta o som garante a transmissão, e quem pensa a mensagem acompanha-a até ao fim.</p>
+    </div>
+    <div class="sx" id="sx">
+      <div class="row rv" data-pic="IMG:e6188952-e6b8-4bb3-9f7c-2a52de6813a8/foto/93bda466-54c4-42ed-b347-cb01f1c4c7f6.jpg" tabindex="0">
+        <span class="no">01</span><h3>Audiovisual</h3><span class="arr">↗</span>
+        <div class="ex"><div><p>Desenhamos, montamos e operamos soluções completas, com equipamento próprio e a calma de quem está habituado ao direto.</p>
+          <ul><li>Som e luz</li><li>Imagem, projeção e LED</li><li>Transmissões em direto</li><li>Vídeo e fotografia</li><li>Língua Gestual Portuguesa</li><li>Apoio técnico</li></ul></div><img class="mpic" alt="" loading="lazy" data-img="e6188952-e6b8-4bb3-9f7c-2a52de6813a8/foto/93bda466-54c4-42ed-b347-cb01f1c4c7f6.jpg"></div>
       </div>
-      <div>
-        <div class="sv-it" data-i="0"><div class="mob"><img data-img="e6188952-e6b8-4bb3-9f7c-2a52de6813a8/foto/93bda466-54c4-42ed-b347-cb01f1c4c7f6.jpg" alt="" loading="lazy"></div>
-          <span class="no">01</span><h3>Audiovisual</h3>
-          <p>Desenhamos, montamos e operamos soluções completas, com equipamento próprio e a calma de quem está habituado ao direto.</p>
-          <ul><li>Som e luz</li><li>Imagem, projeção e LED</li><li>Transmissões em direto</li><li>Vídeo e fotografia</li><li>Língua Gestual Portuguesa</li><li>Apoio técnico especializado</li></ul></div>
-        <div class="sv-it" data-i="1"><div class="mob"><img data-img="3d212389-f8cd-4bc4-a1d8-e6171d90071a/foto/261c87e2-6c44-4c4b-ad9f-02c136c143e1.jpg" alt="" loading="lazy"></div>
-          <span class="no">02</span><h3>Comunicação digital</h3>
-          <p>Ligamos marcas a vozes autênticas que inspiram e contamos a vossa história nas redes, com estratégia e criatividade.</p>
-          <ul><li>Marketing de influência</li><li>Gestão de redes sociais</li><li>Ativações de marca</li><li>Vídeos curtos e vox pop</li><li>Design e anúncios</li><li>Plano de comunicação</li></ul></div>
-        <div class="sv-it" data-i="2"><div class="mob"><img data-img="5c1a7e0b-2f43-4d0e-9b61-7a3f0c2d9e11/foto/7a80986d-320b-462f-b5e0-c97d337dd01f.jpg" alt="" loading="lazy"></div>
-          <span class="no">03</span><h3>Artistas e espetáculos</h3>
-          <p>Ligamos artistas a palcos, públicos e oportunidades, e produzimos espetáculos de ponta a ponta.</p>
-          <ul><li>Booking de artistas e criadores</li><li>Vistoria Corporate</li><li>Programação para salas e municípios</li><li>Produção de espetáculos e bilheteira</li></ul></div>
+      <div class="row rv" data-pic="IMG:3d212389-f8cd-4bc4-a1d8-e6171d90071a/foto/261c87e2-6c44-4c4b-ad9f-02c136c143e1.jpg" tabindex="0">
+        <span class="no">02</span><h3>Comunicação digital</h3><span class="arr">↗</span>
+        <div class="ex"><div><p>Ligamos marcas a vozes autênticas que inspiram e contamos a vossa história nas redes, com estratégia e criatividade.</p>
+          <ul><li>Marketing de influência</li><li>Gestão de redes sociais</li><li>Ativações de marca</li><li>Vídeos curtos e vox pop</li><li>Design e anúncios</li></ul></div><img class="mpic" alt="" loading="lazy" data-img="3d212389-f8cd-4bc4-a1d8-e6171d90071a/foto/261c87e2-6c44-4c4b-ad9f-02c136c143e1.jpg"></div>
+      </div>
+      <div class="row rv" data-pic="IMG:5c1a7e0b-2f43-4d0e-9b61-7a3f0c2d9e11/foto/7a80986d-320b-462f-b5e0-c97d337dd01f.jpg" tabindex="0">
+        <span class="no">03</span><h3>Artistas e espetáculos</h3><span class="arr">↗</span>
+        <div class="ex"><div><p>Ligamos artistas a palcos, públicos e oportunidades, e produzimos espetáculos de ponta a ponta.</p>
+          <ul><li>Booking de artistas e criadores</li><li>Vistoria Corporate</li><li>Programação para salas e municípios</li><li>Produção de espetáculos e bilheteira</li></ul></div><img class="mpic" alt="" loading="lazy" data-img="5c1a7e0b-2f43-4d0e-9b61-7a3f0c2d9e11/foto/7a80986d-320b-462f-b5e0-c97d337dd01f.jpg"></div>
       </div>
     </div>
-    <div class="rv" style="margin-top:60px"><span class="kick">E também</span></div>
-    <div class="more">
-      <div class="mo rv"><img src="../img/arquivo/arte-urbana-abril-1974.jpg" alt="" loading="lazy"><b>Arte urbana<small>Murais, intervenções e workshops</small></b></div>
-      <div class="mo rv"><img src="../img/arquivo/workshop-comunicacao.jpg" alt="" loading="lazy" style="object-position:50% 20%"><b>Consultoria e formação<small>Workshops e packs para empresas e escolas</small></b></div>
-      <div class="mo rv"><img src="../img/arquivo/fotografia-corporativa.jpg" alt="" loading="lazy"><b>Fotografia<small>Corporativa, eventos, imobiliário e produto</small></b></div>
-      <div class="mo rv"><img src="../img/arquivo/evento-galeria-luz.jpg" alt="" loading="lazy"><b>Eventos chave na mão<small>Festivais de jazz, comédia, infantis e temáticos</small></b></div>
-      <div class="mo rv"><img src="../img/arquivo/team-building.jpg" alt="" loading="lazy"><b>Team building<small>Experiências para equipas</small></b></div>
-      <div class="mo rv"><img src="../img/arquivo/auditorio-municipal.jpg" alt="" loading="lazy"><b>Cinema ao ar livre<small>Projeção, som e filmes para as noites de verão</small></b></div>
+    <div class="also rv"><span class="kick">E também</span>
+      <div class="aw" id="aw">
+        <a data-pic="../img/arquivo/arte-urbana-abril-1974.jpg">Arte urbana</a><i>✦</i>
+        <a data-pic="../img/arquivo/fotografia-corporativa.jpg">Fotografia</a><i>✦</i>
+        <a data-pic="../img/arquivo/workshop-comunicacao.jpg">Consultoria e formação</a><i>✦</i>
+        <a data-pic="../img/arquivo/evento-galeria-luz.jpg">Eventos chave na mão</a><i>✦</i>
+        <a data-pic="../img/arquivo/team-building.jpg">Team building</a><i>✦</i>
+        <a data-pic="../img/arquivo/auditorio-municipal.jpg">Cinema ao ar livre</a>
+      </div>
     </div>
   </div>
+  <div class="float" id="float" aria-hidden="true"><img alt=""></div>
 </section>
 <section class="nb" aria-label="Em números">
   <div class="in g">
@@ -383,14 +439,14 @@ dialog.md[open]{animation:pop .5s var(--e)}
   </div>
 </section>
 <section class="tal" id="talentos">
-  <div class="in">
-    <span class="kick rv">Talentos</span>
-    <h2 class="h2 rv" style="margin-top:22px">As vozes que<br><span class="y">representamos.</span></h2>
+  <div class="in tal-h">
+    <div><span class="kick rv">Talentos</span>
+    <h2 class="h2 rv" style="margin-top:22px">As vozes que<br><span class="y">representamos.</span></h2></div>
     <div class="tb rv" role="group" aria-label="Escolher"><button type="button" data-k="criador" aria-pressed="true">Criadores de conteúdo</button><button type="button" data-k="artista" aria-pressed="false">Artistas</button></div>
   </div>
-  <div class="trow" id="trow"></div>
+  <div class="tg2" id="tg2"></div>
 </section>
-<section class="qt">
+<section class="qt lt">
   <div class="in"><div class="qbox rv">
     <div class="qq" id="qs">
       <div class="on"><p>A capacidade técnica, a rapidez na resolução de problemas imprevistos e a honestidade da equipa constituem fatores diferenciadores.</p><cite>Autarquia cliente · inquérito de satisfação</cite></div>
@@ -487,7 +543,7 @@ dialog.md[open]{animation:pop .5s var(--e)}
 
   // cursor (só com rato)
   const cur = $('#cur');
-  if(matchMedia('(hover:hover)').matches) addEventListener('pointermove', e => { cur.style.opacity = 1; cur.style.left = e.clientX + 'px'; cur.style.top = e.clientY + 'px'; cur.classList.toggle('big', !!e.target.closest('a,button,.wk,.tp,.af,.mo')); }, { passive: true });
+  if(matchMedia('(hover:hover)').matches) addEventListener('pointermove', e => { cur.style.opacity = 1; cur.style.left = e.clientX + 'px'; cur.style.top = e.clientY + 'px'; cur.classList.toggle('big', !!e.target.closest('a,button,.wk,.tc2,.af,.row')); }, { passive: true });
 
   // aparecer ao fazer scroll + contadores
   const count = b => { const n = +b.dataset.n, d = +(b.dataset.d || 0), p = b.dataset.p || '', s = b.dataset.s || '', st = +(b.dataset.from || 0), t0 = performance.now();
@@ -526,9 +582,7 @@ dialog.md[open]{animation:pop .5s var(--e)}
   if(reduce) mw.forEach(s => s.classList.add('on')); else { addEventListener('scroll', lightUp, { passive: true }); lightUp(); }
 
   // serviços: a imagem acompanha o texto
-  const pics = $$('#svpic .p');
-  const svIO = new IntersectionObserver(es => es.forEach(x => { if(x.isIntersecting) pics.forEach((p, i) => p.classList.toggle('on', i === +x.target.dataset.i)); }), { rootMargin: '-45% 0px -45% 0px' });
-  $$('.sv-it').forEach(el => svIO.observe(el));
+
 
   // arquivo (da apresentação de serviços): duas filas a deslizar
   const AR = [['arte-urbana-abril-1974', 'Arte urbana · Pinhal Novo'], ['som-e-luz-palco', 'Som e luz'], ['evento-galeria-luz', 'Iluminação arquitetural'], ['arte-urbana-visita', 'Arte urbana · visita guiada'], ['imagem-e-video-led', 'Imagem e LED'], ['workshop-beleza', 'Workshop de beleza'], ['fotografia-imobiliario', 'Fotografia de imobiliário'], ['streaming-evento-cultural', 'Transmissão · evento cultural'],
@@ -608,12 +662,27 @@ dialog.md[open]{animation:pop .5s var(--e)}
     TAL = TAL || await rpc('site_talents_public');
     const seen = new Set(), list = (TAL || []).filter(c => c.kind === kind && c.photo && !seen.has(c.name) && seen.add(c.name));
     const h = list.map(c => { const tag = c.kit ? 'a' : 'div';
-      return `<${tag} class="tp"${c.kit ? ` href="${KIT}${esc(c.kit)}" target="_blank" rel="noopener"` : ''}><div class="c"><img loading="lazy" src="${esc(img(c.photo, 420))}" alt="${esc(c.name)}"${c.hero_pos ? ` style="object-position:${esc(c.hero_pos)}"` : ''}></div><b>${esc(c.name.toUpperCase())}</b><span>${esc(c.category || '')}</span></${tag}>`; }).join('');
-    const reps = Math.max(2, Math.ceil(12 / Math.max(1, list.length)) * 2);
-    $('#trow').innerHTML = h ? Array(reps).fill(h).join('') : '';
+      return `<${tag} class="tc2"${c.kit ? ` href="${KIT}${esc(c.kit)}" target="_blank" rel="noopener"` : ''}><img loading="lazy" src="${esc(img(c.photo, 600))}" alt="${esc(c.name)}"${c.hero_pos ? ` style="object-position:${esc(c.hero_pos)}"` : ''}>${c.kit ? '<span class="go">↗</span>' : ''}<div class="nm"><b>${esc(c.name)}</b><span>${esc(c.category || '')}</span></div></${tag}>`; }).join('');
+    const reps = Math.max(2, Math.ceil(14 / Math.max(1, list.length)) * 2);
+    $('#tg2').innerHTML = h ? Array(reps).fill(h).join('') : '';
   }
   $$('.tb button').forEach(b => b.onclick = () => talents(b.dataset.k));
   talents('criador');
+
+  // serviços: abrir/fechar cada área e imagem que segue o rato
+  const fl = $('#float'), flImg = $('img', fl);
+  const picOf = el => { const p = el.dataset.pic; return p.startsWith('IMG:') ? img(p.slice(4), 900) : p; };
+  $$('#sx .row').forEach(r => { const t = () => { const o = !r.classList.contains('open'); $$('#sx .row').forEach(x => x.classList.remove('open')); if(o) r.classList.add('open'); };
+    r.addEventListener('click', t); r.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); t(); } }); });
+  if(matchMedia('(hover:hover) and (min-width:981px)').matches){
+    let fx = 0, fy = 0, tx = 0, ty = 0, raf = 0;
+    const loop = () => { fx += (tx - fx) * .16; fy += (ty - fy) * .16; fl.style.left = fx + 'px'; fl.style.top = fy + 'px'; raf = requestAnimationFrame(loop); };
+    $$('#sx .row, #aw a').forEach(el => {
+      el.addEventListener('mouseenter', e => { if(el.classList.contains('open')) return; flImg.src = picOf(el); tx = fx = e.clientX; ty = fy = e.clientY; fl.classList.add('on'); cancelAnimationFrame(raf); loop(); });
+      el.addEventListener('mousemove', e => { tx = e.clientX; ty = e.clientY; if(el.classList.contains('open')) fl.classList.remove('on'); });
+      el.addEventListener('mouseleave', () => { fl.classList.remove('on'); cancelAnimationFrame(raf); });
+    });
+  }
 })();
 </script>
 </body>
