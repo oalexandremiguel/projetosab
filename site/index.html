@@ -2292,6 +2292,7 @@ function viewProjeto(id){
           ${p.notes?`<dt>Notas</dt><dd style="white-space:pre-wrap">${esc(p.notes)}</dd>`:''}
         </dl>
       </div>
+      ${siteProjectCard(p)}
       ${billingCard(p)}
       ${admin?`
       <div class="card"><h3>Resumo financeiro</h3>
@@ -12152,6 +12153,7 @@ async function catHeroVideoUpload(itemId, file){
 }
 
 function viewCatalogo(id){
+  if(id === 'site') return viewSiteWorks();
   if(id) return viewCatItem(id);
   const ui = state.ui, k = ui.catKind || '', st = ui.catSt || 'ativo', q = norm(ui.catQ || '');
   if(st === 'apagado') return viewCatDeleted();
@@ -12172,7 +12174,7 @@ function viewCatalogo(id){
   const groups = [...(k ? [[k, plain]] : CAT_KINDS.map(([kk]) => [kk, plain.filter(x => x.kind === kk)])), ['__priced', priced]].filter(g => g[1].length);
   const gTitle = kk => kk === '__priced' ? 'Versões com preços <span class="faint" style="font-weight:400;font-size:13px">· só a equipa vê esta separação</span>' : esc((CAT_KINDS.find(x => x[0] === kk) || [])[1]);
   return `<div class="top"><div><h1>Catálogo</h1><div class="sub">Toda a oferta da Are&amp;Be: criadores de conteúdo, artistas, campanhas e serviços.</div></div><span class="sp"></span>
-      <button class="btn primary" data-act="cat-new" data-kind="${esc(k || 'criador')}">${icon('plus')}Novo</button></div>
+      <a class="btn" href="#/catalogo/site">${icon('star')}Portfólio do site</a><button class="btn primary" data-act="cat-new" data-kind="${esc(k || 'criador')}">${icon('plus')}Novo</button></div>
     ${pend.length ? `<div class="note" style="margin-bottom:14px">${icon('bell')} <b>${pend.length}</b> envio${pend.length === 1 ? '' : 's'} de criadores à espera de aprovação.</div>` : ''}
     <div class="bar">${seg('catKind', [['', 'Tudo'], ...CAT_KINDS.map(([v, l]) => [v, l])])}</div>
     <div class="bar">${seg('catSt', [['ativo', 'Ativos'], ['inativo', 'Inativos'], ['todos', 'Todos'], ...((state.catalog_items_deleted || []).length ? [['apagado', `Apagados (${state.catalog_items_deleted.length})`]] : [])])}<label class="search">${icon('search')}<input id="catQ" data-ui="catQ" placeholder="Nome, @, cidade" value="${esc(ui.catQ || '')}"></label></div>
@@ -14324,6 +14326,132 @@ function handleDrop(kind, id, to){
     act(() => save('client_payments', { status:to, received_at:null }, id));
   }
 }
+
+/* ---------- Site público · portfólio (tabela site_works) ----------
+   Cada trabalho pode estar ligado a um projeto. Os publicados aparecem sozinhos no site (www), sem publicar código. */
+const SITE_LINES = [['audiovisual', 'Audiovisual'], ['comunicacao', 'Comunicação digital'], ['artistas', 'Artistas e espetáculos'], ['outros', 'Outros trabalhos']];
+const SITE_URL = 'https://projetosab.areandbe.pt/www/';
+let siteLoading = null;
+function siteWorksLoad(force){
+  if(state.site_works && !force) return Promise.resolve(state.site_works);
+  if(siteLoading) return siteLoading;
+  siteLoading = sb.from('site_works').select('*').order('position').order('created_at').then(({ data, error }) => {
+    siteLoading = null; if(error){ console.warn(error); state.site_works = state.site_works || []; return state.site_works; }
+    state.site_works = data || []; DATA_REV++; render(); return state.site_works; });
+  return siteLoading;
+}
+const siteImg = w => w.cover_path ? catImg(w.cover_path) : (w.cover_url || '');
+const siteLineOf = p => { const b = norm(p?.business_line); return b.includes('comunic') ? 'comunicacao' : b.includes('artist') ? 'artistas' : b.includes('audio') ? 'audiovisual' : 'outros'; };
+const siteMissing = w => [!w.summary && 'texto', !(w.cover_path || w.cover_url) && 'fotografia'].filter(Boolean);
+function siteWorkCard(w, opt = {}){
+  const img = siteImg(w), miss = siteMissing(w), p = w.project_id ? project(w.project_id) : null;
+  const gal = (w.gallery || []).map(g => `<span style="position:relative;display:inline-block"><img src="${esc(catImg(g))}" alt="" loading="lazy" style="width:54px;height:40px;object-fit:cover;border-radius:6px;display:block">
+      <button class="icon-btn" data-act="site-cover" data-id="${w.id}" data-path="${esc(g)}" title="Usar como capa" style="position:absolute;left:-6px;top:-8px;padding:1px 4px;font-size:11px;background:var(--bg)">★</button>
+      <button class="icon-btn" data-act="site-unphoto" data-id="${w.id}" data-path="${esc(g)}" title="Tirar do site (o ficheiro fica guardado)" style="position:absolute;right:-6px;top:-8px;padding:1px 4px;font-size:11px;background:var(--bg)">✕</button></span>`).join('');
+  return `<div class="card" style="display:grid;grid-template-columns:${opt.compact ? '1fr' : '160px 1fr'};gap:14px;align-items:start">
+    ${opt.compact ? '' : `<div style="aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--line);display:grid;place-items:center">${img ? `<img src="${esc(img)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover">` : '<span class="faint" style="font-size:12px">sem fotografia</span>'}</div>`}
+    <div style="min-width:0">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(w.title)}</b>
+        <span class="chip ${w.published ? 'ok' : ''}">${w.published ? 'No site' : 'Rascunho'}</span>${w.featured ? '<span class="chip info">Destaque</span>' : ''}
+        ${miss.length ? `<span class="chip warn">falta ${miss.join(' e ')}</span>` : ''}</div>
+      <div class="faint" style="font-size:13px;margin-top:2px">${esc(label(SITE_LINES, w.line))}${w.client ? ` · ${esc(w.client)}` : ''}${w.event_date ? ` · ${esc(fmtShort(w.event_date))}` : ''}${p && !opt.compact ? ` · <a class="u" href="#/projeto/${p.id}">projeto</a>` : ''}</div>
+      ${w.summary ? `<div style="font-size:14px;margin-top:6px">${esc(w.summary)}</div>` : ''}
+      ${gal ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">${gal}</div>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button class="btn sm" data-act="site-edit" data-id="${w.id}">${icon('edit')}Editar</button>
+        <button class="btn sm" data-act="site-photos" data-id="${w.id}">${icon('plus')}Fotografias</button>
+        <button class="btn sm ${w.published ? '' : 'primary'}" data-act="site-pub" data-id="${w.id}" data-v="${w.published ? '0' : '1'}">${w.published ? 'Tirar do site' : 'Publicar no site'}</button>
+      </div></div></div>`;
+}
+function siteProjectCard(p){
+  if(!state.site_works){ siteWorksLoad(); return ''; }
+  const ws = state.site_works.filter(w => w.project_id === p.id);
+  const done = ['concluido', 'fechado'].includes(p.status);
+  return `<div class="card"><h3>${icon('star')}No site</h3>
+    ${ws.length ? ws.map(w => siteWorkCard(w, { compact: true })).join('') :
+      `<div class="muted" style="font-size:14px;margin-bottom:10px">${done ? 'Correu bem? Mostrem este trabalho no portfólio do site: uma frase, duas ou três fotografias e fica online.' : 'Quando o projeto acabar, podem mostrá-lo no portfólio do site.'}</div>
+       <button class="btn sm ${done ? 'primary' : ''}" data-act="site-new" data-project="${p.id}">${icon('plus')}Preparar para o site</button>`}
+    <div class="faint" style="font-size:12px;margin-top:8px"><a class="u" href="#/catalogo/site">Ver todo o portfólio do site</a></div></div>`;
+}
+function viewSiteWorks(){
+  if(!state.site_works){ siteWorksLoad(); return `<a class="crumb" href="#/catalogo">${icon('back')}Catálogo</a><div class="card">A carregar…</div>`; }
+  const ws = state.site_works.slice().sort((a, b) => (b.published - a.published) || (b.featured - a.featured) || String(b.event_date || '').localeCompare(String(a.event_date || '')) || a.position - b.position);
+  const linked = new Set(state.site_works.map(w => w.project_id).filter(Boolean));
+  const todo = state.projects.filter(p => !p.deleted_at && ['concluido', 'fechado'].includes(p.status) && p.event_date && p.event_date >= addDays(todayISO(), -45) && p.event_date <= todayISO() && !linked.has(p.id))
+    .sort((a, b) => b.event_date.localeCompare(a.event_date));
+  const pub = ws.filter(w => w.published).length;
+  return `<a class="crumb" href="#/catalogo">${icon('back')}Catálogo</a>
+  <div class="top"><div><h1>Portfólio do site</h1><div class="sub">O que está aqui “No site” aparece sozinho no portfólio do site, em poucos segundos. ${pub} trabalho${pub === 1 ? '' : 's'} publicado${pub === 1 ? '' : 's'}.</div></div><span class="sp"></span>
+    <a class="btn" href="${SITE_URL}#portfolio" target="_blank" rel="noopener">Ver o site</a>
+    <button class="btn primary" data-act="site-new">${icon('plus')}Novo trabalho</button></div>
+  ${todo.length ? `<div class="card"><h3>Trabalhos recentes por mostrar <span class="faint" style="font-weight:500">últimos 45 dias</span></h3>
+    <div class="rows">${todo.map(p => `<div class="row"><div class="t"><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a><div class="s">${esc(p.client_name || '')} · ${esc(fmtShort(p.event_date))}</div></div>
+      <button class="btn sm" data-act="site-new" data-project="${p.id}">${icon('plus')}Preparar para o site</button></div>`).join('')}</div></div>` : ''}
+  ${ws.map(w => siteWorkCard(w)).join('') || '<div class="empty">Ainda não há trabalhos.</div>'}`;
+}
+function siteForm(w, pid){
+  const p = pid ? project(pid) : (w?.project_id ? project(w.project_id) : null);
+  const v = w ? { ...w, tags: (w.tags || []).join(', '), done: (w.done || []).join('\n') } :
+    { title: p?.name || '', client: p?.client_name || '', event_date: p?.event_date || null, place: p?.location || '', line: siteLineOf(p), published: false };
+  openForm({ title: w ? 'Trabalho no site' : 'Preparar para o site', wide: true,
+    intro: 'Escrevam para um cliente que não vos conhece: o que era o evento e o que a Are&amp;Be fez. Sem preços. As fotografias juntam-se a seguir, no botão “Fotografias”.',
+    values: v,
+    fields: [
+      { name: 'title', label: 'Título', required: true, placeholder: 'Ex.: Doclisboa 2026' },
+      { name: 'client', label: 'Cliente ou marca', half: true },
+      { name: 'line', label: 'Área', type: 'select', half: true, options: SITE_LINES },
+      { name: 'event_date', label: 'Data', type: 'date', half: true },
+      { name: 'place', label: 'Local', half: true },
+      { name: 'summary', label: 'Em duas frases', type: 'textarea', fmt: false, hint: 'Aparece no cartão e no início da janela do trabalho.' },
+      { name: 'done', label: 'O que fizemos (uma linha por ponto)', type: 'textarea', fmt: false },
+      { name: 'tags', label: 'Etiquetas', placeholder: 'Som, Luz, Transmissão em direto', hint: 'Separadas por vírgulas.' },
+      { name: 'video_url', label: 'Vídeo (YouTube ou Instagram)', half: true },
+      { name: 'link_url', label: 'Link para saber mais', half: true },
+      { name: 'quote', label: 'Testemunho do cliente', type: 'textarea', fmt: false },
+      { name: 'quote_author', label: 'Quem disse', half: true },
+      { name: 'featured', label: 'Destaque (aparece primeiro)', type: 'checkbox', half: true },
+      { name: 'published', label: 'Publicar já no site', type: 'checkbox', half: true }
+    ],
+    onSubmit: async x => {
+      const row = { title: x.title, client: x.client, event_date: x.event_date, place: x.place, line: x.line || 'audiovisual',
+        summary: x.summary, done: String(x.done || '').split('\n').map(s => s.replace(/^[-•·\s]+/, '').trim()).filter(Boolean),
+        tags: String(x.tags || '').split(',').map(s => s.trim()).filter(Boolean), video_url: x.video_url, link_url: x.link_url,
+        quote: x.quote, quote_author: x.quote_author, featured: !!x.featured, published: !!x.published };
+      if(!w && p) row.project_id = p.id;
+      const { data, error } = w ? await sb.from('site_works').update(row).eq('id', w.id).select().single() : await sb.from('site_works').insert(row).select().single();
+      if(error) throw error;
+      const i = state.site_works.findIndex(r => r.id === data.id); if(i >= 0) state.site_works[i] = data; else state.site_works.push(data);
+      DATA_REV++; render();
+      if(!w) toast(siteMissing(data).includes('fotografia') ? 'Guardado. Juntem agora as fotografias.' : 'Guardado.');
+    }, okMsg: w ? 'Guardado.' : '' });
+}
+async function siteUpdate(id, vals){
+  const { data, error } = await sb.from('site_works').update(vals).eq('id', id).select().single(); if(error) throw error;
+  const i = state.site_works.findIndex(r => r.id === id); if(i >= 0) state.site_works[i] = data; DATA_REV++; render(); return data;
+}
+function sitePhotos(id){
+  const w = state.site_works.find(r => r.id === id); if(!w) return;
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/jpeg,image/png,image/webp'; inp.multiple = true;
+  inp.onchange = () => act(async () => {
+    const files = [...inp.files].slice(0, 12); if(!files.length) return;
+    toast(`A enviar ${files.length} fotografia${files.length === 1 ? '' : 's'}…`);
+    const paths = [];
+    for(const f of files){ const s = await shrinkImage(f, 2200); const path = `site/${id}/${crypto.randomUUID()}.jpg`;
+      const { error } = await sb.storage.from('catalog').upload(path, s, { contentType: s.type || 'image/jpeg', upsert: false }); if(error) throw error; paths.push(path); }
+    const gallery = [...(w.gallery || []), ...paths];
+    await siteUpdate(id, { gallery, cover_path: w.cover_path || paths[0] });
+  }, 'Fotografias juntas. A primeira ficou como capa (podem mudar na ★).');
+  inp.click();
+}
+Object.assign(ACTIONS, {
+  'site-new': d => siteWorksLoad().then(() => siteForm(null, d.project || null)),
+  'site-edit': d => siteForm(state.site_works.find(r => r.id === d.id)),
+  'site-pub': d => act(() => siteUpdate(d.id, { published: d.v === '1' }), d.v === '1' ? 'Publicado. Já aparece no site.' : 'Saiu do site (fica como rascunho).'),
+  'site-photos': d => sitePhotos(d.id),
+  'site-cover': d => act(() => siteUpdate(d.id, { cover_path: d.path, cover_url: null }), 'Capa alterada.'),
+  'site-unphoto': d => { const w = state.site_works.find(r => r.id === d.id); if(!w) return;
+    act(() => siteUpdate(d.id, { gallery: (w.gallery || []).filter(g => g !== d.path), cover_path: w.cover_path === d.path ? ((w.gallery || []).find(g => g !== d.path) || null) : w.cover_path }), 'Fotografia retirada do site.'); }
+});
 </script>
 </body>
 </html>

@@ -4,443 +4,386 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Are&amp;Be · Audiovisual, comunicação e artistas · De pessoas para pessoas, desde 2019</title>
-<meta name="description" content="Som, luz, vídeo e transmissões em direto, comunicação digital e agenciamento de artistas e criadores. Uma só equipa, de Pinhal Novo para todo o país, desde 2019.">
+<meta name="description" content="Som, luz, vídeo e transmissões em direto, comunicação digital e artistas para eventos, marcas e autarquias. Uma só equipa, de Pinhal Novo para todo o país, desde 2019.">
 <meta name="robots" content="noindex, nofollow">
 <meta property="og:title" content="Are&amp;Be · De pessoas para pessoas, desde 2019">
 <meta property="og:description" content="Som, luz, vídeo e transmissões em direto, comunicação digital e artistas. Uma só equipa, do primeiro contacto ao último aplauso.">
-<meta property="og:image" content="https://projetosab.areandbe.pt/og-streaming.jpg">
+<meta property="og:image" content="https://projetosab.areandbe.pt/img/portfolio/doclisboa-2026.jpg">
 <meta name="theme-color" content="#0B0B0C">
 <link rel="icon" href="../favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700;800;900&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--y:#FCCB00;--yd:#E0B400;--k:#0B0B0C;--k2:#141416;--k3:#1C1C20;--w:#F7F5F0;--mu:#A3A199;--ln:rgba(247,245,240,.12);--r:22px;--max:1240px}
-*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:84px}
+:root{--y:#FCCB00;--k:#0B0B0C;--k2:#141416;--k3:#1D1D21;--w:#F7F5F0;--mu:#A3A199;--ln:rgba(247,245,240,.12);--r:22px;--max:1240px;--ease:cubic-bezier(.2,.7,.1,1)}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:80px}
 body{margin:0;background:var(--k);color:var(--w);font:17px/1.6 'Work Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-img,video{display:block;max-width:100%}a{color:inherit}
-h1,h2,h3,h4{font-family:'Unbounded',sans-serif;margin:0;line-height:1.02;letter-spacing:-.02em}
+img,video{display:block;max-width:100%}a{color:inherit}button{font:inherit;color:inherit}
+h1,h2,h3{font-family:'Unbounded',sans-serif;margin:0;line-height:1.04;letter-spacing:-.02em}
 .in{max-width:var(--max);margin:0 auto;padding:0 24px}
 .y{color:var(--y)}
 .kick{display:inline-flex;align-items:center;gap:10px;font:600 13px/1 'Work Sans';letter-spacing:.14em;text-transform:uppercase;color:var(--y)}
-.kick:before{content:"";width:28px;height:2px;background:var(--y)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;font:700 15px/1 'Unbounded';letter-spacing:-.01em;padding:18px 28px;border-radius:999px;text-decoration:none;border:2px solid transparent;cursor:pointer;transition:transform .2s,background .2s,color .2s}
+.kick:before{content:"";width:28px;height:2px;background:currentColor}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;font:700 14px/1 'Unbounded';padding:17px 26px;border-radius:999px;text-decoration:none;border:2px solid transparent;cursor:pointer;transition:transform .25s var(--ease),background .2s,color .2s,border-color .2s;background:none}
 .btn:hover{transform:translateY(-2px)}
 .btn.p{background:var(--y);color:var(--k)}.btn.p:hover{background:#fff}
 .btn.g{border-color:var(--ln);color:var(--w)}.btn.g:hover{border-color:var(--y);color:var(--y)}
 .btn.k{background:var(--k);color:var(--y)}
-.sec{padding:120px 0;position:relative}
-.sh{display:grid;gap:22px;margin-bottom:56px;max-width:880px}
-.sh h2{font-size:clamp(34px,5.2vw,64px);font-weight:800}
-.sh p{color:var(--mu);font-size:19px;margin:0;max-width:640px}
-/* header */
+.sec{padding:120px 0}
+.sh{display:grid;gap:18px;margin-bottom:48px;max-width:820px}
+.sh h2{font-size:clamp(32px,4.8vw,58px);font-weight:800}
+.sh p{color:var(--mu);font-size:18px;margin:0;max-width:600px}
+/* barra de progresso */
+.prog{position:fixed;left:0;top:0;height:3px;background:var(--y);width:0;z-index:60}
+/* cabeçalho */
 header.top{position:fixed;inset:0 0 auto;z-index:50;transition:background .3s,border-color .3s;border-bottom:1px solid transparent}
-header.top.s{background:rgba(11,11,12,.86);backdrop-filter:blur(14px);border-color:var(--ln)}
-.nav{display:flex;align-items:center;gap:28px;height:76px}
+header.top.s{background:rgba(11,11,12,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-color:var(--ln)}
+.nav{display:flex;align-items:center;gap:30px;height:76px}
 .nav .logo img{height:44px;width:auto}
-.nav nav{display:flex;gap:26px;margin-left:auto}
-.nav nav a{text-decoration:none;font-weight:500;font-size:15px;color:#d9d7d0}.nav nav a:hover{color:var(--y)}
-.nav .btn{padding:13px 20px;font-size:13px}
-.burger{display:none;margin-left:auto;background:none;border:1px solid var(--ln);color:var(--w);border-radius:12px;width:46px;height:46px;font-size:20px;cursor:pointer}
+.nav nav{display:flex;gap:30px;margin-left:auto}
+.nav nav a{text-decoration:none;font-weight:500;font-size:15px;color:#d9d7d0;position:relative;padding:6px 0}
+.nav nav a:after{content:"";position:absolute;left:0;right:100%;bottom:0;height:2px;background:var(--y);transition:right .3s var(--ease)}
+.nav nav a:hover,.nav nav a.on{color:#fff}.nav nav a:hover:after,.nav nav a.on:after{right:0}
+.nav .btn{padding:13px 20px;font-size:12.5px}
+.burger{display:none;margin-left:auto;background:none;border:1px solid var(--ln);border-radius:12px;width:46px;height:46px;font-size:20px;cursor:pointer}
 @media(max-width:960px){.nav nav,.nav>.btn{display:none}.burger{display:block}
- .nav nav.open{display:flex;position:fixed;inset:76px 0 auto;flex-direction:column;gap:0;background:var(--k);border-bottom:1px solid var(--ln);padding:8px 24px 20px}
- .nav nav.open a{padding:14px 0;font-size:18px;border-bottom:1px solid var(--ln)}}
+ .nav nav.open{display:flex;position:fixed;inset:76px 0 auto;flex-direction:column;gap:0;background:var(--k);border-bottom:1px solid var(--ln);padding:8px 24px 22px}
+ .nav nav.open a{padding:16px 0;font-size:19px;border-bottom:1px solid var(--ln)}.nav nav.open a:after{display:none}}
 /* hero */
-.hero{min-height:100vh;display:flex;align-items:center;padding:120px 0 80px;position:relative;overflow:hidden}
-.hero .in{display:grid;grid-template-columns:1.15fr .85fr;gap:64px;align-items:center;width:100%}
-.hero h1{font-size:clamp(46px,7.4vw,104px);font-weight:900;margin:22px 0 28px}
+.hero{min-height:100svh;display:flex;align-items:center;padding:110px 0 70px;position:relative;overflow:hidden}
+.hero .in{display:grid;grid-template-columns:1.1fr .9fr;gap:60px;align-items:center;width:100%}
+.hero h1{font-size:clamp(44px,7vw,100px);font-weight:900;margin:22px 0 26px}
 .hero h1 .ln{display:block;overflow:hidden;padding:.06em 0 .1em;margin:-.06em 0 -.1em}
-.hero h1 .ln>span{display:inline-block;transform:translateY(105%);animation:up .9s cubic-bezier(.2,.7,.1,1) forwards}
+.hero h1 .ln>span{display:inline-block;transform:translateY(105%);animation:up .9s var(--ease) forwards}
 .hero h1 .ln:nth-child(2)>span{animation-delay:.12s}.hero h1 .ln:nth-child(3)>span{animation-delay:.24s}
 @keyframes up{to{transform:none}}
-.hero .lede{font-size:clamp(18px,1.6vw,21px);color:#dcdad3;max-width:600px;margin:0 0 36px}
+.hero .lede{font-size:clamp(18px,1.5vw,20px);color:#dcdad3;max-width:560px;margin:0 0 34px}
 .hero .acts{display:flex;gap:14px;flex-wrap:wrap}
-.hero .vis{position:relative;justify-self:end;width:min(100%,460px)}
-.hero .frame{aspect-ratio:4/5;border-radius:28px;overflow:hidden;background:var(--k3);box-shadow:0 0 0 2px var(--y),0 40px 120px rgba(252,203,0,.18)}
-.hero .frame video{width:100%;height:100%;object-fit:cover}
-.chip{position:absolute;background:var(--w);color:var(--k);border-radius:18px;padding:14px 18px;box-shadow:0 18px 50px rgba(0,0,0,.45);font-size:14px;line-height:1.3;animation:fl 6s ease-in-out infinite}
-.chip b{display:block;font:800 22px/1 'Unbounded';margin-bottom:4px}
-.chip.a{left:-54px;top:14%}.chip.b{right:-30px;bottom:12%;background:var(--y);animation-delay:-3s}
-.chip .live{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#d62828}
-.chip .live:before{content:"";width:8px;height:8px;border-radius:50%;background:#e63946;animation:pulse 1.4s infinite}
-@keyframes fl{50%{transform:translateY(-10px)}}@keyframes pulse{50%{opacity:.25}}
-.blob{position:absolute;width:520px;height:520px;background:var(--y);border-radius:42% 58% 65% 35%/45% 40% 60% 55%;filter:blur(120px);opacity:.12;right:-200px;top:-120px;pointer-events:none}
-@media(max-width:960px){.hero .in{grid-template-columns:1fr;gap:56px}.hero .vis{justify-self:center;width:min(100%,380px)}.chip.a{left:-12px}.chip.b{right:-8px}}
-/* marquee */
-.mq{border-block:1px solid var(--ln);padding:26px 0;overflow:hidden;background:var(--k2)}
-.mq .lb{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--mu);text-align:center;margin-bottom:16px}
-.mq .tr{display:flex;gap:56px;width:max-content;animation:mq 46s linear infinite}
+.stage{position:relative;justify-self:end;width:min(100%,500px);aspect-ratio:4/5}
+.stage .fr{position:absolute;inset:0;border-radius:28px;overflow:hidden;background:var(--k3);box-shadow:0 0 0 2px var(--y),0 40px 120px rgba(252,203,0,.16)}
+.stage .sl{position:absolute;inset:0;opacity:0;transition:opacity 1.2s ease}
+.stage .sl.on{opacity:1}
+.stage .sl img{width:100%;height:100%;object-fit:cover;transform:scale(1.08);transition:transform 7s linear}
+.stage .sl.on img{transform:scale(1)}
+.stage .sl:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(11,11,12,.85))}
+.stage .cap{position:absolute;left:22px;right:22px;bottom:20px;z-index:2}
+.stage .cap small{display:inline-block;background:var(--y);color:var(--k);font:700 11px/1 'Unbounded';padding:7px 11px;border-radius:999px;margin-bottom:10px;text-transform:uppercase;letter-spacing:.04em}
+.stage .cap b{display:block;font:700 20px/1.2 'Unbounded'}
+.stage .cap span{font-size:14px;color:#d6d4cd}
+.stage .dots{position:absolute;right:20px;top:20px;z-index:2;display:flex;gap:6px}
+.stage .dots i{width:22px;height:3px;border-radius:2px;background:rgba(255,255,255,.35);overflow:hidden;position:relative}
+.stage .dots i.on:after{content:"";position:absolute;inset:0;background:var(--y);animation:dot 5s linear forwards}
+@keyframes dot{from{transform:translateX(-100%)}to{transform:none}}
+.chip{position:absolute;background:var(--w);color:var(--k);border-radius:18px;padding:13px 17px;box-shadow:0 18px 50px rgba(0,0,0,.45);font-size:13.5px;line-height:1.3;animation:fl 6s ease-in-out infinite;z-index:3}
+.chip b{display:block;font:800 21px/1 'Unbounded';margin-bottom:4px}
+.chip.a{left:-46px;top:12%}.chip.b{right:-26px;bottom:24%;background:var(--y);animation-delay:-3s}
+@keyframes fl{50%{transform:translateY(-10px)}}
+.blob{position:absolute;width:520px;height:520px;background:var(--y);border-radius:50%;filter:blur(140px);opacity:.1;right:-180px;top:-140px;pointer-events:none}
+@media(max-width:960px){.hero .in{grid-template-columns:1fr;gap:48px}.stage{justify-self:center;width:min(100%,400px)}.chip.a{left:-10px}.chip.b{right:-8px}}
+/* agora mesmo */
+.now{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:34px;font-size:14px;color:var(--mu)}
+.now .live{display:inline-flex;align-items:center;gap:8px;color:var(--w);font-weight:600}
+.now .live:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--y);box-shadow:0 0 0 0 rgba(252,203,0,.6);animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 10px rgba(252,203,0,0)}100%{box-shadow:0 0 0 0 rgba(252,203,0,0)}}
+.now .it{display:inline-flex;gap:8px;align-items:baseline}.now em{font-style:normal}
+@media(max-width:640px){.now{flex-direction:column;align-items:flex-start;gap:10px}}
+.now a{color:var(--w);text-decoration:none;border-bottom:1px solid var(--ln)}.now a:hover{border-color:var(--y)}
+/* clientes */
+.mq{border-block:1px solid var(--ln);padding:24px 0;overflow:hidden;background:var(--k2)}
+.mq .tr{display:flex;gap:52px;width:max-content;animation:mq 50s linear infinite}
 .mq:hover .tr{animation-play-state:paused}
-.mq span{font:700 clamp(18px,2vw,24px)/1 'Unbounded';color:#cfcdc6;white-space:nowrap;display:inline-flex;align-items:center;gap:56px}
-.mq span:after{content:"✦";color:var(--y);font-size:14px}
+.mq span{font:700 clamp(17px,1.8vw,22px)/1 'Unbounded';color:#cfcdc6;white-space:nowrap;display:inline-flex;align-items:center;gap:52px}
+.mq span:after{content:"✦";color:var(--y);font-size:13px}
 @keyframes mq{to{transform:translateX(-50%)}}
-/* manifesto */
-.mf{padding:140px 0 100px}
-.mf p.big{font:700 clamp(28px,4vw,52px)/1.18 'Unbounded';letter-spacing:-.02em;margin:0;max-width:1100px}
+/* manifesto + números */
+.mf{padding:120px 0 40px}
+.mf p.big{font:700 clamp(26px,3.6vw,46px)/1.2 'Unbounded';letter-spacing:-.02em;margin:0;max-width:1060px}
 .mf p.big em{font-style:normal;color:var(--y)}
-.mf .sig{margin-top:36px;color:var(--mu);font-size:19px}
-.mf .sig b{color:var(--w);font-weight:600}
-/* numbers */
-.nums{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--ln);border-bottom:1px solid var(--ln)}
-.nums>div{padding:36px 24px;border-left:1px solid var(--ln)}.nums>div:first-child{border-left:0}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);margin-top:64px;border-top:1px solid var(--ln)}
+.nums>div{padding:30px 24px 0 0}
 .nums b{display:block;font:800 clamp(34px,4vw,54px)/1 'Unbounded';color:var(--y);margin-bottom:10px}
-.nums span{color:var(--mu);font-size:15px;line-height:1.4;display:block}
-@media(max-width:960px){.nums{grid-template-columns:1fr 1fr}.nums>div{border-left:0;border-top:1px solid var(--ln)}.nums>div:nth-child(-n+2){border-top:0}.nums>div:nth-child(even){border-left:1px solid var(--ln)}.nums>div:last-child{grid-column:1/-1}}
-/* services */
-.svc{display:grid;gap:22px}
-.sv{display:grid;grid-template-columns:1fr 1fr;border-radius:var(--r);overflow:hidden;background:var(--k2);border:1px solid var(--ln);min-height:520px}
-.sv:nth-child(even) .ph{order:2}
-.sv .ph{position:relative;background:var(--k3)}
-.sv .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform 1.2s}
-.sv:hover .ph img{transform:scale(1.04)}
-.sv .ph .tag{position:absolute;left:20px;top:20px;background:var(--y);color:var(--k);font:700 12px/1 'Unbounded';padding:9px 13px;border-radius:999px}
-.sv .tx{padding:52px;display:flex;flex-direction:column}
-.sv .no{font:800 15px/1 'Unbounded';color:var(--y);margin-bottom:22px}
-.sv h3{font-size:clamp(28px,3vw,42px);font-weight:800;margin-bottom:16px}
-.sv .tx>p{color:#cfcdc6;margin:0 0 26px}
-.sv ul{list-style:none;margin:0 0 30px;padding:0;display:grid;gap:0}
-.sv li{padding:14px 0;border-top:1px solid var(--ln);display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:start}
-.sv li:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--y);margin-top:9px}
-.sv li b{font-weight:600}.sv li span{grid-column:2;color:var(--mu);font-size:15px;line-height:1.5}
-.sv .more{margin-top:auto;align-self:flex-start}
-@media(max-width:960px){.sv{grid-template-columns:1fr}.sv .ph{min-height:300px;order:0!important}.sv .tx{padding:32px 24px}}
-/* streaming */
-.st{background:var(--y);color:var(--k);border-radius:36px;margin:0 24px;padding:100px 0;position:relative;overflow:hidden}
-.st .kick{color:var(--k)}.st .kick:before{background:var(--k)}
-.st .sh p{color:#3a3726}
-.st .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
-.st .pts{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin:0 0 56px}
-.st .pts div{border-top:2px solid var(--k);padding-top:16px}
-.st .pts b{font:800 18px/1.2 'Unbounded';display:block;margin-bottom:8px}
-.st .pts span{font-size:15px;line-height:1.5;color:#2c2a1d}
-.vid{position:relative;aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:#000;cursor:pointer;border:0;padding:0;width:100%}
-.vid img{width:100%;height:100%;object-fit:cover;opacity:.88;transition:opacity .3s,transform .6s}
-.vid:hover img{opacity:1;transform:scale(1.03)}
-.vid .pl{position:absolute;inset:0;margin:auto;width:66px;height:66px;border-radius:50%;background:var(--y);display:grid;place-items:center;font-size:22px;color:var(--k);box-shadow:0 10px 40px rgba(0,0,0,.4)}
-.vid iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.cap{font-size:14px;line-height:1.45;margin-top:12px}.cap b{display:block;font:700 15px/1.3 'Unbounded';margin-bottom:2px}
-.st .cap span{color:#3a3726}
-.st .btn.g{border-color:rgba(11,11,12,.3);color:var(--k)}.st .btn.g:hover{border-color:var(--k);color:var(--k)}
-.st .end{display:flex;gap:14px;flex-wrap:wrap;margin-top:48px;align-items:center}
-@media(max-width:960px){.st{margin:0 12px;border-radius:26px;padding:72px 0}.st .grid{grid-template-columns:1fr}.st .pts{grid-template-columns:1fr 1fr}}
-/* work */
-.wk{display:grid;grid-template-columns:repeat(6,1fr);gap:20px}
-.cs{grid-column:span 2;background:var(--k2);border:1px solid var(--ln);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;text-decoration:none;transition:border-color .3s,transform .3s}
-.cs:hover{border-color:rgba(252,203,0,.6);transform:translateY(-4px)}
-.cs.w{grid-column:span 3}
-.cs .im{aspect-ratio:4/3;background:var(--k3);position:relative;overflow:hidden}
-.cs.w .im{aspect-ratio:16/10}
-.cs .im img{width:100%;height:100%;object-fit:cover;transition:transform 1s}.cs:hover .im img{transform:scale(1.05)}
-.cs .im .ty{position:absolute;left:16px;top:16px;background:rgba(11,11,12,.8);backdrop-filter:blur(6px);border:1px solid var(--ln);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:8px 12px;border-radius:999px}
-.cs .tx{padding:24px 24px 28px;display:flex;flex-direction:column;gap:10px;flex:1}
-.cs h3{font-size:21px;font-weight:700;line-height:1.2}
-.cs p{margin:0;color:var(--mu);font-size:15px;line-height:1.55}
-.cs .cl{margin-top:auto;padding-top:10px;font-size:13px;font-weight:600;color:var(--y);letter-spacing:.04em}
-.cs.txt{justify-content:space-between;background:linear-gradient(160deg,#1d1c12,#141416 60%)}
-.cs.txt .big{font:800 64px/1 'Unbounded';color:var(--y);padding:28px 24px 0}
-@media(max-width:960px){.wk{grid-template-columns:1fr}.cs,.cs.w{grid-column:auto}}
-/* talents */
-.tb{display:flex;gap:10px;margin-bottom:32px;flex-wrap:wrap}
-.tb button{font:600 15px/1 'Work Sans';padding:13px 20px;border-radius:999px;border:1px solid var(--ln);background:none;color:var(--w);cursor:pointer}
-.tb button[aria-pressed=true]{background:var(--y);color:var(--k);border-color:var(--y)}
-.tl{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
-.tc{position:relative;border-radius:20px;overflow:hidden;aspect-ratio:3/4;background:var(--k3);text-decoration:none;display:block}
-.tc img{width:100%;height:100%;object-fit:cover;transition:transform 1s,filter .4s;filter:grayscale(.25)}
-.tc:hover img{transform:scale(1.05);filter:none}
-.tc:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(11,11,12,.92))}
-.tc .nm{position:absolute;left:18px;right:18px;bottom:16px;z-index:1}
-.tc .nm b{font:700 19px/1.15 'Unbounded';display:block}
-.tc .nm span{font-size:13.5px;color:#d8d6cf}
-.tc .go{position:absolute;right:14px;top:14px;z-index:1;background:var(--y);color:var(--k);font-size:12px;font-weight:700;padding:7px 11px;border-radius:999px;opacity:0;transform:translateY(-6px);transition:.3s}
-.tc:hover .go{opacity:1;transform:none}
-.tl .sk{aspect-ratio:3/4;border-radius:20px;background:linear-gradient(90deg,var(--k2),var(--k3),var(--k2));background-size:200% 100%;animation:sk 1.4s infinite}
+.nums span{color:var(--mu);font-size:15px;line-height:1.4;display:block;max-width:220px}
+@media(max-width:760px){.nums{grid-template-columns:1fr 1fr;gap:10px 0}}
+/* serviços */
+.sv{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.svc{position:relative;border-radius:var(--r);overflow:hidden;min-height:560px;background:var(--k3);display:flex;flex-direction:column;justify-content:flex-end;isolation:isolate;cursor:pointer;border:0;text-align:left;padding:0}
+.svc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:transform 1.2s var(--ease),filter .6s}
+.svc:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(11,11,12,.05) 20%,rgba(11,11,12,.9) 72%);transition:background .5s}
+.svc:hover img{transform:scale(1.05)}
+.svc .tx{padding:30px 28px}
+.svc .no{font:800 13px/1 'Unbounded';color:var(--y);display:block;margin-bottom:14px}
+.svc h3{font-size:clamp(24px,2.2vw,30px);font-weight:800;margin-bottom:10px}
+.svc p{margin:0;color:#dcdad3;font-size:16px;line-height:1.5}
+.svc ul{list-style:none;margin:0;padding:0;max-height:0;overflow:hidden;transition:max-height .6s var(--ease),margin .4s}
+.svc li{padding:9px 0;border-top:1px solid rgba(255,255,255,.14);font-size:15px;display:flex;gap:10px}
+.svc li:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--y);margin-top:9px;flex:none}
+.svc .more{display:inline-flex;align-items:center;gap:8px;margin-top:16px;font-weight:600;font-size:14px;color:var(--y)}
+.svc .more i{font-style:normal;transition:transform .3s}
+.svc.open ul{max-height:420px;margin-top:16px}.svc.open .more i{transform:rotate(45deg)}
+.svc.open:after{background:linear-gradient(180deg,rgba(11,11,12,.35),rgba(11,11,12,.94) 50%)}
+.also{margin-top:26px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;color:var(--mu);font-size:15px}
+.also span{border:1px solid var(--ln);border-radius:999px;padding:9px 15px;color:#dcdad3}
+@media(max-width:960px){.sv{grid-template-columns:1fr}.svc{min-height:460px}}
+/* portfólio */
+.pf-top{display:flex;align-items:flex-end;gap:24px;flex-wrap:wrap;margin-bottom:30px}
+.pf-top .sh{margin:0}
+.flt{display:flex;gap:8px;flex-wrap:wrap}
+.flt button{padding:11px 17px;border-radius:999px;border:1px solid var(--ln);background:none;cursor:pointer;font-weight:600;font-size:14px}
+.flt button[aria-pressed=true]{background:var(--y);color:var(--k);border-color:var(--y)}
+.car{position:relative}
+.trk{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(300px,31%);gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:24px;padding:4px 24px 26px;margin:0 -24px;scrollbar-width:none;cursor:grab}
+.trk::-webkit-scrollbar{display:none}
+.trk.drag{cursor:grabbing;scroll-snap-type:none}
+.wk{scroll-snap-align:start;border-radius:20px;overflow:hidden;background:var(--k2);border:1px solid var(--ln);cursor:pointer;text-align:left;padding:0;display:flex;flex-direction:column;transition:transform .35s var(--ease),border-color .3s}
+.wk:hover{transform:translateY(-6px);border-color:rgba(252,203,0,.55)}
+.wk .im{aspect-ratio:4/3;position:relative;overflow:hidden;background:var(--k3)}
+.wk .im img{width:100%;height:100%;object-fit:cover;transition:transform 1s var(--ease)}
+.wk:hover .im img{transform:scale(1.06)}
+.wk .im .ln{position:absolute;left:14px;top:14px;background:rgba(11,11,12,.78);backdrop-filter:blur(6px);border:1px solid var(--ln);font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:7px 11px;border-radius:999px}
+.wk .im .pl{position:absolute;right:14px;bottom:14px;width:42px;height:42px;border-radius:50%;background:var(--y);color:var(--k);display:grid;place-items:center;font-size:14px}
+.wk .tx{padding:20px 22px 22px;display:grid;gap:6px}
+.wk .tx small{color:var(--y);font-weight:600;font-size:13px}
+.wk .tx b{font:700 19px/1.2 'Unbounded'}
+.wk .tx span{color:var(--mu);font-size:14.5px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.typo{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:22px;background:radial-gradient(120% 90% at 100% 0%,rgba(252,203,0,.28),transparent 55%),linear-gradient(160deg,#1f1d14,#121214)}
+.typo b{font:900 clamp(26px,2.6vw,38px)/1 'Unbounded';color:var(--y);letter-spacing:-.03em;max-width:90%}
+.typo i{font-style:normal;font-size:13px;color:#d6d4cd}
+.arw{display:flex;gap:10px}
+.arw button{width:50px;height:50px;border-radius:50%;border:1px solid var(--ln);background:none;cursor:pointer;font-size:18px}
+.arw button:hover{border-color:var(--y);color:var(--y)}
+.pf-foot{display:flex;gap:16px;align-items:center;flex-wrap:wrap;color:var(--mu);font-size:14px}
+.sk{border-radius:20px;background:linear-gradient(90deg,var(--k2),var(--k3),var(--k2));background-size:200% 100%;animation:sk 1.4s infinite;aspect-ratio:4/4.3}
 @keyframes sk{to{background-position:-200% 0}}
-.tnote{margin-top:28px;color:var(--mu);font-size:15px}
-@media(max-width:960px){.tl{grid-template-columns:1fr 1fr;gap:12px}.tc .nm b{font-size:16px}}
-/* quotes */
-.qs{display:grid;grid-template-columns:1.1fr .9fr;gap:24px;align-items:start}
-.ql{display:grid;gap:18px}
-.q{background:var(--k2);border:1px solid var(--ln);border-radius:var(--r);padding:30px 30px 26px}
-.q p{margin:0 0 18px;font-size:19px;line-height:1.5;color:#e7e5de}
-.q p:before{content:"“";display:block;font:800 54px/.6 'Unbounded';color:var(--y);margin-bottom:12px}
-.q cite{font-style:normal;font-size:14px;color:var(--mu)}.q cite b{color:var(--w);font-weight:600}
-.qv{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.qv .vid{aspect-ratio:9/16}
-.stars{display:flex;align-items:center;gap:14px;background:var(--y);color:var(--k);border-radius:var(--r);padding:24px 26px;margin-top:16px}
-.stars b{font:800 40px/1 'Unbounded'}.stars span{font-size:15px;line-height:1.4}
-@media(max-width:960px){.qs{grid-template-columns:1fr}}
-/* about */
-.ab{display:grid;grid-template-columns:1fr 1fr;gap:72px;align-items:start}
-.ab .story p{font-size:19px;color:#dcdad3;margin:0 0 20px}
-.ab .story p.lead{font:700 clamp(24px,2.6vw,32px)/1.25 'Unbounded';color:var(--w);letter-spacing:-.01em}
-.team{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:960px){.trk{grid-auto-columns:82%}}
+/* janela do trabalho */
+dialog.md{border:0;padding:0;max-width:min(980px,94vw);width:100%;max-height:92vh;border-radius:26px;background:var(--k2);color:var(--w);overflow:hidden;box-shadow:0 40px 140px rgba(0,0,0,.7)}
+dialog.md::backdrop{background:rgba(5,5,6,.78);backdrop-filter:blur(6px)}
+dialog.md[open]{animation:pop .45s var(--ease)}
+@keyframes pop{from{opacity:0;transform:translateY(24px) scale(.98)}}
+.md .sc{overflow:auto;max-height:92vh}
+.md .x{position:absolute;right:16px;top:16px;z-index:5;width:44px;height:44px;border-radius:50%;border:0;background:rgba(11,11,12,.75);cursor:pointer;font-size:18px}
+.md .med{position:relative;aspect-ratio:16/9;background:#000}
+.md .med img,.md .med iframe{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border:0}
+.md .med .typo{position:absolute}
+.md .med .nv{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:rgba(11,11,12,.7);cursor:pointer;z-index:3}
+.md .med .nv.l{left:14px}.md .med .nv.r{right:14px}
+.md .med .play{position:absolute;inset:0;margin:auto;width:76px;height:76px;border-radius:50%;border:0;background:var(--y);color:var(--k);font-size:24px;cursor:pointer;z-index:3;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.md .thumbs{display:flex;gap:8px;padding:12px 28px 0;overflow-x:auto}
+.md .thumbs img{width:72px;height:52px;object-fit:cover;border-radius:8px;cursor:pointer;opacity:.55;border:2px solid transparent}
+.md .thumbs img.on{opacity:1;border-color:var(--y)}
+.md .bd{padding:28px 32px 34px;display:grid;grid-template-columns:1.3fr .7fr;gap:36px}
+.md h3{font-size:clamp(24px,3vw,34px);font-weight:800;margin:10px 0 14px}
+.md .lead{font-size:18px;color:#e2e0d9;margin:0 0 18px}
+.md ul{list-style:none;padding:0;margin:0 0 6px}
+.md li{padding:10px 0;border-top:1px solid var(--ln);display:flex;gap:12px}
+.md li:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--y);margin-top:10px;flex:none}
+.md dl{margin:0;display:grid;gap:14px;align-content:start}
+.md dt{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mu)}
+.md dd{margin:2px 0 0;font-weight:500}
+.md .tg{display:flex;flex-wrap:wrap;gap:6px}.md .tg span{font-size:12.5px;border:1px solid var(--ln);border-radius:999px;padding:5px 10px}
+.md blockquote{margin:20px 0 0;padding:18px 20px;border-left:3px solid var(--y);background:rgba(252,203,0,.06);border-radius:0 14px 14px 0;font-size:17px}
+.md blockquote cite{display:block;margin-top:8px;font-style:normal;font-size:13.5px;color:var(--mu)}
+.md .cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+@media(max-width:760px){.md .bd{grid-template-columns:1fr;padding:22px 20px 28px;gap:22px}.md .thumbs{padding:12px 20px 0}}
+/* talentos */
+.tb{display:flex;gap:8px;margin-bottom:26px;flex-wrap:wrap}
+.tb button{padding:11px 17px;border-radius:999px;border:1px solid var(--ln);background:none;cursor:pointer;font-weight:600;font-size:14px}
+.tb button[aria-pressed=true]{background:var(--y);color:var(--k);border-color:var(--y)}
+.tl{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
+.tc{position:relative;border-radius:18px;overflow:hidden;aspect-ratio:3/4;background:var(--k3);text-decoration:none;display:block}
+.tc img{width:100%;height:100%;object-fit:cover;transition:transform 1s var(--ease),filter .4s;filter:grayscale(.3)}
+.tc:hover img{transform:scale(1.06);filter:none}
+.tc:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 50%,rgba(11,11,12,.92))}
+.tc .nm{position:absolute;left:14px;right:14px;bottom:12px;z-index:1}
+.tc .nm b{font:700 15px/1.15 'Unbounded';display:block}
+.tc .nm span{font-size:12.5px;color:#d8d6cf}
+.tl .sk{aspect-ratio:3/4}
+@media(max-width:960px){.tl{grid-template-columns:repeat(3,1fr)}}@media(max-width:560px){.tl{grid-template-columns:1fr 1fr}}
+/* testemunhos */
+.qt{display:grid;grid-template-columns:1fr auto;gap:40px;align-items:center;border-top:1px solid var(--ln);border-bottom:1px solid var(--ln);padding:56px 0}
+.qt .q{min-height:170px;position:relative}
+.qt .q>div{position:absolute;inset:0;opacity:0;transform:translateY(12px);transition:opacity .7s,transform .7s var(--ease)}
+.qt .q>div.on{opacity:1;transform:none;position:relative}
+.qt p{font:600 clamp(20px,2.4vw,30px)/1.35 'Unbounded';letter-spacing:-.01em;margin:0 0 18px}
+.qt p:before{content:"“";color:var(--y)}.qt p:after{content:"”";color:var(--y)}
+.qt cite{font-style:normal;color:var(--mu);font-size:15px}
+.rate{text-align:center;background:var(--y);color:var(--k);border-radius:24px;padding:28px 34px}
+.rate b{display:block;font:800 52px/1 'Unbounded'}
+.rate span{font-size:14px;line-height:1.35;display:block;max-width:180px;margin-top:8px}
+@media(max-width:760px){.qt{grid-template-columns:1fr}.qt .q{min-height:230px}}
+/* quem somos */
+.ab{display:grid;grid-template-columns:1fr 1fr;gap:70px;align-items:center}
+.ab .story p{font-size:18px;color:#dcdad3;margin:0 0 18px}
+.ab .story p.lead{font:700 clamp(22px,2.3vw,28px)/1.3 'Unbounded';color:var(--w)}
+.team{display:grid;grid-template-columns:1fr 1fr;gap:22px}
 .pp{text-align:center}
-.pp .av{width:100%;aspect-ratio:1;border-radius:50%;background:var(--k3);box-shadow:0 0 0 4px var(--k),0 0 0 7px var(--y);display:grid;place-items:center;font:800 54px/1 'Unbounded';color:var(--y);overflow:hidden;margin-bottom:22px}
+.pp .av{aspect-ratio:1;border-radius:50%;overflow:hidden;background:#fff;box-shadow:0 0 0 5px var(--k),0 0 0 8px var(--y);margin-bottom:20px;transition:transform .5s var(--ease)}
+.pp:hover .av{transform:translateY(-6px) rotate(-1.5deg)}
 .pp .av img{width:100%;height:100%;object-fit:cover}
-.pp b{font:700 19px/1.2 'Unbounded';display:block}.pp span{color:var(--mu);font-size:15px}
+.pp b{font:700 18px/1.2 'Unbounded';display:block}.pp span{color:var(--mu);font-size:14.5px}
 .vals{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:80px}
-.vals div{border-top:2px solid var(--y);padding-top:18px}
-.vals b{font:700 18px/1.25 'Unbounded';display:block;margin-bottom:8px}
-.vals span{color:var(--mu);font-size:15.5px;line-height:1.55}
+.vals div{border-top:2px solid var(--y);padding-top:16px}
+.vals b{font:700 17px/1.25 'Unbounded';display:block;margin-bottom:6px}
+.vals span{color:var(--mu);font-size:15px;line-height:1.55}
 @media(max-width:960px){.ab{grid-template-columns:1fr;gap:48px}.vals{grid-template-columns:1fr 1fr}}
-/* process */
-.pr{display:grid;grid-template-columns:repeat(5,1fr);gap:0;counter-reset:s}
-.pr div{padding:28px 24px 0 0;border-top:1px solid var(--ln);position:relative;counter-increment:s}
-.pr div:before{content:"0" counter(s);font:800 14px/1 'Unbounded';color:var(--y);display:block;margin-bottom:18px}
-.pr div:after{content:"";position:absolute;top:-6px;left:0;width:11px;height:11px;border-radius:50%;background:var(--y)}
-.pr b{font:700 19px/1.2 'Unbounded';display:block;margin-bottom:10px}
-.pr span{color:var(--mu);font-size:15.5px;line-height:1.55}
-@media(max-width:960px){.pr{grid-template-columns:1fr;gap:12px}.pr div{padding-bottom:16px}}
-/* contact */
-.ct{background:var(--y);color:var(--k);border-radius:36px;margin:0 24px 24px;padding:110px 0 90px;overflow:hidden;position:relative}
-.ct h2{font-size:clamp(40px,7vw,96px);font-weight:900;max-width:1000px}
-.ct p.l{font-size:20px;max-width:620px;margin:26px 0 40px;color:#2c2a1d}
+/* contacto */
+.ct{background:var(--y);color:var(--k);border-radius:36px;margin:0 24px 24px;padding:100px 0 80px}
+.ct .kick{color:var(--k)}
+.ct h2{font-size:clamp(38px,6.4vw,88px);font-weight:900;max-width:960px;margin-top:20px}
+.ct p.l{font-size:19px;max-width:600px;margin:22px 0 36px;color:#2c2a1d}
 .ct .acts{display:flex;gap:14px;flex-wrap:wrap}
 .ct .btn.g{border-color:rgba(11,11,12,.25);color:var(--k)}.ct .btn.g:hover{border-color:var(--k)}
-.ct .ways{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:80px;border-top:2px solid var(--k);padding-top:28px}
-.ct .ways a{text-decoration:none}.ct .ways small{display:block;font-size:12.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px;opacity:.7}
-.ct .ways b{font:700 17px/1.3 'Unbounded';word-break:break-word}
-@media(max-width:960px){.ct{margin:0 12px 12px;border-radius:26px;padding:80px 0 60px}.ct .ways{grid-template-columns:1fr 1fr}}
-footer{padding:44px 0 56px;color:var(--mu);font-size:14px}
+.ct .ways{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:70px;border-top:2px solid var(--k);padding-top:26px}
+.ct .ways a{text-decoration:none}.ct .ways small{display:block;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px;opacity:.7}
+.ct .ways b{font:700 16px/1.3 'Unbounded';word-break:break-word}
+@media(max-width:960px){.ct{margin:0 12px 12px;border-radius:26px;padding:72px 0 56px}.ct .ways{grid-template-columns:1fr 1fr}}
+footer{padding:40px 0 54px;color:var(--mu);font-size:14px}
 footer .in{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
 footer img{height:38px}footer .sp{flex:1}footer a{text-decoration:none}footer a:hover{color:var(--y)}
-/* reveal */
-.rv{opacity:0;transform:translateY(28px);transition:opacity .9s,transform .9s cubic-bezier(.2,.7,.1,1)}
+.rv{opacity:0;transform:translateY(26px);transition:opacity .9s,transform .9s var(--ease)}
 .rv.on{opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.hero h1 .ln>span{transform:none}}
-.wa{position:fixed;right:20px;bottom:20px;z-index:40;width:58px;height:58px;border-radius:50%;background:#25D366;display:grid;place-items:center;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-.wa svg{width:30px;height:30px;fill:#fff}
+.wa{position:fixed;right:20px;bottom:20px;z-index:40;width:56px;height:56px;border-radius:50%;background:#25D366;display:grid;place-items:center;box-shadow:0 10px 30px rgba(0,0,0,.4);transition:transform .3s}
+.wa:hover{transform:scale(1.08)}.wa svg{width:29px;height:29px;fill:#fff}
 </style>
 </head>
 <body>
+<div class="prog" id="prog"></div>
 
 <header class="top" id="top">
   <div class="in nav">
     <a class="logo" href="#" aria-label="Are&amp;Be, início"><img src="../img/areandbe-logo.png" alt="Are&amp;Be"></a>
     <nav id="menu">
-      <a href="#servicos">Serviços</a>
-      <a href="#streaming">Streaming</a>
-      <a href="#trabalho">Trabalho</a>
-      <a href="#talentos">Artistas e criadores</a>
+      <a href="#o-que-fazemos">O que fazemos</a>
+      <a href="#portfolio">Portfólio</a>
+      <a href="#talentos">Talentos</a>
       <a href="#quem-somos">Quem somos</a>
-      <a href="#contacto">Contacto</a>
     </nav>
-    <a class="btn p" href="https://projetosab.areandbe.pt/reuniao?origem=site&amp;campanha=Site%20Are%26Be" target="_blank" rel="noopener">Marcar reunião</a>
+    <a class="btn p" href="#contacto">Falar connosco</a>
     <button class="burger" id="burger" aria-label="Abrir o menu" aria-expanded="false">☰</button>
   </div>
 </header>
 
 <main>
-<!-- HERO -->
 <section class="hero">
   <div class="blob"></div>
   <div class="in">
     <div>
       <span class="kick">Audiovisual · Comunicação · Artistas</span>
       <h1><span class="ln"><span>De pessoas</span></span><span class="ln"><span>para pessoas,</span></span><span class="ln"><span class="y">desde 2019.</span></span></h1>
-      <p class="lede">Fazemos o som, a luz, o vídeo e a transmissão em direto dos vossos eventos, contamos a vossa história nas redes e trazemos os artistas e criadores certos para cada momento. <b>Uma só equipa, do primeiro contacto ao último aplauso.</b></p>
+      <p class="lede">Som, luz, vídeo e transmissões em direto, comunicação digital e artistas para os vossos eventos. <b>Uma só equipa, do primeiro contacto ao último aplauso.</b></p>
       <div class="acts">
-        <a class="btn p" href="https://projetosab.areandbe.pt/reuniao?origem=site&amp;campanha=Site%20Are%26Be" target="_blank" rel="noopener">Falar do vosso projeto</a>
-        <a class="btn g" href="#trabalho">Ver o nosso trabalho</a>
+        <a class="btn p" href="#contacto">Falar do vosso projeto</a>
+        <a class="btn g" href="#portfolio">Ver o portfólio</a>
       </div>
+      <div class="now" id="now" hidden></div>
     </div>
-    <div class="vis">
-      <div class="frame"><video src="../media/streaming-eventos.mp4" poster="../media/streaming-eventos.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Vídeo: o nosso trabalho em eventos"></video></div>
-      <div class="chip a"><span class="live">Em direto</span><b>Multicâmara</b>assembleias, galas e fóruns</div>
-      <div class="chip b"><b>4,9 ★</b>avaliação média<br>dos clientes</div>
+    <div class="stage" id="stage" aria-label="Trabalhos recentes">
+      <div class="fr" id="slides"></div>
+      <div class="chip a"><b>+200</b>clientes desde 2019</div>
+      <div class="chip b"><b>4,9 ★</b>avaliação dos clientes</div>
     </div>
   </div>
 </section>
 
-<!-- CLIENTES -->
-<section class="mq" aria-label="Quem já confiou em nós">
-  <div class="lb">Já trabalhámos com</div>
-  <div class="tr" id="mq"></div>
-</section>
+<section class="mq" aria-label="Clientes"><div class="tr" id="mq"></div></section>
 
-<!-- MANIFESTO -->
 <section class="mf">
-  <div class="in rv">
-    <p class="big">Por trás de cada evento há pessoas: <em>quem organiza</em>, <em>quem sobe ao palco</em> e <em>quem está a ver</em>, na sala ou em casa. É para elas que trabalhamos, com a técnica certa e o cuidado de quem está do vosso lado.</p>
-    <p class="sig">O nosso ritmo é <b>Are&amp;Be</b>. E o vosso, qual é?</p>
-  </div>
-</section>
-
-<div class="in rv">
-  <div class="nums">
-    <div><b>2019</b><span>o ano em que começámos, em Pinhal Novo</span></div>
-    <div><b>+200</b><span>clientes, de juntas de freguesia a marcas nacionais</span></div>
-    <div><b>+50</b><span>marcas com quem já trabalhámos</span></div>
-    <div><b>+50</b><span>parceiros técnicos e artísticos</span></div>
-    <div><b>10/10</b><span>clientes inquiridos recomendam a Are&amp;Be</span></div>
-  </div>
-</div>
-
-<!-- SERVIÇOS -->
-<section class="sec" id="servicos">
   <div class="in">
-    <div class="sh rv"><span class="kick">O que fazemos</span><h2>Três áreas. <span class="y">Uma só equipa.</span></h2><p>Não somos um intermediário: quem monta o som é quem garante a transmissão, e quem pensa a mensagem acompanha-a até ao fim. Assim, têm um só interlocutor e nada se perde pelo caminho.</p></div>
-    <div class="svc">
-      <article class="sv rv">
-        <div class="ph"><img loading="lazy" data-img="e6188952-e6b8-4bb3-9f7c-2a52de6813a8/foto/93bda466-54c4-42ed-b347-cb01f1c4c7f6.jpg" alt="Régie de transmissão em direto da Are&amp;Be"><span class="tag">O nosso core</span></div>
-        <div class="tx">
-          <span class="no">01</span><h3>Audiovisual</h3>
-          <p>A base de tudo o que fazemos. Equipamento próprio, técnicos dedicados e a calma de quem já está habituado ao direto.</p>
-          <ul>
-            <li><b>Som e luz</b><span>Para eventos, conferências, espetáculos e festas, em sala ou ao ar livre.</span></li>
-            <li><b>Vídeo e fotografia</b><span>Registo, reportagem e conteúdos para depois do evento.</span></li>
-            <li><b>Transmissão em direto</b><span>Multicâmara, com grafismo próprio, em várias plataformas ao mesmo tempo.</span></li>
-            <li><b>Tradução em Língua Gestual Portuguesa</b><span>Com intérprete e estúdio chroma, para que ninguém fique de fora.</span></li>
-            <li><b>Formação de equipas</b><span>Para quem quer transmitir com meios próprios e com qualidade.</span></li>
-          </ul>
-          <a class="btn g more" href="#streaming">Ver o streaming</a>
-        </div>
-      </article>
-      <article class="sv rv">
-        <div class="ph"><img loading="lazy" data-img="3d212389-f8cd-4bc4-a1d8-e6171d90071a/foto/261c87e2-6c44-4c4b-ad9f-02c136c143e1.jpg" alt="Tiago David em palco"><span class="tag">Marcas e redes</span></div>
-        <div class="tx">
-          <span class="no">02</span><h3>Comunicação digital</h3>
-          <p>Conteúdos que as pessoas querem mesmo ver. Juntamos estratégia, produção e os criadores certos para cada marca.</p>
-          <ul>
-            <li><b>Marketing de influência</b><span>Campanhas com os criadores do nosso board, do formato ao relatório final.</span></li>
-            <li><b>Conteúdos para redes sociais</b><span>Vídeos curtos, reportagem de eventos, vox pop e cobertura em direto.</span></li>
-            <li><b>Ativações de marca</b><span>Momentos em eventos e festivais pensados para gerar conversa.</span></li>
-            <li><b>Gestão de redes</b><span>Calendário, criação e acompanhamento, com a vossa identidade.</span></li>
-          </ul>
-          <a class="btn g more" href="#talentos">Conhecer os criadores</a>
-        </div>
-      </article>
-      <article class="sv rv">
-        <div class="ph"><img loading="lazy" data-img="5c1a7e0b-2f43-4d0e-9b61-7a3f0c2d9e11/foto/7a80986d-320b-462f-b5e0-c97d337dd01f.jpg" alt="Espetáculo Vistoria Corporate numa empresa"><span class="tag">Palco</span></div>
-        <div class="tx">
-          <span class="no">03</span><h3>Artistas e espetáculos</h3>
-          <p>Representamos artistas e criamos espetáculos para empresas, salas e municípios, com toda a produção técnica incluída.</p>
-          <ul>
-            <li><b>Agenciamento de artistas</b><span>Música, comédia e DJ sets, para salas, festas e eventos.</span></li>
-            <li><b>Vistoria Corporate</b><span>Stand-up do Rúben Branco escrito de propósito para cada empresa.</span></li>
-            <li><b>Programação para salas e municípios</b><span>Concertos e espetáculos para a vossa agenda cultural.</span></li>
-            <li><b>Cinema ao ar livre</b><span>Projeção, som e filmes, para as noites de verão.</span></li>
-          </ul>
-          <a class="btn g more" href="https://projetosab.areandbe.pt/kit.html?t=f5619b81-e379-419f-972f-43a110a02fe0" target="_blank" rel="noopener">Ver o Vistoria Corporate</a>
-        </div>
-      </article>
+    <p class="big rv">Por trás de cada evento há pessoas: <em>quem organiza</em>, <em>quem sobe ao palco</em> e <em>quem está a ver</em>. É para elas que trabalhamos.</p>
+    <div class="nums rv">
+      <div><b data-n="2019">2019</b><span>o ano em que começámos, em Pinhal Novo</span></div>
+      <div><b data-n="200" data-p="+">+200</b><span>clientes, de autarquias a marcas nacionais</span></div>
+      <div><b data-n="50" data-p="+">+50</b><span>marcas com quem já trabalhámos</span></div>
+      <div><b>10/10</b><span>clientes inquiridos recomendam a Are&amp;Be</span></div>
     </div>
   </div>
 </section>
 
-<!-- STREAMING -->
-<section class="st" id="streaming">
+<section class="sec" id="o-que-fazemos">
   <div class="in">
-    <div class="sh rv"><span class="kick">Em destaque · Streaming</span><h2>Transmissões em direto, sem complicações.</h2><p>Assembleias, galas, fóruns e conferências, em direto no YouTube, no Facebook ou no vosso site. Vocês indicam a sala e a hora; nós tratamos do resto e entregamos a gravação no fim.</p></div>
-    <div class="pts rv">
-      <div><b>Multicâmara</b><span>Várias câmaras, com planos de quem fala e do público.</span></div>
-      <div><b>Grafismo em direto</b><span>Nomes, cargos e rodapé com a vossa identidade.</span></div>
-      <div><b>Sem falhas</b><span>Router 5G dedicado, mesa de reserva e gravação local.</span></div>
-      <div><b>Para todos</b><span>Tradução em Língua Gestual Portuguesa em direto.</span></div>
+    <div class="sh rv"><span class="kick">O que fazemos</span><h2>Três áreas. <span class="y">Uma só equipa.</span></h2><p>Quem monta o som é quem garante a transmissão, e quem pensa a mensagem acompanha-a até ao fim. Têm um só interlocutor e nada se perde pelo caminho.</p></div>
+    <div class="sv">
+      <button class="svc rv" type="button" aria-expanded="false"><img loading="lazy" data-img="e6188952-e6b8-4bb3-9f7c-2a52de6813a8/foto/93bda466-54c4-42ed-b347-cb01f1c4c7f6.jpg" alt="">
+        <div class="tx"><span class="no">01</span><h3>Audiovisual</h3><p>Equipamento próprio, técnicos dedicados e a calma de quem está habituado ao direto.</p>
+          <ul><li>Som e luz para eventos, conferências e espetáculos</li><li>Vídeo e fotografia</li><li>Transmissões em direto multicâmara, com grafismo</li><li>Videoconferência e apoio técnico</li><li>Língua Gestual Portuguesa e estúdio chroma</li><li>Formação de equipas</li></ul>
+          <span class="more"><i>+</i> Ver o que inclui</span></div></button>
+      <button class="svc rv" type="button" aria-expanded="false"><img loading="lazy" data-img="3d212389-f8cd-4bc4-a1d8-e6171d90071a/foto/261c87e2-6c44-4c4b-ad9f-02c136c143e1.jpg" alt="">
+        <div class="tx"><span class="no">02</span><h3>Comunicação digital</h3><p>Conteúdos que as pessoas querem mesmo ver, com os criadores certos para cada marca.</p>
+          <ul><li>Marketing de influência, do formato ao relatório</li><li>Vídeos curtos, reportagem e vox pop</li><li>Ativações de marca em eventos e festivais</li><li>Gestão de redes sociais</li></ul>
+          <span class="more"><i>+</i> Ver o que inclui</span></div></button>
+      <button class="svc rv" type="button" aria-expanded="false"><img loading="lazy" data-img="5c1a7e0b-2f43-4d0e-9b61-7a3f0c2d9e11/foto/7a80986d-320b-462f-b5e0-c97d337dd01f.jpg" alt="">
+        <div class="tx"><span class="no">03</span><h3>Artistas e espetáculos</h3><p>Música, comédia e DJ sets para empresas, salas e municípios, com a produção tratada.</p>
+          <ul><li>Agenciamento de artistas e criadores</li><li>Vistoria Corporate, stand-up à medida da empresa</li><li>Programação para salas e municípios</li><li>Produção de espetáculos e bilheteira</li></ul>
+          <span class="more"><i>+</i> Ver o que inclui</span></div></button>
     </div>
-    <div class="grid rv">
-      <div><button class="vid" data-yt="v945zdL7Jzs" aria-label="Ver o vídeo da III Gala Golfinhos d'Ouro"><img loading="lazy" src="https://i.ytimg.com/vi/v945zdL7Jzs/hqdefault.jpg" alt=""><span class="pl">▶</span></button><div class="cap"><b>III Gala Golfinhos d'Ouro</b><span>O Setubalense</span></div></div>
-      <div><button class="vid" data-yt="8vYq2MH1tqI" aria-label="Ver o vídeo do Fórum Península de Setúbal"><img loading="lazy" src="https://i.ytimg.com/vi/8vYq2MH1tqI/hqdefault.jpg" alt=""><span class="pl">▶</span></button><div class="cap"><b>Fórum Península de Setúbal</b><span>Comunidade Intermunicipal da Península de Setúbal</span></div></div>
-      <div><button class="vid" data-yt="oOsJvzWfIKU" aria-label="Ver o vídeo da Junta de Freguesia de Pinhal Novo"><img loading="lazy" src="https://i.ytimg.com/vi/oOsJvzWfIKU/hqdefault.jpg" alt=""><span class="pl">▶</span></button><div class="cap"><b>Assembleias de Freguesia</b><span>Junta de Freguesia de Pinhal Novo</span></div></div>
-    </div>
-    <div class="end rv">
-      <a class="btn k" href="https://projetosab.areandbe.pt/kit.html?t=f34c358e-24ef-4f2b-9304-e994513859a2" target="_blank" rel="noopener">Streaming de eventos</a>
-      <a class="btn g" href="https://projetosab.areandbe.pt/kit.html?t=482d37a4-80a7-4de1-b18c-8e318ed49d9a" target="_blank" rel="noopener">Streaming de assembleias</a>
-    </div>
+    <div class="also rv">E também: <span>Cinema ao ar livre</span><span>Arte urbana</span><span>Formação em streaming</span></div>
   </div>
 </section>
 
-<!-- TRABALHO -->
-<section class="sec" id="trabalho">
+<section class="sec" id="portfolio" style="padding-top:40px">
   <div class="in">
-    <div class="sh rv"><span class="kick">Trabalho recente</span><h2>O que já fizemos <span class="y">fala por nós.</span></h2><p>Alguns dos projetos que nos deram mais orgulho, das salas de assembleia aos grandes palcos.</p></div>
-    <div class="wk">
-      <a class="cs w rv" href="https://www.youtube.com/watch?v=v945zdL7Jzs" target="_blank" rel="noopener"><div class="im"><img loading="lazy" src="https://i.ytimg.com/vi/v945zdL7Jzs/maxresdefault.jpg" alt=""><span class="ty">Transmissão em direto</span></div><div class="tx"><h3>III Gala Golfinhos d'Ouro</h3><p>A gala do jornal O Setubalense em direto, com várias câmaras, grafismo próprio e a sala cheia.</p><span class="cl">O Setubalense →</span></div></a>
-      <a class="cs w rv" href="https://projetosab.areandbe.pt/kit.html?t=f5619b81-e379-419f-972f-43a110a02fe0" target="_blank" rel="noopener"><div class="im"><img loading="lazy" data-img="5c1a7e0b-2f43-4d0e-9b61-7a3f0c2d9e11/foto/ab372d30-21f9-460f-af88-16a0fdb03c08.jpg" alt=""><span class="ty">Espetáculo corporate</span></div><div class="tx"><h3>Vistoria Corporate</h3><p>Stand-up do Rúben Branco escrito para cada empresa, a partir de um questionário sobre a equipa. A Elis e a Grupel foram "vistoriadas" em 2026.</p><span class="cl">Elis · Grupel →</span></div></a>
-      <a class="cs rv" href="https://www.youtube.com/watch?v=8vYq2MH1tqI" target="_blank" rel="noopener"><div class="im"><img loading="lazy" src="https://i.ytimg.com/vi/8vYq2MH1tqI/hqdefault.jpg" alt=""><span class="ty">Transmissão em direto</span></div><div class="tx"><h3>Fórum Península de Setúbal</h3><p>Um fórum intermunicipal transmitido em direto, do primeiro ao último orador.</p><span class="cl">CIM Península de Setúbal →</span></div></a>
-      <a class="cs rv" href="https://youtube.com/shorts/cqT98QXNdU4" target="_blank" rel="noopener"><div class="im"><img loading="lazy" data-img="e6188952-e6b8-4bb3-9f7c-2a52de6813a8/foto/e688ecb3-f191-412f-9d5a-7b66d88aec0c.jpg" alt=""><span class="ty">Inclusão</span></div><div class="tx"><h3>Assembleias com Língua Gestual</h3><p>Sessões públicas com tradução em LGP em direto, para que cheguem mesmo a todos os fregueses.</p><span class="cl">JF Pinhal Novo →</span></div></a>
-      <a class="cs rv" href="https://www.instagram.com/p/Dfy-f3yKoA3/" target="_blank" rel="noopener"><div class="im"><img loading="lazy" data-img="3d212389-f8cd-4bc4-a1d8-e6171d90071a/foto/9f4c6901-aa94-40c4-9800-2121ac4bcf22.jpg" alt=""><span class="ty">Criadores</span></div><div class="tx"><h3>Tiago David × vox pop</h3><p>O formato em tendência, levado a marcas e eventos como a Latteria Vigor e o Youth Summit '26 do IPDJ.</p><span class="cl">Vigor · IPDJ →</span></div></a>
-      <a class="cs txt rv" href="https://projetosab.areandbe.pt/kit.html?t=f5619b81-e379-419f-972f-43a110a02fe0" target="_blank" rel="noopener"><span class="big">26</span><div class="tx"><h3>cidades na tour "Vistoria"</h3><p>A tour de stand-up do Rúben Branco: 24 sessões esgotadas de norte a sul do país.</p><span class="cl">Tour Vistoria →</span></div></a>
-      <div class="cs txt rv"><span class="big">CM</span><div class="tx"><h3>Formação em streaming</h3><p>Demos formação à equipa da Câmara Municipal de Sesimbra para transmitir as suas sessões com meios próprios e com qualidade.</p><span class="cl">Câmara Municipal de Sesimbra</span></div></div>
-      <a class="cs rv" href="https://projetosab.areandbe.pt/kit.html?t=f34c358e-24ef-4f2b-9304-e994513859a2" target="_blank" rel="noopener"><div class="im"><img loading="lazy" data-img="e6188952-e6b8-4bb3-9f7c-2a52de6813a8/foto/d25684fa-e10c-490b-b188-a628403c974f.jpg" alt=""><span class="ty">Bastidores</span></div><div class="tx"><h3>A nossa régie</h3><p>Equipamento próprio, montado e operado pela nossa equipa em cada transmissão.</p><span class="cl">Streaming de eventos →</span></div></a>
+    <div class="pf-top">
+      <div class="sh rv"><span class="kick">Portfólio</span><h2>O que já fizemos <span class="y">fala por nós.</span></h2><p>Cliquem num trabalho para ver o que fizemos.</p></div>
+      <span style="flex:1"></span>
+      <div class="arw rv"><button type="button" data-dir="-1" aria-label="Anteriores">←</button><button type="button" data-dir="1" aria-label="Seguintes">→</button></div>
     </div>
+    <div class="flt rv" id="flt" role="group" aria-label="Filtrar por área">
+      <button type="button" data-l="" aria-pressed="true">Tudo</button><button type="button" data-l="audiovisual" aria-pressed="false">Audiovisual</button><button type="button" data-l="comunicacao" aria-pressed="false">Comunicação digital</button><button type="button" data-l="artistas" aria-pressed="false">Artistas e espetáculos</button><button type="button" data-l="outros" aria-pressed="false" hidden>Outros</button>
+    </div>
+    <div class="car" style="margin-top:26px"><div class="trk" id="trk"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div></div>
   </div>
 </section>
 
-<!-- TALENTOS -->
 <section class="sec" id="talentos" style="padding-top:40px">
   <div class="in">
-    <div class="sh rv"><span class="kick">Artistas e criadores</span><h2>As pessoas que <span class="y">sobem ao palco.</span></h2><p>Músicos, humoristas, DJs e criadores de conteúdo que representamos. Cliquem num nome para ver o media kit.</p></div>
+    <div class="sh rv"><span class="kick">Talentos</span><h2>As pessoas que <span class="y">sobem ao palco.</span></h2><p>Criadores de conteúdo e artistas que representamos. Cliquem para ver o media kit.</p></div>
     <div class="tb rv" role="group" aria-label="Escolher"><button type="button" data-k="criador" aria-pressed="true">Criadores de conteúdo</button><button type="button" data-k="artista" aria-pressed="false">Artistas</button></div>
-    <div class="tl" id="tl" aria-live="polite"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
-    <p class="tnote rv">Procuram um nome para a vossa campanha ou para a vossa programação? <a href="#contacto" class="y">Falem connosco</a> e sugerimos quem encaixa melhor.</p>
+    <div class="tl" id="tl"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
   </div>
 </section>
 
-<!-- TESTEMUNHOS -->
-<section class="sec" style="padding-top:40px">
+<section style="padding:20px 0 100px">
   <div class="in">
-    <div class="sh rv"><span class="kick">O que dizem sobre nós</span><h2>A melhor prova é <span class="y">quem volta.</span></h2></div>
-    <div class="qs">
-      <div class="ql">
-        <div class="q rv"><p>A capacidade técnica, a rapidez na resolução de problemas imprevistos e a honestidade da equipa constituem fatores diferenciadores do seu desempenho.</p><cite><b>Autarquia cliente</b> · inquérito de satisfação 2026</cite></div>
-        <div class="q rv"><p>Rapidez na apresentação de orçamento, entendimento das necessidades do cliente, apresentação de opções e a resolução de situações imprevistas.</p><cite><b>Equipa Roca Lisboa Gallery</b></cite></div>
-        <div class="q rv"><p>Profissionalismo e disponibilidade para que tudo esteja sempre bem.</p><cite><b>Ana Oliveira</b> · Jornal O Setubalense</cite></div>
+    <div class="qt rv">
+      <div class="q" id="qs">
+        <div class="on"><p>A capacidade técnica, a rapidez na resolução de problemas imprevistos e a honestidade da equipa constituem fatores diferenciadores.</p><cite>Autarquia cliente · inquérito de satisfação</cite></div>
+        <div><p>Rapidez na apresentação de orçamento, entendimento das necessidades do cliente e a resolução de situações imprevistas.</p><cite>Equipa ROCA Lisboa Gallery</cite></div>
+        <div><p>Profissionalismo e disponibilidade para que tudo esteja sempre bem.</p><cite>Ana Oliveira · O Setubalense</cite></div>
+        <div><p>Para nós foi um prazer contar convosco no evento!</p><cite>Elis · Vistoria Corporate</cite></div>
       </div>
-      <div class="rv">
-        <div class="qv">
-          <div><button class="vid" data-yt="cqT98QXNdU4" aria-label="Testemunho do Presidente da Junta de Freguesia de Pinhal Novo"><img loading="lazy" src="https://i.ytimg.com/vi/cqT98QXNdU4/hqdefault.jpg" alt=""><span class="pl">▶</span></button><div class="cap"><b>Presidente da JF de Pinhal Novo</b></div></div>
-          <div><button class="vid" data-yt="RYBtD5vh2EY" aria-label="Testemunho do Diretor do jornal O Setubalense"><img loading="lazy" src="https://i.ytimg.com/vi/RYBtD5vh2EY/hqdefault.jpg" alt=""><span class="pl">▶</span></button><div class="cap"><b>Diretor de O Setubalense</b></div></div>
-        </div>
-        <div class="stars"><b>4,9 ★</b><span>Avaliação média no inquérito que enviamos no fim de cada projeto, com 5,0 em comunicação e em qualidade técnica.</span></div>
-      </div>
+      <div class="rate"><b>4,9 ★</b><span>avaliação média dos clientes no fim de cada projeto</span></div>
     </div>
   </div>
 </section>
 
-<!-- QUEM SOMOS -->
-<section class="sec" id="quem-somos" style="padding-top:60px">
+<section class="sec" id="quem-somos" style="padding-top:20px">
   <div class="in">
     <div class="ab">
       <div class="story rv">
         <span class="kick">Quem somos</span>
-        <h2 style="font-size:clamp(34px,5.2vw,64px);font-weight:800;margin:22px 0 32px">De Pinhal Novo para o <span class="y">país inteiro.</span></h2>
+        <h2 style="font-size:clamp(32px,4.8vw,58px);font-weight:800;margin:20px 0 28px">De Pinhal Novo para o <span class="y">país inteiro.</span></h2>
         <p class="lead">A Are&amp;Be nasceu em 2019, em Pinhal Novo, pelas mãos da Mariana Morado e do Alexandre Miguel.</p>
-        <p>Juntámos duas coisas que raramente andam juntas: a exigência técnica de quem está atrás da mesa de som e o cuidado de quem pensa em cada mensagem. Começámos nos eventos e nos palcos e crescemos com quem confiou em nós: hoje transmitimos as assembleias de várias autarquias, levamos artistas a salas de todo o país e criamos campanhas com marcas nacionais.</p>
-        <p>O nome diz muito sobre nós. Are&amp;Be lê-se como R&amp;B, o ritmo, e é isso que procuramos em cada projeto: o ritmo certo para cada cliente. Por isso tratamos cada projeto como se fosse nosso, de pessoas para pessoas.</p>
+        <p>Juntámos a exigência técnica de quem está atrás da mesa de som ao cuidado de quem pensa em cada mensagem. Hoje fazemos eventos, transmissões, campanhas e espetáculos de norte a sul, e tratamos cada projeto como se fosse nosso.</p>
+        <p style="color:var(--w)">O nosso ritmo é <b class="y">Are&amp;Be</b>. E o vosso, qual é?</p>
       </div>
       <div class="team rv">
-        <div class="pp"><div class="av" id="av-m">MM</div><b>Mariana Morado</b><span>Partner &amp; Head of Communication</span></div>
-        <div class="pp"><div class="av" id="av-a">AM</div><b>Alexandre Miguel</b><span>Partner &amp; Head of Operations</span></div>
+        <div class="pp"><div class="av"><img src="../img/equipa/mariana-morado.jpg" alt="Mariana Morado"></div><b>Mariana Morado</b><span>Partner &amp; Head of Communication</span></div>
+        <div class="pp"><div class="av"><img src="../img/equipa/alexandre-miguel.jpg" alt="Alexandre Miguel"></div><b>Alexandre Miguel</b><span>Partner &amp; Head of Operations</span></div>
       </div>
     </div>
     <div class="vals">
-      <div class="rv"><b>Proximidade</b><span>Falam sempre com quem decide e com quem faz. Sem intermediários, sem respostas de call center.</span></div>
-      <div class="rv"><b>Rigor técnico</b><span>Equipamento próprio, testes antes de cada evento e plano B para tudo o que pode falhar.</span></div>
-      <div class="rv"><b>Uma só equipa</b><span>Som, imagem, transmissão, comunicação e artistas, tudo pela mesma equipa.</span></div>
-      <div class="rv"><b>Para todos</b><span>Acessibilidade e Língua Gestual Portuguesa, porque um evento só está completo quando chega a todos.</span></div>
+      <div class="rv"><b>Proximidade</b><span>Falam sempre com quem decide e com quem faz.</span></div>
+      <div class="rv"><b>Rigor técnico</b><span>Equipamento próprio, testes antes de cada evento e plano B.</span></div>
+      <div class="rv"><b>Uma só equipa</b><span>Técnica, comunicação e artistas pela mesma equipa.</span></div>
+      <div class="rv"><b>Para todos</b><span>Acessibilidade e Língua Gestual Portuguesa, para chegar a todos.</span></div>
     </div>
   </div>
 </section>
 
-<!-- PROCESSO -->
-<section class="sec" style="padding-top:40px">
-  <div class="in">
-    <div class="sh rv"><span class="kick">Como trabalhamos</span><h2>Simples, do início <span class="y">ao fim.</span></h2></div>
-    <div class="pr rv">
-      <div><b>Conversa</b><span>Ouvimos o que precisam: a data, o local, o público e o objetivo.</span></div>
-      <div><b>Proposta à medida</b><span>Uma proposta clara, que podem consultar e aceitar online.</span></div>
-      <div><b>Preparação</b><span>Visita técnica, grafismos, alinhamento com artistas e criadores.</span></div>
-      <div><b>No dia</b><span>Chegamos antes, montamos, testamos e acompanhamos até ao fim.</span></div>
-      <div><b>Depois</b><span>Gravações, conteúdos e relatório, e um inquérito para continuarmos a melhorar.</span></div>
-    </div>
-  </div>
-</section>
-
-<!-- CONTACTO -->
 <section class="ct" id="contacto">
   <div class="in">
-    <span class="kick">Contacto</span>
-    <h2 style="margin-top:22px">Vamos falar do vosso próximo projeto?</h2>
+    <span class="kick">Falar connosco</span>
+    <h2>Vamos falar do vosso próximo projeto?</h2>
     <p class="l">Contem-nos a ideia, a data e o local. Respondemos com uma proposta à medida, sem compromisso.</p>
     <div class="acts">
       <a class="btn k" href="https://projetosab.areandbe.pt/reuniao?origem=site&amp;campanha=Site%20Are%26Be" target="_blank" rel="noopener">Marcar uma reunião</a>
@@ -456,62 +399,140 @@ footer img{height:38px}footer .sp{flex:1}footer a{text-decoration:none}footer a:
 </section>
 </main>
 
-<footer>
-  <div class="in">
-    <img src="../img/areandbe-logo.png" alt="Are&amp;Be">
-    <span>Are&amp;Be, LDA · Pinhal Novo · De pessoas para pessoas, desde 2019.</span>
-    <span class="sp"></span>
-    <a href="../privacidade.html">Política de privacidade</a>
-    <span>© <span id="yr">2026</span></span>
-  </div>
-</footer>
+<footer><div class="in"><img src="../img/areandbe-logo.png" alt="Are&amp;Be"><span>Are&amp;Be, LDA · Pinhal Novo · De pessoas para pessoas, desde 2019.</span><span class="sp"></span><a href="../privacidade.html">Política de privacidade</a><span>© <span id="yr">2026</span></span></div></footer>
+
+<dialog class="md" id="md" aria-label="Trabalho"><button class="x" type="button" data-close aria-label="Fechar">✕</button><div class="sc" id="mdc"></div></dialog>
 
 <a class="wa" href="https://wa.me/351910759448" target="_blank" rel="noopener" aria-label="Falar connosco no WhatsApp"><svg viewBox="0 0 24 24"><path d="M17.5 14.4c-.3-.1-1.7-.8-2-.9-.3-.1-.5-.1-.7.1-.2.3-.8.9-.9 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.7-.7 2-1.4.2-.7.2-1.2.2-1.4-.1-.1-.3-.2-.6-.3zM12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2z"/></svg></a>
 
 <script src="../config.js"></script>
 <script>
 (() => {
-  const CFG = window.ARE_BE_CONFIG || {};
-  const SB = CFG.SUPABASE_URL;
-  const ANON = CFG.SUPABASE_ANON_KEY;
+  const CFG = window.ARE_BE_CONFIG || {}, SB = CFG.SUPABASE_URL, ANON = CFG.SUPABASE_ANON_KEY;
   const KIT = 'https://projetosab.areandbe.pt/kit.html?t=';
-  const img = (p, w = 900) => `${SB}/storage/v1/render/image/public/catalog/${p}?width=${w}&quality=72`;
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  document.getElementById('yr').textContent = new Date().getFullYear();
-
-  // imagens do Catálogo da plataforma (redimensionadas pelo Supabase)
-  document.querySelectorAll('img[data-img]').forEach(el => { el.src = img(el.dataset.img, el.closest('.cs:not(.w)') ? 700 : 1100); });
+  const img = (p, w = 900) => `${SB}/storage/v1/render/image/public/catalog/${String(p).split('/').map(encodeURIComponent).join('/')}?width=${w}&quality=74`;
+  const cover = (w, px) => w.cover ? img(w.cover, px) : (w.cover_url || '');
+  const rpc = name => fetch(`${SB}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.ok ? r.json() : []).catch(() => []);
+  const LINES = { audiovisual: 'Audiovisual', comunicacao: 'Comunicação digital', artistas: 'Artistas e espetáculos', outros: 'Outros trabalhos' };
+  const ytId = u => (String(u || '').match(/(?:youtu\.be\/|v=|shorts\/|live\/|embed\/)([\w-]{11})/) || [])[1];
+  const fmtDate = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' }) : '';
+  const ago = d => { const n = Math.round((Date.now() - new Date(d + 'T12:00:00')) / 864e5); return n <= 0 ? 'esta semana' : n === 1 ? 'ontem' : n < 7 ? `há ${n} dias` : n < 14 ? 'na semana passada' : `há ${Math.round(n / 7)} semanas`; };
+  $('#yr').textContent = new Date().getFullYear();
+  $$('img[data-img]').forEach(el => el.src = img(el.dataset.img, 1000));
 
   // clientes
-  const CL = ['Vigor', 'ROCA', 'Doclisboa', 'Repsol', 'SOTA', 'Leading', 'Underdogs by Vhils', 'Eterno by Vhils', 'Elis', 'Grupel', 'O Setubalense', 'CIM Península de Setúbal', 'Câmara Municipal de Sesimbra', 'IPDJ', 'JF Pinhal Novo', 'JF Palmela', 'União das Freguesias de Setúbal', 'JF São Sebastião', 'JF Loures', 'JF Águas Livres', 'JF Avenidas Novas', 'JF Penha de França'];
-  const mq = document.getElementById('mq'); const row = CL.map(n => `<span>${esc(n)}</span>`).join(''); mq.innerHTML = row + row;
+  const CL = ['Vigor', 'ROCA', 'Doclisboa', 'Repsol', 'NARS', 'IPDJ', 'SOTA', 'Leading', 'Underdogs by Vhils', 'Eterno by Vhils', 'Elis', 'Grupel', 'LoureShopping', 'O Setubalense', 'CIM Península de Setúbal', 'Câmara Municipal de Sesimbra', 'JF Pinhal Novo', 'UF Setúbal', 'JF São Sebastião', 'JF Loures', 'JF Águas Livres', 'JF Avenidas Novas'];
+  const row = CL.map(n => `<span>${esc(n)}</span>`).join(''); $('#mq').innerHTML = row + row;
 
-  // cabeçalho e menu
-  const top = document.getElementById('top'), menu = document.getElementById('menu'), burger = document.getElementById('burger');
-  const onScroll = () => top.classList.toggle('s', scrollY > 30); addEventListener('scroll', onScroll, { passive: true }); onScroll();
-  burger.addEventListener('click', () => { const o = menu.classList.toggle('open'); burger.setAttribute('aria-expanded', o); burger.textContent = o ? '✕' : '☰'; });
-  menu.addEventListener('click', e => { if(e.target.closest('a')){ menu.classList.remove('open'); burger.textContent = '☰'; burger.setAttribute('aria-expanded', false); } });
+  // cabeçalho, menu, progresso, secção ativa
+  const top = $('#top'), menu = $('#menu'), burger = $('#burger'), prog = $('#prog');
+  const onScroll = () => { top.classList.toggle('s', scrollY > 30); prog.style.width = (scrollY / Math.max(1, document.body.scrollHeight - innerHeight) * 100) + '%'; };
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  burger.onclick = () => { const o = menu.classList.toggle('open'); burger.setAttribute('aria-expanded', o); burger.textContent = o ? '✕' : '☰'; };
+  menu.onclick = e => { if(e.target.closest('a')){ menu.classList.remove('open'); burger.textContent = '☰'; burger.setAttribute('aria-expanded', false); } };
+  const secIO = new IntersectionObserver(es => es.forEach(x => { if(x.isIntersecting) $$('#menu a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + x.target.id)); }), { rootMargin: '-45% 0px -50% 0px' });
+  ['o-que-fazemos', 'portfolio', 'talentos', 'quem-somos'].forEach(id => secIO.observe(document.getElementById(id)));
 
-  // vídeos do YouTube só carregam ao clicar
-  document.addEventListener('click', e => { const b = e.target.closest('.vid[data-yt]'); if(!b) return;
-    b.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${esc(b.dataset.yt)}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="Vídeo"></iframe>`; b.removeAttribute('data-yt'); });
+  // aparecer ao fazer scroll e contadores
+  const io = new IntersectionObserver(es => es.forEach(x => { if(!x.isIntersecting) return; x.target.classList.add('on'); io.unobserve(x.target);
+    $$('[data-n]', x.target).forEach(b => { const n = +b.dataset.n, p = b.dataset.p || '', st = n > 1000 ? 1990 : 0, t0 = performance.now();
+      const f = t => { const k = Math.min(1, (t - t0) / 1400), v = Math.round(st + (n - st) * (1 - Math.pow(1 - k, 3))); b.textContent = p + v; if(k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }); }), { threshold: .15 });
+  const watch = () => $$('.rv:not(.on)').forEach(el => io.observe(el)); watch();
 
-  // aparecer ao fazer scroll
-  const io = new IntersectionObserver(es => es.forEach(x => { if(x.isIntersecting){ x.target.classList.add('on'); io.unobserve(x.target); } }), { threshold: .12 });
-  document.querySelectorAll('.rv').forEach(el => io.observe(el));
+  // serviços: abrir e fechar
+  $$('.svc').forEach(b => b.onclick = () => { const o = !b.classList.contains('open'); $$('.svc').forEach(x => { x.classList.remove('open'); x.setAttribute('aria-expanded', false); x.querySelector('.more').lastChild.textContent = ' Ver o que inclui'; });
+    if(o){ b.classList.add('open'); b.setAttribute('aria-expanded', true); b.querySelector('.more').lastChild.textContent = ' Fechar'; } });
 
-  // artistas e criadores: vêm diretamente do Catálogo da plataforma
-  const tl = document.getElementById('tl'); let all = null;
-  const load = () => all || (all = fetch(`${SB}/rest/v1/rpc/site_talents_public`, { method: 'POST', headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, 'Content-Type': 'application/json' }, body: '{}' }).then(r => r.ok ? r.json() : []).catch(() => []));
-  async function show(kind){
-    document.querySelectorAll('.tb button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === kind));
-    const seen = new Set(), list = (await load()).filter(c => c.kind === kind && c.photo && !seen.has(c.name) && seen.add(c.name));
-    tl.innerHTML = list.length ? list.map(c => { const tag = c.kit ? 'a' : 'div';
-      return `<${tag} class="tc"${c.kit ? ` href="${KIT}${esc(c.kit)}" target="_blank" rel="noopener"` : ''}><img loading="lazy" src="${esc(img(c.photo, 600))}" alt="${esc(c.name)}"${c.hero_pos ? ` style="object-position:${esc(c.hero_pos)}"` : ''}>${c.kit ? '<span class="go">Media kit ↗</span>' : ''}<div class="nm"><b>${esc(c.name)}</b><span>${esc(c.category || '')}</span></div></${tag}>`; }).join('')
-      : '<p class="tnote">Em breve.</p>';
+  // testemunhos a rodar
+  const qs = $$('#qs > div'); let qi = 0; setInterval(() => { qs[qi].classList.remove('on'); qi = (qi + 1) % qs.length; qs[qi].classList.add('on'); }, 6500);
+
+  // ---------- portfólio (vem da plataforma: Catálogo › Portfólio do site) ----------
+  const FALLBACK = [
+    { title: 'Doclisboa 2026', client: 'Apordoc · Doclisboa', line: 'audiovisual', summary: 'Apoio técnico no Cinema São Jorge e na Culturgest, com transmissão em direto de alguns painéis.', cover_url: '../img/portfolio/doclisboa-2026.jpg', featured: true, done: [], tags: [] },
+    { title: 'Conversa na ROCA Lisboa Gallery', client: 'ROCA', line: 'audiovisual', summary: 'Som e videoconferência para uma conversa com público.', cover_url: '../img/portfolio/roca-lisboa-gallery.jpg', featured: true, done: [], tags: [] },
+    { title: 'Vistoria Corporate', client: 'Elis · Grupel', line: 'artistas', summary: 'Stand-up do Rúben Branco escrito para cada empresa.', cover: '5c1a7e0b-2f43-4d0e-9b61-7a3f0c2d9e11/foto/7a80986d-320b-462f-b5e0-c97d337dd01f.jpg', featured: true, done: [], tags: [] }
+  ];
+  let WORKS = [], view = [], line = '';
+  const typo = w => `<div class="typo"><i>${esc(LINES[w.line] || '')}</i><b>${esc(w.client || w.title)}</b><i>${esc(w.place || '')}</i></div>`;
+  const card = (w, i) => { const c = cover(w, 700);
+    return `<button type="button" class="wk" data-i="${i}" aria-label="Ver ${esc(w.title)}"><div class="im">${c ? `<img loading="lazy" src="${esc(c)}" alt="">` : typo(w)}<span class="ln">${esc(LINES[w.line] || '')}</span>${w.video ? '<span class="pl">▶</span>' : ''}</div>
+      <div class="tx"><small>${esc(w.client || '')}${w.date ? ` · ${esc(fmtDate(w.date))}` : ''}</small><b>${esc(w.title)}</b><span>${esc(w.summary || '')}</span></div></button>`; };
+  function drawWorks(){
+    view = WORKS.filter(w => !line || w.line === line);
+    $('#trk').innerHTML = view.map(card).join('') || '<p style="color:var(--mu)">Em breve.</p>';
+    $('#trk').scrollTo({ left: 0 });
   }
-  document.querySelectorAll('.tb button').forEach(b => b.addEventListener('click', () => show(b.dataset.k)));
-  show('criador');
+  $('#flt').onclick = e => { const b = e.target.closest('button'); if(!b) return; line = b.dataset.l; $$('#flt button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawWorks(); };
+  $$('.arw button').forEach(b => b.onclick = () => { const t = $('#trk'); t.scrollBy({ left: +b.dataset.dir * t.clientWidth * .9, behavior: 'smooth' }); });
+  // arrastar com o rato
+  (() => { const t = $('#trk'); let d = null, moved = false;
+    t.addEventListener('pointerdown', e => { if(e.pointerType !== 'mouse') return; d = { x: e.clientX, l: t.scrollLeft }; moved = false; });
+    addEventListener('pointermove', e => { if(!d) return; const dx = e.clientX - d.x; if(Math.abs(dx) > 5){ moved = true; t.classList.add('drag'); } t.scrollLeft = d.l - dx; });
+    addEventListener('pointerup', () => { d = null; t.classList.remove('drag'); });
+    t.addEventListener('click', e => { if(moved){ e.stopPropagation(); e.preventDefault(); moved = false; return; } const b = e.target.closest('.wk'); if(b) openWork(view[+b.dataset.i]); }, true); })();
+
+  // janela de cada trabalho
+  const md = $('#md'), mdc = $('#mdc');
+  function openWork(w){
+    if(!w) return;
+    const pics = [cover(w, 1400), ...(w.gallery || []).filter(g => g !== w.cover).map(g => img(g, 1400))].filter(Boolean);
+    const yt = ytId(w.video), ig = /instagram\.com/.test(w.video || '');
+    let k = 0;
+    const media = () => yt && k === -1 ? `<iframe src="https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="Vídeo"></iframe>`
+      : pics.length ? `<img src="${esc(pics[Math.max(0, k)])}" alt="">${pics.length > 1 ? '<button class="nv l" data-nv="-1" aria-label="Anterior">←</button><button class="nv r" data-nv="1" aria-label="Seguinte">→</button>' : ''}${yt ? '<button class="play" data-play aria-label="Ver o vídeo">▶</button>' : ''}`
+      : typo(w) + (yt ? '<button class="play" data-play aria-label="Ver o vídeo">▶</button>' : '');
+    const meta = [['Cliente', w.client], ['Quando', fmtDate(w.date)], ['Onde', w.place]].filter(x => x[1]);
+    mdc.innerHTML = `<div class="med" id="med">${media()}</div>
+      ${pics.length > 1 ? `<div class="thumbs">${pics.map((p, i) => `<img src="${esc(p.replace(/width=\d+/, 'width=200'))}" data-k="${i}" class="${i === 0 ? 'on' : ''}" alt="">`).join('')}</div>` : ''}
+      <div class="bd"><div><span class="kick">${esc(LINES[w.line] || '')}</span><h3>${esc(w.title)}</h3>
+        ${w.summary ? `<p class="lead">${esc(w.summary)}</p>` : ''}
+        ${(w.done || []).length ? `<ul>${w.done.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
+        ${w.quote ? `<blockquote>“${esc(w.quote)}”${w.quote_author ? `<cite>${esc(w.quote_author)}</cite>` : ''}</blockquote>` : ''}
+        <div class="cta"><a class="btn p" href="#contacto" data-close>Quero algo assim</a>${ig ? `<a class="btn g" href="${esc(w.video)}" target="_blank" rel="noopener">Ver no Instagram</a>` : ''}${w.link ? `<a class="btn g" href="${esc(w.link)}" target="_blank" rel="noopener">Saber mais</a>` : ''}</div></div>
+        <dl>${meta.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}${(w.tags || []).length ? `<div><dt>O que envolveu</dt><dd class="tg">${w.tags.map(t => `<span>${esc(t)}</span>`).join('')}</dd></div>` : ''}</dl></div>`;
+    const redraw = () => { $('#med').innerHTML = media(); $$('.thumbs img', mdc).forEach(t => t.classList.toggle('on', +t.dataset.k === k)); };
+    mdc.onclick = e => { const n = e.target.closest('[data-nv]'), t = e.target.closest('[data-k]'), p = e.target.closest('[data-play]');
+      if(n){ k = (Math.max(0, k) + +n.dataset.nv + pics.length) % pics.length; redraw(); } else if(t){ k = +t.dataset.k; redraw(); } else if(p){ k = -1; redraw(); } };
+    md.showModal(); mdc.parentElement.scrollTop = 0; mdc.scrollTop = 0;
+  }
+  md.addEventListener('click', e => { if(e.target === md || e.target.closest('[data-close]')){ md.close(); } });
+  md.addEventListener('close', () => { mdc.innerHTML = ''; });
+
+  // palco do topo: os trabalhos em destaque a passar
+  function stage(list){
+    const s = list.filter(w => cover(w)).slice(0, 5); if(!s.length) return;
+    $('#slides').innerHTML = s.map((w, i) => `<div class="sl ${i === 0 ? 'on' : ''}" data-i="${i}"><img src="${esc(cover(w, 1000))}" alt=""><div class="cap"><small>${esc(LINES[w.line] || '')}</small><b>${esc(w.title)}</b><span>${esc(w.client || '')}</span></div></div>`).join('')
+      + `<div class="dots">${s.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>`;
+    let i = 0; const sl = $$('#slides .sl'), dots = $$('#slides .dots i');
+    if(s.length > 1) setInterval(() => { sl[i].classList.remove('on'); dots[i].classList.remove('on'); i = (i + 1) % s.length; sl[i].classList.add('on'); void dots[i].offsetWidth; dots[i].classList.add('on'); }, 5000);
+    $('#slides').onclick = () => openWork(s[i]); $('#slides').style.cursor = 'pointer';
+  }
+  // "acabámos de fazer": os trabalhos mais recentes, com a data
+  function recent(list){
+    const r = list.filter(w => w.date && w.date <= new Date().toISOString().slice(0, 10)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 2); if(!r.length) return;
+    const n = $('#now'); n.hidden = false;
+    n.innerHTML = `<span class="live">Acabámos de fazer</span>${r.map(w => `<span class="it"><a href="#portfolio" data-w="${esc(w.id)}">${esc(w.title)}</a><em>${esc(ago(w.date))}</em></span>`).join('')}`;
+    n.onclick = e => { const a = e.target.closest('[data-w]'); if(!a) return; e.preventDefault(); openWork(list.find(w => w.id === a.dataset.w)); };
+  }
+  rpc('site_works_public').then(list => {
+    WORKS = Array.isArray(list) && list.length ? list : FALLBACK;
+    if(WORKS.some(w => w.line === 'outros')) $('#flt [data-l=outros]').hidden = false;
+    drawWorks(); stage(WORKS.filter(w => w.featured).concat(WORKS.filter(w => !w.featured))); recent(WORKS);
+  });
+
+  // ---------- talentos (vêm do Catálogo da plataforma) ----------
+  const tl = $('#tl'); let TAL = null;
+  async function talents(kind){
+    $$('.tb button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === kind));
+    TAL = TAL || await rpc('site_talents_public');
+    const seen = new Set(), list = (TAL || []).filter(c => c.kind === kind && c.photo && !seen.has(c.name) && seen.add(c.name));
+    tl.innerHTML = list.map(c => { const tag = c.kit ? 'a' : 'div';
+      return `<${tag} class="tc"${c.kit ? ` href="${KIT}${esc(c.kit)}" target="_blank" rel="noopener"` : ''}><img loading="lazy" src="${esc(img(c.photo, 500))}" alt="${esc(c.name)}"${c.hero_pos ? ` style="object-position:${esc(c.hero_pos)}"` : ''}><div class="nm"><b>${esc(c.name)}</b><span>${esc(c.category || '')}</span></div></${tag}>`; }).join('') || '<p style="color:var(--mu)">Em breve.</p>';
+  }
+  $$('.tb button').forEach(b => b.onclick = () => talents(b.dataset.k));
+  talents('criador');
 })();
 </script>
 </body>
