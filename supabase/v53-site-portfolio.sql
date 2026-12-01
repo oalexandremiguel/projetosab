@@ -55,3 +55,6 @@ alter table public.site_works add column if not exists cover_w int;
 
 -- v55: quando um projeto passa a concluído/arquivado, cria sozinho um rascunho "Por aprovar" no portfólio do site
 -- (função site_works_from_project + trigger em projects; ver migração v55_site_works_auto_from_projects)
+
+-- v57 (aplicada): site_reviews_public() — avaliações do inquérito de satisfação para o site.
+-- Devolve só textos com testimonial_ok = true e as médias (geral, comunicação, qualidade, % que recomenda).
