@@ -11,3 +11,6 @@ as $f$
 $f$;
 revoke execute on function public.site_talents_public() from public;
 grant execute on function public.site_talents_public() to anon, authenticated;
+
+-- v56: site_talents_public passa a incluir tagline, cidade, seguidores, redes e marcas (dados do board)
+-- (ver migração v56_site_talents_board_info)
