@@ -1,0 +1,7 @@
+-- v58 (aplicada): envios comerciais não saem em feriados nacionais.
+-- is_holiday_pt(date): feriados nacionais (1/1, Sexta-feira Santa, Páscoa, 25/4, 1/5, Corpo de Deus, 10/6, 15/8, 5/10, 1/11, 1/12, 8/12, 25/12).
+-- outreach_holiday_guard(): corre de 5 em 5 minutos (pg_cron "outreach-feriados").
+--   Em feriado: guarda o estado de cada envio em outreach_holiday_hold, põe em pausa os que estão a enviar
+--   e desliga os follow-ups (a leitura de respostas continua). No dia seguinte que não seja feriado repõe tudo como estava.
+-- Nota: a contagem dos dias úteis do follow-up (função outreach) ainda não desconta os feriados.
+-- Ver o SQL completo na migração v58_outreach_feriados do Supabase.
