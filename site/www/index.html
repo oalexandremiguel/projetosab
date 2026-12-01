@@ -158,37 +158,6 @@ header.top.hide{transform:translateY(-100%)}
 .rb.k .rtr span:nth-child(3n+1){color:var(--y);-webkit-text-stroke:0}
 .rb.k .rtr span.s{color:var(--y);-webkit-text-stroke:0;font-size:.9em}
 @media(max-width:560px){.nbx{padding:56px 0 64px}.stt{padding:22px 0;margin-right:40px;gap:12px}.stt:after{margin-left:28px}.stt span{font-size:13.5px;max-width:120px}}
-/* roda */
-.rd{padding:120px 0;position:relative;overflow:hidden}
-.rd:before{content:"";position:absolute;width:900px;height:900px;right:-260px;top:50%;margin-top:-450px;border-radius:50%;background:radial-gradient(circle,rgba(252,203,0,.13),transparent 62%);pointer-events:none}
-.rd-g{display:grid;grid-template-columns:1fr 1.05fr;grid-template-areas:'a w' 'r w';column-gap:60px;align-items:center}.rd-g>div:first-child{grid-area:a;align-self:end}.rd-g .whl{grid-area:w}.rd-g .res{grid-area:r;align-self:start}
-.rd .lead{font-size:18px;color:#d6d4cd;max-width:440px;margin:22px 0 30px}
-.whl{position:relative;width:min(560px,100%);aspect-ratio:1;margin-left:auto;justify-self:center}
-.whl svg.wh{width:100%;height:100%;display:block;filter:drop-shadow(0 30px 70px rgba(0,0,0,.55));cursor:pointer;will-change:transform}
-.whl .ptr{position:absolute;left:50%;top:-14px;width:44px;height:58px;margin-left:-22px;z-index:3;transform-origin:50% 22%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
-.whl .ptr.t{animation:tick .16s ease-out}
-@keyframes tick{40%{transform:rotate(-18deg)}}
-.whl .hub{position:absolute;left:50%;top:50%;width:25%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:var(--k);border:4px solid var(--y);display:grid;place-items:center;z-index:2;cursor:pointer;font:800 clamp(12px,1.4vw,16px)/1 'Unbounded';color:var(--y);transition:transform .3s var(--e);box-shadow:0 0 0 10px rgba(11,11,12,.35)}
-.whl .hub:hover{transform:translate(-50%,-50%) scale(1.06)}
-.whl .hub img{width:66%}
-.whl.spin .hub{pointer-events:none}
-.res{min-height:250px;position:relative}
-.res .card{background:var(--w);color:var(--k);border-radius:26px;padding:28px 30px;animation:pop .6s var(--e)}
-@keyframes pop{from{opacity:0;transform:translateY(20px) scale(.97)}}
-.res .card small{display:inline-block;background:var(--k);color:var(--y);font-weight:700;font-size:12px;letter-spacing:.1em;text-transform:uppercase;padding:7px 11px;border-radius:999px}
-.res .card h3{font:800 clamp(24px,2.6vw,34px)/1.1 'Unbounded';letter-spacing:-.02em;margin:16px 0 10px}
-.res .card p{margin:0 0 16px;font-size:16.5px;color:#3a3936}
-.res .card ul{list-style:none;padding:0;margin:0 0 22px;display:flex;flex-wrap:wrap;gap:6px}
-.res .card li{font-size:13px;font-weight:600;border:1px solid rgba(11,11,12,.2);border-radius:999px;padding:6px 11px}
-.res .card .acts{display:flex;gap:10px;flex-wrap:wrap}
-.res .card .btn.g{color:var(--k);border-color:rgba(11,11,12,.25)}
-.res .card .btn.g:hover{border-color:var(--k);background:none;color:var(--k)}
-.res .hint{display:flex;gap:12px;align-items:center;color:var(--mu);font-size:15px}
-.res .hint i{font-style:normal;width:38px;height:38px;border-radius:50%;border:1px dashed rgba(252,203,0,.6);display:grid;place-items:center;color:var(--y);animation:spinS 6s linear infinite}
-@keyframes spinS{to{transform:rotate(360deg)}}
-.cf{position:absolute;width:9px;height:14px;border-radius:2px;pointer-events:none;z-index:4;animation:cf 1.1s var(--e) forwards}
-@keyframes cf{to{transform:translate(var(--x),var(--yy)) rotate(var(--r));opacity:0}}
-@media(max-width:900px){.rd-g{grid-template-columns:1fr;grid-template-areas:'a' 'w' 'r';row-gap:34px}.res{min-height:0}.whl{margin:0 auto;width:min(440px,92vw)}.rd{padding:90px 0}}
 .tal{padding:130px 0 100px;overflow:hidden}
 .reach{font:800 clamp(18px,1.8vw,24px)/1.3 'Unbounded';letter-spacing:-.01em;text-align:right}
 .reach b{display:block;font-size:clamp(40px,5vw,72px);color:var(--y);letter-spacing:-.04em}
@@ -333,6 +302,27 @@ dialog.md[open]{animation:pop .5s var(--e)}
  .pf{padding:90px 0}.sv{padding:20px 0 90px}.tal{padding:90px 0 80px}.mf{padding:100px 0 40px}.ab{padding:40px 0 100px}
  .wa{width:50px;height:50px;right:14px;bottom:14px}
 }
+/* ajustes de ecrãs pequenos */
+.pp .av{max-width:260px}
+.rv2.lg p{font-size:16.5px}
+.rv2.sh p{font-size:23px}
+@media(max-width:860px){.pn h3{font-size:clamp(30px,8vw,48px);overflow-wrap:anywhere}.pn p{font-size:16px;margin:10px 0 16px}.pn ul li{font-size:13px}}
+@media(max-width:560px){
+ .kick{font-size:11.5px;letter-spacing:.12em}
+ .hero .kick{flex-wrap:wrap;line-height:1.5}
+ .h2{font-size:clamp(30px,9vw,40px)}
+ .ct h2{font-size:clamp(32px,10vw,44px)}
+ .ct .ways{grid-template-columns:1fr;gap:18px}.ct .ways b{white-space:nowrap;word-break:normal}
+ .pn.on{height:430px}.pn .bd{left:18px;right:18px;bottom:20px}
+ .rv2.lg p{font-size:14.5px;line-height:1.42}.rv2.sh p{font-size:19px}
+ .team{gap:12px}.pp .av{box-shadow:0 0 0 4px var(--k),0 0 0 7px var(--y);margin-bottom:16px}
+ .pp span{display:block;line-height:1.35}
+ .mf .txt{font-size:clamp(22px,6.6vw,28px)}
+ .reach b{font-size:40px}
+ .tc2 .nm{left:14px;right:14px;bottom:14px}.tc2 .nm b{font-size:17px}.tc2 .fo{left:12px;top:12px;font-size:11.5px}
+}
+html,body{overflow-x:clip}
+@media(max-width:360px){.in{padding:0 16px}.hero h1{font-size:42px}.tc2{width:180px}.rv2{width:262px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.hero h1 .ln>span{transform:none}}
 </style>
 </head>
@@ -403,22 +393,6 @@ dialog.md[open]{animation:pop .5s var(--e)}
         <div class="bd"><h3>Eventos</h3><p>Do conceito ao último aplauso.</p><ul><li>Produção de eventos</li><li>Ativações de marca</li><li>Artistas e criadores</li><li>Vistoria Corporate</li><li>Espetáculos e bilheteira</li></ul></div><i class="bar"></i></div>
     </div>
     <div class="ainda rv">E ainda <span>Arte urbana</span><span>Formação</span><span>Cinema ao ar livre</span><span>Team building</span></div>
-  </div>
-</section>
-
-<section class="rd" id="roda">
-  <div class="in rd-g">
-    <div>
-      <span class="kick rv">Roda <span class="brand">Are&amp;Be</span></span>
-      <h2 class="h2 rv">Sem ideia para o próximo evento? <span class="y">Rodem.</span></h2>
-      <p class="lead rv">Oito formatos que já fizemos. Calha um, e mostramos-vos como o faríamos.</p>
-    </div>
-    <div class="res" id="res" aria-live="polite"><div class="hint rv"><i>↻</i>Toquem na roda para começar.</div></div>
-    <div class="whl rv" id="whl">
-      <svg class="ptr" id="ptr" viewBox="0 0 44 58" aria-hidden="true"><path d="M22 56 4 20a18 18 0 1 1 36 0Z" fill="#FCCB00" stroke="#0B0B0C" stroke-width="3"/><circle cx="22" cy="19" r="6" fill="#0B0B0C"/></svg>
-      <svg class="wh" id="wh" viewBox="0 0 500 500" role="button" tabindex="0" aria-label="Rodar a roda"></svg>
-      <button class="hub" id="hub" type="button" aria-label="Rodar a roda">RODAR</button>
-    </div>
   </div>
 </section>
 
@@ -600,8 +574,8 @@ dialog.md[open]{animation:pop .5s var(--e)}
   const cap = t => { t = String(t || '').trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
   const ini = r => (r.name || r.client || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   const starH = n => `<span class="stars" aria-label="${n} em 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i > n ? 'h' : ''}">★</i>`).join('')}</span>`;
-  const revCard = (r, i) => { const t = cap(r.text), short = t.length < 40;
-    return `<figure class="rv2 ${['', 'y', '', 'w'][i % 4]} ${short ? 'sh' : ''}">${starH(+r.rating || 5)}<p>${esc(t)}</p><cite><em>${esc(ini(r))}</em><span>${r.name ? `<b>${esc(r.name)}</b> · ` : ''}${esc(r.client || '')}</span></cite></figure>`; };
+  const revCard = (r, i) => { const t = cap(r.text), short = t.length < 40, long = t.length > 90;
+    return `<figure class="rv2 ${['', 'y', '', 'w'][i % 4]} ${short ? 'sh' : long ? 'lg' : ''}">${starH(+r.rating || 5)}<p>${esc(t)}</p><cite><em>${esc(ini(r))}</em><span>${r.name ? `<b>${esc(r.name)}</b> · ` : ''}${esc(r.client || '')}</span></cite></figure>`; };
   function drawReviews(items){
     if(!items.length) return;
     const fill = arr => { let o = []; while(o.length < 8) o = o.concat(arr); return o; };
@@ -617,51 +591,6 @@ dialog.md[open]{animation:pop .5s var(--e)}
     if(st.count) $('#avn').textContent = `${st.count} respostas ao inquérito que cada cliente recebe no fim do projeto.`;
     if(st.overall) $$('#nbt [data-k="4"]').forEach(b => b.dataset.n = st.overall);
   });
-
-  // ---------- roda Are&Be ----------
-  const SEG = [
-    { t: 'Conferência', a: 'Audiovisual', h: 'Conferência em direto', p: 'Som, imagem e transmissão para quem está na sala e para quem está em casa.', u: ['Som e luz', 'Ecrã LED', 'Transmissão em direto', 'Língua Gestual'] },
-    { t: 'Criadores', a: 'Comunicação', h: 'Campanha com criadores', p: 'Os criadores certos a contar a vossa história a quem já os segue.', u: ['Escolha de criadores', 'Conteúdo', 'Relatório de resultados'] },
-    { t: 'Festa de Natal', a: 'Eventos', h: 'Festa de Natal da empresa', p: 'DJ, luz e uma noite de que a equipa vai falar em janeiro.', u: ['DJ ou banda', 'Som e luz', 'Fotografia'] },
-    { t: 'Cinema', a: 'Eventos', h: 'Cinema ao ar livre', p: 'Ecrã gigante, som de sala e uma noite diferente na vossa praça.', u: ['Ecrã e projeção', 'Som', 'Licenças de filmes'] },
-    { t: 'Lançamento', a: 'Comunicação', h: 'Lançamento de marca', p: 'Ativação, conteúdo e criadores no mesmo dia, para chegar longe.', u: ['Ativação', 'Criadores', 'Vídeo e fotografia'] },
-    { t: 'Arte urbana', a: 'Eventos', h: 'Arte urbana ao vivo', p: 'Um mural pintado à frente do público, que fica muito depois do evento.', u: ['Artistas', 'Mural', 'Registo em vídeo'] },
-    { t: 'Concerto', a: 'Eventos', h: 'Concerto ou espetáculo', p: 'Artistas, palco, som e luz, com a produção toda num só contacto.', u: ['Artistas', 'Palco, som e luz', 'Produção'] },
-    { t: 'Vídeo e foto', a: 'Audiovisual', h: 'Vídeo e fotografia', p: 'Conteúdo pronto a publicar no próprio dia do evento.', u: ['Fotografia', 'Vídeo curto', 'Edição no dia'] }];
-  const N = SEG.length, SA = 360 / N, cx = 250, R0 = 238;
-  const pt = (a, r) => [cx + r * Math.sin(a * Math.PI / 180), cx - r * Math.cos(a * Math.PI / 180)];
-  const FILL = ['#FCCB00', '#0B0B0C', '#F7F5F0', '#1C1C20'], INK = ['#0B0B0C', '#FCCB00', '#0B0B0C', '#F7F5F0'];
-  const wh = $('#wh');
-  wh.innerHTML = `<circle cx="250" cy="250" r="249" fill="#0B0B0C"/>` + SEG.map((g, i) => { const a0 = i * SA, a1 = a0 + SA, [x0, y0] = pt(a0, R0), [x1, y1] = pt(a1, R0), m = a0 + SA / 2, c = i % 4;
-      return `<path d="M250 250 L${x0.toFixed(1)} ${y0.toFixed(1)} A${R0} ${R0} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}Z" fill="${FILL[c]}"/>
-        <text transform="rotate(${m - 90} 250 250)" x="${250 + R0 - 22}" y="255" text-anchor="end" fill="${INK[c]}" font-family="Unbounded" font-weight="800" font-size="${g.t.length > 10 ? 13 : 16}">${esc(g.t)}</text>`; }).join('')
-    + SEG.map((_, i) => { const [x, y] = pt(i * SA, R0 + 5); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="#FCCB00"/>`; }).join('')
-    + `<circle cx="250" cy="250" r="${R0}" fill="none" stroke="#FCCB00" stroke-width="3"/>`;
-  const whl = $('#whl'), ptr = $('#ptr'), res = $('#res');
-  let ang = 0, spinning = false, last = -1, inView = false, lastTick = -1;
-  new IntersectionObserver(es => es.forEach(x => inView = x.isIntersecting)).observe(whl);
-  const setA = a => { wh.style.transform = `rotate(${a}deg)`; const t = Math.floor((a % 360 + 360) % 360 / SA); if(t !== lastTick){ lastTick = t; if(spinning){ ptr.classList.remove('t'); void ptr.getBoundingClientRect(); ptr.classList.add('t'); } } };
-  const idle = () => { if(!spinning && inView && !reduce){ ang += .06; setA(ang); } requestAnimationFrame(idle); }; requestAnimationFrame(idle);
-  function confetti(){ if(reduce) return; const r = whl.getBoundingClientRect();
-    for(let i = 0; i < 26; i++){ const c = document.createElement('i'); c.className = 'cf'; c.style.left = '50%'; c.style.top = '4%'; c.style.background = ['#FCCB00', '#F7F5F0', '#FCCB00', '#0B0B0C'][i % 4];
-      c.style.setProperty('--x', (Math.random() * 2 - 1) * r.width * .45 + 'px'); c.style.setProperty('--yy', (Math.random() * .5 + .1) * r.height + 'px'); c.style.setProperty('--r', (Math.random() * 720 - 360) + 'deg');
-      whl.appendChild(c); setTimeout(() => c.remove(), 1200); } }
-  function show(i){ const g = SEG[i];
-    const href = `https://projetosab.areandbe.pt/reuniao?origem=site-roda&campanha=${encodeURIComponent('Roda Are&Be · ' + g.h)}`;
-    res.innerHTML = `<div class="card"><small>${esc(g.a)}</small><h3>${esc(g.h)}</h3><p>${esc(g.p)}</p><ul>${g.u.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
-      <div class="acts"><a class="btn k" href="${href}" target="_blank" rel="noopener">Quero isto</a><button class="btn g" type="button" data-again>Rodar outra vez</button></div></div>`; }
-  function spin(){
-    if(spinning) return; spinning = true; whl.classList.add('spin');
-    let i; do { i = Math.floor(Math.random() * N); } while(i === last); last = i;
-    const want = 360 - (i * SA + SA / 2) + (Math.random() * 2 - 1) * SA * .3;
-    const from = ang, base = from - (from % 360), to = base + 360 * (reduce ? 1 : 6) + ((want % 360) + 360) % 360, dur = reduce ? 500 : 5200, t0 = performance.now();
-    const f = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 4); ang = from + (to - from) * e; setA(ang);
-      if(k < 1) requestAnimationFrame(f); else { spinning = false; whl.classList.remove('spin'); show(i); confetti(); const rr = res.getBoundingClientRect(); if(rr.bottom > innerHeight) res.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'end' }); } };
-    requestAnimationFrame(f);
-  }
-  wh.addEventListener('click', spin); $('#hub').addEventListener('click', spin);
-  wh.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); spin(); } });
-  res.addEventListener('click', e => { if(e.target.closest('[data-again]')) spin(); });
 
   // ---------- trabalho (só o que foi aprovado na plataforma) ----------
   const sufOf = m => m.suffix === 'mil' ? ' mil' : m.suffix === 'M' ? ' M' : (m.suffix || '');
@@ -729,7 +658,7 @@ dialog.md[open]{animation:pop .5s var(--e)}
     TAL = TAL || await rpc('site_talents_public');
     const seen = new Set(), list = (TAL || []).filter(c => c.kind === kind && c.photo && !seen.has(c.name) && seen.add(c.name));
     const tot = list.reduce((a, c) => a + (+c.followers || 0), 0);
-    $('#reach').innerHTML = kind === 'criador' && tot > 10000 ? `<b>${esc(kfmt(Math.round(tot / 1000) * 1000))}</b>seguidores no nosso board<span>${list.length} criadores de conteúdo</span>` : `<b>${list.length}</b>artistas e projetos<span>música, comédia e DJ sets</span>`;
+    $('#reach').innerHTML = !list.length ? '' : kind === 'criador' && tot > 10000 ? `<b>${esc(kfmt(Math.round(tot / 1000) * 1000))}</b>seguidores no nosso board<span>${list.length} criadores de conteúdo</span>` : `<b>${list.length}</b>artistas e projetos<span>música, comédia e DJ sets</span>`;
     const h = list.map((c, ci) => { const tag = c.kit ? 'a' : 'div', br = (c.brands || []).slice(0, 4);
       return `<${tag} class="tc2 ${ci % 2 ? 'dn' : ''}"${c.kit ? ` href="${KIT}${esc(c.kit)}" target="_blank" rel="noopener"` : ''}><img loading="lazy" src="${esc(img(c.photo, 600))}" alt="${esc(c.name)}"${c.hero_pos ? ` style="object-position:${esc(c.hero_pos)}"` : ''}>
         ${+c.followers >= 1000 ? `<span class="fo">${esc(kfmt(+c.followers))}</span>` : ''}${c.kit ? '<span class="go">↗</span>' : ''}
