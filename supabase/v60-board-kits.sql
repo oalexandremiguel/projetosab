@@ -1,0 +1,6 @@
+-- v60 (aplicada): boards de criadores
+-- 1) board_items_public: com o media kit privado (share_enabled = false) o criador aparece no board só com o perfil público
+--    (nome, área, foto, redes e seguidores); insights e público não seguem para a página e não há botão para o media kit.
+-- 2) board_filter(sections, items) + board_norm(text): quando o bloco board de uma campanha lista criadores,
+--    só esses seguem para a página (os outros nem chegam ao browser). Lista vazia = todos.
+--    get_media_kit passa a chamar board_filter(i.sections, board_items_public(...)).
