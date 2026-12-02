@@ -74,6 +74,27 @@ td.n{width:28px;color:#999;font-family:"JetBrains Mono",monospace;font-size:11px
 .bill .two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
 .accept input[type=email]{width:100%;background:#121215;border:1px solid rgba(247,245,240,.22);color:#F7F5F0;padding:12px 14px;font:inherit;border-radius:6px}
 @media (max-width:640px){.bill .two{grid-template-columns:1fr}}
+/* pacotes à escolha */
+.pk-h{font-family:Unbounded,Arial,sans-serif;font-size:15px;font-weight:600;margin:26px 0 4px}
+.pk-s{color:#666;font-size:13px;margin:0 0 14px}
+.pks{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:12px}
+.pk{position:relative;border:1.5px solid #e0ded6;border-radius:12px;padding:18px 18px 16px;cursor:pointer;display:flex;flex-direction:column;gap:10px;background:#fff;transition:border-color .2s,box-shadow .2s,opacity .2s;text-align:left;font:inherit;color:inherit}
+.pk:hover{border-color:#141414}
+.pk.on{border-color:#141414;box-shadow:0 0 0 3px #FCCB00}
+.pk:focus-visible{outline:2px solid #141414;outline-offset:2px}
+.pk .rb{position:absolute;top:16px;right:16px;width:20px;height:20px;border-radius:50%;border:1.5px solid #141414;display:grid;place-items:center}
+.pk.on .rb:after{content:"";width:10px;height:10px;border-radius:50%;background:#141414}
+.pk .badge{align-self:flex-start;background:#141414;color:#FCCB00;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.08em;text-transform:uppercase;padding:4px 8px;border-radius:99px}
+.pk h3{font-family:Unbounded,Arial,sans-serif;font-size:16px;margin:0;padding-right:28px;line-height:1.25}
+.pk ul{margin:0;padding-left:18px;color:#333;font-size:13.5px;flex:1}
+.pk li{margin:3px 0}.pk li small{display:block;color:#777;font-size:12px}
+.pk .pr{border-top:1px solid #e6e4dd;padding-top:10px}
+.pk .pr b{font-family:Unbounded,Arial,sans-serif;font-size:20px}
+.pk .pr s{color:#999;font-size:12.5px;margin-right:6px}
+.pk .pr small{display:block;color:#777;font-size:12px}
+.pk.off{opacity:.45;cursor:default}.pk.off:hover{border-color:#e0ded6}
+.tot .pick{font-family:"Work Sans",Arial,sans-serif;font-size:13px;font-weight:500;background:none!important;color:#777}
+@media print{.pk .rb{display:none}.pk{break-inside:avoid}}
 </style>
 </head>
 <body>
@@ -128,8 +149,33 @@ async function rpc(fn, args){
   if(!r.ok) throw new Error((j && (j.message || j.hint)) || 'Erro ' + r.status);
   return j;
 }
+const OPTS = d => Array.isArray(d.options) && d.options.filter(o => o && (o.name || '').trim()).length >= 2 ? d.options : null;
+let SEL = null; // pacote escolhido (índice)
+function calc(d, sel){
+  const opts = OPTS(d), items = (d.items || []).filter(it => (it.desc || '').trim());
+  if(opts && !(sel >= 0)) return null;
+  const base = opts ? Number(opts[sel].price) || 0 : d.show_line_prices ? items.reduce((s, it) => s + (Number(it.price) || 0), 0) : Number(d.gross ?? d.net) || 0;
+  const dv = Number(d.discount_value) || 0, disc = d.discount_type && dv > 0 && base > 0 ? Math.round(Math.min(base, d.discount_type === 'pct' ? base * Math.min(dv, 100) / 100 : dv) * 100) / 100 : 0;
+  const net = Math.round((base - disc) * 100) / 100, vat = Math.round(net * (Number(d.vat_rate) || 0)) / 100;
+  return { base, disc, net, vat, total: Math.round((net + vat) * 100) / 100, name: opts ? opts[sel].name : '' };
+}
+function totHTML(d, c){
+  if(!c) return `<div class="g"><span>Total</span><span class="pick">Escolham um pacote</span></div>`;
+  const dv = Number(d.discount_value) || 0;
+  return `${c.disc ? `<div><span>Valor dos serviços (sem IVA)</span><span>${eur(c.base)}</span></div><div class="dsc"><span>${esc(d.discount_label || 'Desconto')}${d.discount_type === 'pct' ? ` (${String(dv).replace('.', ',')}%)` : ''}</span><span>− ${eur(c.disc)}</span></div>` : ''}${c.name ? `<div><span>Pacote</span><span><b>${esc(c.name)}</b></span></div>` : ''}<div><span>Subtotal (sem IVA)</span><span>${eur(c.net)}</span></div><div><span>IVA ${Number(d.vat_rate) ? Number(d.vat_rate) + '%' : '(isento)'}</span><span>${eur(c.vat)}</span></div><div class="g"><span>Total</span><span>${eur(c.total)}</span></div>`;
+}
+function packsHTML(d){
+  const opts = OPTS(d); if(!opts) return '';
+  const locked = !!d.accepted_at || d.superseded || d.closed;
+  return `<div class="pk-h">${d.accepted_at ? 'Pacote escolhido' : 'Escolham o vosso pacote'}</div><p class="pk-s">${d.accepted_at ? `Os outros pacotes ficam aqui para consulta.` : `Toquem no pacote que preferem. Os valores não incluem IVA.`}</p>
+    <div class="pks" role="radiogroup" aria-label="Pacotes">${opts.map((o, i) => { const c = calc(d, i), on = i === SEL;
+      return `<button type="button" class="pk${on ? ' on' : ''}${locked && !on ? ' off' : ''}" data-pk="${i}" role="radio" aria-checked="${on}"${locked ? ' disabled' : ''}><span class="rb"></span>${o.recommended ? '<span class="badge">Recomendado</span>' : ''}<h3>${esc(o.name)}</h3>
+        <ul>${(o.items || []).filter(it => (it.desc || '').trim()).map(it => `<li>${esc(it.desc)}${it.detail ? `<small>${esc(it.detail)}</small>` : ''}</li>`).join('')}</ul>
+        <div class="pr">${c.disc ? `<s>${eur(c.base)}</s>` : ''}<b>${eur(c.net)}</b> + IVA<small>${eur(c.total)} com IVA</small></div></button>`; }).join('')}</div>`;
+}
+const okText = (d, c) => c ? `Li e aceito a proposta ${esc(d.number)}${c.name ? `, pacote «${esc(c.name)}»,` : ''} no valor de ${esc(eur(c.total))} (IVA incluído) e as condições indicadas.` : `Escolham primeiro um dos pacotes acima.`;
 function acceptBox(d){
-  if(d.accepted_at) return `<div class="accept"><div class="done"><b>✓</b><div><h2>Proposta aceite</h2><p style="margin:0">Aceite por ${esc(d.accepted_name || '')} a ${esc(fmt(d.accepted_at))}. Obrigado! Vamos entrar em contacto para os próximos passos.</p></div></div>
+  if(d.accepted_at) return `<div class="accept"><div class="done"><b>✓</b><div><h2>Proposta aceite</h2><p style="margin:0">${d.chosen_name ? `Pacote «${esc(d.chosen_name)}». ` : ''}Aceite por ${esc(d.accepted_name || '')} a ${esc(fmt(d.accepted_at))}. Obrigado! Vamos entrar em contacto para os próximos passos.</p></div></div>
     ${d.bill && !d.bill.done ? `<form id="billf" novalidate style="margin-top:8px">${billFields(d.bill, { title: 'Falta-nos só os dados de faturação', who: true })}<div class="err" id="berr" role="alert"></div><div class="btns"><button class="btn" type="submit">Enviar dados de faturação</button></div></form>` : d.bill?.done ? `<p style="margin:14px 0 0">✓ Dados de faturação recebidos.</p>` : ''}
     <div class="btns noprint"><button class="btn ghost" type="button" onclick="window.print()">Imprimir / guardar PDF</button></div></div>`;
   const expired = d.valid_until && d.valid_until < d.today;
@@ -138,16 +184,14 @@ function acceptBox(d){
     <label for="nm">Nome de quem aceita</label><input type="text" id="nm" autocomplete="name" value="${esc(d.client_block?.contact || '')}" required>
     <label for="nt">Observações (opcional)</label><textarea id="nt" placeholder="Ex.: confirmamos a data e o horário"></textarea>
     ${billFields(d.bill || {})}
-    <label class="chk"><input type="checkbox" id="ok"><span>Li e aceito a proposta ${esc(d.number)} no valor de ${esc(eur(d.total))} (IVA incluído) e as condições indicadas.</span></label>
+    <label class="chk"><input type="checkbox" id="ok"><span id="oklbl">${okText(d, calc(d, SEL))}</span></label>
     <div class="err" id="err" role="alert"></div>
     <div class="btns"><button class="btn" type="submit">Aceitar proposta</button><button class="btn ghost" type="button" onclick="window.print()">Imprimir / guardar PDF</button></div></form>`;
 }
 function render(d){
-  const co = d.company || {}, cl = d.client_block || {}, items = (d.items || []).filter(it => (it.desc || '').trim());
-  const base = d.show_line_prices ? items.reduce((s, it) => s + (Number(it.price) || 0), 0) : Number(d.gross ?? d.net) || 0;
-  const dv = Number(d.discount_value) || 0, disc = d.discount_type && dv > 0 && base > 0 ? Math.round(Math.min(base, d.discount_type === 'pct' ? base * Math.min(dv, 100) / 100 : dv) * 100) / 100 : 0;
-  const net = Math.round((base - disc) * 100) / 100;
-  const vat = Math.round(net * (Number(d.vat_rate) || 0)) / 100, total = Math.round((net + vat) * 100) / 100;
+  const co = d.company || {}, cl = d.client_block || {}, items = (d.items || []).filter(it => (it.desc || '').trim()), opts = OPTS(d);
+  if(opts){ if(d.accepted_at && d.chosen_option != null) SEL = d.chosen_option; else if(SEL == null){ const r = opts.findIndex(o => o.recommended); SEL = r >= 0 ? r : -1; } }
+  const C = calc(d, SEL), total = C ? C.total : 0;
   document.title = `${d.number} · ${d.title || 'Proposta'} · Are&Be`;
   app.innerHTML = `<div class="page">
     <div class="top"><img src="${LOGO}" alt="Are&amp;Be"><div class="co"><b>${esc(co.name || 'Are&Be, LDA')}</b><br>${co.nif ? `NIF ${esc(co.nif)}<br>` : ''}${esc(co.address || '')}<br>${[co.email, co.phone].filter(Boolean).map(esc).join(' · ')}${co.website ? `<br>${esc(co.website)}` : ''}</div></div>
@@ -156,14 +200,22 @@ function render(d){
     <div class="cols"><div class="box"><div class="lbl">Cliente</div><b>${esc(cl.name || '—')}</b>${cl.nif ? `<br>NIF ${esc(cl.nif)}` : ''}${cl.address ? `<br>${esc(cl.address)}` : ''}${cl.contact ? `<br>A/C ${esc(cl.contact)}` : ''}</div>
       <div class="box"><div class="lbl">Projeto</div><b>${esc(d.title || '—')}</b>${d.event_date ? `<br>Data: ${esc(fmt(d.event_date))}` : ''}${d.location ? `<br>Local: ${esc(d.location)}` : ''}</div></div>
     ${d.intro ? `<p class="intro">${esc(d.intro)}</p>` : ''}
-    <table><thead><tr><th>#</th><th>Descrição</th>${d.show_line_prices ? '<th class="r">Valor</th>' : ''}</tr></thead><tbody>
-      ${items.map((it, i) => `<tr><td class="n">${String(i + 1).padStart(2, '0')}</td><td>${esc(it.desc)}${it.detail ? `<div style="color:#666;font-size:12.5px;white-space:pre-line">${esc(it.detail)}</div>` : ''}</td>${d.show_line_prices ? `<td class="r">${Number(it.price) ? eur(it.price) : 'incluído'}</td>` : ''}</tr>`).join('')}
-    </tbody></table>
-    <div class="tot">${disc ? `<div><span>Valor dos serviços (sem IVA)</span><span>${eur(base)}</span></div><div class="dsc"><span>${esc(d.discount_label || 'Desconto')}${d.discount_type === 'pct' ? ` (${String(dv).replace('.', ',')}%)` : ''}</span><span>− ${eur(disc)}</span></div>` : ''}<div><span>Subtotal (sem IVA)</span><span>${eur(net)}</span></div><div><span>IVA ${Number(d.vat_rate) ? Number(d.vat_rate) + '%' : '(isento)'}</span><span>${eur(vat)}</span></div><div class="g"><span>Total</span><span>${eur(total)}</span></div></div>
+    ${items.length ? `${opts ? '<div class="pk-h">Incluído em todos os pacotes</div>' : ''}<table><thead><tr><th>#</th><th>Descrição</th>${d.show_line_prices && !opts ? '<th class="r">Valor</th>' : ''}</tr></thead><tbody>
+      ${items.map((it, i) => `<tr><td class="n">${String(i + 1).padStart(2, '0')}</td><td>${esc(it.desc)}${it.detail ? `<div style="color:#666;font-size:12.5px;white-space:pre-line">${esc(it.detail)}</div>` : ''}</td>${d.show_line_prices && !opts ? `<td class="r">${Number(it.price) ? eur(it.price) : 'incluído'}</td>` : ''}</tr>`).join('')}
+    </tbody></table>` : ''}
+    ${packsHTML(d)}
+    <div class="tot" id="tot">${totHTML(d, C)}</div>
     ${d.payment_terms ? `<div class="sec"><h3>Condições de pagamento</h3><p>${esc(d.payment_terms)}</p>${co.iban ? `<p style="margin-top:4px">IBAN: ${esc(co.iban)}</p>` : ''}</div>` : ''}
     ${d.notes ? `<div class="sec"><h3>Observações</h3><p>${esc(d.notes)}</p></div>` : ''}
     <div class="foot"><span>${esc(co.footer_note || '')}</span><span>${esc(d.number)}</span></div>
   </div>${acceptBox({ ...d, total })}`;
+  app.querySelectorAll('[data-pk]').forEach(b => b.addEventListener('click', () => {
+    if(b.disabled) return; SEL = +b.dataset.pk; const c = calc(d, SEL);
+    app.querySelectorAll('[data-pk]').forEach(x => { const on = +x.dataset.pk === SEL; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+    document.getElementById('tot').innerHTML = totHTML(d, c);
+    const ol = document.getElementById('oklbl'); if(ol) ol.innerHTML = okText(d, c);
+    const er = document.getElementById('err'); if(er) er.textContent = '';
+  }));
   const f = document.getElementById('acc');
   if(f) f.addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -171,11 +223,13 @@ function render(d){
     const name = document.getElementById('nm').value.trim();
     if(name.length < 3){ err.textContent = 'Indique o seu nome.'; document.getElementById('nm').focus(); return; }
     const { v, miss } = billRead(); if(miss){ err.textContent = miss[1]; document.getElementById(miss[0]).focus(); return; }
+    if(opts && !(SEL >= 0)){ err.textContent = 'Escolham um dos pacotes.'; app.querySelector('.pks')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if(!document.getElementById('ok').checked){ err.textContent = 'Confirme que aceita a proposta.'; return; }
     btn.disabled = true; btn.textContent = 'A enviar…';
     try{
-      const r = await rpc('accept_proposal_billing', { p_token: token, p_name: name, p_note: document.getElementById('nt').value, p_billing: v });
-      render({ ...d, accepted_at: r.accepted_at || new Date().toISOString(), accepted_name: r.accepted_name || name, bill: { ...(d.bill || {}), done: true } });
+      const r = opts ? await rpc('accept_proposal_option', { p_token: token, p_name: name, p_note: document.getElementById('nt').value, p_billing: v, p_option: SEL })
+        : await rpc('accept_proposal_billing', { p_token: token, p_name: name, p_note: document.getElementById('nt').value, p_billing: v });
+      render({ ...d, accepted_at: r.accepted_at || new Date().toISOString(), accepted_name: r.accepted_name || name, chosen_option: opts ? SEL : null, chosen_name: r.chosen_name || (opts ? opts[SEL].name : null), bill: { ...(d.bill || {}), done: true } });
       document.querySelector('.accept')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }catch(e){ err.textContent = e.message || 'Não foi possível registar. Tente de novo.'; btn.disabled = false; btn.textContent = 'Aceitar proposta'; }
   });
