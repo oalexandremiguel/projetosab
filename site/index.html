@@ -6501,6 +6501,9 @@ function proposalDialog(p, existing, deal){
   const f = p.id ? projFin(p.id) : deal ? dealFin(deal.id) : { bi: [], bPrice: num(p.budget_client_price) }, co = state.company || {};
   const lines = f.bi.slice().sort((a, b) => (a.position - b.position) || String(a.created_at).localeCompare(String(b.created_at)));
   const cl = client(p.client_id) || {}, ct = contact(p.contact_id) || {};
+  // Condições de venda das fichas técnicas carregadas no orçamento (com mais de uma ficha, cada bloco leva o nome da ficha)
+  const sheetTerms = (() => { const ss = [...new Set(lines.filter(l => l.sheet_id && !l.excluded).map(l => l.sheet_id))].map(i => byId('service_sheets', i)).filter(s => s && String(s.conditions || '').trim());
+    return ss.length === 1 ? ss[0].conditions.trim() : ss.map(s => s.name + ':' + NL + s.conditions.trim()).join(NL + NL); })();
   const clientPrice = p.budget_client_price != null ? num(p.budget_client_price) : f.bPrice;
   const prices = spreadPrice(lines, clientPrice);
   const today = todayISO();
@@ -6512,7 +6515,7 @@ function proposalDialog(p, existing, deal){
     items: (() => { const src = deal && !p.id ? deal : p, cl = clLines(src); if(!cl.length) return [{ desc: p.name, detail: '', price: clientPrice }]; const pr = spreadPrice(cl.map(() => ({ cost_total: 0 })), clientPrice); return cl.map((x, i) => ({ desc: x.desc, detail: x.detail || '', price: pr[i] })); })(),
     show_line_prices: false, vat_rate: num(p.budget_vat_rate ?? 23), net: clientPrice, gross: clientPrice,
     discount_type: p.budget_discount_type || '', discount_value: p.budget_discount_value ?? null, discount_label: p.budget_discount_label || '',
-    payment_terms: co.payment_terms || '', notes: '',
+    payment_terms: sheetTerms || co.payment_terms || '', notes: '',
   };
   const dlg = document.createElement('dialog'); dlg.className = 'modal mailed propd';
   document.body.append(dlg);
@@ -6566,7 +6569,7 @@ function proposalDialog(p, existing, deal){
             ${D.discount_type ? field('discount_value', D.discount_type === 'pct' ? 'Desconto (%)' : 'Desconto (€)', D.discount_value == null ? '' : String(D.discount_value).replace('.', ','), 'text', 'half') + field('discount_label', 'Motivo (aparece na proposta)', D.discount_label, 'text', '') + `<div class="f"><span class="hint" data-dhint></span></div>` : ''}`}
           </div>
           <div class="sec-title">Condições e observações</div>
-          <div class="f"><label>Condições de pagamento</label><textarea data-k="payment_terms" rows="2">${esc(D.payment_terms || '')}</textarea></div>
+          <div class="f"><label>Condições de pagamento</label><textarea data-k="payment_terms" rows="${Math.min(10, Math.max(2, String(D.payment_terms || '').split(NL).length))}">${esc(D.payment_terms || '')}</textarea>${sheetTerms && sheetTerms !== String(D.payment_terms || '').trim() ? `<button type="button" class="link u" data-sheetterms style="align-self:flex-start;margin-top:4px">Usar as condições da ficha técnica</button>` : ''}</div>
           <div class="f"><label>Observações</label><textarea data-k="notes" rows="2" placeholder="Ex.: inclui montagem e desmontagem; não inclui alojamento da equipa">${esc(D.notes || '')}</textarea></div>
           <details class="codet"><summary>Dados da Are&amp;Be na proposta${!CO.nif ? ' <span class="chip warn">falta o NIF</span>' : ''}</summary>
             <div class="fields">${field('co.name', 'Nome', CO.name)}${field('co.nif', 'NIF', CO.nif, 'text', 'half')}${field('co.phone', 'Telefone', CO.phone, 'text', 'half')}${field('co.address', 'Morada', CO.address)}${field('co.email', 'Email', CO.email, 'text', 'half')}${field('co.website', 'Site', CO.website, 'text', 'half')}${field('co.iban', 'IBAN (aparece nas condições de pagamento)', CO.iban)}${field('co.footer_note', 'Nota de rodapé', CO.footer_note)}</div>
@@ -6595,6 +6598,7 @@ function proposalDialog(p, existing, deal){
     dlg.querySelectorAll('[data-i]').forEach(el => el.addEventListener('input', () => { const it = D.items[+el.dataset.i]; it[el.dataset.f] = el.dataset.f === 'price' ? parseNum(el.value) : el.value; preview(); }));
     dlg.querySelectorAll('[data-i][data-f=price]').forEach(el => el.addEventListener('change', () => draw()));
     dlg.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { D.items.splice(+b.dataset.rm, 1); draw(); }));
+    dlg.querySelector('[data-sheetterms]')?.addEventListener('click', () => { D.payment_terms = sheetTerms; draw(); });
     dlg.querySelector('[data-add]').addEventListener('click', () => { D.items.push({ desc: '', detail: '', price: 0 }); draw(); });
     dlg.querySelectorAll('[data-o]').forEach(el => el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => { const o = D.options[+el.dataset.o], f = el.dataset.of;
       if(f === 'recommended'){ D.options.forEach(x => x.recommended = false); o.recommended = el.checked; draw(); return; }
