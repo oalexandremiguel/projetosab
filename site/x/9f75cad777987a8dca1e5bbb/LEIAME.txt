@@ -1,2 +1,0 @@
-Gerado a partir de supabase/functions/outreach/index.ts (esbuild, TS→JS) para publicar a função outreach.
-A função publicada importa este ficheiro; não apagar nem mudar sem republicar a função.

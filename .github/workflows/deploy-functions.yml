@@ -1,0 +1,36 @@
+# Publica as funções do Supabase a partir do repositório.
+# Automático: quando um push altera supabase/functions/<nome>/..., publica só essa(s) função(ões).
+# Manual: separador Actions › "Publicar funções do Supabase" › Run workflow › nome da função (ex.: outreach).
+# Precisa do segredo SUPABASE_ACCESS_TOKEN nas definições do repositório (Settings › Secrets and variables › Actions).
+name: Publicar funções do Supabase
+on:
+  push:
+    branches: [main]
+    paths: ["supabase/functions/**"]
+  workflow_dispatch:
+    inputs:
+      function:
+        description: "Nome da função a publicar (ex.: outreach)"
+        required: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: frnpnrfmcifsicvggkoz
+      JWT_FUNCTIONS: "brevo" # só estas exigem sessão (verify_jwt = true); as outras validam por conta própria
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - name: Publicar
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "Falta o segredo SUPABASE_ACCESS_TOKEN."; exit 1; fi
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then FNS="${{ github.event.inputs.function }}";
+          else FNS=$(git diff --name-only HEAD^ HEAD -- supabase/functions | cut -d/ -f3 | sort -u); fi
+          for f in $FNS; do
+            [ -f "supabase/functions/$f/index.ts" ] || { echo "Função $f não existe"; continue; }
+            flag="--no-verify-jwt"; case " $JWT_FUNCTIONS " in *" $f "*) flag="";; esac
+            echo "A publicar $f"; supabase functions deploy "$f" --project-ref "$PROJECT_REF" $flag --use-api
+          done
