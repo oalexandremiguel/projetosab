@@ -30,12 +30,15 @@ const MAIL_DARK = '<style>:root{color-scheme:light dark;supported-color-schemes:
 const MAIL_A = "color:#1a5fb4;text-decoration:underline";
 const MDLINK = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
 const linkifyEsc = (s: string) => s.replace(/(https?:\/\/[^\s<]+)/g, `<a href="$1" style="${MAIL_A}">$1</a>`);
+// "Are&Be" no texto: negrito com marcador amarelo (legível em fundo claro e em tema escuro); só no texto, nunca dentro de links/atributos
+const AREBE_HL = '<b style="background-color:#FCCB00;color:#000000;font-weight:bold;padding:0 2px">Are&amp;Be</b>';
+const hlAreBe = (h: string) => h.replace(/(^|>)([^<]*)/g, (_m: string, a: string, t: string) => a + t.replace(/Are&amp;Be/g, AREBE_HL));
 function htmlOfMd(s: string) {
   return String(s || "").replace(/\r\n?/g, NL).split(NL).map((l) => {
     let out = "", last = 0;
     for (const m of l.matchAll(MDLINK)) { out += linkifyEsc(esc(l.slice(last, m.index))) + `<a href="${esc(m[2])}" style="${MAIL_A}">${esc(m[1])}</a>`; last = (m.index || 0) + m[0].length; }
     return (out + linkifyEsc(esc(l.slice(last)))).replace(/\*\*([^*]+?)\*\*/g, '<strong style="font-weight:bold">$1</strong>');
-  }).map((l) => `<span style="color:#000000;font-family:Arial,Helvetica,sans-serif;font-size:10pt">${l || "&nbsp;"}</span>`).join("<br>");
+  }).map(hlAreBe).map((l) => `<span style="color:#000000;font-family:Arial,Helvetica,sans-serif;font-size:10pt">${l || "&nbsp;"}</span>`).join("<br>");
 }
 const fill = (s: string, v: Record<string, string>) => String(s || "")
   .replace(/[{]([a-z_]+)[}]/g, (m, k) => (v[k] != null ? v[k] : m))
