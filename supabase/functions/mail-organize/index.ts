@@ -7,7 +7,8 @@
 //   op=rename_folder { folder_id, name }        → muda o nome de uma pasta
 //   op=create_label { name, color? }              → cria uma etiqueta (se já existir com o mesmo nome, devolve essa)
 //   op=list { folder_id, start?, limit? }        → lista emails de uma pasta (id, assunto, remetente, data)
-//   op=content { folder_id, id, max? }          → texto de um email (sem HTML), para ler antes de arrumar
+//   op=search { search, start?, limit? }         → pesquisa na caixa toda (sintaxe Zoho, ex.: entire:elis.com)
+//   op=content { folder_id, id, max? }         → texto de um email (sem HTML), para ler antes de arrumar
 //   op=header { folder_id, id }                 → Message-ID e References de um email (para responder na mesma conversa)
 //   op=move  { ids: [], to_folder_id }           → move emails para uma pasta
 //   op=label { ids: [], label_id }               → aplica uma etiqueta
@@ -87,6 +88,13 @@ Deno.serve(async (req) => {
         const q = new URLSearchParams({ folderId: String(b.folder_id || ""), start: String(Number(b.start) || 1), limit: String(Math.min(Number(b.limit) || 200, 200)) });
         const d = await call("GET", `/messages/view?${q}`);
         return json({ ok: true, data: (d || []).map((m: any) => ({ id: m.messageId, from: m.fromAddress, sender: m.sender, subject: m.subject, t: m.receivedTime, folder: m.folderId })) });
+      }
+      case "search": {
+        const key = String(b.search || "").trim();
+        if (!key || key.length > 200) return json({ error: "pesquisa inválida" }, 400);
+        const q = new URLSearchParams({ searchKey: key, start: String(Number(b.start) || 1), limit: String(Math.min(Number(b.limit) || 200, 200)), includeto: "true" });
+        const d = await call("GET", `/messages/search?${q}`);
+        return json({ ok: true, data: (d || []).map((m: any) => ({ id: m.messageId, folder: m.folderId, from: m.fromAddress, sender: m.sender, to: m.toAddress, cc: m.ccAddress, subject: m.subject, t: m.receivedTime })) });
       }
       case "content": {
         if (!/^\d+$/.test(String(b.folder_id || "")) || !/^\d+$/.test(String(b.id || ""))) return json({ error: "faltam pasta ou id" }, 400);
