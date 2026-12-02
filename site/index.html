@@ -1087,7 +1087,7 @@ const state = {
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
-  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], partner_artists:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], documents:[], service_sheets:[], project_ticket_sales:[],
+  email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], partner_artists:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], client_meetings:[], documents:[], service_sheets:[], project_ticket_sales:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ budView:'lado', crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', taskKind:'dia', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
 };
@@ -1342,6 +1342,7 @@ async function loadAll(){
   { const { data } = await sb.from('tickets').select('*').order('created_at', { ascending: false }); state.tickets = data || []; }
   { const { data } = await sb.from('catalog_films').select('*').order('position').order('title'); state.catalog_films = data || []; }
   try{ await bkReload(); }catch(e){ state.booking_requests = state.booking_requests || []; }
+  await cmReload();
   await sheetsReload();
   try{ const r = await fetchAll(() => sb.from('project_ticket_sales').select('*').order('sale_date').order('id')); if(!r.error) state.project_ticket_sales = r.data || []; }catch(e){}
   state.venue_series = state.venue_series || [];
@@ -1490,6 +1491,7 @@ function viewOportunidade(id){
   <div class="pd">
     <div>
       ${dealMeetings(d)}
+      ${(L => L.length ? cmCard(L, { deal_id: d.id }) : '')(cmList().filter(m => m.deal_id === d.id || m.id === d.meeting_id))}
       ${approvalBanner(d)}
       ${d.project_id ? `<div class="card"><h3>${icon('calc')}Orçamento</h3><div class="empty">Esta oportunidade já foi adjudicada: o orçamento passou para o <a class="u" href="#/projeto/${d.project_id}">projeto</a>, onde continua a ser trabalhado.</div></div>` : budgetCard(d, dealFin(d.id), 'deal')}
     </div>
@@ -1565,6 +1567,7 @@ function searchIndex(){
   (state.suppliers || []).forEach(s => add('Fornecedores', 'truck', s.name, [s.category, s.email].filter(Boolean).join(' · '), { act: 'edit-supplier', id: s.id }, `${s.nif || ''} ${s.phone || ''}`));
   state.newsletters.forEach(n => add('Newsletters', 'send', n.name, [n.send_date ? fmtShort(n.send_date) : '', n.segment].filter(Boolean).join(' · '), { href: `#/newsletter/${n.id}` }, n.subject || ''));
   (state.catalog_items || []).forEach(c => add('Catálogo', 'list', c.name, [catKindLbl(c.kind), c.status === 'inativo' ? 'inativo' : '', c.tagline].filter(Boolean).join(' · '), { href: `#/catalogo/${c.id}` }, `${(c.socials || []).map(x => x.handle).join(' ')} ${c.city || ''} ${(c.tags || []).join(' ')}`));
+  cmList().forEach(m => add('Reuniões', 'doc', m.title, [cmClientLabel(m), fmtShort(m.meeting_date)].filter(Boolean).join(' · '), { href: `#/reuniao/${m.id}` }, `${m.attendees || ''} ${m.summary || ''}`));
   (state.tours || []).forEach(t => add('Tours', 'ticket', t.name, t.artist_name || '', { href: `#/tour/${t.id}` }));
   return out;
 }
@@ -1621,7 +1624,7 @@ function render(){
   const { page, id } = route();
   if(!document.getElementById('view')) root.innerHTML = shell();
   updateNav(page); updateBell();
-  const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas,
+  const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas, reunioes:viewReunioes, reuniao:()=>viewReuniao(id),
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id), imprensa:viewImprensa, recrutamento:viewRecrutamento, concursos:viewConcursos,
                   marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), sala:()=>viewSala(id), catalogo:()=>viewCatalogo(id), 'outros-artistas':viewOutrosArtistas, oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:()=>viewDocumentacao(id) };
   let fn = views[page] || viewHoje;
@@ -1659,6 +1662,7 @@ function shell(){
         <a href="#/crm" data-p="crm">${icon('funnel')}<span class="lbl">CRM</span><span class="count" data-c="crm"></span></a>
         <a href="#/projetos" data-p="projetos">${icon('folder')}<span class="lbl">Projetos</span><span class="count" data-c="projetos"></span></a>
         <a href="#/tarefas" data-p="tarefas">${icon('check')}<span class="lbl">Tarefas</span><span class="count" data-c="tarefas"></span></a>
+        <a href="#/reunioes" data-p="reunioes">${icon('doc')}<span class="lbl">Reuniões</span><span class="count" data-c="reunioes"></span></a>
         <a href="#/clientes" data-p="clientes">${icon('building')}<span class="lbl">Clientes</span></a>
         <a href="#/catalogo" data-p="catalogo">${icon('list')}<span class="lbl">Catálogo</span><span class="count" data-c="catalogo"></span></a>
         <a href="#/newsletters" data-p="newsletters">${icon('send')}<span class="lbl">Newsletters</span></a>
@@ -1686,7 +1690,7 @@ function shell(){
   </div>`;
 }
 function updateNav(page){
-  const map = { projeto:'projetos', cliente:'clientes', newsletter:'newsletters', envio:'envios', oportunidade:'crm', 'outros-artistas':'catalogo' };
+  const map = { reuniao:'reunioes', projeto:'projetos', cliente:'clientes', newsletter:'newsletters', envio:'envios', oportunidade:'crm', 'outros-artistas':'catalogo' };
   const ek = page === 'envio' && ocById(route().id)?.kind;
   const vsNav = page === 'sala' ? (vsById(route().id) || vsList()[0]) : page === 'projeto' ? vsOf(project(route().id)) : null;
   const p = vsNav ? 'sala-' + vsNav.id : ek === 'imprensa' || ek === 'recrutamento' ? ek : (map[page] || page);
@@ -1694,6 +1698,7 @@ function updateNav(page){
   const c = {
     projetos: state.projects.filter(x => ['preparacao','execucao'].includes(x.status) && myProject(x) && !(x.venue_series_id && vsOf(x))).length + rbToValidate().length,
     tarefas: state.tasks.filter(x => isMine(x) && x.status !== 'feito').length,
+    reunioes: cmPending().length,
     pagamentos: state.supplier_payments.filter(x => x.status !== 'pago').length,
     recebimentos: state.client_payments.filter(x => x.status !== 'recebido').length,
     equipa: isAdmin() ? state.profiles.filter(x => x.status === 'pendente').length : 0,
@@ -2539,6 +2544,7 @@ function viewCliente(id){
   <div class="pd">
     <div>
       ${clientHistoryCard(c)}
+      ${cmCard(cmList().filter(m => m.client_id === c.id), { client_id: c.id })}
       <div class="card"><h3>${icon('folder')}Projetos <span class="faint" style="font-weight:500">${ps.length}</span></h3>
         ${rowsOrEmpty(ps, p => {
           const f = admin ? projFin(p.id) : null;
@@ -2662,6 +2668,135 @@ function viewFornecedores(){
         ${s.iban?`<br><button class="link u" data-act="copy" data-text="${esc(s.iban)}" title="Copiar IBAN">${icon('copy')} IBAN</button>`:''}</div>
       <div style="text-align:right">${open.length?`<span class="money">${eur(sum(open,'total'))}</span><div class="c">em aberto</div>`:'<span class="faint">—</span>'}</div>
     </div>`;}).join('') : '<div class="empty">Ainda sem fornecedores. Adiciona o primeiro, ou cria-o ao escrever o nome num pagamento ou numa linha de orçamento.</div>'}</div>`;
+}
+
+/* =====================================================================
+   REUNIÕES · resumo de cada reunião e seguimento (tarefas e oportunidades)
+   ===================================================================== */
+const cmList = () => (state.client_meetings || []).filter(m => !m.deleted_at);
+const cmById = id => cmList().find(m => m.id === id);
+const cmTasks = id => state.tasks.filter(t => t.meeting_id === id);
+const cmDeals = id => state.deals.filter(d => d.meeting_id === id);
+const cmOfBooking = bid => cmList().find(m => m.booking_id === bid);
+const cmClientLabel = m => client(m.client_id)?.name || m.client_name || '';
+// reuniões já feitas (últimos 30 dias) que ainda não têm resumo
+function cmPending(){
+  const now = Date.now(), from = now - 30 * 864e5;
+  return (state.booking_requests || []).filter(r => ['aceite', 'interno'].includes(r.status) && Date.parse(r.ends_at) < now && Date.parse(r.ends_at) > from && !cmOfBooking(r.id))
+    .sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+}
+function cmRow(m){
+  const ts = cmTasks(m.id), ds = cmDeals(m.id), open = ts.filter(t => t.status !== 'feito').length;
+  return `<div class="row"><div class="t"><a class="u" href="#/reuniao/${m.id}">${esc(m.title)}</a>
+    <div class="s">${esc(fmtDate(m.meeting_date))}${cmClientLabel(m) ? ` · ${esc(cmClientLabel(m))}` : ''}${m.summary ? '' : ' · <span style="color:var(--danger)">sem resumo</span>'}</div></div>
+    ${ts.length ? `<span class="chip ${open ? 'warn' : 'ok'}" title="Tarefas criadas nesta reunião">${icon('check')}${ts.length - open}/${ts.length}</span>` : ''}
+    ${ds.length ? `<span class="chip info" title="Oportunidades criadas nesta reunião">${icon('funnel')}${ds.length}</span>` : ''}</div>`;
+}
+function viewReunioes(){
+  const q = norm(state.ui.cmQ || '');
+  const list = cmList().filter(m => !q || norm(`${m.title} ${cmClientLabel(m)} ${m.attendees || ''} ${m.summary || ''} ${m.decisions || ''}`).includes(q))
+    .sort((a, b) => String(b.meeting_date).localeCompare(String(a.meeting_date)) || String(b.created_at).localeCompare(String(a.created_at)));
+  const pend = cmPending();
+  return `
+  <div class="top"><div><h1>Reuniões</h1><div class="sub">O resumo de cada reunião e o que sai dela: tarefas e oportunidades.</div></div><span class="sp"></span>
+    <button class="btn primary" data-act="cm-new">${icon('plus')}Nova reunião</button></div>
+  ${pend.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('cal')}Por registar <span class="chip warn" style="margin-left:6px">${pend.length}</span></h3>
+    <div class="faint" style="font-size:13px;margin-bottom:6px">Reuniões dos últimos 30 dias, marcadas na plataforma, ainda sem resumo.</div>
+    <div class="rows">${pend.map(r => `<div class="row"><div class="t">${esc(r.name)}${r.company ? ` · ${esc(r.company)}` : ''}<div class="s">${esc(bkWhen(r.starts_at))}${r.topic ? ` · ${esc(r.topic)}` : ''}</div></div><button class="btn sm primary" data-act="cm-from-booking" data-id="${r.id}">${icon('edit')}Registar resumo</button></div>`).join('')}</div></div>` : ''}
+  <div class="bar"><label class="search">${icon('search')}<input id="cmQ" data-ui="cmQ" placeholder="Cliente, título, participantes ou texto do resumo" value="${esc(state.ui.cmQ || '')}"></label></div>
+  <div class="card">${rowsOrEmpty(list, cmRow, q ? 'Nenhuma reunião encontrada.' : 'Ainda sem reuniões registadas. Carrega em “Nova reunião” no fim de cada reunião.')}</div>`;
+}
+const cmText = s => s ? esc(s).replace(/\n/g, '<br>') : '';
+function viewReuniao(id){
+  const m = cmById(id);
+  if(!m) return `<a class="crumb" href="#/reunioes">${icon('back')}Reuniões</a><div class="card">Reunião não encontrada.</div>`;
+  const cl = client(m.client_id), ct = m.contact_id && contact(m.contact_id), p = m.project_id && project(m.project_id), d = m.deal_id && byId('deals', m.deal_id);
+  const ts = cmTasks(m.id).slice().sort((a, b) => (a.status === 'feito') - (b.status === 'feito') || String(a.due_date || '9').localeCompare(String(b.due_date || '9')));
+  const ds = cmDeals(m.id);
+  const owner = t => t.assign_all ? 'Todos' : (state.profiles.find(x => x.id === t.assignee_id)?.full_name || '—');
+  return `<a class="crumb" href="#/reunioes">${icon('back')}Reuniões</a>
+  <div class="top"><div><h1>${esc(m.title)}</h1><div class="sub">${esc(fmtDate(m.meeting_date))}${cl ? ` · <a class="u" href="#/cliente/${cl.id}">${esc(cl.name)}</a>` : m.client_name ? ` · ${esc(m.client_name)}` : ''}</div></div><span class="sp"></span>
+    <button class="btn" data-act="cm-edit" data-id="${m.id}">${icon('edit')}Editar</button></div>
+  <div class="pd">
+    <div>
+      <div class="card"><h3>${icon('doc')}Resumo</h3>${m.summary ? `<div style="line-height:1.55">${cmText(m.summary)}</div>` : `<div class="empty">Ainda sem resumo. <button class="link u" data-act="cm-edit" data-id="${m.id}">Escrever agora</button></div>`}
+        ${m.decisions ? `<div class="sec-title" style="margin-top:14px">Decisões</div><div style="line-height:1.55">${cmText(m.decisions)}</div>` : ''}</div>
+      <div class="card" style="border-color:var(--accent-line)"><h3>${icon('check')}Seguimento<span style="margin-left:auto"></span>
+        <button class="btn sm" data-act="cm-task" data-id="${m.id}">${icon('plus')}Tarefa</button>
+        <button class="btn sm primary" data-act="cm-deal" data-id="${m.id}">${icon('plus')}Oportunidade</button></h3>
+        <div class="sec-title">Tarefas · ${ts.length}</div>
+        ${rowsOrEmpty(ts, t => `<div class="row"><div class="t"><button class="link" data-act="edit-task" data-id="${t.id}" style="${t.status === 'feito' ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(t.title)}</button><div class="s">${esc(owner(t))}${t.due_date ? ` · ${esc(relDate(t.due_date))}` : ' · sem prazo'}</div></div><span class="chip ${t.status === 'feito' ? 'ok' : t.due_date && t.due_date < todayISO() ? 'danger' : ''}">${esc(label(TASK_STATUS, t.status))}</span></div>`, 'Sem tarefas. Acrescenta os próximos passos combinados na reunião.')}
+        <div class="sec-title" style="margin-top:12px">Oportunidades · ${ds.length}</div>
+        ${rowsOrEmpty(ds, x => `<div class="row"><div class="t"><a class="u" href="#/oportunidade/${x.id}">${esc(x.name)}</a><div class="s">${esc(x.client_name || '')}${x.next_step ? ` · ${esc(x.next_step)}` : ''}</div></div><span class="chip">${esc(STAGE_LBL(x.stage))}</span></div>`, 'Sem oportunidades. Se surgiu um novo negócio, cria-o aqui.')}
+      </div>
+    </div>
+    <div>
+      <div class="card"><h3>Detalhes</h3><dl class="kv">
+        <dt>Data</dt><dd>${esc(fmtDate(m.meeting_date))}</dd>
+        <dt>Cliente</dt><dd>${cl ? `<a class="u" href="#/cliente/${cl.id}">${esc(cl.name)}</a>` : esc(m.client_name || '—')}</dd>
+        <dt>Contacto</dt><dd>${ct ? esc([ct.name, ct.email].filter(Boolean).join(' · ')) : '—'}</dd>
+        <dt>Participantes</dt><dd>${cmText(m.attendees) || '—'}</dd>
+        <dt>Projeto</dt><dd>${p ? `<a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a>` : '—'}</dd>
+        <dt>Oportunidade</dt><dd>${d ? `<a class="u" href="#/oportunidade/${d.id}">${esc(d.name)}</a>` : '—'}</dd>
+        ${m.created_by ? `<dt>Registada por</dt><dd>${esc(state.profiles.find(x => x.id === m.created_by)?.full_name || '—')}</dd>` : ''}
+      </dl></div>
+    </div>
+  </div>`;
+}
+// cartão de reuniões no cliente e na oportunidade
+function cmCard(list, defaults){
+  const L = list.slice().sort((a, b) => String(b.meeting_date).localeCompare(String(a.meeting_date)));
+  return `<div class="card"><h3>${icon('doc')}Resumos de reuniões <span class="faint" style="font-weight:500">${L.length}</span><span style="margin-left:auto"></span><button class="btn sm" data-act="cm-new" ${Object.entries(defaults).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')}>${icon('plus')}Nova</button></h3>
+    ${rowsOrEmpty(L.slice(0, 8), cmRow, 'Ainda sem reuniões registadas.')}</div>`;
+}
+function cmForm(m, defaults = {}){
+  const c0 = client(m?.client_id || defaults.client_id);
+  const values = m ? { ...m, client_name: c0?.name || m.client_name, client_contact: contact(m.contact_id)?.name || '' }
+    : { meeting_date: todayISO(), ...defaults, client_name: c0?.name || defaults.client_name || '', client_id: c0?.id || '', client_contact: contact(defaults.contact_id)?.name || defaults.client_contact || '' };
+  openForm({
+    title: m ? 'Editar reunião' : 'Nova reunião', wide: true,
+    intro: m ? '' : 'Escreve o resumo e as decisões. Depois de guardar, crias na ficha as tarefas e as oportunidades que saíram da reunião.',
+    values,
+    fields: [
+      { name:'title', label:'Reunião', required:true, placeholder:'Ex.: Reunião com a Junta de São Vicente · cinema ao ar livre' },
+      { name:'meeting_date', label:'Data', type:'date', required:true, half:true },
+      { name:'client_name', idField:'client_id', type:'combo', label:'Cliente', half:true, source: clientSource, createLabel:'Criar cliente', onType: form => { form.elements.contact_id.value = ''; } },
+      { name:'client_contact', idField:'contact_id', type:'combo', label:'Pessoa de contacto', half:true, source: contactSource, createLabel:'Adicionar contacto', emptyHint:'Escolhe primeiro o cliente para ver os contactos.' },
+      { name:'attendees', label:'Participantes', half:true, placeholder:'Ex.: Alexandre, Mariana, Susana Gonçalves' },
+      { name:'deal_id', label:'Oportunidade (se já existe)', type:'select', empty:'—', options: state.deals.filter(d => DEAL_OPEN.includes(d.stage) || d.id === values.deal_id).map(d => [d.id, `${d.name}${d.client_name ? ' · ' + d.client_name : ''}`]), half:true },
+      { name:'project_id', label:'Projeto (se já existe)', type:'select', empty:'—', options: projectOpts(values.project_id), half:true },
+      { name:'summary', label:'Resumo', type:'textarea', placeholder:'O que se falou, o que o cliente precisa, valores e datas mencionados…' },
+      { name:'decisions', label:'Decisões', type:'textarea', placeholder:'O que ficou decidido (uma por linha).' },
+    ],
+    onSubmit: async v => {
+      const cl = v.client_name ? await ensureClient(v.client_id, v.client_name) : null;
+      const ct = cl && v.client_contact ? await ensureContact(cl, v.contact_id, v.client_contact) : null;
+      const r = await save('client_meetings', {
+        title: v.title, meeting_date: v.meeting_date, client_id: cl?.id || null, client_name: cl?.name || null, contact_id: ct?.id || null,
+        attendees: v.attendees, deal_id: v.deal_id || null, project_id: v.project_id || null, summary: v.summary, decisions: v.decisions,
+        ...(m ? {} : { booking_id: defaults.booking_id || null }),
+      }, m?.id);
+      if(!m) location.hash = `#/reuniao/${r.id}`;
+    },
+    onDelete: m ? async () => { await save('client_meetings', { deleted_at: new Date().toISOString() }, m.id); if(route().page === 'reuniao') location.hash = '#/reunioes'; } : null,
+    deleteConfirm: m && (cmTasks(m.id).length || cmDeals(m.id).length) ? 'As tarefas e oportunidades criadas nesta reunião mantêm-se. Carrega de novo para eliminar a reunião.' : 'Carrega de novo para eliminar a reunião.',
+    okMsg: m ? 'Reunião guardada.' : 'Reunião registada. Agora cria as tarefas e oportunidades.',
+  });
+}
+function cmFromBooking(r){
+  const ex = cmOfBooking(r.id); if(ex){ location.hash = `#/reuniao/${ex.id}`; return; }
+  const deal = r.deal_id && byId('deals', r.deal_id);
+  const email = String(r.email || '').trim().toLowerCase();
+  const ct = email ? state.client_contacts.find(x => String(x.email || '').trim().toLowerCase() === email) : null;
+  const cl = deal?.client_id ? client(deal.client_id) : ct ? client(ct.client_id) : (r.company ? state.clients.find(c => norm(c.name) === norm(r.company)) : null);
+  cmForm(null, {
+    booking_id: r.id, title: `Reunião com ${r.company || r.name}${r.topic ? ' · ' + r.topic : ''}`, meeting_date: bkParts(r.starts_at).date,
+    client_id: cl?.id || '', client_name: cl?.name || r.company || '', contact_id: ct?.id || '', client_contact: ct?.name || r.name || '',
+    deal_id: deal?.id || '', project_id: deal?.project_id || '', attendees: [me.full_name, r.name].filter(Boolean).join(', '),
+  });
+}
+async function cmReload(){
+  try{ const r = await sb.from('client_meetings').select('*').is('deleted_at', null).order('meeting_date', { ascending: false }).limit(1000); if(!r.error) state.client_meetings = r.data || []; }catch(e){}
 }
 
 /* =====================================================================
@@ -3169,6 +3304,7 @@ function taskStep(id, dlt){
 function taskForm(t, defaults={}){
   openForm({
     title: t ? 'Editar tarefa' : 'Nova tarefa',
+    intro: (m0 => m0 ? `Da reunião <a class="u" href="#/reuniao/${m0.id}" data-closedlg>${esc(m0.title)}</a>` : '')(cmById(t?.meeting_id || defaults.meeting_id)),
     values: t ? { ...t, assignee: t.assign_all ? ALL : (t.assignee_id || ALL) } : { assignee: me.id, priority:'normal', status:'por_fazer', ...defaults },
     fields: [
       { name:'title', label:'Tarefa', required:true, placeholder:'Ex.: Pedir fatura ao Tiago David' },
@@ -3186,6 +3322,7 @@ function taskForm(t, defaults={}){
       title:v.title, project_id:v.project_id, due_date:v.due_date, priority:v.priority, status:v.status, description:v.description,
       target: +v.target > 0 ? Math.round(+v.target) : null, progress: +v.target > 0 ? Math.max(0, Math.round(+v.progress || 0)) : 0,
       assign_all: v.assignee === ALL, assignee_id: v.assignee === ALL ? null : v.assignee,
+      ...(t ? {} : { meeting_id: defaults.meeting_id || null }),
     }, t?.id),
     onDelete: t ? () => remove('tasks', t.id) : null,
     okMsg: t ? 'Tarefa guardada.' : 'Tarefa criada.',
@@ -3698,10 +3835,10 @@ function dealForm(d, defaults={}){
   const c0 = client(d?.client_id || defaults.client_id);
   const values = d
     ? { ...d, client_name: c0?.name || d.client_name, owner: d.owner_all ? ALL : (d.owner_id || me.id) }
-    : { stage: defaults.stage || 'por_contactar', owner: me.id, client_name: c0?.name || '', client_id: c0?.id || '' };
+    : { stage: defaults.stage || 'por_contactar', owner: me.id, client_name: c0?.name || '', client_id: c0?.id || '', ...(defaults.meeting_id ? { source: defaults.source || 'Reunião', notes: defaults.notes || '', client_contact: contact(defaults.contact_id)?.name || '', contact_id: defaults.contact_id || '', client_email: contact(defaults.contact_id)?.email || '', client_phone: contact(defaults.contact_id)?.phone || '' } : {}) };
   openForm({
     title: d ? 'Editar oportunidade' : 'Nova oportunidade',
-    intro: (d?.project_id ? `Já adjudicada · <a class="u" href="#/projeto/${d.project_id}">abrir o projeto</a>` : 'Ao passar para "Adjudicado", é criado automaticamente um projeto com estes dados.')
+    intro: ((m0 => m0 ? `Da reunião <a class="u" href="#/reuniao/${m0.id}" data-closedlg>${esc(m0.title)}</a><br>` : '')(cmById(d?.meeting_id || defaults.meeting_id))) + (d?.project_id ? `Já adjudicada · <a class="u" href="#/projeto/${d.project_id}">abrir o projeto</a>` : 'Ao passar para "Adjudicado", é criado automaticamente um projeto com estes dados.')
       + (d ? `<div class="dprops"><div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn sm" href="#/oportunidade/${d.id}" data-closedlg>${icon('calc')}Orçamento e ficha</a><button type="button" class="btn sm" data-act="deal-proposal" data-id="${d.id}">${icon('doc')}Gerar proposta</button><button type="button" class="btn sm" data-act="deal-tpl" data-id="${d.id}">${icon('mail')}Modelo de email</button>${d.cadence ? `<span class="chip warn">${esc(cadLabel(d))}</span>` : ''}</div>
         ${dealProposals(d.id).map(x => `<div class="faint" style="font-size:12.5px">${icon('doc')} <button type="button" class="link u" data-act="open-proposal" data-id="${x.id}">${esc(x.number)}</button> · ${esc(fmtShort(x.issue_date))} · ${eur(x.net)} s/ IVA ${approvalChip(x)}</div>`).join('')}</div>` : ''),
     values,
@@ -3751,6 +3888,7 @@ function dealForm(d, defaults={}){
         contract_monthly: num(v.contract_monthly) > 0 ? v.contract_monthly : null, contract_start: num(v.contract_monthly) > 0 ? v.contract_start : null, contract_end: num(v.contract_monthly) > 0 ? v.contract_end : null,
         owner_all: v.owner === ALL, owner_id: v.owner === ALL ? null : (v.owner || null),
       };
+      if(!d && defaults.meeting_id) vals.meeting_id = defaults.meeting_id;
       if((v.cadence || null) !== (d?.cadence || null)){
         if(v.cadence) Object.assign(vals, startCadence(v.cadence, v.next_step_date && v.next_step_date > todayISO() ? v.next_step_date : todayISO()));
         else Object.assign(vals, { cadence: null, cadence_step: null });
@@ -11441,7 +11579,7 @@ function bkOpen(r){
     : r.status === 'proposto' ? btn('bk-cancel', 'Cancelar', 'ghost danger') + btn('bk-propose', 'Propor outro') + btn('bk-accept', 'Aceitar o horário inicial')
     : r.status === 'aceite' && Date.parse(r.ends_at) > Date.now() ? btn('bk-cancel', 'Cancelar a reunião', 'ghost danger') + btn('bk-propose', 'Mudar de horário') + (r.format === 'Videochamada' ? btn('bk-link', r.video_link ? 'Editar link da videochamada' : 'Acrescentar link da videochamada', r.video_link ? '' : 'primary') : '') + (r.zoho_error ? btn('bk-accept-again', 'Tentar de novo no Zoho') : '')
     : '';
-  const editBtn = !['cancelado', 'recusado'].includes(r.status) ? btn('bk-edit', icon('edit') + 'Editar', 'ghost') : '';
+  const editBtn = (!['cancelado', 'recusado'].includes(r.status) ? btn('bk-edit', icon('edit') + 'Editar', 'ghost') : '') + (['aceite', 'interno'].includes(r.status) && Date.parse(r.starts_at) < Date.now() ? btn('cm-from-booking', icon('doc') + (cmOfBooking(r.id) ? 'Ver resumo' : 'Registar resumo'), cmOfBooking(r.id) ? 'ghost' : 'primary') : '');
   dlg.innerHTML = `<form method="dialog"><header><h2>${esc(r.name)}${r.company ? ` · ${esc(r.company)}` : ''}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
     <div class="body"><span class="chip ${cls}">${esc(st)}</span>
       <dl class="bk-dl">${dl('Pedido', esc(fmtDate(bkParts(r.starts_at).date)) + ' às ' + esc(bkParts(r.starts_at).time) + ` · ${bkDur(r)} min`)}${r.proposed_starts_at ? dl('Proposto', esc(fmtDate(bkParts(r.proposed_starts_at).date)) + ' às ' + esc(bkParts(r.proposed_starts_at).time)) : ''}
@@ -14010,6 +14148,11 @@ const ACTIONS = {
   'proj-restore': d => act(async () => { const { error } = await sb.from('projects').update({ deleted_at: null }).eq('id', d.id); if(error) throw error; await loadAll(); location.hash = `#/projeto/${d.id}`; render(); }, 'Projeto recuperado.'),
   'task-inc': d => taskStep(d.id, 1),
   'task-dec': d => taskStep(d.id, -1),
+  'cm-new': d => cmForm(null, { client_id: d.client_id || '', deal_id: d.deal_id || '', project_id: d.deal_id ? (byId('deals', d.deal_id)?.project_id || '') : '' }),
+  'cm-edit': d => { const m = cmById(d.id); if(m) cmForm(m); },
+  'cm-from-booking': d => { const r = byId('booking_requests', d.id); if(r) cmFromBooking(r); },
+  'cm-task': d => { const m = cmById(d.id); if(m) taskForm(null, { meeting_id: m.id, project_id: m.project_id || null, status: 'por_fazer' }); },
+  'cm-deal': d => { const m = cmById(d.id); if(m) dealForm(null, { meeting_id: m.id, client_id: m.client_id, contact_id: m.contact_id, notes: m.summary ? `Da reunião de ${fmtDate(m.meeting_date)}:\n${m.summary}` : '' }); },
   'new-task': d => taskForm(null, { project_id:d.project||null, status:d.status||'por_fazer' }),
   'edit-task': d => taskForm(byId('tasks', d.id)),
   'new-client': () => clientForm(null),
