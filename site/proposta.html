@@ -91,6 +91,7 @@ td.n{width:28px;color:#999;font-family:"JetBrains Mono",monospace;font-size:11px
 .pk .pr{border-top:1px solid #e6e4dd;padding-top:10px}
 .pk .pr b{font-family:Unbounded,Arial,sans-serif;font-size:20px}
 .pk .pr s{color:#999;font-size:12.5px;margin-right:6px}
+.pk .pr .pdsc{display:block;color:#1a7f37;font-size:12.5px;font-weight:600;margin-bottom:2px}
 .pk .pr small{display:block;color:#777;font-size:12px}
 .pk.off{opacity:.45;cursor:default}.pk.off:hover{border-color:#e0ded6}
 .tot .pick{font-family:"Work Sans",Arial,sans-serif;font-size:13px;font-weight:500;background:none!important;color:#777}
@@ -151,18 +152,20 @@ async function rpc(fn, args){
 }
 const OPTS = d => Array.isArray(d.options) && d.options.filter(o => o && (o.name || '').trim()).length >= 2 ? d.options : null;
 let SEL = null; // pacote escolhido (índice)
+// Desconto: com pacotes, o de cada pacote (propostas antigas sem o campo no pacote usam o da proposta)
+const discFor = (d, o) => o && Object.prototype.hasOwnProperty.call(o, 'discount_type') ? { t: o.discount_type || null, v: Number(o.discount_value) || 0, l: o.discount_label || '' } : { t: d.discount_type || null, v: Number(d.discount_value) || 0, l: d.discount_label || '' };
 function calc(d, sel){
   const opts = OPTS(d), items = (d.items || []).filter(it => (it.desc || '').trim());
   if(opts && !(sel >= 0)) return null;
   const base = opts ? Number(opts[sel].price) || 0 : d.show_line_prices ? items.reduce((s, it) => s + (Number(it.price) || 0), 0) : Number(d.gross ?? d.net) || 0;
-  const dv = Number(d.discount_value) || 0, disc = d.discount_type && dv > 0 && base > 0 ? Math.round(Math.min(base, d.discount_type === 'pct' ? base * Math.min(dv, 100) / 100 : dv) * 100) / 100 : 0;
+  const z = discFor(d, opts ? opts[sel] : null), dv = z.v, disc = z.t && dv > 0 && base > 0 ? Math.round(Math.min(base, z.t === 'pct' ? base * Math.min(dv, 100) / 100 : dv) * 100) / 100 : 0;
   const net = Math.round((base - disc) * 100) / 100, vat = Math.round(net * (Number(d.vat_rate) || 0)) / 100;
-  return { base, disc, net, vat, total: Math.round((net + vat) * 100) / 100, name: opts ? opts[sel].name : '' };
+  return { base, disc, net, vat, total: Math.round((net + vat) * 100) / 100, name: opts ? opts[sel].name : '', dt: z.t, dv, dl: z.l };
 }
 function totHTML(d, c){
   if(!c) return `<div class="g"><span>Total</span><span class="pick">Escolham um pacote</span></div>`;
-  const dv = Number(d.discount_value) || 0;
-  return `${c.disc ? `<div><span>Valor dos serviços (sem IVA)</span><span>${eur(c.base)}</span></div><div class="dsc"><span>${esc(d.discount_label || 'Desconto')}${d.discount_type === 'pct' ? ` (${String(dv).replace('.', ',')}%)` : ''}</span><span>− ${eur(c.disc)}</span></div>` : ''}${c.name ? `<div><span>Pacote</span><span><b>${esc(c.name)}</b></span></div>` : ''}<div><span>Subtotal (sem IVA)</span><span>${eur(c.net)}</span></div><div><span>IVA ${Number(d.vat_rate) ? Number(d.vat_rate) + '%' : '(isento)'}</span><span>${eur(c.vat)}</span></div><div class="g"><span>Total</span><span>${eur(c.total)}</span></div>`;
+  const dLbl = c => `${esc(c.dl || 'Desconto')}${c.dt === 'pct' ? ` (${String(c.dv).replace('.', ',')}%)` : ''}`;
+  return `${c.disc ? `<div><span>Valor dos serviços (sem IVA)</span><span>${eur(c.base)}</span></div><div class="dsc"><span>${dLbl(c)}</span><span>− ${eur(c.disc)}</span></div>` : ''}${c.name ? `<div><span>Pacote</span><span><b>${esc(c.name)}</b></span></div>` : ''}<div><span>Subtotal (sem IVA)</span><span>${eur(c.net)}</span></div><div><span>IVA ${Number(d.vat_rate) ? Number(d.vat_rate) + '%' : '(isento)'}</span><span>${eur(c.vat)}</span></div><div class="g"><span>Total</span><span>${eur(c.total)}</span></div>`;
 }
 function packsHTML(d){
   const opts = OPTS(d); if(!opts) return '';
@@ -171,7 +174,7 @@ function packsHTML(d){
     <div class="pks" role="radiogroup" aria-label="Pacotes">${opts.map((o, i) => { const c = calc(d, i), on = i === SEL;
       return `<button type="button" class="pk${on ? ' on' : ''}${locked && !on ? ' off' : ''}" data-pk="${i}" role="radio" aria-checked="${on}"${locked ? ' disabled' : ''}><span class="rb"></span>${o.recommended ? '<span class="badge">Recomendado</span>' : ''}<h3>${esc(o.name)}</h3>
         <ul>${(o.items || []).filter(it => (it.desc || '').trim()).map(it => `<li>${esc(it.desc)}${it.detail ? `<small>${esc(it.detail)}</small>` : ''}</li>`).join('')}</ul>
-        <div class="pr">${c.disc ? `<s>${eur(c.base)}</s>` : ''}<b>${eur(c.net)}</b> + IVA<small>${eur(c.total)} com IVA</small></div></button>`; }).join('')}</div>`;
+        <div class="pr">${c.disc ? `<span class="pdsc">${esc(c.dl || 'Desconto')}${c.dt === 'pct' ? ` (${String(c.dv).replace('.', ',')}%)` : ''}</span><s>${eur(c.base)}</s>` : ''}<b>${eur(c.net)}</b> + IVA<small>${eur(c.total)} com IVA</small></div></button>`; }).join('')}</div>`;
 }
 const okText = (d, c) => c ? `Li e aceito a proposta ${esc(d.number)}${c.name ? `, pacote «${esc(c.name)}»,` : ''} no valor de ${esc(eur(c.total))} (IVA incluído) e as condições indicadas.` : `Escolham primeiro um dos pacotes acima.`;
 function acceptBox(d){

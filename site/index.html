@@ -3677,6 +3677,8 @@ const calcBudget = v => { const q = v.quantity ?? 1, uc = lineUnitCost(v);
 const discOf = (base, type, value) => { const b = num(base), v = num(value); if(!type || !(v > 0) || !(b > 0)) return 0; return Math.round(Math.min(b, type === 'pct' ? b * Math.min(v, 100) / 100 : v) * 100) / 100; };
 const budFinal = x => x.budget_client_price == null ? null : Math.round((num(x.budget_client_price) - discOf(x.budget_client_price, x.budget_discount_type, x.budget_discount_value)) * 100) / 100;
 const discPctTxt = (type, value) => type === 'pct' ? ` (${String(num(value)).replace('.', ',')}%)` : '';
+// Desconto de um pacote da proposta: o do próprio pacote; propostas antigas (pacotes sem o campo) usam o da proposta
+const optDisc = (d, o) => o && Object.prototype.hasOwnProperty.call(o, 'discount_type') ? { type: o.discount_type || null, value: o.discount_value, label: o.discount_label || '' } : { type: d?.discount_type || null, value: d?.discount_value, label: d?.discount_label || '' };
 function budgetCalc(p, cost){
   const safety = num(p.budget_safety_pct), m = p.budget_margin_pct == null ? null : num(p.budget_margin_pct);
   const base = cost * (1 + safety / 100);
@@ -6292,9 +6294,10 @@ function spreadPrice(lines, total){
 function proposalHTML(d, co, inPreview){
   const e = esc, money = n => eur(n);
   const items = d.items.filter(it => (it.desc || '').trim()), opts = propOpts(d), ch = opts && d.chosen_option != null && opts[d.chosen_option] ? d.chosen_option : null;
-  const pkCalc = o => { const b = num(o.price), dd = discOf(b, d.discount_type, d.discount_value), n = r2c(b - dd); return { b, dd, n, t: r2c(n + r2c(n * num(d.vat_rate) / 100)) }; };
+  const pkCalc = o => { const z = optDisc(d, o), b = num(o.price), dd = discOf(b, z.type, z.value), n = r2c(b - dd); return { b, dd, n, z, t: r2c(n + r2c(n * num(d.vat_rate) / 100)) }; };
   const base = opts ? (ch != null ? num(opts[ch].price) : 0) : d.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : num(d.gross ?? d.net);
-  const disc = discOf(base, d.discount_type, d.discount_value), net = r2c(base - disc);
+  const DZ = opts ? (ch != null ? optDisc(d, opts[ch]) : { type: null }) : { type: d.discount_type, value: d.discount_value, label: d.discount_label || '' };
+  const disc = discOf(base, DZ.type, DZ.value), net = r2c(base - disc);
   const vat = r2c(net * num(d.vat_rate) / 100), total = r2c(net + vat);
   const cl = d.client_block || {};
   return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><title>${e(d.number)} · ${e(d.title || 'Proposta')}</title>
@@ -6339,7 +6342,7 @@ td.n{width:28px;color:#999;font-family:"JetBrains Mono",monospace;font-size:11px
 .pk .badge{align-self:flex-start;background:#141414;color:#FCCB00;font-family:"JetBrains Mono",monospace;font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;padding:3px 7px;border-radius:99px}
 .pk h3{font-family:Unbounded,Arial,sans-serif;font-size:14px;margin:0}
 .pk ul{margin:0;padding-left:16px;font-size:12.5px;color:#333;flex:1}.pk li{margin:2px 0}
-.pk .pr{border-top:1px solid #e6e4dd;padding-top:8px;font-size:12px;color:#666}.pk .pr b{font-family:Unbounded,Arial,sans-serif;font-size:16px;color:#141414}.pk .pr s{color:#999;margin-right:4px}
+.pk .pr{border-top:1px solid #e6e4dd;padding-top:8px;font-size:12px;color:#666}.pk .pr b{font-family:Unbounded,Arial,sans-serif;font-size:16px;color:#141414}.pk .pr s{color:#999;margin-right:4px}.pk .pr .pdsc{display:block;color:#1a7f37;font-weight:600;margin-bottom:2px}
 .sign div{border-top:1px solid #999;padding-top:6px;font-size:11px;color:#666}
 .foot{margin-top:30px;padding-top:12px;border-top:1px solid #e6e4dd;font-size:10.5px;color:#888;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .bar{position:sticky;top:0;background:#08080a;color:#fff;padding:10px 16px;display:flex;gap:10px;align-items:center;justify-content:center;font-family:"Work Sans",Arial,sans-serif;z-index:5}
@@ -6359,8 +6362,8 @@ ${inPreview ? '' : `<div class="bar noprint"><span>Proposta ${e(d.number)}</span
   ${items.length ? `${opts ? '<div class="pk-h">Incluído em todos os pacotes</div>' : ''}<table><thead><tr><th>#</th><th>Descrição</th>${d.show_line_prices && !opts ? '<th class="r">Valor</th>' : ''}</tr></thead><tbody>
     ${items.map((it, i) => `<tr><td class="n">${String(i + 1).padStart(2, '0')}</td><td>${e(it.desc)}${it.detail ? `<div style="color:#666;font-size:12px;white-space:pre-line">${e(it.detail)}</div>` : ''}</td>${d.show_line_prices && !opts ? `<td class="r">${num(it.price) ? money(it.price) : '<span style="color:#888">incluído</span>'}</td>` : ''}</tr>`).join('')}
   </tbody></table>` : ''}
-  ${opts ? `<div class="pk-h">${ch != null ? 'Pacote escolhido pelo cliente' : 'Pacotes à escolha'}</div><div class="pks">${opts.map((o, i) => { const c = pkCalc(o); return `<div class="pk${ch === i ? ' on' : ch != null ? ' off' : ''}">${o.recommended ? '<span class="badge">Recomendado</span>' : ''}<h3>${e(o.name)}</h3><ul>${(o.items || []).filter(it => (it.desc || '').trim()).map(it => `<li>${e(it.desc)}</li>`).join('')}</ul><div class="pr">${c.dd ? `<s>${money(c.b)}</s>` : ''}<b>${money(c.n)}</b> + IVA<br>${money(c.t)} com IVA</div></div>`; }).join('')}</div>` : ''}
-  ${opts && ch == null ? `<div class="tot"><div class="g"><span>Total</span><span style="background:none;font-family:'Work Sans',Arial,sans-serif;font-size:12.5px;font-weight:500;color:#666">Conforme o pacote escolhido</span></div></div>` : `<div class="tot">${opts ? `<div><span>Pacote</span><span><b>${e(opts[ch].name)}</b></span></div>` : ''}${disc ? `<div><span>Valor dos serviços (sem IVA)</span><span>${money(base)}</span></div><div class="dsc"><span>${e(d.discount_label || 'Desconto')}${discPctTxt(d.discount_type, d.discount_value)}</span><span>− ${money(disc)}</span></div>` : ''}<div><span>Subtotal (sem IVA)</span><span>${money(net)}</span></div><div><span>IVA ${num(d.vat_rate) ? num(d.vat_rate) + '%' : '(isento)'}</span><span>${money(vat)}</span></div><div class="g"><span>Total</span><span>${money(total)}</span></div></div>`}
+  ${opts ? `<div class="pk-h">${ch != null ? 'Pacote escolhido pelo cliente' : 'Pacotes à escolha'}</div><div class="pks">${opts.map((o, i) => { const c = pkCalc(o); return `<div class="pk${ch === i ? ' on' : ch != null ? ' off' : ''}">${o.recommended ? '<span class="badge">Recomendado</span>' : ''}<h3>${e(o.name)}</h3><ul>${(o.items || []).filter(it => (it.desc || '').trim()).map(it => `<li>${e(it.desc)}</li>`).join('')}</ul><div class="pr">${c.dd ? `<span class="pdsc">${e(c.z.label || 'Desconto')}${discPctTxt(c.z.type, c.z.value)}</span><s>${money(c.b)}</s>` : ''}<b>${money(c.n)}</b> + IVA<br>${money(c.t)} com IVA</div></div>`; }).join('')}</div>` : ''}
+  ${opts && ch == null ? `<div class="tot"><div class="g"><span>Total</span><span style="background:none;font-family:'Work Sans',Arial,sans-serif;font-size:12.5px;font-weight:500;color:#666">Conforme o pacote escolhido</span></div></div>` : `<div class="tot">${opts ? `<div><span>Pacote</span><span><b>${e(opts[ch].name)}</b></span></div>` : ''}${disc ? `<div><span>Valor dos serviços (sem IVA)</span><span>${money(base)}</span></div><div class="dsc"><span>${e(DZ.label || 'Desconto')}${discPctTxt(DZ.type, DZ.value)}</span><span>− ${money(disc)}</span></div>` : ''}<div><span>Subtotal (sem IVA)</span><span>${money(net)}</span></div><div><span>IVA ${num(d.vat_rate) ? num(d.vat_rate) + '%' : '(isento)'}</span><span>${money(vat)}</span></div><div class="g"><span>Total</span><span>${money(total)}</span></div></div>`}
   ${d.payment_terms ? `<div class="sec"><h3>Condições de pagamento</h3><p>${e(d.payment_terms)}</p>${co.iban ? `<p style="margin-top:4px">IBAN: ${e(co.iban)}</p>` : ''}</div>` : ''}
   ${d.notes ? `<div class="sec"><h3>Observações</h3><p>${e(d.notes)}</p></div>` : ''}
   <div class="sign"><div>Pela ${e(co.name || 'Are&Be, LDA')}</div><div>Aceitação do cliente (data e assinatura)</div></div>
@@ -6516,6 +6519,9 @@ function proposalDialog(p, existing, deal){
   const CO = { ...co };
   if(existing && D.gross == null) D.gross = D.net;
   if(!Array.isArray(D.options)) D.options = [];
+  // Com pacotes, o desconto é de cada pacote. Propostas antigas: o desconto da proposta passa para os pacotes sem desconto próprio.
+  const moveDiscToPkgs = () => { if(D.options.length < 2) return; if(D.discount_type) D.options.forEach(o => { if(!Object.prototype.hasOwnProperty.call(o, 'discount_type')) Object.assign(o, { discount_type: D.discount_type, discount_value: D.discount_value ?? null, discount_label: D.discount_label || '' }); }); Object.assign(D, { discount_type: '', discount_value: null, discount_label: '' }); };
+  moveDiscToPkgs();
   if(!D.owner_id) D.owner_id = existing?.owner_id || deal?.owner_id || p.owner_id || me.id;
   const field = (k, lbl, v, type = 'text', cls = '') => `<div class="f ${cls}"><label>${lbl}</label><input type="${type}" data-k="${k}" value="${esc(v ?? '')}"></div>`;
   const draw = () => {
@@ -6544,16 +6550,20 @@ function proposalDialog(p, existing, deal){
           <div class="pkgs">${D.options.map((o, i) => `<div class="pkg"><div class="fields">
               <div class="f half"><label>Nome do pacote</label><input data-o="${i}" data-of="name" value="${esc(o.name || '')}" placeholder="Ex.: Essencial"></div>
               <div class="f half"><label>Valor sem IVA (€)</label><input data-o="${i}" data-of="price" inputmode="decimal" value="${o.price == null || o.price === '' ? '' : String(r2c(o.price)).replace('.', ',')}"></div>
-              <div class="f"><label>O que inclui <span class="faint" style="font-weight:400">(um serviço por linha)</span></label><textarea data-o="${i}" data-of="items" rows="${Math.max(3, (o.items || []).length + 1)}">${esc((o.items || []).map(it => it.desc).join(NL))}</textarea></div></div>
+              <div class="f"><label>O que inclui <span class="faint" style="font-weight:400">(um serviço por linha)</span></label><textarea data-o="${i}" data-of="items" rows="${Math.max(3, (o.items || []).length + 1)}">${esc((o.items || []).map(it => it.desc).join(NL))}</textarea></div>
+              <div class="f half"><label>Desconto comercial</label><select data-o="${i}" data-of="discount_type"><option value="">Sem desconto</option><option value="pct" ${o.discount_type === 'pct' ? 'selected' : ''}>Em %</option><option value="eur" ${o.discount_type === 'eur' ? 'selected' : ''}>Em €</option></select></div>
+              ${o.discount_type ? `<div class="f half"><label>${o.discount_type === 'pct' ? 'Desconto (%)' : 'Desconto (€)'}</label><input data-o="${i}" data-of="discount_value" inputmode="decimal" value="${o.discount_value == null ? '' : String(o.discount_value).replace('.', ',')}"></div>
+              <div class="f"><label>Motivo (aparece no pacote)</label><input data-o="${i}" data-of="discount_label" value="${esc(o.discount_label || '')}" placeholder="Ex.: Desconto campanha 2027"></div>
+              <div class="f"><span class="hint" data-odhint="${i}"></span></div>` : ''}</div>
               <div class="pkg-f"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-o="${i}" data-of="recommended" ${o.recommended ? 'checked' : ''}>Recomendado</label><button type="button" class="link u" data-orm="${i}">Remover pacote</button></div></div>`).join('')}
             ${D.options.length === 1 ? '<span class="hint">Acrescentem pelo menos mais um pacote para o cliente poder escolher.</span>' : ''}
             <button type="button" class="btn sm ghost" data-oadd style="align-self:flex-start">${icon('plus')}Pacote</button></div>
           <div class="fields" style="margin-top:8px">
             ${D.options.length >= 2 ? '' : `<div class="f half"><label>Valores na proposta</label><select data-k="show_line_prices"><option value="0" ${D.show_line_prices ? '' : 'selected'}>Só o valor total</option><option value="1" ${D.show_line_prices ? 'selected' : ''}>Mostrar valor por linha</option></select></div>`}
             <div class="f half"><label>IVA</label><select data-k="vat_rate">${[23, 13, 6, 0].map(r => `<option value="${r}" ${num(D.vat_rate) === r ? 'selected' : ''}>${r ? r + '%' : 'Isento'}</option>`).join('')}</select></div>
-            ${D.options.length >= 2 ? '<div class="f"><span class="hint">O valor de cada pacote está no próprio pacote. O desconto, se houver, aplica-se ao pacote escolhido.</span></div>' : D.show_line_prices ? `<div class="f"><span class="hint">Soma das linhas: <b>${eur(sumLines)}</b>${Math.abs(sumLines - clientPrice) > 0.01 ? ` · valor ao cliente no orçamento: ${eur(clientPrice)}` : ''}</span></div>` : field('net', D.discount_type ? 'Valor antes do desconto, sem IVA (€)' : 'Valor total sem IVA (€)', String(r2c(D.gross)).replace('.', ','), 'text', '')}
-            <div class="f half"><label>Desconto ao cliente</label><select data-k="discount_type"><option value="">Sem desconto</option><option value="pct" ${D.discount_type === 'pct' ? 'selected' : ''}>Em %</option><option value="eur" ${D.discount_type === 'eur' ? 'selected' : ''}>Em €</option></select></div>
-            ${D.discount_type ? field('discount_value', D.discount_type === 'pct' ? 'Desconto (%)' : 'Desconto (€)', D.discount_value == null ? '' : String(D.discount_value).replace('.', ','), 'text', 'half') + field('discount_label', 'Motivo (aparece na proposta)', D.discount_label, 'text', '') + `<div class="f"><span class="hint" data-dhint></span></div>` : ''}
+            ${D.options.length >= 2 ? '<div class="f"><span class="hint">O valor e o desconto de cada pacote estão no próprio pacote. Os pacotes sem desconto aparecem ao cliente sem desconto.</span></div>' : D.show_line_prices ? `<div class="f"><span class="hint">Soma das linhas: <b>${eur(sumLines)}</b>${Math.abs(sumLines - clientPrice) > 0.01 ? ` · valor ao cliente no orçamento: ${eur(clientPrice)}` : ''}</span></div>` : field('net', D.discount_type ? 'Valor antes do desconto, sem IVA (€)' : 'Valor total sem IVA (€)', String(r2c(D.gross)).replace('.', ','), 'text', '')}
+            ${D.options.length >= 2 ? '' : `<div class="f half"><label>Desconto ao cliente</label><select data-k="discount_type"><option value="">Sem desconto</option><option value="pct" ${D.discount_type === 'pct' ? 'selected' : ''}>Em %</option><option value="eur" ${D.discount_type === 'eur' ? 'selected' : ''}>Em €</option></select></div>
+            ${D.discount_type ? field('discount_value', D.discount_type === 'pct' ? 'Desconto (%)' : 'Desconto (€)', D.discount_value == null ? '' : String(D.discount_value).replace('.', ','), 'text', 'half') + field('discount_label', 'Motivo (aparece na proposta)', D.discount_label, 'text', '') + `<div class="f"><span class="hint" data-dhint></span></div>` : ''}`}
           </div>
           <div class="sec-title">Condições e observações</div>
           <div class="f"><label>Condições de pagamento</label><textarea data-k="payment_terms" rows="2">${esc(D.payment_terms || '')}</textarea></div>
@@ -6588,12 +6598,13 @@ function proposalDialog(p, existing, deal){
     dlg.querySelector('[data-add]').addEventListener('click', () => { D.items.push({ desc: '', detail: '', price: 0 }); draw(); });
     dlg.querySelectorAll('[data-o]').forEach(el => el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => { const o = D.options[+el.dataset.o], f = el.dataset.of;
       if(f === 'recommended'){ D.options.forEach(x => x.recommended = false); o.recommended = el.checked; draw(); return; }
-      if(f === 'price') o.price = el.value.trim() === '' ? null : parseNum(el.value);
+      if(f === 'discount_type'){ o.discount_type = el.value || null; if(el.value === 'pct' && num(o.discount_value) > 100) o.discount_value = null; if(!el.value) Object.assign(o, { discount_value: null, discount_label: '' }); draw(); return; }
+      if(f === 'price' || f === 'discount_value') o[f] = el.value.trim() === '' ? null : parseNum(el.value);
       else if(f === 'items') o.items = el.value.split(NL).map(x => x.trim()).filter(Boolean).map(x => ({ desc: x, detail: '' }));
       else o[f] = el.value;
       preview(); }));
     dlg.querySelectorAll('[data-orm]').forEach(b => b.addEventListener('click', () => { D.options.splice(+b.dataset.orm, 1); draw(); }));
-    dlg.querySelector('[data-oadd]').addEventListener('click', () => { D.options.push({ name: '', price: null, items: [], recommended: false }); if(D.options.length >= 2) D.show_line_prices = false; draw(); });
+    dlg.querySelector('[data-oadd]').addEventListener('click', () => { D.options.push({ name: '', price: null, items: [], recommended: false, discount_type: null, discount_value: null, discount_label: '' }); if(D.options.length >= 2) D.show_line_prices = false; moveDiscToPkgs(); draw(); });
     dlg.querySelector('[data-save]').addEventListener('click', () => doSave(false));
     dlg.querySelector('[data-print]')?.addEventListener('click', () => doSave(true));
     dlg.querySelector('[data-draft]')?.addEventListener('click', () => doSave('draft'));
@@ -6603,17 +6614,24 @@ function proposalDialog(p, existing, deal){
   let pt = 0;
   const propBase = () => D.show_line_prices ? D.items.filter(it => (it.desc || '').trim()).reduce((s, it) => s + num(it.price), 0) : num(D.gross);
   const preview = () => { clearTimeout(pt); pt = setTimeout(() => { const fr = dlg.querySelector('[data-prev]'); if(fr) fr.srcdoc = proposalHTML(D, CO, true);
-    const h = dlg.querySelector('[data-dhint]'); if(h){ const b = propBase(), dd = discOf(b, D.discount_type, D.discount_value); h.innerHTML = dd ? `${eur(b)} − ${eur(dd)} = <b>${eur(b - dd)}</b> sem IVA` : 'Indica o valor do desconto.'; } }, 150); };
+    const h = dlg.querySelector('[data-dhint]'); if(h){ const b = propBase(), dd = discOf(b, D.discount_type, D.discount_value); h.innerHTML = dd ? `${eur(b)} − ${eur(dd)} = <b>${eur(b - dd)}</b> sem IVA` : 'Indica o valor do desconto.'; }
+    dlg.querySelectorAll('[data-odhint]').forEach(h => { const o = D.options[+h.dataset.odhint] || {}, b = num(o.price), dd = discOf(b, o.discount_type, o.discount_value); h.innerHTML = dd ? `${eur(b)} − ${eur(dd)} = <b>${eur(b - dd)}</b> sem IVA` : b > 0 ? 'Indica o valor do desconto.' : 'Indica primeiro o valor do pacote.'; }); }, 150); };
   const doSave = async print => {
     const err = dlg.querySelector('[data-err]'); err.textContent = '';
     const items = D.items.filter(it => (it.desc || '').trim());
-    const opts = D.options.map(o => ({ name: String(o.name || '').trim(), price: r2c(o.price), items: (o.items || []).filter(it => (it.desc || '').trim()), recommended: !!o.recommended }));
+    const opts = D.options.map(o => { const t = o.discount_type && num(o.discount_value) > 0 ? o.discount_type : null;
+      return { name: String(o.name || '').trim(), price: r2c(o.price), items: (o.items || []).filter(it => (it.desc || '').trim()), recommended: !!o.recommended,
+        discount_type: t, discount_value: t ? num(o.discount_value) : null, discount_label: t ? String(o.discount_label || '').trim() || null : null }; });
     if(opts.length === 1){ err.textContent = 'Acrescenta um segundo pacote ou remove o pacote.'; return; }
-    if(opts.length >= 2){ const bad = opts.findIndex(o => !o.name || !(o.price > 0) || !o.items.length); if(bad >= 0){ err.textContent = `Pacote ${bad + 1}: indica o nome, o valor e o que inclui.`; return; } }
+    if(opts.length >= 2){ const bad = opts.findIndex(o => !o.name || !(o.price > 0) || !o.items.length); if(bad >= 0){ err.textContent = `Pacote ${bad + 1}: indica o nome, o valor e o que inclui.`; return; }
+      const bd = opts.findIndex(o => o.discount_type && !(r2c(o.price - discOf(o.price, o.discount_type, o.discount_value)) > 0)); if(bd >= 0){ err.textContent = `Pacote ${bd + 1}: o desconto não pode ser igual ou superior ao valor do pacote.`; return; } }
     if(!items.length && opts.length < 2){ err.textContent = 'Acrescenta pelo menos um serviço.'; return; }
-    const gross = r2c(opts.length >= 2 ? Math.min(...opts.map(o => o.price)) : D.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : D.gross);
-    const dType = D.discount_type && num(D.discount_value) > 0 ? D.discount_type : null, disc = dType ? discOf(gross, dType, D.discount_value) : 0;
-    const net = r2c(gross - disc);
+    // Com pacotes: o valor de referência ("desde") é o pacote mais barato depois do desconto dele; não há desconto da proposta
+    const pkNet = o => r2c(o.price - discOf(o.price, o.discount_type, o.discount_value));
+    const cheap = opts.length >= 2 ? opts.reduce((a, o) => pkNet(o) < pkNet(a) ? o : a, opts[0]) : null;
+    const gross = r2c(cheap ? cheap.price : D.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : D.gross);
+    const dType = !cheap && D.discount_type && num(D.discount_value) > 0 ? D.discount_type : null, disc = dType ? discOf(gross, dType, D.discount_value) : 0;
+    const net = cheap ? pkNet(cheap) : r2c(gross - disc);
     if(!(gross > 0)){ err.textContent = 'Indica o valor da proposta.'; return; }
     if(dType && !(net > 0)){ err.textContent = 'O desconto não pode ser igual ou superior ao valor da proposta.'; return; }
     const w = print === true && !inApp() ? window.open('', '_blank') : null;
