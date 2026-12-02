@@ -168,6 +168,16 @@ dialog.gsdlg{width:min(640px,calc(100vw - 24px));padding:0;margin-top:10vh;align
 .nav .count{margin-left:auto;font-family:var(--mono);font-size:11px;background:var(--card-2);color:var(--text);border-radius:99px;padding:1px 8px}
 .nav a.on .count{background:var(--accent);color:var(--accent-ink)}
 .nav .sep{height:1px;background:var(--line);margin:10px 6px}
+.nav .ng{display:flex;flex-direction:column;gap:2px;margin-top:10px}
+.nav .ngh{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;cursor:pointer;padding:6px 14px 4px;font:600 10.5px/1.2 var(--font);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);text-align:left}
+.nav .ngh:hover{color:var(--text)}
+.nav .ngh .ngc{margin-left:auto;transition:transform .15s}
+.nav .ng.closed:not(.has-on) .ngc{transform:rotate(-90deg)}
+.nav .ng.has-on .ngh{cursor:default}.nav .ng.has-on .ngc{opacity:.35}
+.nav .ngb{display:flex;flex-direction:column;gap:2px}
+.nav .ng.closed:not(.has-on) .ngb{display:none}
+.nav .ngdot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.nav .ng:not(.closed) .ngdot,.nav .ng.has-on .ngdot{display:none}
 .imp-g{margin:0 0 12px}.imp-gt{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;margin-bottom:5px}.imp-gt span:first-child{font-weight:600}
 .imp-bar{position:relative;height:8px;border-radius:99px;background:var(--card-2)}.imp-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:var(--accent)}
 .imp-bar.ok i{background:var(--ok)}.imp-bar.warn i{background:var(--accent)}.imp-bar.danger i{background:var(--danger)}.imp-bar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);opacity:.55;border-radius:2px}
@@ -1654,6 +1664,18 @@ function kanbanJumps(pos){
   });
 }
 
+// Menu lateral por áreas: grupos que abrem e fecham (o estado fica guardado neste navegador)
+const NAV_KEY = 'ab_nav_closed';
+const navClosed = () => { try{ return JSON.parse(localStorage.getItem(NAV_KEY) || '[]'); }catch(e){ return []; } };
+const navGroup = (k, title, links) => !links.trim() ? '' : `<div class="ng${navClosed().includes(k) ? ' closed' : ''}" data-ng="${k}"><button type="button" class="ngh" data-ngt="${k}" aria-expanded="${!navClosed().includes(k)}"><span>${esc(title)}</span><i class="ngdot" hidden></i><svg class="ngc" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><div class="ngb">${links}</div></div>`;
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-ngt]'); if(!b) return;
+  const g = b.closest('.ng'), k = b.dataset.ngt, cl = navClosed().filter(x => x !== k);
+  if(g.classList.contains('has-on')) return; // o grupo da página aberta não fecha
+  const closing = !g.classList.contains('closed'); if(closing) cl.push(k);
+  g.classList.toggle('closed', closing); b.setAttribute('aria-expanded', String(!closing));
+  try{ localStorage.setItem(NAV_KEY, JSON.stringify(cl)); }catch(err){}
+});
 function shell(){
   const admin = isAdmin();
   return `<div class="app">
@@ -1663,29 +1685,33 @@ function shell(){
       <button type="button" class="menu-btn" id="menuBtn" aria-label="Abrir menu" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><i class="menu-dot" hidden></i></button>
       <nav class="nav" id="nav">
         <a href="#/hoje" data-p="hoje">${icon('home')}<span class="lbl">O meu dia</span></a>
-        <a href="#/crm" data-p="crm">${icon('funnel')}<span class="lbl">CRM</span><span class="count" data-c="crm"></span></a>
-        <a href="#/projetos" data-p="projetos">${icon('folder')}<span class="lbl">Projetos</span><span class="count" data-c="projetos"></span></a>
         <a href="#/tarefas" data-p="tarefas">${icon('check')}<span class="lbl">Tarefas</span><span class="count" data-c="tarefas"></span></a>
         <a href="#/reunioes" data-p="reunioes">${icon('doc')}<span class="lbl">Reuniões</span><span class="count" data-c="reunioes"></span></a>
-        <a href="#/clientes" data-p="clientes">${icon('building')}<span class="lbl">Clientes</span></a>
-        <a href="#/catalogo" data-p="catalogo">${icon('list')}<span class="lbl">Catálogo</span><span class="count" data-c="catalogo"></span></a>
-        <a href="#/newsletters" data-p="newsletters">${icon('send')}<span class="lbl">Newsletters</span></a>
+        ${navGroup('comercial', 'Comercial', `
+        <a href="#/crm" data-p="crm">${icon('funnel')}<span class="lbl">CRM</span><span class="count" data-c="crm"></span></a>
+        ${admin ? `<a href="#/comercial" data-p="comercial">${icon('board')}<span class="lbl">Painel comercial</span></a>` : ''}
         <a href="#/envios" data-p="envios">${icon('mail')}<span class="lbl">Envios comerciais</span></a>
-        <a href="#/imprensa" data-p="imprensa">${icon('news')}<span class="lbl">Assessoria de Imprensa</span></a>
-        <a href="#/recrutamento" data-p="recrutamento">${icon('job')}<span class="lbl">Recrutamento</span></a>
         <a href="#/concursos" data-p="concursos">${icon('flag')}<span class="lbl">Concursos públicos</span></a>
-        <a href="#/marketing" data-p="marketing">${icon('star')}<span class="lbl">Marketing</span></a>
-        <a href="#/documentacao" data-p="documentacao">${icon('book')}<span class="lbl">Documentação</span></a>
+        <a href="#/catalogo" data-p="catalogo">${icon('list')}<span class="lbl">Catálogo</span><span class="count" data-c="catalogo"></span></a>`)}
+        ${navGroup('producao', 'Produção', `
+        <a href="#/projetos" data-p="projetos">${icon('folder')}<span class="lbl">Projetos</span><span class="count" data-c="projetos"></span></a>
         ${vsList().map(v => `<a href="#/sala/${v.id}" data-p="sala-${v.id}">${icon('building')}<span class="lbl">${esc(v.name)}</span></a>`).join('')}
-        ${admin?`<div class="sep"></div>
-        <a href="#/comercial" data-p="comercial">${icon('board')}<span class="lbl">Painel comercial</span></a>
+        ${admin ? `<a href="#/tour" data-p="tour">${icon('ticket')}<span class="lbl">${state.tours.length === 1 ? esc(state.tours[0].name) : state.tours.length ? 'Tours' : 'Tour Vistoria'}</span></a>` : ''}`)}
+        ${navGroup('comunicacao', 'Comunicação e Marketing', `
+        <a href="#/marketing" data-p="marketing">${icon('star')}<span class="lbl">Marketing</span></a>
+        <a href="#/newsletters" data-p="newsletters">${icon('send')}<span class="lbl">Newsletters</span></a>
+        <a href="#/imprensa" data-p="imprensa">${icon('news')}<span class="lbl">Assessoria de Imprensa</span></a>`)}
+        ${admin ? navGroup('financeiro', 'Financeiro', `
         <a href="#/financeiro" data-p="financeiro">${icon('chart')}<span class="lbl">Financeiro</span></a>
-        <a href="#/tour" data-p="tour">${icon('ticket')}<span class="lbl">${state.tours.length === 1 ? esc(state.tours[0].name) : state.tours.length ? 'Tours' : 'Tour Vistoria'}</span></a>
-        <a href="#/pagamentos" data-p="pagamentos">${icon('out')}<span class="lbl">Pagamentos</span><span class="count" data-c="pagamentos"></span></a>
         <a href="#/recebimentos" data-p="recebimentos">${icon('inn')}<span class="lbl">Recebimentos</span><span class="count" data-c="recebimentos"></span></a>
-        <a href="#/fornecedores" data-p="fornecedores">${icon('truck')}<span class="lbl">Fornecedores</span></a>`:''}
-        <div class="sep"></div>
+        <a href="#/pagamentos" data-p="pagamentos">${icon('out')}<span class="lbl">Pagamentos</span><span class="count" data-c="pagamentos"></span></a>`) : ''}
+        ${navGroup('dados', 'Base de dados', `
+        <a href="#/clientes" data-p="clientes">${icon('building')}<span class="lbl">Clientes</span></a>
+        ${admin ? `<a href="#/fornecedores" data-p="fornecedores">${icon('truck')}<span class="lbl">Fornecedores</span></a>` : ''}
+        <a href="#/documentacao" data-p="documentacao">${icon('book')}<span class="lbl">Documentação</span></a>`)}
+        ${navGroup('equipa', 'Equipa', `
         <a href="#/equipa" data-p="equipa">${icon('users')}<span class="lbl">Equipa</span><span class="count" data-c="equipa"></span></a>
+        <a href="#/recrutamento" data-p="recrutamento">${icon('job')}<span class="lbl">Recrutamento</span></a>`)}
       </nav>
       <div class="me" id="mebox"></div>
     </aside>
@@ -1710,6 +1736,7 @@ function updateNav(page){
     crm: state.deals.filter(d => DEAL_OPEN.includes(d.stage) && myDeal(d) && d.next_step_date && d.next_step_date <= todayISO()).length + toValidate().length,
   };
   document.querySelectorAll('#nav [data-c]').forEach(el => { const v = c[el.dataset.c]; el.textContent = v || ''; el.style.display = v ? '' : 'none'; });
+  document.querySelectorAll('#nav .ng').forEach(g => { g.classList.toggle('has-on', !!g.querySelector('a.on')); const d = g.querySelector('.ngdot'); if(d) d.hidden = ![...g.querySelectorAll('[data-c]')].some(el => c[el.dataset.c]); });
   const dot = document.querySelector('#menuBtn .menu-dot'); if(dot) dot.hidden = !Object.values(c).some(Boolean);
   document.getElementById('mebox').innerHTML = `<button class="me-btn" data-act="edit-profile" data-id="${me.id}" title="O meu perfil">${avatar(me.id)}<div class="who"><div>${esc(me.full_name||me.email)}</div><span>${me.role==='admin'?'Administrador':'Membro'}</span></div></button>
     <button class="icon-btn bell mebell" data-act="activity" title="Atividade e notificações" aria-label="Atividade e notificações">${icon('bell')}<i class="dot" ${state.unread ? '' : 'hidden'}>${state.unread ? (state.unread > 9 ? '9+' : state.unread) : ''}</i></button><button class="icon-btn" data-act="refresh" title="Atualizar">${icon('refresh')}</button><button class="icon-btn" data-act="logout" title="Sair">${icon('logout')}</button>`;
