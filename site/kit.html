@@ -1368,7 +1368,7 @@ function boardHTML(d){
         <span class="cp-live"><i></i>${esc(d.category || 'Criadores de conteúdo')}</span>
         <h1 class="cp-title">${words.map((w, k) => `<span style="--d:${k}"><span>${esc(w)}</span></span>`).join(' ')}</h1>
         ${d.tagline ? `<p class="cp-lede">${fx(d.tagline)}</p>` : ''}
-        <div class="fl-stats"><div><b>${all.length}</b><span>criadores</span></div>${total ? `<div><b>${compact(total)}</b><span>seguidores no total</span></div>` : ''}<div><b>${nets.length}</b><span>${nets.map(x => NETS[x] || x).join(' e ') || 'redes'}</span></div></div>
+        <div class="fl-stats"><div><b>${all.length}</b><span>criadores</span></div>${total ? `<div><b>${compact(total)}</b><span>seguidores no total</span></div>` : ''}</div>
         <div class="cp-acts noprint"><a class="cp-btn y" href="#criadores">Conhecer os criadores</a>${cta2.replace('cp-btn line', 'cp-btn ghost')}</div>
       </div>
       <div class="bd-mosaic${pics.length > 6 ? ' c4' : ''}" aria-hidden="true">${pics.map((c, k) => `<figure style="--k:${k}"><img src="${esc(img(c.photo))}" alt=""${c.hero_pos ? ` style="object-position:${esc(c.hero_pos)}"` : ''}><figcaption>${esc(c.name)}</figcaption></figure>`).join('')}</div>
