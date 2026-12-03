@@ -1400,6 +1400,7 @@ async function save(table, values, id){
   const arr = state[table]; const i = arr.findIndex(r => r.id === data.id);
   if(i >= 0) arr[i] = data; else arr.push(data);
   if((table === 'client_payments' || table === 'supplier_payments') && data.project_id) refreshPayDates(data.project_id);
+  if(table === 'project_days' && data.project_id) packSync(data.project_id);
   DATA_REV++; render(); return data;
 }
 // a base de dados recalcula a data prevista de pagamento aos fornecedores quando muda a previsão do cliente
@@ -1412,7 +1413,9 @@ const planPayChip = x => x.status === 'pago' || !x.planned_pay_date ? '' : `<spa
 async function remove(table, id){
   const { error } = await sb.from(table).delete().eq('id', id);
   if(error) throw error;
+  const gone = table === 'project_days' && state[table].find(r => r.id === id);
   state[table] = state[table].filter(r => r.id !== id);
+  if(gone) packSync(gone.project_id);
   DATA_REV++; render();
 }
 async function act(fn, okMsg){
@@ -2164,7 +2167,7 @@ function viewProjetos(){
       return `<a class="prow" href="#/projeto/${p.id}">
         <div><div class="n">${esc(p.name)}</div><div class="c">${esc(p.client_name)}${p.client_contact?` · ${esc(p.client_contact)}`:''}${(p.client_phone||contact(p.contact_id)?.phone)?` · ${esc(p.client_phone||contact(p.contact_id)?.phone)}`:''}</div></div>
         <div class="hide-sm"><span class="chip ${PS_CHIP[p.status]}">${esc(label(PROJECT_STATUS,p.status))}</span>${isCampaign(p) ? ' <span class="chip info">Campanha</span>' : ''}${isTicketed(p) ? ' <span class="chip info">Bilheteira</span>' : ''}</div>
-        <div class="hide-sm c">${p.event_date?fmtDate(p.event_date):'—'}</div>
+        <div class="hide-sm c">${p.event_date?fmtDate(p.event_date):'—'}${isPack(p) ? `<div class="faint" style="font-size:11.5px" title="Datas realizadas do pack">${packTxt(p)}</div>` : ''}</div>
         <div class="hide-sm c">${ts.length?`${done}/${ts.length}<div class="bar-mini"><i style="width:${done/ts.length*100}%"></i></div>`:'—'}</div>
         <div class="hide-md hide-sm">${ownerAv(p)}</div>
         <div class="hide-md hide-sm">${admin ? marginCell : (fb.length ? stars(avgOf(fb,'rating_overall')) : '<span class="faint">—</span>')}</div>
@@ -2310,7 +2313,7 @@ function viewProjeto(id){
         <button class="btn sm" data-act="new-task" data-project="${p.id}">${icon('plus')}Tarefa</button></h3>
         ${rowsOrEmpty(tasks, t => taskRow(t,{project:false}), 'Sem tarefas. As tarefas criadas aqui aparecem também no separador Tarefas.')}
       </div>
-      ${isCampaign(p) ? campaignCard(p) : planCard(p)}
+      ${isPack(p) ? packCard(p) : ''}${isCampaign(p) ? campaignCard(p) : planCard(p)}
       ${vsRequestCard(p)}${isTicketed(p) ? ticketsCard(p) : ''}
       ${filesCard(p)}
       ${admin ? budgetCard(p, f) : ''}
@@ -2330,6 +2333,7 @@ function viewProjeto(id){
       </div>
       ${siteProjectCard(p)}
       ${billingCard(p)}
+      ${admin && (isPack(p) || isCampaign(p)) ? packBillCard(p, f) : ''}
       ${admin?`
       <div class="card"><h3>Resumo financeiro</h3>
         <div class="fin3">
@@ -3277,7 +3281,7 @@ function projectForm(p, defaults={}){
   const cts0 = c0 && !p ? contactsOf(c0.id) : [];
   const values = p
     ? { ...p, client_name: c0?.name || p.client_name, owner: p.owner_all ? ALL : (p.owner_id || me.id) }
-    : { status:'preparacao', project_type:'evento', owner: me.id, client_name: c0?.name || '', client_id: c0?.id || '',
+    : { status:'preparacao', project_type:'evento', owner: me.id, billing_mode:'pif', multi_date:false, client_name: c0?.name || '', client_id: c0?.id || '',
         ...(cts0.length === 1 ? { client_contact: cts0[0].name, contact_id: cts0[0].id, client_email: cts0[0].email || '', client_phone: cts0[0].phone || '' } : {}) };
   openForm({
     title: p ? 'Editar projeto' : 'Novo projeto',
@@ -3300,7 +3304,9 @@ function projectForm(p, defaults={}){
       { name:'client_phone', label:'Telemóvel', type:'tel', half:true, placeholder:'Ex.: 912 345 678' },
       { name:'project_type', label:'Tipo de projeto', type:'select', options:[['evento','Evento · planificação por dia e roadbook'],['bilheteira','Espetáculo com bilheteira · planificação e vendas de bilhetes'],['campanha','Campanha de criadores · alinhamento de conteúdos']], half:true },
       { name:'business_line', label:'Linha de negócio', type:'select', empty:'—', options:LINES.map(l=>[l,l]), half:true },
-      { name:'event_date', label:'Data do evento / entrega', type:'date', half:true },
+      { name:'multi_date', label:'Pack com várias datas (ex.: 4 transmissões)', type:'checkbox', showIf: v => v.project_type !== 'campanha', hint:'Cada data passa a ter estado, horário, planificação e evento próprio no calendário. A data do projeto passa a ser a próxima data por realizar.' },
+      ...(isAdmin() ? [{ name:'billing_mode', label:'Faturação', type:'select', options:BILLING_MODES, half:true, showIf: v => !!v.multi_date || v.project_type === 'campanha', hint:'Data a data: um recebimento por data (ou por conteúdo, nas campanhas).' }] : []),
+      { name:'event_date', label:'Data do evento / entrega', type:'date', half:true, showIf: v => !v.multi_date || v.project_type === 'campanha' },
       { name:'location', label:'Local', half:true },
       { name:'owner', label:'Responsável', type:'select', options:ownerOpts(), half:true },
       { name:'status', label:'Estado', type:'select', options:PROJECT_STATUS, half:true },
@@ -3313,8 +3319,11 @@ function projectForm(p, defaults={}){
       const vals = {
         name:v.name, client_id: cl?.id || null, client_name: cl?.name || v.client_name,
         contact_id: ct?.id || null, client_contact: ct?.name || v.client_contact, client_email: v.client_email || ct?.email || null, client_phone: v.client_phone || ct?.phone || null,
-        business_line:v.business_line, event_date:v.event_date, location:v.location, status:v.status,
+        business_line:v.business_line, location:v.location, status:v.status,
         notes:v.notes, project_type: v.project_type || 'evento',
+        multi_date: v.project_type !== 'campanha' && !!v.multi_date,
+        ...(isAdmin() ? { billing_mode: v.billing_mode || 'pif' } : {}),
+        ...(v.project_type === 'campanha' || !v.multi_date || !p?.multi_date ? { event_date: v.event_date || p?.event_date || null } : {}),
         owner_all: v.owner === ALL, owner_id: v.owner === ALL ? null : (v.owner || null),
       };
       const r = await save('projects', vals, p?.id);
@@ -10845,10 +10854,116 @@ const capF = x => x.charAt(0).toUpperCase() + x.slice(1);
 const dayLong = d => capF(new Date(d + 'T12:00:00').toLocaleDateString('pt-PT', { weekday:'long', day:'numeric', month:'long', year:'numeric' }));
 const dayShort = d => capF(new Date(d + 'T12:00:00').toLocaleDateString('pt-PT', { weekday:'short', day:'numeric', month:'numeric' }));
 const daysOf = pid => state.project_days.filter(x => x.project_id === pid).sort((a, b) => String(a.day_date).localeCompare(String(b.day_date)) || String(a.created_at).localeCompare(String(b.created_at)));
+/* ---------- Packs com várias datas (ex.: 4 transmissões) e faturação PIF ou data a data ---------- */
+const DAY_STATUS = [['agendada', 'Agendada', ''], ['realizada', 'Realizada', 'ok'], ['adiada', 'Adiada', 'warn'], ['cancelada', 'Cancelada', 'danger']];
+const BILLING_MODES = [['pif', 'Pagamento total (PIF)'], ['por_data', 'Data a data']];
+const isPack = p => !!p?.multi_date && p?.project_type !== 'campanha';
+const packDays = pid => daysOf(pid).filter(d => d.status !== 'cancelada');
+const packTxt = p => { const ds = packDays(p.id); return `${ds.filter(d => d.status === 'realizada').length}/${ds.length} realizadas`; };
+// unidades faturáveis data a data: as datas do pack ou os conteúdos da campanha
+const packUnits = p => isCampaign(p)
+  ? campItems(p.id).filter(x => x.kind === 'conteudo' && x.status !== 'cancelado').map(x => ({ id: x.id, key: 'campaign_item_id', date: x.item_date, name: x.title, done: x.status === 'publicado' }))
+  : packDays(p.id).map((d, i, a) => ({ id: d.id, key: 'project_day_id', date: d.day_date, name: d.label || `Data ${i + 1}/${a.length}`, done: d.status === 'realizada' }));
+const unitPay = u => state.client_payments.find(x => x[u.key] === u.id);
+// depois de mexer nas datas, a base de dados recalcula a data do projeto (a próxima por realizar)
+async function packSync(pid){
+  const p = project(pid); if(!p?.multi_date) return;
+  try{ const { data } = await sb.from('projects').select('event_date').eq('id', pid).single(); if(data && data.event_date !== p.event_date){ p.event_date = data.event_date; DATA_REV++; render(); } }catch(e){}
+}
+function packCard(p){
+  const ds = daysOf(p.id), t = todayISO(), live = ds.filter(d => d.status !== 'cancelada');
+  const done = live.filter(d => d.status === 'realizada').length, late = live.filter(d => d.status === 'agendada' && d.day_date < t).length;
+  const head = `<h3>${icon('cal')}Datas do pack${ds.length ? ` <span class="faint" style="font-weight:500">${done}/${live.length} realizadas</span>` : ''}<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn sm" data-act="pack-repeat" data-id="${p.id}">${icon('copy')}Repetir datas</button><button class="btn sm" data-act="day-new" data-project="${p.id}">${icon('plus')}Data</button></span></h3>`;
+  if(!ds.length) return `<div class="card">${head}<div class="empty">Ainda sem datas. Cria as datas do pack de uma vez (ex.: 4 transmissões, de 15 em 15 dias) e depois ajusta cada uma. Cada data tem estado, horário, planificação e evento próprio no calendário.
+      <div style="margin-top:10px"><button class="btn sm primary" data-act="pack-repeat" data-id="${p.id}">${icon('plus')}Criar as datas do pack</button></div></div></div>`;
+  const bill = isAdmin() && p.billing_mode === 'por_data';
+  return `<div class="card">${head}
+    ${late ? `<div class="faint" style="font-size:13px;margin:-4px 0 8px"><span class="chip warn">${late} por marcar</span> Datas já passadas ainda como "agendada": marquem como realizada, adiada ou cancelada.</div>` : ''}
+    <div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Nome</th><th>Estado</th>${bill ? '<th>Faturação</th>' : ''}</tr></thead><tbody>${ds.map((d, i) => {
+      const n = live.indexOf(d), nm = d.label || (n >= 0 ? `Data ${n + 1}/${live.length}` : 'Data');
+      const pay = bill && state.client_payments.find(x => x.project_day_id === d.id), cp = pay && CPAY.find(c => c[0] === pay.status);
+      return `<tr class="${d.status === 'cancelada' ? 'ci-off' : ''}"><td class="ci-d ${d.day_date === t ? 'today' : ''} ${d.status === 'agendada' && d.day_date < t ? 'late' : ''}"><b>${esc(dayShort(d.day_date))}</b>${d.start_time ? `<span>${esc(hmRange(d.start_time, d.end_time))}</span>` : ''}</td>
+        <td><button class="link" data-act="day-sel" data-id="${d.id}" title="Abrir a planificação desta data">${esc(nm)}</button>${d.venue ? `<div class="tsm">${esc(d.venue)}</div>` : ''}</td>
+        <td><select class="ci-st ${(DAY_STATUS.find(s => s[0] === d.status) || DAY_STATUS[0])[2]}" data-day-status="${d.id}" aria-label="Estado de ${esc(nm)}">${DAY_STATUS.map(([v, l]) => `<option value="${v}" ${v === d.status ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+        ${bill ? `<td class="tsm">${pay ? `<button class="link" data-act="edit-cpay" data-id="${pay.id}">${eur(pay.amount_net)}</button> <span class="chip" style="font-size:11px;${cp ? `color:${cp[2]}` : ''}">${esc(cp ? cp[1] : pay.status)}</span>` : d.status === 'cancelada' ? '<span class="faint">—</span>' : '<span class="faint">sem recebimento</span>'}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">Carreguem no nome para ver a planificação dessa data (horário, equipa e roadbook) mais abaixo.</div>
+  </div>`;
+}
+function packRepeatForm(p){
+  const ds = daysOf(p.id), last = ds[ds.length - 1];
+  const base = (last?.label || '').replace(/\s*\d+\s*\/\s*\d+\s*$/, '') || (isTicketed(p) ? 'Espetáculo' : 'Transmissão');
+  openForm({
+    title: 'Repetir datas do pack', submitLabel: 'Criar datas',
+    intro: ds.length ? `O pack já tem ${ds.length} data${ds.length > 1 ? 's' : ''}. As novas são acrescentadas a seguir.` : 'Cria todas as datas de uma vez. Depois podem ajustar cada uma (mudar o dia, o horário ou o estado).',
+    values: { first: last ? addDays(last.day_date, 7) : (p.event_date || todayISO()), count: 4, every: '7', days: 7, label: base, start_time: hm(last?.start_time), end_time: hm(last?.end_time), venue: last?.venue || p.location || '' },
+    fields: [
+      { name: 'first', label: 'Primeira data', type: 'date', required: true, half: true },
+      { name: 'count', label: 'Quantas datas', type: 'number', required: true, half: true },
+      { name: 'every', label: 'Repetir', type: 'select', options: [['7', 'Todas as semanas'], ['14', 'De 15 em 15 dias'], ['m', 'Todos os meses (mesmo dia)'], ['n', 'A cada N dias']], half: true },
+      { name: 'days', label: 'N.º de dias', type: 'number', half: true, showIf: v => v.every === 'n' },
+      { name: 'label', label: 'Nome das datas', half: true, placeholder: 'Ex.: Transmissão', hint: 'Fica "Transmissão 1/4", "Transmissão 2/4"…' },
+      { name: 'venue', label: 'Local', half: true },
+      { name: 'start_time', label: 'Início', type: 'time', half: true }, { name: 'end_time', label: 'Fim', type: 'time', half: true },
+    ],
+    calc: v => { const xs = packDates(v); return xs.length ? `${xs.length} data${xs.length > 1 ? 's' : ''}: ${xs.slice(0, 8).map(fmtShort).join(', ')}${xs.length > 8 ? '…' : ''}` : ''; },
+    validate: v => !v.first ? 'Indica a primeira data.' : !(num(v.count) >= 1 && num(v.count) <= 60) ? 'Entre 1 e 60 datas.' : v.every === 'n' && !(num(v.days) >= 1) ? 'Indica de quantos em quantos dias.' : null,
+    onSubmit: async v => {
+      const xs = packDates(v), tot = ds.filter(d => d.status !== 'cancelada').length + xs.length, off = ds.filter(d => d.status !== 'cancelada').length;
+      const rows = xs.map((d, i) => ({ project_id: p.id, day_date: d, label: `${(v.label || 'Data').trim()} ${off + i + 1}/${tot}`, venue: v.venue || null, address: last?.address || null, start_time: v.start_time || null, end_time: v.end_time || null }));
+      const { data, error } = await sb.from('project_days').insert(rows).select(); if(error) throw error;
+      state.project_days.push(...data); DATA_REV++; render(); packSync(p.id);
+    },
+    okMsg: 'Datas criadas. Já entram no calendário.',
+  });
+}
+const packDates = v => { const n = Math.min(60, Math.max(0, Math.floor(num(v.count)))), out = []; if(!v.first) return out;
+  for(let i = 0; i < n; i++){ if(v.every === 'm'){ const d = new Date(v.first + 'T12:00:00'), day = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + i); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); out.push(d.toISOString().slice(0, 10)); }
+    else out.push(addDays(v.first, i * (v.every === 'n' ? Math.max(1, Math.floor(num(v.days))) : +v.every))); }
+  return out; };
+// Faturação (só administradores): PIF = um recebimento do total; data a data = um recebimento por data/conteúdo
+function packBillCard(p, f){
+  const mode = p.billing_mode === 'por_data' ? 'por_data' : 'pif', us = packUnits(p), what = isCampaign(p) ? 'conteúdo' : 'data';
+  const head = `<h3>${icon('inn')}Faturação do ${isCampaign(p) ? 'pack de conteúdos' : 'pack'} <span class="chip info" style="margin-left:6px">${esc(label(BILLING_MODES, mode))}</span><button class="btn sm ghost" style="margin-left:auto" data-act="pack-bill-mode" data-id="${p.id}">Mudar</button></h3>`;
+  const cps = state.client_payments.filter(x => x.project_id === p.id);
+  if(mode === 'pif'){
+    const tot = sum(cps, 'amount_net');
+    return `<div class="card">${head}<p class="muted" style="font-size:13.5px;margin:0 0 10px">O cliente paga o pack todo de uma vez.${cps.length ? ` Recebimentos criados: ${eur(tot)} de ${eur(f.bPrice)} do orçamento.` : ''}</p>
+      ${cps.length ? '' : `<button class="btn sm primary" data-act="pack-bill-pif" data-id="${p.id}">${icon('plus')}Criar o recebimento total · ${eur(f.bPrice)}</button>`}</div>`;
+  }
+  const miss = us.filter(u => !unitPay(u)), billed = us.filter(u => { const x = unitPay(u); return x && ['faturado', 'recebido'].includes(x.status); }).length, got = us.filter(u => unitPay(u)?.status === 'recebido').length;
+  const per = us.length ? f.bPrice / us.length : 0;
+  return `<div class="card">${head}
+    <div class="fin" style="font-size:13px"><span class="faint">${what === 'data' ? 'Datas' : 'Conteúdos'}</span><span>${us.length}</span><span class="faint">Faturadas / recebidas</span><span>${billed} / ${got}</span><span class="faint">Por ${what} (orçamento ÷ ${us.length || 1})</span><span>${eur(per)}</span></div>
+    ${miss.length ? `<div style="margin-top:10px"><button class="btn sm primary" data-act="pack-bill-units" data-id="${p.id}">${icon('plus')}Criar ${miss.length} recebimento${miss.length > 1 ? 's' : ''} (um por ${what})</button></div>` : us.length ? '<div class="faint" style="font-size:12.5px;margin-top:10px">Todas as datas têm recebimento. Faturem cada um em Recebimentos à medida que as datas acontecem.</div>' : `<div class="faint" style="font-size:12.5px;margin-top:10px">Criem primeiro as ${what === 'data' ? 'datas do pack' : 'entradas de conteúdo no alinhamento'}.</div>`}
+    <div class="faint" style="font-size:12px;margin-top:8px">Cada recebimento fica com a previsão de pagamento na data${isCampaign(p) ? ' do conteúdo' : ''} e aparece em Recebimentos como "Por faturar".</div></div>`;
+}
+function packBillUnitsForm(p){
+  const f = projFin(p.id), us = packUnits(p), miss = us.filter(u => !unitPay(u));
+  const done = sum(us.map(unitPay).filter(Boolean), 'amount_net'), left = Math.max(0, f.bPrice - done);
+  openForm({
+    title: 'Recebimentos data a data', submitLabel: `Criar ${miss.length}`,
+    intro: `${miss.length} ${isCampaign(p) ? 'conteúdo' : 'data'}${miss.length > 1 ? 's' : ''} sem recebimento. Orçamento ${eur(f.bPrice)}${done ? `, já criados ${eur(done)}` : ''}.`,
+    values: { amount: Math.round(left / (miss.length || 1) * 100) / 100, vat_rate: p.budget_vat_rate ?? 23 },
+    fields: [
+      { name: 'amount', label: 'Valor por data, sem IVA (€)', type: 'number', required: true, half: true },
+      { name: 'vat_rate', label: 'IVA (%)', type: 'number', list: 'dl-vat', half: true },
+    ],
+    calc: v => `${miss.length} × ${eur(num(v.amount))} = <strong>${eur(miss.length * num(v.amount))}</strong> sem IVA`,
+    validate: v => !(num(v.amount) > 0) ? 'Indica o valor por data.' : null,
+    onSubmit: async v => {
+      const rows = miss.map(u => ({ project_id: p.id, description: `${u.name}${u.date ? ' · ' + fmtShort(u.date) : ''}`, amount_net: num(v.amount), vat_rate: v.vat_rate ?? 23, status: 'por_faturar', expected_pay_date: u.date || null, [u.key]: u.id }));
+      const { data, error } = await sb.from('client_payments').insert(rows).select(); if(error) throw error;
+      state.client_payments.push(...data); refreshPayDates(p.id); DATA_REV++; render();
+    },
+    okMsg: 'Recebimentos criados em Recebimentos (por faturar).',
+  });
+}
 const itemsOf = did => state.project_day_items.filter(x => x.day_id === did).sort((a, b) => tKey(a.start_time).localeCompare(tKey(b.start_time)) || String(a.created_at).localeCompare(String(b.created_at)));
 const crewOf = did => state.project_day_crew.filter(x => x.day_id === did).sort((a, b) => tKey(a.call_time).localeCompare(tKey(b.call_time)) || String(a.name).localeCompare(String(b.name)));
 const mapsUrl = a => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a);
 function projectDateLabel(p){
+  if(isPack(p)){ const ds = packDays(p.id); return ds.length ? `${p.event_date ? 'Próxima: ' + fmtDate(p.event_date) : '—'} <span class="faint">· ${packTxt(p)}</span>` : '<span class="faint">Sem datas no pack</span>'; }
   const ds = daysOf(p.id);
   if(ds.length > 1) return `${fmtDate(ds[0].day_date)} → ${fmtDate(ds[ds.length - 1].day_date)} <span class="faint">(${ds.length} dias)</span>`;
   return fmtDate(ds[0]?.day_date || p.event_date);
@@ -11627,12 +11742,15 @@ function planCard(p){
 }
 function dayForm(day, pid, date){
   const ds = daysOf(day?.project_id || pid), last = ds[ds.length - 1], p = project(day?.project_id || pid);
+  const pk = isPack(p);
   openForm({
-    title: day ? 'Editar dia' : 'Novo dia', submitLabel: day ? 'Guardar' : 'Criar dia',
-    values: day ? { ...day } : { day_date: date || (last ? addDays(last.day_date, 1) : (p?.event_date || todayISO())), venue: last?.venue || p?.location || '', address: last?.address || '', parking: last?.parking || '', venue_link: last?.venue_link || '', meals_link: last?.meals_link || '', lodging_link: last?.lodging_link || '' },
+    title: pk ? (day ? 'Editar data' : 'Nova data do pack') : day ? 'Editar dia' : 'Novo dia', submitLabel: day ? 'Guardar' : pk ? 'Criar data' : 'Criar dia',
+    values: day ? { ...day, start_time: hm(day.start_time), end_time: hm(day.end_time) } : { status: 'agendada', start_time: hm(last?.start_time), end_time: hm(last?.end_time), label: pk ? `${(last?.label || 'Data').replace(/\s*\d+\s*\/\s*\d+\s*$/, '')} ${ds.filter(d => d.status !== 'cancelada').length + 1}` : '', day_date: date || (last ? addDays(last.day_date, 1) : (p?.event_date || todayISO())), venue: last?.venue || p?.location || '', address: last?.address || '', parking: last?.parking || '', venue_link: last?.venue_link || '', meals_link: last?.meals_link || '', lodging_link: last?.lodging_link || '' },
     fields: [
       { name:'day_date', label:'Data', type:'date', required:true, half:true },
-      { name:'label', label:'Nome do dia', half:true, placeholder:'Ex.: Montagem · Dia do evento · Desmontagem' },
+      { name:'label', label: pk ? 'Nome da data' : 'Nome do dia', half:true, placeholder: pk ? 'Ex.: Transmissão 2/4' : 'Ex.: Montagem · Dia do evento · Desmontagem' },
+      ...(pk ? [{ name:'status', label:'Estado', type:'select', options: DAY_STATUS.map(x => [x[0], x[1]]), half:true },
+        { name:'start_time', label:'Início', type:'time', half:true, hint:'Com hora, o evento no calendário fica com esse horário.' }, { name:'end_time', label:'Fim', type:'time', half:true }] : []),
       { name:'venue', label:'Local', half:true, placeholder:'Ex.: Auditório Municipal' },
       { name:'address', label:'Morada', half:true, placeholder:'Para o link do mapa no roadbook' },
       { name:'venue_link', label:'Link do local do evento', placeholder:'Link do Google Maps (se vazio, usa a morada)', hint:'Colem o link de partilha do Google Maps, ou escrevam a morada.' },
@@ -11644,7 +11762,7 @@ function dayForm(day, pid, date){
       { name:'notes', label:'Notas do dia', type:'textarea' },
     ],
     validate: v => !v.day_date ? 'Indica a data.' : null,
-    onSubmit: async v => { const r = await save('project_days', { ...v, project_id: day?.project_id || pid }, day?.id); state.ui.planDay = r.id; },
+    onSubmit: async v => { const r = await save('project_days', { ...v, ...(pk ? { start_time: v.start_time || null, end_time: v.end_time || null } : {}), project_id: day?.project_id || pid }, day?.id); state.ui.planDay = r.id; },
     onDelete: day ? async () => { await remove('project_days', day.id); state.project_day_items = state.project_day_items.filter(x => x.day_id !== day.id); state.project_day_crew = state.project_day_crew.filter(x => x.day_id !== day.id); state.ui.planDay = ''; render(); } : null,
     deleteConfirm: day ? 'Apaga também o horário e a equipa deste dia. Carrega de novo para confirmar.' : null,
     okMsg: day ? 'Dia guardado.' : 'Dia criado.',
@@ -14463,6 +14581,13 @@ const ACTIONS = {
   'cl-del': (d, el) => { if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = '?'; return; } const T = d.tbl === 'deals' ? 'deals' : 'projects', arr = [...clLines(byId(T, d.id))]; arr.splice(+d.i, 1); act(() => clSave(T, d.id, arr), 'Linha removida.'); },
   'cl-up': d => { const T = d.tbl === 'deals' ? 'deals' : 'projects', arr = [...clLines(byId(T, d.id))], i = +d.i; [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; act(() => clSave(T, d.id, arr)); },
   'day-new': d => dayForm(null, d.project, d.date),
+  'pack-repeat': d => { const p = project(d.id); if(p) packRepeatForm(p); },
+  'pack-bill-units': d => { const p = project(d.id); if(p) packBillUnitsForm(p); },
+  'pack-bill-pif': d => { const p = project(d.id); if(!p) return; const f = projFin(p.id);
+    act(() => save('client_payments', { project_id: p.id, description: `${p.name} · pack completo (PIF)`, amount_net: Math.round(f.bPrice * 100) / 100, vat_rate: p.budget_vat_rate ?? 23, status: 'por_faturar', expected_pay_date: packDays(p.id)[0]?.day_date || p.event_date || null }), 'Recebimento criado em Recebimentos (por faturar).'); },
+  'pack-bill-mode': d => { const p = project(d.id); if(!p) return; openForm({ title: 'Faturação do pack', values: { billing_mode: p.billing_mode || 'pif' },
+    fields: [{ name: 'billing_mode', label: 'Como o cliente paga', type: 'select', options: BILLING_MODES, hint: 'Mudar não apaga recebimentos já criados.' }],
+    onSubmit: v => save('projects', { billing_mode: v.billing_mode }, p.id), okMsg: 'Faturação guardada.' }); },
   'day-edit': d => dayForm(byId('project_days', d.id)),
   'day-sel': d => { state.ui.planDay = d.id; render(); },
   'day-dup': d => act(() => duplicateDay(byId('project_days', d.id)), 'Dia duplicado para o dia seguinte, com horário e equipa.'),
@@ -14755,6 +14880,11 @@ document.addEventListener('change', e => {
   if(el.dataset.tkStatus){
     const x = byId('tickets', el.dataset.tkStatus); if(!x) return;
     const st = el.value; act(() => save('tickets', { status: st, done_at: ['feito', 'recusado'].includes(st) ? (x.done_at || new Date().toISOString()) : null, updated_at: new Date().toISOString() }, x.id), 'Estado do ticket atualizado.');
+    return;
+  }
+  if(el.dataset.dayStatus){
+    const x = byId('project_days', el.dataset.dayStatus); if(!x) return;
+    act(async () => { await save('project_days', { status: el.value }, x.id); }, 'Estado da data atualizado.');
     return;
   }
   if(el.dataset.ciStatus){

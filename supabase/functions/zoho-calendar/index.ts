@@ -1,6 +1,6 @@
 // Are&Be · Plataforma interna — sincronização das oportunidades do CRM com o Zoho Calendar (centro de dados EU)
 // Ações de configuração (administradores, com sessão): status · connect · calendars · settings · disconnect · resync
-// Ações internas (chamadas pela base de dados com segredo x-zoho-secret): sync · remove
+// Ações internas (chamadas pela base de dados com segredo x-zoho-secret): sync · remove · sync_project (packs: um evento por data)
 // As credenciais OAuth ficam na tabela privada zoho_config (sem acesso pelo browser).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -108,9 +108,61 @@ async function syncDeal(c: Cfg, id: string) {
 
 // Projetos: um evento de dia inteiro do primeiro ao último dia da planificação (ou só a data do evento)
 const addDay = (d: string, n: number) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-async function syncProject(c: Cfg, id: string) {
+// hora local de Lisboa -> instante UTC no formato do Zoho (20261027T093000Z)
+function lisbonUtc(date: string, time: string, plusDays = 0) {
+  const base = Date.parse(`${addDay(date, plusDays)}T${String(time).slice(0, 5)}:00Z`);
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(base));
+  const g = (t: string) => parts.find((x) => x.type === t)?.value || "00";
+  const off = Date.parse(`${g("year")}-${g("month")}-${g("day")}T${g("hour")}:${g("minute")}:00Z`) - base;
+  return new Date(base - off).toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+}
+// Packs com várias datas (projects.multi_date): um evento por data; as datas canceladas saem do calendário
+async function syncPack(c: Cfg, p: any, dayId?: string) {
+  const { data: days } = await admin.from("project_days").select("*").eq("project_id", p.id).not("day_date", "is", null).order("day_date");
+  const ds = days || [], live = ds.filter((d: any) => d.status !== "cancelada");
+  const want = c.sync_projects !== false && !p.deleted_at && !["cancelado", "em_analise"].includes(p.status) && !(p.status === "por_aprovar" && !p.zoho_uid);
+  try {
+    if (p.zoho_uid) { await removeEvent(c, p.zoho_uid, p.zoho_etag); await admin.from("projects").update({ zoho_uid: null, zoho_etag: null }).eq("id", p.id); }
+    const link = `${APP}/#/projeto/${p.id}`;
+    for (const d of ds) {
+      if (dayId && d.id !== dayId) continue;
+      const on = want && d.status !== "cancelada";
+      if (on) {
+        const day = String(d.day_date).slice(0, 10), n = live.findIndex((x: any) => x.id === d.id) + 1;
+        const name = d.label || `Data ${n}/${live.length}`;
+        const info = [p.client_name && `Cliente: ${p.client_name}`, `${name} · ${n} de ${live.length} datas do pack`, d.status === "realizada" && "Estado: realizada", d.status === "adiada" && "Estado: adiada", (d.venue || p.location) && `Local: ${d.venue || p.location}`, "", `Abrir na plataforma: ${link}`].filter((x) => x !== false && x !== null && x !== undefined && x !== 0).join(NL);
+        const st = d.start_time ? String(d.start_time).slice(0, 5) : "";
+        let when: any = { start: ymd(day), end: ymd(day), timezone: "Europe/Lisbon" }, allday = true;
+        if (st) {
+          allday = false;
+          const et = d.end_time ? String(d.end_time).slice(0, 5) : "";
+          const [sh, sm] = st.split(":").map(Number);
+          let end: string;
+          if (et) end = lisbonUtc(day, et, et <= st ? 1 : 0);
+          else { const m = sh * 60 + sm + 120; end = lisbonUtc(day, `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`, m >= 1440 ? 1 : 0); }
+          when = { start: lisbonUtc(day, st), end, timezone: "Europe/Lisbon" };
+        }
+        const data = { title: `${p.name} · ${name}${p.client_name ? ` · ${p.client_name}` : ""}`, isallday: allday, dateandtime: when, description: info, ...((d.venue || p.location) ? { location: d.venue || p.location } : {}) };
+        const r = await upsertEvent(c, d.zoho_uid, d.zoho_etag, data);
+        if (r.uid !== d.zoho_uid || r.etag !== d.zoho_etag) await admin.from("project_days").update({ zoho_uid: r.uid, zoho_etag: r.etag }).eq("id", d.id);
+      } else if (d.zoho_uid) {
+        await removeEvent(c, d.zoho_uid, d.zoho_etag);
+        await admin.from("project_days").update({ zoho_uid: null, zoho_etag: null }).eq("id", d.id);
+      }
+    }
+  } catch (e) { const m = String((e as Error).message || e).slice(0, 500); await setCfg({ last_error: m }); return { ok: false, error: m }; }
+  return { ok: true };
+}
+// quando um projeto deixa de ser pack, os eventos de cada data saem do calendário
+async function clearPackDays(c: Cfg, id: string) {
+  const { data: days } = await admin.from("project_days").select("id,zoho_uid,zoho_etag").eq("project_id", id).not("zoho_uid", "is", null);
+  for (const d of days || []) { try { await removeEvent(c, d.zoho_uid, d.zoho_etag); } catch { /* ignora */ } await admin.from("project_days").update({ zoho_uid: null, zoho_etag: null }).eq("id", d.id); }
+}
+async function syncProject(c: Cfg, id: string, dayId?: string) {
   const { data: p } = await admin.from("projects").select("*").eq("id", id).maybeSingle();
   if (!p) return { skipped: true };
+  if (p.multi_date) return await syncPack(c, p, dayId);
+  await clearPackDays(c, id);
   const { data: days } = await admin.from("project_days").select("day_date").eq("project_id", id).not("day_date", "is", null).order("day_date");
   const ds = (days || []).map((x: any) => String(x.day_date).slice(0, 10)).filter(Boolean);
   const start = ds[0] || p.event_date, end = ds[ds.length - 1] || p.event_date;
@@ -139,7 +191,7 @@ Deno.serve(async (req) => {
     if (req.headers.get("x-zoho-secret") !== c.hook_secret) return json({ error: "Sem acesso." }, 401);
     if (!c.refresh_token || !c.calendar_uid) return json({ skipped: "não ligado" });
     if (action === "sync") return json(await syncDeal(c, body.deal_id));
-    if (action === "sync_project") return json(await syncProject(c, body.project_id));
+    if (action === "sync_project") return json(await syncProject(c, body.project_id, body.day_id || undefined));
     for (const u of body.uids || []) { try { await removeEvent(c, u.uid, u.etag); } catch { /* ignora */ } }
     return json({ ok: true });
   }
