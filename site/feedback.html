@@ -118,9 +118,47 @@ if(!CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY){
   const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth:{ persistSession:false, autoRefreshToken:false, detectSessionInUrl:false } });
   const { data, error } = await sb.rpc('get_feedback_project', { p_token: token });
   const p = data && data[0];
-  if(error) stateMsg('!','Não foi possível abrir o formulário','Tenta novamente daqui a pouco.');
-  else if(!p) stateMsg('?','Link inválido','Este link já não está ativo. Fala connosco para te enviarmos um novo.');
-  else render(sb, p);
+  // sem projeto com este link: pode ser o link de uma data de um pack (avaliação curta dessa data)
+  const dd = !error && !p ? await sb.rpc('get_feedback_day', { p_token: token }) : null, d = dd?.data && dd.data[0];
+  if(error || dd?.error) stateMsg('!','Não foi possível abrir o formulário','Tenta novamente daqui a pouco.');
+  else if(p) render(sb, p);
+  else if(d) renderDay(sb, d);
+  else stateMsg('?','Link inválido','Este link já não está ativo. Fala connosco para te enviarmos um novo.');
+}
+
+// Avaliação curta de uma data de um pack (ex.: transmissão 2 de 4); a avaliação geral do pack é o formulário do projeto
+function renderDay(sb, d){
+  const who = (new URLSearchParams(location.search).get('n') || '').trim().slice(0, 120);
+  const first = (who || d.contact_name || '').trim().split(/\s+/)[0];
+  const when = new Date(d.day_date + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
+  const what = `${d.day_label || 'Data'}${d.day_num ? ` ${d.day_num} de ${d.day_total}` : ''}`;
+  app.innerHTML = `
+  <div class="eyebrow">${esc(d.project_name)} · ${esc(what)}</div>
+  <h1>Como correu ${esc(when)}?</h1>
+  <p class="lead">Olá${first ? ' ' + esc(first) : ''}! São 30 segundos sobre esta data, para afinarmos já a próxima. No fim do pack enviamos uma avaliação geral.</p>
+  <form id="fb" novalidate>
+    <div class="q" data-q="overall"><span class="lbl">Como correu esta data?</span><div class="help">De 1 a 5</div>${starsHTML('overall')}</div>
+    <div class="q"><span class="lbl">Qualidade técnica (imagem, som, emissão) <span class="opt">opcional</span></span>${starsHTML('qual')}</div>
+    <div class="q"><label for="improve">Alguma coisa a ajustar para a próxima? <span class="opt">opcional</span></label><textarea id="improve" name="improve" placeholder="Ex.: o som da sala estava baixo no início"></textarea></div>
+    <div class="q"><input type="text" name="name" placeholder="Nome (opcional)" autocomplete="name" aria-label="Nome" value="${esc(who)}"></div>
+    <button class="btn" type="submit">Enviar</button>
+    <p class="err" id="err" role="alert"></p>
+  </form>`;
+  const f = document.getElementById('fb');
+  const val = n => { const el = f.querySelector(`input[name="${n}"]:checked`); return el ? parseInt(el.value,10) : null; };
+  f.addEventListener('change', () => { if(val('overall')) f.querySelector('[data-q=overall]').classList.remove('bad'); });
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = document.getElementById('err'); err.textContent = '';
+    const overall = val('overall');
+    if(!overall){ f.querySelector('[data-q=overall]').classList.add('bad'); err.textContent = 'Falta a avaliação (as estrelas no topo).'; return; }
+    const t = s => (f.elements[s].value||'').trim() || null;
+    const btn = f.querySelector('.btn'); btn.disabled = true; btn.textContent = 'A enviar…';
+    const { error } = await sb.rpc('submit_day_feedback', { p_token: token, p_rating_overall: overall, p_rating_quality: val('qual'), p_improve: t('improve'), p_respondent_name: t('name') });
+    if(error){ btn.disabled = false; btn.textContent = 'Enviar'; err.textContent = /máximo/.test(error.message) ? error.message : 'Não foi possível enviar. Tenta novamente.'; return; }
+    window.scrollTo({top:0,behavior:'smooth'});
+    stateMsg('★','Obrigado!','Recebemos a tua opinião sobre esta data. Vamos tê-la em conta já na próxima.');
+  });
 }
 
 function starsHTML(name, size){
