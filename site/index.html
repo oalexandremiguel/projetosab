@@ -3814,7 +3814,9 @@ const stageColor = s => DEAL_STAGES.find(x => x[0] === s)?.[2] || 'var(--muted)'
 const myDeal = d => !!d.owner_all || d.owner_id === me.id;
 // Leads que chegam sozinhas (anúncios, formulários) e ainda não foram contactadas: urgentes, no topo de Por contactar
 const INBOUND_SRC = ['Meta Ads','Google Ads','Formulário de contacto'];
-const isUrgentLead = d => d.stage === 'por_contactar' && INBOUND_SRC.includes(d.source);
+// Oportunidades marcadas à mão como urgentes: próximo passo começa por "URGENTE" (ex.: prospeção LinkedIn do dia)
+const isMarkedUrgent = d => DEAL_OPEN.includes(d.stage) && /^\s*URGENTE\b/i.test(d.next_step || '');
+const isUrgentLead = d => (d.stage === 'por_contactar' && INBOUND_SRC.includes(d.source)) || isMarkedUrgent(d);
 const leadAge = d => { const h = Math.floor((Date.now() - new Date(d.created_at)) / 36e5); return h < 1 ? 'agora' : h < 24 ? `há ${h} h` : `há ${Math.floor(h/24)} d`; };
 
 function crmTop(){
@@ -3850,12 +3852,12 @@ function viewCRM(){
       <div class="kcards">${shown.map(d => {
         const late = d.next_step_date && d.next_step_date < t && DEAL_OPEN.includes(d.stage);
         return `<div class="kcard" draggable="true" data-drag="deal:${d.id}"${isUrgentLead(d) ? ' style="border-color:var(--danger)"' : ''}>
-          ${isUrgentLead(d) ? `<div><span class="chip danger" title="Lead de ${esc(d.source)} por contactar: responder em 24h úteis">${icon('bell')}Urgente · ${esc(d.source)} · ${leadAge(d)}</span></div>` : ''}
+          ${isUrgentLead(d) ? `<div><span class="chip danger" title="${isMarkedUrgent(d) ? 'Marcada como urgente: contactar hoje' : `Lead de ${esc(d.source)} por contactar: responder em 24h úteis`}">${icon('bell')}Urgente · ${esc(d.source)} · ${leadAge(d)}</span></div>` : ''}
           <div class="kc-top"><a class="link" href="#/oportunidade/${d.id}" style="font-weight:600;text-align:left">${esc(d.name)}</a>${ownerAv(d)}</div>
           <div class="kc-sub">${esc(d.client_name || '—')}${d.client_contact?` · ${esc(d.client_contact)}`:''}</div>
           ${d.value_estimate?`<div class="kc-calc">${eur(d.value_estimate)} s/ IVA</div>`:''}
           ${(() => { const ps = dealProposals(d.id); const v = ps.filter(x => x.approval_status === 'pendente' && !x.draft); const r = ps.filter(x => x.approval_status === 'recusado'); return v.length ? `<div><span class="chip warn">${icon('bell')}${v.some(canValidate) ? 'proposta por validar' : 'à espera de validação'}</span></div>` : r.length ? '<div><span class="chip danger">alterações pedidas</span></div>' : ''; })()}
-          ${d.next_step || d.next_step_date ? `<div class="kc-meta">${d.next_step_date?`<span class="chip ${late?'danger':d.next_step_date===t?'warn':''}">${icon('cal')}${esc(relDate(d.next_step_date))}</span>`:''}${d.next_step?`<span class="faint" style="font-size:12px">${esc(d.next_step)}</span>`:''}${DEAL_OPEN.includes(d.stage) ? `<span class="kc-done">${cadStep(d)?.tpl ? `<button class="icon-btn" data-act="deal-tpl" data-id="${d.id}" title="Abrir o modelo de email deste passo">${icon('mail')}</button>` : ''}<button class="icon-btn" data-act="deal-done" data-id="${d.id}" title="Passo feito: marcar o seguinte">${icon('check')}</button></span>` : ''}</div>` : DEAL_OPEN.includes(d.stage) ? `<div class="kc-meta"><button class="btn sm ghost" data-act="deal-done" data-id="${d.id}">${icon('cal')}Marcar próximo passo</button></div>` : ''}
+          ${d.next_step || d.next_step_date ? `<div class="kc-meta">${d.next_step_date?`<span class="chip ${late?'danger':d.next_step_date===t?'warn':''}">${icon('cal')}${esc(relDate(d.next_step_date))}</span>`:''}${d.next_step?`<span class="faint" style="font-size:12px">${esc(isMarkedUrgent(d) ? d.next_step.replace(/^\s*URGENTE\s*·?\s*/i, '') : d.next_step)}</span>`:''}${DEAL_OPEN.includes(d.stage) ? `<span class="kc-done">${cadStep(d)?.tpl ? `<button class="icon-btn" data-act="deal-tpl" data-id="${d.id}" title="Abrir o modelo de email deste passo">${icon('mail')}</button>` : ''}<button class="icon-btn" data-act="deal-done" data-id="${d.id}" title="Passo feito: marcar o seguinte">${icon('check')}</button></span>` : ''}</div>` : DEAL_OPEN.includes(d.stage) ? `<div class="kc-meta"><button class="btn sm ghost" data-act="deal-done" data-id="${d.id}">${icon('cal')}Marcar próximo passo</button></div>` : ''}
           ${d.cadence && DEAL_OPEN.includes(d.stage) ? `<div class="kc-cad">${esc(cadLabel(d))}</div>` : ''}
           ${d.stage==='adjudicado' && d.project_id ? `<div class="kc-actions"><a class="btn sm" href="#/projeto/${d.project_id}">${icon('folder')}Ver projeto</a></div>` : ''}
           ${d.stage==='recusado' && d.lost_reason ? `<div class="kc-calc">${esc(d.lost_reason)}</div>` : ''}
