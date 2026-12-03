@@ -1095,7 +1095,7 @@ const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persi
 
 let me = null, booted = false, lastLoad = 0, signingUp = false;
 const UI_KEY = 'areandbe-interno-ui';
-const UI_SAVED = ['teamTab','impPer','tkF','budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','taskKind','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
+const UI_SAVED = ['accMonth','accKind','teamTab','impPer','tkF','budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','taskKind','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
@@ -5107,15 +5107,309 @@ function billInfoDialog(id){
   dlg.querySelector('[data-x]').addEventListener('click', close);
 }
 
+/* ---------- Financeiro › Contabilidade mensal (SAF-T e documentos para a contabilista + conferência com o e-Fatura) ---------- */
+const ACC_KINDS = [['saft','SAF-T'],['listagem','Listagem de faturas'],['extrato','Extrato bancário'],['fatura_emitida','Fatura emitida'],['contabilista','Da contabilista'],['efatura','Exportação e-Fatura'],['outro','Outro']];
+const ACC_KIND_LBL = k => (ACC_KINDS.find(x => x[0] === k) || [])[1] || k;
+const ACC_STATUS = { por_preparar: ['Por preparar', 'var(--muted)'], rascunho: ['Rascunho criado', 'var(--info)'], enviado: ['Enviado', 'var(--ok)'], conferido: ['Conferido', 'var(--accent)'] };
+const ACC_TO = 'zanapereiramendes@gmail.com';
+const accMonthDefault = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+const accMonthName = m => MONTHS[+m.slice(5, 7) - 1];
+const accRow = m => (state.acc?.months || []).find(x => x.month === m) || { month: m, status: 'por_preparar', fields: {} };
+const accDocs = m => (state.acc?.docs || []).filter(d => d.month === m);
+const accInvNo = s => String(s || '').split(' / ')[0].split('/ATCUD')[0].replace(/\s+/g, '').toUpperCase();
+const accBusy = {};
+
+async function accLoad(force){
+  if(state.acc && !force) return;
+  const [mr, dr] = await Promise.all([
+    sb.from('accounting_months').select('*').order('month', { ascending: false }),
+    sb.from('accounting_docs').select('*').order('created_at'),
+  ]);
+  if(mr.error) throw mr.error; if(dr.error) throw dr.error;
+  state.acc = { months: mr.data || [], docs: dr.data || [] };
+}
+async function accEnsure(m){
+  if((state.acc.months || []).some(x => x.month === m)) return;
+  const { data, error } = await sb.from('accounting_months').upsert({ month: m }, { onConflict: 'month' }).select().single();
+  if(error) throw error; state.acc.months.push(data);
+}
+async function accPatch(m, patch){
+  await accEnsure(m);
+  const { data, error } = await sb.from('accounting_months').update({ ...patch, updated_at: new Date().toISOString(), updated_by: me.id }).eq('month', m).select().single();
+  if(error) throw error;
+  const i = state.acc.months.findIndex(x => x.month === m); state.acc.months[i] = data;
+}
+async function accFn(body){
+  const { data, error } = await sb.functions.invoke('contabilidade', { body });
+  if(error){ let msg = error.message; try{ const j = await error.context.json(); msg = j.error || msg; }catch(x){} throw new Error(msg); }
+  if(data?.error) throw new Error(data.error);
+  return data;
+}
+
+// SAF-T (PT): lê o ficheiro inteiro no browser — período, programa, faturas por tipo, notas de crédito, anuladas e totais
+function accDecode(buf){
+  const head = new TextDecoder('latin1').decode(new Uint8Array(buf).slice(0, 300));
+  const enc = (head.match(/encoding=["']([^"']+)/i) || [])[1] || 'utf-8';
+  try{ return new TextDecoder(/1252|8859/i.test(enc) ? 'windows-1252' : enc).decode(buf); }catch(e){ return new TextDecoder('utf-8').decode(buf); }
+}
+function accParseSaft(text){
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if(doc.getElementsByTagName('parsererror').length) throw new Error('O ficheiro XML não é válido.');
+  const all = (el, n) => [...el.getElementsByTagNameNS('*', n)];
+  const one = (el, n) => all(el, n)[0]?.textContent?.trim() || '';
+  const hdr = all(doc, 'Header')[0] || doc;
+  if(!all(doc, 'AuditFile').length && !one(hdr, 'StartDate')) throw new Error('Não parece um ficheiro SAF-T.');
+  const nifs = {}; all(doc, 'Customer').forEach(c => { nifs[one(c, 'CustomerID')] = one(c, 'CustomerTaxID'); });
+  const by = {}, inv = [];
+  let nc = 0, anul = 0, net = 0, gross = 0;
+  all(doc, 'Invoice').forEach(x => {
+    const type = one(x, 'InvoiceType'), st = one(x, 'InvoiceStatus') || 'N', n = num(one(x, 'NetTotal')), g = num(one(x, 'GrossTotal'));
+    by[type] = (by[type] || 0) + 1;
+    if(st === 'A'){ anul++; } else { const s = type === 'NC' ? -1 : 1; net += s * n; gross += s * g; }
+    if(type === 'NC' && st !== 'A') nc++;
+    if(inv.length < 5000) inv.push([one(x, 'InvoiceNo'), one(x, 'InvoiceDate'), type, st, Math.round(g * 100) / 100, nifs[one(x, 'CustomerID')] || '']);
+  });
+  return { start: one(hdr, 'StartDate'), end: one(hdr, 'EndDate'), product: one(hdr, 'ProductID'), company: one(hdr, 'CompanyName'),
+    n_docs: all(doc, 'Invoice').length, by_type: by, nc, anuladas: anul, net: Math.round(net * 100) / 100, gross: Math.round(gross * 100) / 100, inv };
+}
+async function accParseDocs(m){
+  const todo = accDocs(m).filter(d => /\.xml$/i.test(d.name) && !d.meta?.inv);
+  for(const d of todo){
+    try{
+      const { data, error } = await sb.storage.from('contabilidade').download(d.path); if(error) throw error;
+      const meta = accParseSaft(accDecode(await data.arrayBuffer()));
+      const kind = d.kind === 'outro' ? 'saft' : d.kind;
+      const { error: e2 } = await sb.from('accounting_docs').update({ meta, kind }).eq('id', d.id); if(e2) throw e2;
+      d.meta = meta; d.kind = kind;
+    }catch(e){ d.meta = { ...(d.meta || {}), error: errMsg(e) }; }
+  }
+  return todo.length;
+}
+
+// valores por omissão do email (calculados) — o que for escrito à mão fica em fields e tem prioridade
+function accAuto(m){
+  const docs = accDocs(m), safts = docs.filter(d => d.kind === 'saft' && d.attach);
+  const des = (state.fin_entries || []).filter(e => e.kind === 'despesa' && String(e.entry_date).startsWith(m));
+  const ret = des.filter(e => num(e.withholding_amount) > 0);
+  const who = [...new Set(ret.map(e => String(e.party || '').trim()).filter(Boolean))];
+  return {
+    greet: 'Susana', saft_n: safts.length,
+    saft_note: 'Comunicado Automaticamente pelo Centralgest, e temos o da BOL, enviado e comunicado por ti Susana, ambos em anexo',
+    list_n: docs.filter(d => d.kind === 'listagem' && d.attach).length, list_note: 'BOL e Centralgest em anexo',
+    nc_n: safts.reduce((s, d) => s + num(d.meta?.nc), 0),
+    des_n: des.length, des_link: '',
+    ret_n: ret.length, ret_txt: who.length ? (who.length === 1 ? who[0] : who.slice(0, -1).join(', ') + ' e ' + who.slice(-1)) : '', ret_link: '',
+    ext_n: docs.filter(d => d.kind === 'extrato' && d.attach).length, km_n: 0,
+  };
+}
+const accVals = m => ({ ...accAuto(m), ...Object.fromEntries(Object.entries(accRow(m).fields || {}).filter(([k, v]) => v !== '' && v != null)) });
+function accBody(m){
+  const v = accVals(m), y = m.slice(0, 4), P = state.profiles.find(p => p.id === me.id) || me;
+  const isM = /^mariana\.morado@/i.test(me.email || '');
+  const link = u => u ? `[link AQUI](${u})` : 'link AQUI';
+  const L = [
+    `Bom dia ${v.greet}, como estás? 😊`, '',
+    `Seguem os documentos referentes ao SAF-T de **${accMonthName(m)}** de ${y}.`, '',
+    `- **Ficheiro SAFT** (${v.saft_n}) ✅${v.saft_note ? ` (${v.saft_note})` : ''}`,
+    `- **Listagem de Faturas** (${v.list_n}${v.list_note ? ', ' + v.list_note : ''}) ✅`,
+    `- **Notas de crédito** (${v.nc_n}) ✅`,
+    `- **Despesas e Fornecedores** (${v.des_n} despesas, ${link(v.des_link)})`,
+    `- **Faturas com retenção** (${v.ret_n}${v.ret_txt ? ', ' + v.ret_txt : ''}, ${link(v.ret_link)})`,
+    `- **Extrato bancário** (${v.ext_n}, em anexo) ✅`,
+    `- **Mapa de Km's** (${v.km_n}) ✅`, '',
+    'Alguma questão que surja, não hesites em colocar!', '',
+    P.mail_signoff || (isM ? 'Muito obrigada e até breve,' : 'Muito obrigado e até breve,'), P.full_name || '', 'Are&Be',
+  ];
+  return L.join(NL);
+}
+const accSubject = m => `SAF-T ${accMonthName(m).toUpperCase()} ${m.slice(0, 4)} | Are&Be`;
+const accCc = () => ['mariana.morado@areandbe.pt', 'alexandre.miguel@areandbe.pt'].filter(e => e.toLowerCase() !== String(me.email || '').toLowerCase()).join(', ');
+
+function finAccountingTab(){
+  if(!state.acc){
+    if(!accBusy.load){ accBusy.load = true; accLoad().then(render, e => { accBusy.loadErr = errMsg(e); render(); }).finally(() => { accBusy.load = false; }); }
+    return `<div class="card"><div class="empty">${accBusy.loadErr ? esc(accBusy.loadErr) : 'A carregar…'}</div></div>`;
+  }
+  if(!/^\d{4}-\d{2}$/.test(state.ui.accMonth || '')) state.ui.accMonth = accMonthDefault();
+  const m = state.ui.accMonth, r = accRow(m), docs = accDocs(m), v = accVals(m), auto = accAuto(m);
+  const opts = []; { const d = new Date(); d.setDate(1); for(let i = 0; i < 6; i++){ const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; opts.unshift([k, `${MONTHS_S[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`]); d.setMonth(d.getMonth() - 1); } }
+  const st = ACC_STATUS[r.status] || ACC_STATUS.por_preparar;
+  const day10 = (() => { const [y, mm] = m.split('-').map(Number); return mm === 12 ? `${y + 1}-01-10` : `${y}-${String(mm + 1).padStart(2, '0')}-10`; })();
+  const missing = opts.map(o => o[0]).filter(k => k < accMonthDefault() && k >= '2026-10' && accRow(k).status === 'por_preparar' && k !== m);
+
+  const kv = (k, l, ph, half = true) => `<div class="f${half ? ' half' : ''}"><label>${l}</label><input data-accf="${k}" value="${esc((r.fields || {})[k] ?? '')}" placeholder="${esc(String(auto[k] ?? ph ?? ''))}"></div>`;
+  const saftLine = d => d.meta?.error ? `<span style="color:var(--danger)">${esc(d.meta.error)}</span>` : d.meta?.inv ? `${esc(d.meta.product || '')} · ${esc(fmtShort(d.meta.start))}–${esc(fmtShort(d.meta.end))} · ${d.meta.n_docs} doc. (${Object.entries(d.meta.by_type || {}).map(([t, n]) => `${n} ${esc(t)}`).join(', ')})${d.meta.nc ? ` · ${d.meta.nc} NC` : ''}${d.meta.anuladas ? ` · ${d.meta.anuladas} anulada${d.meta.anuladas > 1 ? 's' : ''}` : ''} · ${eur(d.meta.gross)} c/ IVA` : '';
+  const docRows = docs.slice().sort((a, b) => ACC_KINDS.findIndex(k => k[0] === a.kind) - ACC_KINDS.findIndex(k => k[0] === b.kind)).map(d => `<tr>
+      <td style="white-space:nowrap"><span class="chip">${esc(ACC_KIND_LBL(d.kind))}</span></td>
+      <td><button class="link u" data-act="acc-dl" data-id="${d.id}">${esc(d.name)}</button><div class="faint" style="font-size:12px">${d.source === 'email' ? `Email · ${esc(fmtShort(dOf(d.mail_at)))} · ${esc(String(d.mail_from || '').replace(/^.*</, '').replace(/>.*$/, ''))}` : 'Carregado à mão'}${d.size ? ` · ${Math.max(1, Math.round(d.size / 1024))} KB` : ''}${saftLine(d) ? '<br>' + saftLine(d) : ''}</div></td>
+      <td class="r" style="white-space:nowrap"><label class="faint" style="font-size:12px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-accatt="${d.id}" ${d.attach ? 'checked' : ''}>vai em anexo</label></td>
+      <td class="r"><button class="icon-btn" data-act="acc-del" data-id="${d.id}" title="Retirar" aria-label="Retirar">✕</button></td></tr>`).join('');
+
+  const chk = r.check_result || {};
+  const chkBlock = (k, lbl) => { const c = chk[k]; if(!c) return ''; const li = (arr, f) => arr.length ? `<ul style="margin:6px 0 0 18px;padding:0">${arr.slice(0, 40).map(f).join('')}${arr.length > 40 ? `<li class="faint">… e mais ${arr.length - 40}</li>` : ''}</ul>` : '';
+    return `<div style="margin-top:12px"><b>${lbl}</b> <span class="faint" style="font-size:12px">· ${esc(c.file || '')} · ${c.n_efatura} no e-Fatura · ${c.n_ours} na plataforma/SAF-T</span>
+      <div style="margin-top:4px">${c.only_ours.length || c.only_efatura.length || c.diff.length ? '' : '✅ Bate tudo certo.'}
+      ${c.only_ours.length ? `<div style="margin-top:6px">⚠️ <b>${c.only_ours.length}</b> ${k === 'emitidas' ? 'no SAF-T mas não no e-Fatura (falta comunicar?)' : 'lançadas na plataforma mas não no e-Fatura (o fornecedor não comunicou?)'}${li(c.only_ours, x => `<li>${esc(x.no)} · ${esc(fmtShort(x.date))} · ${eur(x.total)}${x.who ? ' · ' + esc(x.who) : ''}</li>`)}</div>` : ''}
+      ${c.only_efatura.length ? `<div style="margin-top:6px">⚠️ <b>${c.only_efatura.length}</b> ${k === 'emitidas' ? 'no e-Fatura mas não no SAF-T' : 'no e-Fatura mas ainda não lançadas na plataforma'}${li(c.only_efatura, x => `<li>${esc(x.no)} · ${esc(fmtShort(x.date))} · ${eur(x.total)}${x.who ? ' · ' + esc(x.who) : ''}${x.sit ? ' · ' + esc(x.sit) : ''}</li>`)}</div>` : ''}
+      ${c.diff.length ? `<div style="margin-top:6px">⚠️ <b>${c.diff.length}</b> com valores diferentes${li(c.diff, x => `<li>${esc(x.no)} · e-Fatura ${eur(x.ef)} · nosso ${eur(x.ours)}</li>`)}</div>` : ''}
+      ${c.pending ? `<div style="margin-top:6px">⏳ <b>${c.pending}</b> por validar/pendentes no e-Fatura.</div>` : ''}</div></div>`; };
+
+  return `
+  <div class="card" style="margin-bottom:16px">
+    <div class="bar" style="margin-bottom:8px"><h3 style="margin:0">${icon('calc')}Contabilidade de ${esc(accMonthName(m).toLowerCase())} ${m.slice(0, 4)}</h3><span class="chip" style="color:${st[1]}">${st[0]}</span><span class="sp"></span>${seg('accMonth', opts)}</div>
+    ${missing.length ? `<div class="note" style="margin:0 0 10px">⚠️ Ainda por enviar à contabilista: ${missing.map(k => `<button class="link u" data-act="ui" data-k="accMonth" data-v="${k}">${esc(accMonthName(k).toLowerCase())}</button>`).join(', ')}.</div>` : ''}
+    <ol style="margin:0 0 0 18px;padding:0;line-height:1.9;font-size:14px">
+      <li>Documentos do mês: ${docs.length ? `${docs.length} (${docs.filter(d => d.kind === 'saft').length} SAF-T)` : 'nenhum ainda'}${r.last_scan ? ` <span class="faint" style="font-size:12px">· email verificado a ${esc(fmtShort(dOf(r.last_scan)))}</span>` : ''}</li>
+      <li>Email à contabilista: ${r.sent_at ? `enviado a ${esc(fmtShort(dOf(r.sent_at)))}` : r.status === 'rascunho' ? 'rascunho criado no Zoho, falta enviar' : 'por enviar'} <span class="faint" style="font-size:12px">· até dia 5–10</span></li>
+      <li>Resposta da contabilista: ${r.reply_at ? `“${esc(r.reply_subject || '')}” a ${esc(fmtShort(dOf(r.reply_at)))}` : 'ainda não chegou'}</li>
+      <li>Conferência com o e-Fatura: ${r.checked_at ? `feita a ${esc(fmtShort(dOf(r.checked_at)))}` : `por fazer <span class="faint" style="font-size:12px">· a partir de ${esc(fmtShort(day10))}</span>`}</li>
+    </ol>
+    <div class="bar" style="margin:12px 0 0"><button class="btn primary" data-act="acc-scan" ${accBusy.scan ? 'disabled' : ''}>${icon('mail')}${accBusy.scan ? 'A ver o email…' : 'Ir buscar ao email'}</button>
+      ${r.sent_at ? `<button class="btn ghost sm" data-act="acc-unsent">Desmarcar enviado</button>` : `<button class="btn ghost sm" data-act="acc-sent">Marcar como enviado</button>`}
+      ${r.checked_at && r.status !== 'conferido' ? `<button class="btn ghost sm" data-act="acc-done">Marcar como conferido</button>` : ''}</div>
+    <div class="faint" style="font-size:12px;margin-top:8px">Vai à tua caixa Zoho (onde chegam os emails do billing@) buscar o SAF-T da BOL, as faturas enviadas pelo billing@, o email do SAF-T se já foi enviado e a resposta “Contabilidade_${esc(accMonthName(m))}” da Susana.</div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="bar" style="margin-bottom:8px"><h3 style="margin:0">${icon('doc')}Documentos</h3><span class="sp"></span>
+      <select id="accKind" style="max-width:190px">${ACC_KINDS.filter(k => !['fatura_emitida', 'contabilista', 'efatura'].includes(k[0])).map(([k, l]) => `<option value="${k}" ${state.ui.accKind === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <label class="btn sm">${icon('plus')}Carregar ficheiros<input type="file" multiple data-accup hidden></label></div>
+    <div class="faint" style="font-size:12px;margin-bottom:8px">Carrega aqui o SAF-T do Centralgest, as listagens de faturas e os extratos. Os SAF-T (.xml) são lidos logo: período, n.º de faturas, notas de crédito e totais.</div>
+    ${docs.length ? `<div style="overflow-x:auto"><table class="minitbl">${docRows}</table></div>` : '<div class="empty">Ainda não há documentos deste mês.</div>'}
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
+    <h3>${icon('mail')}Email à contabilista</h3>
+    <div class="fields">
+      <div class="f half"><label>Para</label><input data-accm="mail_to" value="${esc(r.mail_to || ACC_TO)}"></div>
+      <div class="f half"><label>Cc</label><input data-accm="mail_cc" value="${esc(r.mail_cc ?? accCc())}"></div>
+      <div class="f"><label>Assunto</label><input data-accm="subject" value="${esc(r.subject || accSubject(m))}"></div>
+      ${kv('saft_n', 'Ficheiros SAF-T')}${kv('nc_n', 'Notas de crédito')}
+      ${kv('saft_note', 'Nota do SAF-T', '', false)}
+      ${kv('list_n', 'Listagens de faturas')}${kv('list_note', 'Nota das listagens')}
+      ${kv('des_n', 'Despesas')}${kv('des_link', 'Link das despesas', 'https://…')}
+      ${kv('ret_n', 'Faturas com retenção')}${kv('ret_txt', 'De quem', 'ex.: duas do Tiago David, uma da Yara Lacerda')}
+      ${kv('ret_link', 'Link das retenções', 'https://…', false)}
+      ${kv('ext_n', 'Extratos bancários')}${kv('km_n', "Mapa de Km's")}
+    </div>
+    <div class="faint" style="font-size:12px;margin:10px 0 6px">Os números em cinzento são calculados (documentos marcados “vai em anexo”, despesas e retenções lançadas no Financeiro). Escreve por cima para mudar.</div>
+    <div style="background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;max-height:420px;overflow:auto">${mailBodyHtml(accBody(m))}</div>
+    <div class="bar" style="margin:12px 0 0"><button class="btn primary" data-act="acc-draft" ${accBusy.draft ? 'disabled' : ''}>${icon('send')}${accBusy.draft ? 'A criar rascunho…' : `Criar rascunho no Zoho (${docs.filter(d => d.attach).length} anexo${docs.filter(d => d.attach).length === 1 ? '' : 's'})`}</button>
+      <button class="btn ghost sm" data-act="acc-copy">${icon('copy')}Copiar texto</button></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">O rascunho fica no teu Zoho Mail (${esc(me.email || '')}), com os anexos. Revê, muda o remetente para billing@ se o tiveres disponível, e envia de lá.</div>
+  </div>
+
+  <div class="card">
+    <h3>${icon('check')}Conferência com o e-Fatura <span class="faint" style="font-size:12px;font-weight:400">· depois do dia 10</span></h3>
+    <div class="faint" style="font-size:13px;margin-bottom:10px">No e-Fatura (Faturas → Consultar), filtra ${esc(accMonthName(m).toLowerCase())} e exporta o ficheiro (CSV). Carrega aqui as <b>emitidas</b> (comparo com o SAF-T) e as <b>recebidas</b> (comparo com as despesas lançadas no Financeiro).</div>
+    <div class="bar" style="margin:0"><label class="btn sm">${icon('plus')}Faturas emitidas (CSV)<input type="file" accept=".csv,.txt,.xlsx,.xls" data-accef="emitidas" hidden></label>
+      <label class="btn sm">${icon('plus')}Faturas recebidas (CSV)<input type="file" accept=".csv,.txt,.xlsx,.xls" data-accef="recebidas" hidden></label>
+      ${chk.emitidas || chk.recebidas ? `<span class="sp"></span><button class="btn ghost sm" data-act="acc-chkdraft" ${accBusy.chk ? 'disabled' : ''}>${icon('send')}Rascunho do resultado para a Susana</button>` : ''}</div>
+    ${chkBlock('emitidas', 'Emitidas')}${chkBlock('recebidas', 'Recebidas')}
+  </div>`;
+}
+
+// e-Fatura: CSV (ou Excel) exportado do portal → linhas { no, date, total, base, who, sit }
+async function accReadEfatura(file){
+  let rows;
+  if(/\.(xlsx|xls)$/i.test(file.name)){ const X = await loadXLSX(); const wb = X.read(await file.arrayBuffer(), { type: 'array', cellDates: true }); rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' }); }
+  else { let t = await file.text(); if(t.includes(String.fromCharCode(65533))) t = new TextDecoder('windows-1252').decode(await file.arrayBuffer()); rows = parseCSV(t); }
+  const h = rows.findIndex(r => r.some(c => /fatura|documento/i.test(String(c))) && r.some(c => /total/i.test(String(c))));
+  if(h < 0) throw new Error('Não encontrei as colunas do e-Fatura (n.º da fatura e total) neste ficheiro.');
+  const H = rows[h].map(c => norm(c));
+  const col = re => H.findIndex(c => re.test(c));
+  const cNo = col(/(n.?o?|numero).*(fatura|documento)|^fatura|documento/), cDate = col(/data/), cTot = col(/^total|valor total/), cBase = col(/base/),
+        cWho = col(/emitente|adquirente|fornecedor|cliente|nif/), cSit = col(/situa|estado/);
+  return rows.slice(h + 1).filter(r => String(r[cNo] || '').trim()).map(r => ({
+    no: String(r[cNo]).trim(), key: accInvNo(r[cNo]), date: parseAnyDate(r[cDate]) || '', total: parseAmount(r[cTot]) || 0, base: cBase >= 0 ? parseAmount(r[cBase]) || 0 : null,
+    who: cWho >= 0 ? String(r[cWho]).trim() : '', sit: cSit >= 0 ? String(r[cSit]).trim() : '' }));
+}
+async function accCheck(m, kind, file){
+  const ef = (await accReadEfatura(file)).filter(x => !x.date || x.date.startsWith(m));
+  const near = (a, b) => Math.abs(num(a) - num(b)) < 0.015;
+  let ours = [];
+  if(kind === 'emitidas'){
+    accDocs(m).filter(d => d.kind === 'saft' && d.meta?.inv).forEach(d => d.meta.inv.forEach(([no, date, type, st, g, nif]) => { if(st !== 'A' && String(date).startsWith(m)) ours.push({ no, key: accInvNo(no), date, total: type === 'NC' ? -g : g, who: nif }); }));
+    if(!ours.length) throw new Error('Carrega primeiro o(s) SAF-T do mês em Documentos: é com eles que comparo as faturas emitidas.');
+  } else {
+    ours = (state.fin_entries || []).filter(e => e.kind === 'despesa' && String(e.entry_date).startsWith(m)).map(e => ({ no: e.invoice_number || e.description || '', key: accInvNo(e.invoice_number), date: e.entry_date, total: num(e.total) || num(e.amount_net) + num(e.vat_amount), who: e.party || '' }));
+  }
+  const used = new Set(), only_ef = [], diff = [];
+  ef.forEach(x => {
+    const abs = y => Math.abs(num(y.total)) ;
+    let i = ours.findIndex((o, j) => !used.has(j) && o.key && o.key === x.key);
+    if(i < 0 && kind === 'recebidas') i = ours.findIndex((o, j) => !used.has(j) && near(abs(o), abs(x)) && (!x.date || !o.date || Math.abs(new Date(o.date) - new Date(x.date)) < 6 * 86400000));
+    if(i < 0){ only_ef.push(x); return; }
+    used.add(i); if(!near(Math.abs(ours[i].total), Math.abs(x.total))) diff.push({ no: x.no, ef: x.total, ours: ours[i].total });
+  });
+  const only_ours = ours.filter((o, j) => !used.has(j));
+  const pending = ef.filter(x => /pend|validar|falta/i.test(norm(x.sit))).length;
+  const res = { ...(accRow(m).check_result || {}), [kind]: { file: file.name, at: new Date().toISOString(), n_efatura: ef.length, n_ours: ours.length, only_ours, only_efatura: only_ef, diff, pending } };
+  await accPatch(m, { check_result: res, checked_at: new Date().toISOString() });
+}
+function accCheckText(m){
+  const c = accRow(m).check_result || {}, y = m.slice(0, 4), P = state.profiles.find(p => p.id === me.id) || me, isM = /^mariana\.morado@/i.test(me.email || '');
+  const part = (k, lbl) => { const x = c[k]; if(!x) return []; const out = [`**${lbl}** (${x.n_efatura} no e-Fatura)`];
+    if(!x.only_ours.length && !x.only_efatura.length && !x.diff.length) out.push('- Bate tudo certo ✅');
+    x.only_ours.forEach(i => out.push(`- ${i.no} · ${fmtDate(i.date)} · ${eur(i.total)}${i.who ? ' · ' + i.who : ''}: ${k === 'emitidas' ? 'não aparece no e-Fatura' : 'não aparece no e-Fatura (fornecedor não comunicou?)'}`));
+    x.only_efatura.forEach(i => out.push(`- ${i.no} · ${fmtDate(i.date)} · ${eur(i.total)}${i.who ? ' · ' + i.who : ''}: ${k === 'emitidas' ? 'está no e-Fatura mas não no SAF-T' : 'está no e-Fatura mas não temos o documento'}`));
+    x.diff.forEach(i => out.push(`- ${i.no}: no e-Fatura ${eur(i.ef)}, no nosso registo ${eur(i.ours)}`));
+    if(x.pending) out.push(`- ${x.pending} fatura${x.pending > 1 ? 's' : ''} por validar no e-Fatura`);
+    return [...out, '']; };
+  return [`Bom dia ${accVals(m).greet}, como estás? 😊`, '', `Já confrontei as faturas de **${accMonthName(m)}** de ${y} com o e-Fatura:`, '',
+    ...part('emitidas', 'Faturas emitidas'), ...part('recebidas', 'Faturas recebidas'),
+    'Alguma questão que surja, não hesites em colocar!', '', P.mail_signoff || (isM ? 'Muito obrigada e até breve,' : 'Muito obrigado e até breve,'), P.full_name || '', 'Are&Be'].join(NL);
+}
+
+const ACC_ACTIONS = {
+  'acc-scan': () => { const m = state.ui.accMonth; accBusy.scan = true; render();
+    act(async () => { try{ const r = await accFn({ action: 'scan', month: m }); await accLoad(true); const n = await accParseDocs(m);
+      toast(r.added ? `${r.added} documento${r.added > 1 ? 's' : ''} trazido${r.added > 1 ? 's' : ''} do email${n ? `, ${n} SAF-T lido${n > 1 ? 's' : ''}` : ''}.` : `Nada de novo no email${r.sent ? ' · email do SAF-T já enviado' : ''}${r.reply ? ' · resposta da Susana encontrada' : ''}.`);
+      if(r.skipped?.length) toast('Não trouxe: ' + r.skipped.join('; '), 'error'); } finally { accBusy.scan = false; render(); } }); },
+  'acc-dl': d => act(async () => { const x = state.acc.docs.find(y => y.id === d.id); const { data, error } = await sb.storage.from('contabilidade').download(x.path); if(error) throw error; downloadBlob(data, x.name); }),
+  'acc-del': d => { const x = state.acc.docs.find(y => y.id === d.id); if(!x || !confirm(`Retirar “${x.name}” deste mês?`)) return;
+    act(async () => { await sb.storage.from('contabilidade').remove([x.path]); const { error } = await sb.from('accounting_docs').delete().eq('id', x.id); if(error) throw error; state.acc.docs = state.acc.docs.filter(y => y.id !== x.id); render(); }, 'Documento retirado.'); },
+  'acc-sent': () => act(async () => { await accPatch(state.ui.accMonth, { sent_at: new Date().toISOString(), status: 'enviado' }); render(); }, 'Marcado como enviado.'),
+  'acc-unsent': () => act(async () => { await accPatch(state.ui.accMonth, { sent_at: null, sent_message_id: null, status: 'por_preparar' }); render(); }),
+  'acc-done': () => act(async () => { await accPatch(state.ui.accMonth, { status: 'conferido' }); render(); }, 'Mês conferido.'),
+  'acc-copy': () => copyRich(accBody(state.ui.accMonth), 'Texto copiado, com os links nas palavras.'),
+  'acc-draft': () => { const m = state.ui.accMonth, r = accRow(m); accBusy.draft = true; render();
+    act(async () => { try{ const out = await accFn({ action: 'draft', month: m, to: r.mail_to || ACC_TO, cc: r.mail_cc ?? accCc(), subject: r.subject || accSubject(m), html: mailHtml(accBody(m)) });
+      await accLoad(true); toastLink(`Rascunho criado no Zoho com ${out.attachments} anexo${out.attachments === 1 ? '' : 's'}.`, out.open_url, 'Abrir rascunhos'); } finally { accBusy.draft = false; render(); } }); },
+  'acc-chkdraft': () => { const m = state.ui.accMonth, r = accRow(m); accBusy.chk = true; render();
+    act(async () => { try{ const out = await accFn({ action: 'draft', month: m, with_docs: false, to: r.mail_to || ACC_TO, cc: r.mail_cc ?? accCc(), subject: `Conferência e-Fatura ${accMonthName(m).toUpperCase()} ${m.slice(0, 4)} | Are&Be`, html: mailHtml(accCheckText(m)) });
+      toastLink('Rascunho da conferência criado no Zoho.', out.open_url, 'Abrir rascunhos'); } finally { accBusy.chk = false; render(); } }); },
+};
+document.addEventListener('change', e => {
+  const t = e.target; if(!t?.closest || !state.acc) return;
+  const m = state.ui.accMonth;
+  if(t.id === 'accKind'){ state.ui.accKind = t.value; return; }
+  if(t.dataset.accf != null){ const f = { ...(accRow(m).fields || {}) }; const v = t.value.trim(); if(v === '') delete f[t.dataset.accf]; else f[t.dataset.accf] = v; act(async () => { await accPatch(m, { fields: f }); render(); }); return; }
+  if(t.dataset.accm != null){ act(async () => { await accPatch(m, { [t.dataset.accm]: t.value.trim() }); render(); }); return; }
+  if(t.dataset.accatt){ const id = t.dataset.accatt, on = t.checked; act(async () => { const { error } = await sb.from('accounting_docs').update({ attach: on }).eq('id', id); if(error) throw error; const x = state.acc.docs.find(y => y.id === id); if(x) x.attach = on; render(); }); return; }
+  if(t.dataset.accup != null && t.files?.length){ const files = [...t.files], kind = state.ui.accKind || 'saft';
+    act(async () => { await accEnsure(m);
+      for(const f of files){
+        if(f.size > 25 * 1024 * 1024) throw new Error(`${f.name} tem mais de 25 MB.`);
+        const k = /\.xml$/i.test(f.name) ? 'saft' : kind, name = f.name.replace(/[\\/:*?"<>|#%]+/g, '-');
+        const path = `${m}/${k}/${Date.now()}-${name}`;
+        const up = await sb.storage.from('contabilidade').upload(path, f, { contentType: f.type || 'application/octet-stream' }); if(up.error) throw up.error;
+        const { data, error } = await sb.from('accounting_docs').insert({ month: m, kind: k, name, path, size: f.size, source: 'upload', attach: true, created_by: me.id }).select().single(); if(error) throw error;
+        state.acc.docs.push(data);
+      }
+      await accParseDocs(m); render(); }, files.length > 1 ? `${files.length} ficheiros carregados.` : 'Ficheiro carregado.'); return; }
+  if(t.dataset.accef && t.files?.[0]){ const f = t.files[0], kind = t.dataset.accef; act(async () => { await accCheck(m, kind, f); render(); }, 'Conferência feita.'); }
+});
+
 function viewFinanceiro(){
   const nowY = new Date().getFullYear();
   if(!state.ui.finYear) state.ui.finYear = String(nowY);
   const year = +state.ui.finYear || nowY, tab = state.ui.finTab || 'resumo';
   const years = [nowY - 1, nowY, nowY + 1].map(y => [String(y), String(y)]);
-  const body = tab === 'comparativo' ? finCompareTab() : tab === 'orcamento' ? finBudgetTab(year) : tab === 'fixos' ? finFixedTab(year) : tab === 'impostos' ? taxCard(year) : tab === 'vendas' ? finEntriesTab('venda', year) : tab === 'despesas' ? finEntriesTab('despesa', year) : finSummaryTab(year);
+  const body = tab === 'comparativo' ? finCompareTab() : tab === 'orcamento' ? finBudgetTab(year) : tab === 'fixos' ? finFixedTab(year) : tab === 'impostos' ? taxCard(year) : tab === 'vendas' ? finEntriesTab('venda', year) : tab === 'despesas' ? finEntriesTab('despesa', year) : tab === 'contabilidade' ? finAccountingTab() : finSummaryTab(year);
   return `<div class="top"><div><div class="eyebrow">Só administradores</div><h1>Financeiro</h1><div class="sub">Vendas, despesas e orçamento · previsto vs real · valores sem IVA</div></div><span class="sp"></span>${dupBtn(tab === 'vendas' ? 'vendas' : tab === 'despesas' ? 'despesas' : 'fin')}
       ${tab === 'fixos' ? `<button class="btn primary" data-act="new-fixed">${icon('plus')}Gasto fixo</button>` : ''}</div>
-    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['vendas','Vendas'],['despesas','Despesas'],['orcamento','Orçamento · previsto e real'],['fixos','Gastos fixos'],['impostos','IVA e retenções'],['comparativo','Comparativo anual']])}<span class="sp"></span>${tab === 'comparativo' ? '' : seg('finYear', years)}</div>
+    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['vendas','Vendas'],['despesas','Despesas'],['orcamento','Orçamento · previsto e real'],['fixos','Gastos fixos'],['impostos','IVA e retenções'],['contabilidade','Contabilidade'],['comparativo','Comparativo anual']])}<span class="sp"></span>${['comparativo','contabilidade'].includes(tab) ? '' : seg('finYear', years)}</div>
     ${body}`;
 }
 
@@ -14419,7 +14713,7 @@ const ACTIONS = {
     }, 'Contactos eliminados.');
   },
 };
-Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
+Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, ACC_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
 document.addEventListener('click', e => {
   if(e.target.closest('[data-closedlg]')) document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); });
   const el = e.target.closest('[data-act]');
