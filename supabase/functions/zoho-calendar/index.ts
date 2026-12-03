@@ -128,9 +128,9 @@ async function syncPack(c: Cfg, p: any, dayId?: string) {
       if (dayId && d.id !== dayId) continue;
       const on = want && d.status !== "cancelada";
       if (on) {
-        const day = String(d.day_date).slice(0, 10), n = live.findIndex((x: any) => x.id === d.id) + 1;
-        const name = d.label || `Data ${n}/${live.length}`;
-        const info = [p.client_name && `Cliente: ${p.client_name}`, `${name} · ${n} de ${live.length} datas do pack`, d.status === "realizada" && "Estado: realizada", d.status === "adiada" && "Estado: adiada", (d.venue || p.location) && `Local: ${d.venue || p.location}`, "", `Abrir na plataforma: ${link}`].filter((x) => x !== false && x !== null && x !== undefined && x !== 0).join(NL);
+        // sem numeração no título: ao acrescentar datas mais tarde, os eventos já criados não ficam com "2/4" errado
+        const day = String(d.day_date).slice(0, 10), name = d.label || "Data do pack";
+        const info = [p.client_name && `Cliente: ${p.client_name}`, `${name} · pack com várias datas`, d.status === "realizada" && "Estado: realizada", d.status === "adiada" && "Estado: adiada", (d.venue || p.location) && `Local: ${d.venue || p.location}`, "", `Abrir na plataforma: ${link}`].filter((x) => x !== false && x !== null && x !== undefined && x !== 0).join(NL);
         const st = d.start_time ? String(d.start_time).slice(0, 5) : "";
         let when: any = { start: ymd(day), end: ymd(day), timezone: "Europe/Lisbon" }, allday = true;
         if (st) {
