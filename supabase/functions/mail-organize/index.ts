@@ -10,7 +10,9 @@
 //   op=search { search, start?, limit? }         → pesquisa na caixa toda (sintaxe Zoho, ex.: entire:elis.com)
 //   op=content { folder_id, id, max? }         → texto de um email (sem HTML), para ler antes de arrumar
 //   op=header { folder_id, id }                 → Message-ID e References de um email (para responder na mesma conversa)
-//   op=move  { ids: [], to_folder_id }           → move emails para uma pasta
+//   op=attachments { folder_id, id }            → lista os anexos de um email
+//   op=save_attachment { folder_id, id, attachment_id, path } → guarda um anexo no armazenamento da plataforma (project-files)
+//   op=move  { ids: [], to_folder_id }          → move emails para uma pasta
 //   op=label { ids: [], label_id }               → aplica uma etiqueta
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -108,6 +110,24 @@ Deno.serve(async (req) => {
         const raw = String(d?.headerContent || "").replace(/\r?\n[ \t]+/g, " ");
         const get = (n: string) => (raw.match(new RegExp(`^${n}:\\s*(.*)$`, "im")) || [])[1]?.trim() || null;
         return json({ ok: true, data: { message_id: get("Message-ID"), references: get("References"), in_reply_to: get("In-Reply-To"), cc: get("Cc"), from: get("From"), to: get("To"), date: get("Date") } });
+      }
+      case "attachments": {
+        if (!/^\d+$/.test(String(b.folder_id || "")) || !/^\d+$/.test(String(b.id || ""))) return json({ error: "faltam pasta ou id" }, 400);
+        const d = await call("GET", `/folders/${b.folder_id}/messages/${b.id}/attachmentinfo`);
+        return json({ ok: true, data: (d?.attachments || []).map((a: any) => ({ id: String(a.attachmentId), name: a.attachmentName, size: a.attachmentSize })) });
+      }
+      case "save_attachment": {
+        // descarrega um anexo do Zoho e guarda-o no armazenamento da plataforma (bucket project-files), num caminho permitido
+        const path = String(b.path || "");
+        if (!/^\d+$/.test(String(b.folder_id || "")) || !/^\d+$/.test(String(b.id || "")) || !/^\d+$/.test(String(b.attachment_id || ""))) return json({ error: "faltam pasta, id ou anexo" }, 400);
+        if (!/^(tour|finance|projects?)\/[\w\-./À-ÿ]+$/.test(path) || path.includes("..")) return json({ error: "caminho inválido" }, 400);
+        const r = await fetch(`${api}/folders/${b.folder_id}/messages/${b.id}/attachments/${b.attachment_id}`, { headers: { Authorization: `Zoho-oauthtoken ${access}` } });
+        if (!r.ok) return json({ error: `Zoho ${r.status}` }, 502);
+        const buf = new Uint8Array(await r.arrayBuffer());
+        const mime = r.headers.get("content-type")?.split(";")[0] || "application/octet-stream";
+        const up = await admin.storage.from("project-files").upload(path, buf, { contentType: mime, upsert: false });
+        if (up.error) return json({ error: up.error.message }, 500);
+        return json({ ok: true, data: { path, size: buf.length, mime } });
       }
       case "move": {
         if (!ids.length || !/^\d+$/.test(String(b.to_folder_id || ""))) return json({ error: "faltam ids ou pasta" }, 400);
