@@ -1,6 +1,7 @@
 // Are&Be · Plataforma interna — rascunho de resposta no Zoho Mail de uma pessoa da equipa (sem enviar)
 // Chamado apenas pelo servidor: a chave está na tabela privada app_secrets ('mail_draft_key'), sem acesso pelo browser. Usa os tokens de zoho_mail_tokens (ZohoMail.messages.CREATE).
-// POST { key, user_email, to, cc?, subject, html, in_reply_to?, ref_header?, replace_draft_id?, drafts_folder_id?, delete_only?, update_draft_id? } → cria o rascunho em "Rascunhos", na conversa certa
+// POST { key, user_email, to, cc?, subject, html, in_reply_to?, ref_header?, replace_draft_id?, drafts_folder_id?, delete_only?, update_draft_id?, attachments? } → cria o rascunho em "Rascunhos", na conversa certa
+// attachments?: [{ folder_id, message_id, attachment_id, name }] → anexa ficheiros de um email que já está na caixa da mesma pessoa (descarrega e volta a carregar no Zoho)
 // replace_draft_id: apaga um rascunho anterior da mesma pessoa (só dentro da pasta Rascunhos), depois de criado o novo
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -34,6 +35,22 @@ Deno.serve(async (req) => {
     if (b.cc) msg.ccAddress = String(b.cc);
     if (b.in_reply_to) msg.inReplyTo = String(b.in_reply_to);
     if (b.ref_header) msg.refHeader = String(b.ref_header);
+    if (Array.isArray(b.attachments) && b.attachments.length) {
+      const api = `${t.api_domain || "https://mail.zoho.eu"}/api/accounts/${t.account_id}`, H = { Authorization: `Zoho-oauthtoken ${access}` }, out: unknown[] = [];
+      for (const a of b.attachments.slice(0, 10)) {
+        if (![a.folder_id, a.message_id, a.attachment_id].every((x: unknown) => /^\d+$/.test(String(x || "")))) return json({ error: "anexo inválido" }, 400);
+        const d = await fetch(`${api}/folders/${a.folder_id}/messages/${a.message_id}/attachments/${a.attachment_id}`, { headers: H });
+        if (!d.ok) return json({ error: `Zoho anexo ${d.status}: ${(await d.text()).slice(0, 200)}` }, 400);
+        const bytes = new Uint8Array(await d.arrayBuffer());
+        const name = String(a.name || "anexo").replace(/[\\/:*?"<>|]/g, "_").slice(0, 150);
+        const u = await fetch(`${api}/messages/attachments?fileName=${encodeURIComponent(name)}`, { method: "POST", headers: { ...H, "Content-Type": "application/octet-stream" }, body: bytes });
+        const uj = await u.json().catch(() => ({}));
+        const info = Array.isArray(uj?.data) ? uj.data[0] : uj?.data;
+        if (!u.ok || !info?.storeName) return json({ error: `Zoho carregar anexo ${u.status}: ${JSON.stringify(uj).slice(0, 200)}` }, 400);
+        out.push({ storeName: info.storeName, attachmentPath: info.attachmentPath, attachmentName: info.attachmentName || name });
+      }
+      msg.attachments = out;
+    }
     // update_draft_id: tenta gravar por cima do rascunho existente (sem criar outro)
     const url = `${t.api_domain || "https://mail.zoho.eu"}/api/accounts/${t.account_id}/messages` + (b.update_draft_id ? `/${encodeURIComponent(String(b.update_draft_id))}` : "");
     const r = await fetch(url, { method: b.update_draft_id ? "PUT" : "POST", headers: { Authorization: `Zoho-oauthtoken ${access}`, "Content-Type": "application/json" }, body: JSON.stringify(msg) });
