@@ -6307,6 +6307,7 @@ function finImportDialog(kind){
     if(!it.err.length){
       const k = key(it.date, it.net, it.desc);
       if(have && have.has(k)) it.warn.push('Possível duplicado: já existe um registo igual');
+      else if(it.inv && state.fin_entries.some(e => e.kind === kind && e.invoice_number && norm(e.invoice_number) === norm(it.inv) && Math.abs(Math.abs(num(e.amount_net)) - Math.abs(it.net)) < 0.02)) it.warn.push('Possível duplicado: já existe um registo com o mesmo n.º de fatura e valor');
       if(seen){ if(seen.has(k)) it.warn.push('Repetido no ficheiro'); seen.add(k); }
       const y = it.date.slice(0,4), pn = norm(it.party);
       if(kind === 'venda' && pn && state.deals.some(d => d.stage === 'adjudicado' && String(d.won_at || '').startsWith(y) && Math.abs(num(d.value_estimate) - it.net) < 1 && (norm(d.client_name).includes(pn) || pn.includes(norm(d.client_name)))))
