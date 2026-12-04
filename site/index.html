@@ -4274,11 +4274,16 @@ function finReal(year){
     else { if(closed.d[m]) return; fornecedores[m] += it.net; fornSub[it.part ? 'Parte do cliente (bilheteira)' : 'Comissões de bilheteira'][m] += it.net; } });
   // gastos fixos previstos: num mês com despesas importadas só saem as categorias que vieram nessas despesas
   // (seguros, software… vêm no e-Fatura; ordenados e Segurança Social não, e continuam a contar)
-  const impCat = Array.from({ length: 12 }, () => new Set());
-  state.fin_entries.forEach(e => { if(e.kind !== 'despesa' || e.source !== 'importacao') return; const m = mOf(e.entry_date); if(m >= 0) impCat[m].add(FIXED_CATS.includes(e.category) ? e.category : 'Outros'); });
+  // Em Salários e honorários só sai o gasto fixo com o mesmo nome do fornecedor (ex.: "Ticket Infância" ↔ fatura da Ticket);
+  // vencimentos e Segurança Social nunca vêm no e-Fatura e contam sempre
+  const impCat = Array.from({ length: 12 }, () => new Set()), impSal = Array.from({ length: 12 }, () => []);
+  state.fin_entries.forEach(e => { if(e.kind !== 'despesa' || e.source !== 'importacao') return; const m = mOf(e.entry_date); if(m < 0) return;
+    const c = FIXED_CATS.includes(e.category) ? e.category : 'Outros'; impCat[m].add(c); if(c === 'Salários e honorários') impSal[m].push(norm(e.party || e.description || '')); });
+  const replaced = (fc, cat, m) => { if(!closed.d[m] || !impCat[m].has(cat)) return false; if(cat !== 'Salários e honorários') return true;
+    const w = norm(fc.name || '').split(/\s+/)[0]; return !!w && w.length > 3 && impSal[m].some(p => p.includes(w)); };
   state.fixed_costs.forEach(fc => {
     const cat = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros';
-    fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !(closed.d[m] && impCat[m].has(cat)) && !(E[m] != null && VAR_CATS.includes(cat))) fixos[cat][m] += v; });
+    fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !replaced(fc, cat, m) && !(E[m] != null && VAR_CATS.includes(cat))) fixos[cat][m] += v; });
   });
   E.forEach((v, m) => { if(v == null) return; fornecedores[m] += v; fornSub['Valor real (sem detalhe)'][m] += v; });
   A.forEach((v, m) => { if(v == null) return; vendas[m] += v; src.fat[m] += v; (src.series['Faturas (valor real, sem BOL)'] ||= zeros())[m] += v; });
