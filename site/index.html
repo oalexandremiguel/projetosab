@@ -4095,9 +4095,18 @@ function taxData(year){
   const pendingRet = sum(state.supplier_payments.filter(x => x.status !== 'pago' && num(x.withholding_amount)), 'withholding_amount');
   return { rows, pendingRet };
 }
-// IVA dedutível de uma despesa: o IVA das refeições (Restauração) não se deduz
-const NO_VAT_DED = ['Restauração'];
-const vatDed = e => NO_VAT_DED.includes(e.category) ? 0 : num(e.vat_amount);
+// IVA dedutível de uma despesa (art. 21.º do CIVA), regras da Are&Be:
+// · refeições, alojamento e viagens das equipas: não se deduz
+// · viaturas: só a da Leasys (elétrica) deduz; alugueres de outras viaturas de passageiros não
+// · combustível/portagens: só o carregamento elétrico (Atlante e outros postos) deduz; portagens e gasolina não
+const EV_CHARGE = /atlante|mobi\.?e|ionity|tesla|power ?dot|miio|evio|helexia|electric|carregamento/i;
+const vatDed = e => {
+  const v = num(e.vat_amount), who = `${e.party || ''} ${e.description || ''}`;
+  if(['Restauração', 'Alojamento'].includes(e.category)) return 0;
+  if(e.category === 'Viaturas e deslocações') return /leasys/i.test(who) ? v : 0;
+  if(e.category === 'Combustível, portagens e carregamentos') return EV_CHARGE.test(who) ? v : 0;
+  return v;
+};
 function taxCard(forceYear){
   const nowY = new Date().getFullYear(), year = forceYear || +state.ui.taxYear || nowY, curM = new Date().getMonth();
   const { rows, pendingRet } = taxData(year);
