@@ -398,19 +398,20 @@ function renderResumo(v, root){
   const roomName = d => { const r = (v.rooms || []).find(x => x.key === d.room); if(!r) return ''; const f = (r.formats || []).find(x => x.key === d.format); return r.name + (f && (r.formats || []).length > 1 ? ' · ' + f.name : ''); };
   const D1 = D.filter(done), part = sum(D1, 'qty'), toCli = sum(D, 'to_client'), res = sum(D, 'reserve');
   const MV = v.reserve_moves || [], usado = sum(MV, 'amount'), livreRes = r2(res - usado);
-  // acertos: o que é vosso (sem a reserva) − bilhetes físicos que venderam (o dinheiro já ficou convosco) − pagamentos da Are&Be
-  const PC = v.partner_cash || [], PY = v.payments || [], owed = r2(toCli - res), held = sum(PC, 'amount'), paid = sum(PY, 'amount'), due = r2(owed - held - paid);
-  const MOV = [...PC.map(c => ({ d: c.date, t: `Bilhetes físicos vendidos por vocês · ${c.name} (${intf(c.qty)})`, a: c.amount })), ...PY.map(p => ({ d: p.date, t: p.description || 'Pagamento da Are&Be', a: p.amount }))]
-    .sort((x, y) => String(y.d || '').localeCompare(String(x.d || '')));
-  const acertos = `<div class="card"><h2>Acertos</h2><p class="sub">O que é vosso, menos o que já está convosco: os bilhetes físicos que venderam (o dinheiro ficou do vosso lado) e os pagamentos da Are&amp;Be.</p>
-    <div class="tw"><table class="st"><tbody>
-      <tr><td>Para vocês, sem o fundo de reserva</td><td class="r">${eur(owed)}</td></tr>
-      <tr><td>Bilhetes físicos vendidos por vocês</td><td class="r">− ${eur(held)}</td></tr>
-      <tr><td>Pagamentos da Are&amp;Be</td><td class="r">− ${eur(paid)}</td></tr></tbody>
-      <tfoot><tr><td>${due < 0 ? 'A acertar com a Are&amp;Be' : 'Por receber'}</td><td class="r">${eur(Math.abs(due))}</td></tr></tfoot></table></div>
-    ${MOV.length ? `<div class="tw" style="margin-top:14px"><table class="st"><thead><tr><th>Data</th><th>Movimento</th><th class="r">Valor</th></tr></thead><tbody>${MOV.map(m => `<tr><td>${m.d ? esc(fmtD(m.d)) : '—'}</td><td>${esc(m.t)}</td><td class="r">${eur(m.a)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+  // acertos por espetáculo: o que é vosso (com o fundo de reserva) − bilhetes físicos que venderam (o dinheiro ficou convosco) − pagamentos da Are&Be
+  const PC = v.partner_cash || [], PY = v.payments || [], kOf = (n, d) => n + '|' + String(d || '').slice(0, 10);
+  const AR = D.filter(d => Number(d.to_client) || PC.some(c => kOf(c.name, c.date) === kOf(d.name, d.date)) || PY.some(p => kOf(p.project, p.project_date) === kOf(d.name, d.date))).map(d => {
+    const k = kOf(d.name, d.date), c = PC.find(x => kOf(x.name, x.date) === k), held = c ? Number(c.amount) : 0, paid = sum(PY.filter(p => kOf(p.project, p.project_date) === k), 'amount');
+    return { d, owed: Number(d.to_client) || 0, held, heldQty: c ? c.qty : 0, paid, due: r2((Number(d.to_client) || 0) - held - paid) }; });
+  const loosePaid = sum(PY.filter(p => !p.project || !D.some(d => kOf(d.name, d.date) === kOf(p.project, p.project_date))), 'amount');
+  const held = sum(AR, 'held'), paid = r2(sum(AR, 'paid') + loosePaid), due = r2(sum(AR, 'due') - loosePaid);
+  const acertos = `<div class="card"><h2>Acertos por espetáculo</h2><p class="sub">O que é vosso, menos o que já está convosco: os bilhetes físicos que venderam (o dinheiro ficou do vosso lado) e os pagamentos da Are&amp;Be.</p>
+    <div class="tw"><table class="st"><thead><tr><th>Espetáculo</th><th class="r">Para vocês</th><th class="r">Físicos</th><th class="r">Pago</th><th class="r">Por receber</th></tr></thead><tbody>
+      ${AR.map(a => `<tr><td>${esc(a.d.name)}<div style="color:var(--muted);font-size:12px">${esc(fmtD(a.d.date))}</div></td><td class="r">${eur(a.owed)}</td><td class="r">${a.held ? eur(a.held) : '—'}</td><td class="r">${a.paid ? eur(a.paid) : '—'}</td><td class="r"><b>${eur(a.due)}</b></td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total</td><td class="r">${eur(sum(AR, 'owed'))}</td><td class="r">${eur(held)}</td><td class="r">${eur(paid)}</td><td class="r">${eur(due)}</td></tr></tfoot></table></div>
+    ${PY.length ? `<div class="tw" style="margin-top:14px"><table class="st"><thead><tr><th>Data</th><th>Pagamento da Are&amp;Be</th><th class="r">Valor</th></tr></thead><tbody>${PY.map(p => `<tr><td>${esc(fmtD(p.date))}</td><td>${esc(p.project || '—')}${p.description ? `<div style="color:var(--muted);font-size:12px">${esc(p.description)}</div>` : ''}</td><td class="r">${eur(p.amount)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
   root.innerHTML = `<div class="kp">
-      <div class="hl"><span>${due < 0 ? 'A acertar com a Are&amp;Be' : 'Por receber'}</span><strong>${eur(Math.abs(due))}</strong><small>de ${eur(toCli)} para vocês (com a reserva) · já convosco ${eur(r2(held + paid))}</small></div>
+      <div class="hl"><span>${due < 0 ? 'A acertar com a Are&amp;Be' : 'Por receber'}</span><strong>${eur(Math.abs(due))}</strong><small>de ${eur(toCli)} para vocês · já convosco ${eur(r2(held + paid))} (bilhetes físicos e pagamentos)</small></div>
       <div><span>Fundo de reserva · ${pctf(v.reserve_pct)}</span><strong>${eur(livreRes)}</strong><small>disponível · acumulado ${eur(res)}${usado ? ` · gasto ${eur(usado)}` : ''} · para alterações e material</small></div>
       <div><span>Participantes</span><strong>${intf(part)}</strong><small>nas datas realizadas · ${eur(sum(D, 'gross'))} vendidos com IVA</small></div></div>
     ${acertos}
