@@ -36,6 +36,8 @@ async function fetchRetry(u: string, init: RequestInit) {
   }
 }
 const safeName = (s: string) => String(s || "ficheiro").replace(/[\\/:*?"<>|#%]+/g, "-").replace(/\s+/g, " ").trim().slice(0, 140) || "ficheiro";
+// nome seguro para o caminho no armazenamento (sem acentos, espaços nem símbolos); o nome original fica em accounting_docs.name
+const keyName = (s: string) => String(s).normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/-+/g, "-").slice(-120) || "ficheiro";
 // "março" → "mar_o" (o "_" do ilike aceita qualquer letra, com ou sem acento)
 const likeName = (s: string) => s.replace(/[^a-z]/gi, "_");
 function monthRange(m: string) {
@@ -110,7 +112,7 @@ Deno.serve(async (req) => {
             meta = saftHeader(head);
             if (filter && !filter(head, name)) { skipped.push(`${name} (outro período: ${meta.start || "?"} a ${meta.end || "?"})`); continue; }
           }
-          const path = `${month}/${kind}/${Date.now()}-${name}`;
+          const path = `${month}/${kind}/${Date.now()}-${keyName(name)}`;
           const up = await admin.storage.from(BUCKET).upload(path, bin, { contentType: dr.headers.get("content-type") || "application/octet-stream", upsert: false });
           if (up.error) throw new Error(up.error.message);
           const row = { month, kind, name, path, size: bin.length, source: "email", message_id: String(m.message_id), mail_subject: m.subject, mail_from: m.from_addr, mail_at: m.received_at, attach, meta, created_by: uid };

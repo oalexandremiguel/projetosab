@@ -5610,7 +5610,7 @@ document.addEventListener('change', e => {
       for(const f of files){
         if(f.size > 25 * 1024 * 1024) throw new Error(`${f.name} tem mais de 25 MB.`);
         const k = /\.xml$/i.test(f.name) ? 'saft' : kind, name = f.name.replace(/[\\/:*?"<>|#%]+/g, '-');
-        const path = `${m}/${k}/${Date.now()}-${name}`;
+        const path = `${m}/${k}/${Date.now()}-${safeFileName(name)}`;
         const up = await sb.storage.from('contabilidade').upload(path, f, { contentType: f.type || 'application/octet-stream' }); if(up.error) throw up.error;
         const meta = k === 'extrato' ? { account: state.ui.accBank || 'principal' } : null;
         const { data, error } = await sb.from('accounting_docs').insert({ month: m, kind: k, name, path, size: f.size, source: 'upload', attach: true, meta, created_by: me.id }).select().single(); if(error) throw error;
