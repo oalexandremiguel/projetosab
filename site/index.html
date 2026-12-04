@@ -6042,6 +6042,8 @@ async function payUpload(files){
     const merged = found.length ? found : [{ gross: 0, extra: 0, meal: 0, childcare: 0, ss_employee: 0, irs: 0, net: 0, ss_employer: 0, ok: false }];
     for(const [i, r] of merged.entries()){
       const month = r.month || month0;
+      // o mesmo recibo noutro ficheiro (mesmo mês, pessoa e valores): não repete
+      if(r.ok && state.payroll_slips.some(x => String(x.month).startsWith(month) && x.person === r.person && Math.abs(num(x.gross) - r.gross) < 0.01 && Math.abs(num(x.net) - r.net) < 0.01)){ out.dup = (out.dup || 0) + 1; continue; }
       const row = { month: `${month}-01`, person: r.person || 'Por identificar', gross: r.gross, extra: r.extra, meal: r.meal, childcare: r.childcare || 0, ss_employee: r.ss_employee, irs: r.irs, net: r.net, ss_employer: r.ss_employer,
         file_path: path, file_name: f.name, verified: false, notes: (merged.length > 1 ? `Página ${i + 1} de ${f.name}. ` : '') + (r.ok ? 'Lido automaticamente do PDF: confirmar valores.' : 'Não consegui ler tudo: preencher os valores.') };
       const { data, error } = await sb.from('payroll_slips').insert(row).select().single(); if(error) throw error;
@@ -6114,7 +6116,7 @@ document.addEventListener('change', e => {
   const t = e.target; if(t.dataset?.payup == null || !t.files?.length) return;
   const files = [...t.files]; t.value = '';
   act(async () => { const r = await payUpload(files); render();
-    toast(`${r.ok} recibo${r.ok === 1 ? '' : 's'} lido${r.ok === 1 ? '' : 's'}${r.check ? ` · ${r.check} para preencher à mão` : ''}${r.skip ? ` · ${r.skip} já carregado${r.skip === 1 ? '' : 's'}` : ''}. Confirma os valores em cada recibo.`); });
+    toast(`${r.ok} recibo${r.ok === 1 ? '' : 's'} lido${r.ok === 1 ? '' : 's'}${r.check ? ` · ${r.check} para preencher à mão` : ''}${r.skip ? ` · ${r.skip} já carregado${r.skip === 1 ? '' : 's'}` : ''}${r.dup ? ` · ${r.dup} recibo${r.dup === 1 ? '' : 's'} repetido${r.dup === 1 ? '' : 's'} (mesmo mês e valores) não entrou` : ''}. Confirma os valores em cada recibo.`); });
 });
 
 function finFixedTab(year){
