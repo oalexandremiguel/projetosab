@@ -102,7 +102,8 @@ Deno.serve(async (req) => {
         if (!/^\d+$/.test(String(b.folder_id || "")) || !/^\d+$/.test(String(b.id || ""))) return json({ error: "faltam pasta ou id" }, 400);
         const d = await call("GET", `/folders/${b.folder_id}/messages/${b.id}/content`);
         const txt = String(d?.content || "").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
-        return json({ ok: true, data: { id: String(b.id), text: txt.slice(0, Math.min(Number(b.max) || 1500, 4000)) } });
+        const links = [...new Set([...String(d?.content || "").matchAll(/href=["']([^"']+)["']/gi)].map((m) => m[1].replace(/&amp;/g, "&")))].slice(0, 40);
+        return json({ ok: true, data: { id: String(b.id), text: txt.slice(0, Math.min(Number(b.max) || 1500, 4000)), links } });
       }
       case "header": {
         if (!/^\d+$/.test(String(b.folder_id || "")) || !/^\d+$/.test(String(b.id || ""))) return json({ error: "faltam pasta ou id" }, 400);
