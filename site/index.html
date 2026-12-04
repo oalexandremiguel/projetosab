@@ -4829,10 +4829,25 @@ function ebitdaOf(year){
     }
   }
   const ebita = ebitda.map((v, m) => v - dep[m]);
-  const sum = a => tot(a, months), irc = num(state.company?.irc_rate ?? 21) / 100;
+  const sum = a => tot(a, months);
   const E = sum(ebitda), A = sum(ebita), V = sum(vendas.map((v, m) => m < months ? v : 0));
-  const ircEst = Math.max(0, A) * irc;
-  return { year, months, vendas, ebitda, ebita, dep, eq, E, A, V, D: sum(dep), EQ: sum(eq), margin: V ? E / V * 100 : null, ircRate: irc * 100, ircEst, net: A - ircEst };
+  const ic = ircCalc(A, year), ircEst = ic.total;
+  return { year, months, vendas, ebitda, ebita, dep, eq, E, A, V, D: sum(dep), EQ: sum(eq), margin: V ? E / V * 100 : null, ircRate: ic.eff, ircEst, ic, net: A - ircEst };
+}
+// IRC estimado (PME): 15 % até 50.000 € de matéria coletável e taxa geral no resto (2025: 16/20 · 2026: 15/19 · 2027: 15/18 · 2028+: 15/17),
+// mais derrama municipal. Antes, as majorações do art. 43.º do CIRC: vales infância +40 % e seguro de saúde +20 % (gastos do ano).
+const IRC_RATES = y => y <= 2025 ? [16, 20] : y === 2026 ? [15, 19] : y === 2027 ? [15, 18] : [15, 17];
+const HEALTH_INS = /fidelidade|medis|multicare|advancecare|médis|saude|saúde/i;
+function ircMaj(year){
+  const y = String(year);
+  const vales = (state.payroll_slips || []).filter(x => String(x.month).startsWith(y)).reduce((t, x) => t + num(x.childcare), 0);
+  const saude = state.fin_entries.filter(e => e.kind === 'despesa' && e.category === 'Seguros' && String(e.entry_date).startsWith(y) && HEALTH_INS.test(`${e.party || ''} ${e.description || ''}`)).reduce((t, e) => t + num(e.amount_net), 0);
+  return { vales, saude, maj: vales * 0.4 + saude * 0.2 };
+}
+function ircCalc(profit, year){
+  const { maj, vales, saude } = ircMaj(year), base = Math.max(0, profit - maj), [r1, r2] = IRC_RATES(year);
+  const irc = Math.min(base, 50000) * r1 / 100 + Math.max(0, base - 50000) * r2 / 100, der = base * num(state.company?.derrama_rate ?? 1.5) / 100;
+  return { base, maj, vales, saude, irc, der, total: irc + der, eff: profit > 0 ? (irc + der) / profit * 100 : 0, r1, r2 };
 }
 function ebitdaCard(year){
   const x = ebitdaOf(year); if(!x || (!x.V && !x.E)) return '';
@@ -4846,7 +4861,7 @@ function ebitdaCard(year){
     <div class="kpis" style="margin-bottom:12px">
       <div class="kpi hl"><span>EBITDA</span><strong class="${x.E < 0 ? 'badc' : ''}">${eur(x.E)}</strong><small class="fk">${x.margin == null ? '' : `margem EBITDA ${pct(x.margin)}`}${pE != null ? ` · previsto ${eur(pE)}` : ''}</small></div>
       <div class="kpi"><span>EBITA</span><strong>${eur(x.A)}</strong><small class="fk">${x.D ? `EBITDA − ${eur(x.D)} de depreciação` : 'igual ao EBITDA (sem depreciações)'}</small></div>
-      <div class="kpi"><span>IRC estimado (${x.ircRate.toFixed(0)}%)</span><strong>${eur(x.ircEst)}</strong><small class="fk"><button class="link u" data-act="irc-rate">mudar a taxa</button></small></div>
+      <div class="kpi"><span>IRC + derrama estimados</span><strong>${eur(x.ircEst)}</strong><small class="fk">${x.ic.r1}% até 50 mil € · ${x.ic.r2}% acima · derrama ${String(num(state.company?.derrama_rate ?? 1.5)).replace('.', ',')}%${x.ic.maj ? ` · majorações −${eur(x.ic.maj)} no lucro` : ''} · <button class="link u" data-act="irc-rate">ver</button></small></div>
       <div class="kpi"><span>Resultado líquido estimado</span><strong class="${x.net < 0 ? 'badc' : ''}">${eur(x.net)}</strong><small class="fk">EBITA − IRC estimado</small></div>
     </div>
     <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Período</th><th class="r">Vendas</th><th class="r">EBITDA</th><th class="r">Margem</th><th class="r">EBITA</th><th class="r">EBITDA previsto</th></tr></thead><tbody>${qRows}
@@ -13084,15 +13099,15 @@ function marginsData(R){
     X.pass += tkPass; X.dir += tkPass - clientCostsR; X.varc += tkFees;
     f.sp.forEach(x => { const l = x.budget_item_id && state.budget_items.find(y => y.id === x.budget_item_id); const v = num(x.amount_net) * k; if(isDirect(l?.category)) X.dir += v; else X.varc += v; });
   });
-  const fixed = fixedCostsIn(R.from, R.to), irc = num(state.company?.irc_rate ?? 21);
+  const fixed = fixedCostsIn(R.from, R.to), ircY = +String(R.to).slice(0, 4);
   // EBITDA: resultado operacional sem juros, amortizações e depreciações (se algum dia forem lançados como custos fixos com esse nome ou categoria)
   const NONOP = /juro|amortiza|deprecia/i, da = fixedCostsIn(R.from, R.to, fc => NONOP.test(`${fc.category || ''} ${fc.name || ''}`));
   const calc = o => {
-    const own = o.rev - o.pass, gross = o.rev - o.dir, contrib = gross - o.varc, op = contrib - fixed, tax = op > 0 ? op * irc / 100 : 0, net = op - tax, ebitda = op + da;
+    const own = o.rev - o.pass, gross = o.rev - o.dir, contrib = gross - o.varc, op = contrib - fixed, tax = op > 0 ? ircCalc(op, ircY).total : 0, net = op - tax, ebitda = op + da;
     const pc = v => o.rev ? v / o.rev * 100 : null;
     return { ...o, own, fixed, gross, contrib, op, tax, net, ebitda, da, gP: pc(gross), cP: pc(contrib), oP: pc(op), nP: pc(net), eP: pc(ebitda), ownP: o.rev ? own / o.rev * 100 : null };
   };
-  return { B: calc(B), X: calc(X), projs: projs.length, irc };
+  return { B: calc(B), X: calc(X), projs: projs.length, irc: Math.round(ircCalc(Math.max(1, calc(X).op), ircY).eff * 10) / 10 };
 }
 function marginsSection(R){
   const M = marginsData(R), B = M.B, X = M.X;
@@ -14907,14 +14922,14 @@ const ACTIONS = {
   'utm-del': d => act(async () => { const { error } = await sb.from('tracking_links').delete().eq('id', d.id); if(error) throw error; state.tracking_links = state.tracking_links.filter(x => x.id !== d.id); render(); }, 'Link removido da lista (continua a funcionar onde já foi partilhado).'),
   'link-entry': d => linkDialog(d.id),
   'link-bulk': d => linkBulkDialog(d.kind, +d.year),
-  'irc-rate': () => openForm({
+  'irc-rate': () => { const y = new Date().getFullYear(), ic = ircCalc(0, y), [r1, r2] = IRC_RATES(y); openForm({
     title: 'IRC estimado', submitLabel: 'Guardar',
-    intro: 'Taxa usada para estimar a margem líquida. Para PME: 16% até 50.000 € de lucro e 20% acima, mais derrama municipal (até 1,5%). Confirmem a taxa com o contabilista.',
-    values: { irc_rate: num(state.company?.irc_rate ?? 21) },
-    fields: [{ name:'irc_rate', label:'Taxa de IRC estimada (%)', type:'number', step:'0.1', required:true }],
-    onSubmit: async v => { const { data, error } = await sb.from('company_settings').update({ irc_rate: num(v.irc_rate) }).eq('id', 1).select().single(); if(error) throw error; state.company = { ...(state.company || {}), ...data, irc_rate: num(v.irc_rate) }; setTimeout(render, 0); },
-    okMsg: 'Taxa guardada.',
-  }),
+    intro: `PME: <b>${r1}%</b> sobre os primeiros 50.000 € de lucro tributável e <b>${r2}%</b> no resto (${y}), mais a derrama municipal.<br>Antes do imposto, o lucro desce pelas majorações do art. 43.º do CIRC: vales infância × 40 % (${eur(ic.vales)} em ${y}) e seguro de saúde × 20 % (${eur(ic.saude)}), ou seja −${eur(ic.maj)}.<br>A derrama de Palmela confirma-se na tabela anual da AT (ou com a contabilista): há municípios que isentam empresas com faturação abaixo de 150.000 €.`,
+    values: { derrama_rate: num(state.company?.derrama_rate ?? 1.5) },
+    fields: [{ name:'derrama_rate', label:'Derrama municipal (%)', type:'number', step:'0.01', required:true }],
+    onSubmit: async v => { const { data, error } = await sb.from('company_settings').update({ derrama_rate: num(v.derrama_rate) }).eq('id', 1).select().single(); if(error) throw error; state.company = { ...(state.company || {}), ...data }; setTimeout(render, 0); },
+    okMsg: 'Derrama guardada.',
+  }); },
   'tshow-plan': d => showPlanDialog(d.id),
   tsurvey: d => showSurveyDialog(d.id),
   'cat-new': d => catItemForm(null, d.kind),
