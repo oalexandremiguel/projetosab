@@ -5414,26 +5414,51 @@ function accAuto(m){
   };
 }
 const accVals = m => ({ ...accAuto(m), ...Object.fromEntries(Object.entries(accRow(m).fields || {}).filter(([k, v]) => v !== '' && v != null)) });
+const ACC_SALES_KINDS = ['saft','listagem','fatura_emitida'], ACC_EXP_KINDS = ['extrato','fatura_fornecedor','outro'];
+const accSign = () => { const P = state.profiles.find(p => p.id === me.id) || me, isM = /^mariana\.morado@/i.test(me.email || ''); return [P.mail_signoff || (isM ? 'Muito obrigada e até breve,' : 'Muito obrigado e até breve,'), P.full_name || '', 'Are&Be']; };
+// Email 1 · vendas (até dia 5): SAF-T, listagens, notas de crédito, total faturado
 function accBody(m){
-  const v = accVals(m), y = m.slice(0, 4), P = state.profiles.find(p => p.id === me.id) || me;
-  const isM = /^mariana\.morado@/i.test(me.email || '');
-  const link = u => u ? `[link AQUI](${u})` : 'link AQUI';
+  const v = accVals(m), y = m.slice(0, 4);
+  const sales = (state.fin_entries || []).filter(e => e.kind === 'venda' && String(e.entry_date).startsWith(m) && !/ANULADA/.test(e.notes || '') && !/^Série BOL/.test(e.notes || ''));
   const L = [
     `Bom dia ${v.greet}, como estás? 😊`, '',
-    `Seguem os documentos referentes ao SAF-T de **${accMonthName(m)}** de ${y}.`, '',
+    `Seguem as **vendas** de **${accMonthName(m)}** de ${y}.`, '',
     `- **Ficheiro SAFT** (${v.saft_n}) ✅${v.saft_note ? ` (${v.saft_note})` : ''}`,
     `- **Listagem de Faturas** (${v.list_n}${v.list_note ? ', ' + v.list_note : ''}) ✅`,
     `- **Notas de crédito** (${v.nc_n}) ✅`,
-    `- **Despesas e Fornecedores** (${v.des_n} despesas, ${link(v.des_link)})`,
+    ...(sales.length ? [`- **Faturado no Moloni:** ${sales.length} documento${sales.length > 1 ? 's' : ''} · ${eur(sales.reduce((t, e) => t + num(e.amount_net), 0))} sem IVA`] : []), '',
+    'As despesas, as faturas com retenção e os extratos seguem depois do dia 10, já conferidos com o e-Fatura.', '',
+    'Alguma questão que surja, não hesites em colocar!', '', ...accSign(),
+  ];
+  return L.join(NL);
+}
+// Email 2 · despesas (depois do dia 10): despesas, retenções, extratos, km's e o resultado da conferência com o e-Fatura
+function accBody2(m){
+  const v = accVals(m), y = m.slice(0, 4), c = accRow(m).check_result || {};
+  const link = u => u ? `[link AQUI](${u})` : 'link AQUI';
+  const nExt = accDocs(m).filter(d => d.kind === 'extrato' && d.attach).length;
+  const nSup = accDocs(m).filter(d => d.kind === 'fatura_fornecedor' && d.attach).length;
+  const chk = k => { const x = c[k]; if(!x) return null; const bad = x.only_ours.length + x.only_efatura.length + x.diff.length; return bad ? `${bad} diferença${bad > 1 ? 's' : ''} (detalhe abaixo)` : 'bate tudo certo ✅'; };
+  const det = k => { const x = c[k]; if(!x) return []; const out = [];
+    x.only_ours.forEach(i => out.push(`- ${i.no} · ${fmtDate(i.date)} · ${eur(i.total)}${i.who ? ' · ' + i.who : ''}: ${k === 'emitidas' ? 'não aparece no e-Fatura' : 'não aparece no e-Fatura (fornecedor não comunicou?)'}`));
+    x.only_efatura.forEach(i => out.push(`- ${i.no} · ${fmtDate(i.date)} · ${eur(i.total)}${i.who ? ' · ' + i.who : ''}: ${k === 'emitidas' ? 'está no e-Fatura mas não no SAF-T' : 'está no e-Fatura mas não temos o documento'}`));
+    x.diff.forEach(i => out.push(`- ${i.no}: no e-Fatura ${eur(i.ef)}, no nosso registo ${eur(i.ours)}`));
+    return out.length ? [`**${k === 'emitidas' ? 'Faturas emitidas' : 'Faturas recebidas'}:**`, ...out, ''] : []; };
+  const L = [
+    `Bom dia ${v.greet}, como estás? 😊`, '',
+    `Seguem as **despesas** de **${accMonthName(m)}** de ${y}.`, '',
+    `- **Despesas e Fornecedores** (${v.des_n} despesas${nSup ? `, ${nSup} fatura${nSup > 1 ? 's' : ''} em anexo` : ''}, ${link(v.des_link)})`,
     `- **Faturas com retenção** (${v.ret_n}${v.ret_txt ? ', ' + v.ret_txt : ''}, ${link(v.ret_link)})`,
-    `- **Extrato bancário** (${v.ext_n}${(() => { const n = accDocs(m).filter(d => d.kind === 'extrato' && d.attach).length; return n > Number(v.ext_n) ? ` contas, ${n} ficheiros` : ''; })()}, em anexo) ✅`,
-    `- **Mapa de Km's** (${v.km_n}) ✅`, '',
-    'Alguma questão que surja, não hesites em colocar!', '',
-    P.mail_signoff || (isM ? 'Muito obrigada e até breve,' : 'Muito obrigado e até breve,'), P.full_name || '', 'Are&Be',
+    `- **Extrato bancário** (${v.ext_n}${nExt > Number(v.ext_n) ? ` contas, ${nExt} ficheiros` : ''}, em anexo) ✅`,
+    `- **Mapa de Km's** (${v.km_n}) ✅`,
+    ...(c.emitidas || c.recebidas ? ['', `**Conferência com o e-Fatura:** emitidas ${chk('emitidas') || 'por conferir'} · recebidas ${chk('recebidas') || 'por conferir'}`, '', ...det('emitidas'), ...det('recebidas')] : ['']),
+    'Alguma questão que surja, não hesites em colocar!', '', ...accSign(),
   ];
   return L.join(NL);
 }
 const accSubject = m => `SAF-T ${accMonthName(m).toUpperCase()} ${m.slice(0, 4)} | Are&Be`;
+const accSubject2 = m => `DESPESAS ${accMonthName(m).toUpperCase()} ${m.slice(0, 4)} | Are&Be`;
+const accAttN = (m, kinds) => accDocs(m).filter(d => d.attach && kinds.includes(d.kind)).length;
 const accCc = () => ['mariana.morado@areandbe.pt', 'alexandre.miguel@areandbe.pt'].filter(e => e.toLowerCase() !== String(me.email || '').toLowerCase()).join(', ');
 
 function finAccountingTab(){
@@ -5474,7 +5499,8 @@ function finAccountingTab(){
     <ol style="margin:0 0 0 18px;padding:0;line-height:1.9;font-size:14px">
       <li>Documentos do mês: ${docs.length ? `${docs.length} (${docs.filter(d => d.kind === 'saft').length} SAF-T)` : 'nenhum ainda'}${r.last_scan ? ` <span class="faint" style="font-size:12px">· email verificado a ${esc(fmtShort(dOf(r.last_scan)))}</span>` : ''}</li>
       <li>Extratos bancários: ${ACC_BANKS.map(([k, l]) => { const n = docs.filter(d => d.kind === 'extrato' && accBank(d) === k).length; return `${esc(l)} ${n ? `✅${n > 1 ? ` (${n} ficheiros)` : ''}` : '⚠️ falta'}`; }).join(' · ')}${docs.some(d => d.kind === 'extrato' && !accBank(d)) ? ' · <span style="color:var(--danger)">há extratos sem conta indicada</span>' : ''}</li>
-      <li>Email à contabilista: ${r.sent_at ? `enviado a ${esc(fmtShort(dOf(r.sent_at)))}` : r.status === 'rascunho' ? 'rascunho criado no Zoho, falta enviar' : 'por enviar'} <span class="faint" style="font-size:12px">· até dia 5–10</span></li>
+      <li>Email 1 · vendas: ${r.sent_at ? `enviado a ${esc(fmtShort(dOf(r.sent_at)))}` : r.status === 'rascunho' ? 'rascunho criado no Zoho, falta enviar' : 'por enviar'} <span class="faint" style="font-size:12px">· até dia 5</span></li>
+      <li>Email 2 · despesas: ${r.fields?.sent2_at ? `enviado a ${esc(fmtShort(dOf(r.fields.sent2_at)))}` : r.fields?.draft2_at ? 'rascunho criado no Zoho, falta enviar' : 'por enviar'} <span class="faint" style="font-size:12px">· depois do dia 10</span></li>
       <li>Resposta da contabilista: ${r.reply_at ? `“${esc(r.reply_subject || '')}” a ${esc(fmtShort(dOf(r.reply_at)))}` : 'ainda não chegou'}</li>
       <li>Conferência com o e-Fatura: ${r.checked_at ? `feita a ${esc(fmtShort(dOf(r.checked_at)))}` : `por fazer <span class="faint" style="font-size:12px">· a partir de ${esc(fmtShort(day10))}</span>`}</li>
     </ol>
@@ -5495,7 +5521,7 @@ function finAccountingTab(){
   </div>
 
   <div class="card" style="margin-bottom:16px">
-    <h3>${icon('mail')}Email à contabilista</h3>
+    <h3>${icon('mail')}Email 1 · Vendas <span class="faint" style="font-size:12px;font-weight:400">· até dia 5</span>${r.sent_at ? ` <span class="chip" style="color:var(--ok)">enviado ${esc(fmtShort(dOf(r.sent_at)))}</span>` : ''}</h3>
     <div class="fields">
       <div class="f half"><label>Para</label><input data-accm="mail_to" value="${esc(r.mail_to || ACC_TO)}"></div>
       <div class="f half"><label>Cc</label><input data-accm="mail_cc" value="${esc(r.mail_cc ?? accCc())}"></div>
@@ -5503,16 +5529,28 @@ function finAccountingTab(){
       ${kv('saft_n', 'Ficheiros SAF-T')}${kv('nc_n', 'Notas de crédito')}
       ${kv('saft_note', 'Nota do SAF-T', '', false)}
       ${kv('list_n', 'Listagens de faturas')}${kv('list_note', 'Nota das listagens')}
+    </div>
+    <div style="background:#fff;color:#000;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;max-height:380px;overflow:auto;margin-top:10px">${mailBodyHtml(accBody(m))}</div>
+    <div class="bar" style="margin:12px 0 0"><button class="btn primary" data-act="acc-draft" data-n="1" ${accBusy.draft1 ? 'disabled' : ''}>${icon('send')}${accBusy.draft1 ? 'A criar rascunho…' : `Criar rascunho no Zoho (${accAttN(m, ACC_SALES_KINDS)} anexo${accAttN(m, ACC_SALES_KINDS) === 1 ? '' : 's'})`}</button>
+      <button class="btn ghost sm" data-act="acc-copy" data-n="1">${icon('copy')}Copiar texto</button></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">Anexos: SAF-T e listagens marcados “vai em anexo”. O rascunho fica no teu Zoho Mail (${esc(me.email || '')}); revê e envia de lá.</div>
+  </div>
+
+  <div class="card" style="margin-bottom:16px">
+    <h3>${icon('mail')}Email 2 · Despesas <span class="faint" style="font-size:12px;font-weight:400">· depois do dia 10, já conferidas</span>${r.fields?.sent2_at ? ` <span class="chip" style="color:var(--ok)">enviado ${esc(fmtShort(dOf(r.fields.sent2_at)))}</span>` : ''}
+      <button class="btn ghost sm" data-act="acc-sent2" style="margin-left:auto">${r.fields?.sent2_at ? 'Desmarcar enviado' : 'Marcar como enviado'}</button></h3>
+    <div class="fields">
+      <div class="f"><label>Assunto</label><input data-accf="subject2" value="${esc(r.fields?.subject2 || '')}" placeholder="${esc(accSubject2(m))}"></div>
       ${kv('des_n', 'Despesas')}${kv('des_link', 'Link das despesas', 'https://…')}
       ${kv('ret_n', 'Faturas com retenção')}${kv('ret_txt', 'De quem', 'ex.: duas do Tiago David, uma da Yara Lacerda')}
       ${kv('ret_link', 'Link das retenções', 'https://…', false)}
       ${kv('ext_n', 'Extratos bancários')}${kv('km_n', "Mapa de Km's")}
     </div>
-    <div class="faint" style="font-size:12px;margin:10px 0 6px">Os números em cinzento são calculados (documentos marcados “vai em anexo”, despesas e retenções lançadas no Financeiro). Escreve por cima para mudar.</div>
-    <div style="background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;max-height:420px;overflow:auto">${mailBodyHtml(accBody(m))}</div>
-    <div class="bar" style="margin:12px 0 0"><button class="btn primary" data-act="acc-draft" ${accBusy.draft ? 'disabled' : ''}>${icon('send')}${accBusy.draft ? 'A criar rascunho…' : `Criar rascunho no Zoho (${docs.filter(d => d.attach).length} anexo${docs.filter(d => d.attach).length === 1 ? '' : 's'})`}</button>
-      <button class="btn ghost sm" data-act="acc-copy">${icon('copy')}Copiar texto</button></div>
-    <div class="faint" style="font-size:12px;margin-top:8px">O rascunho fica no teu Zoho Mail (${esc(me.email || '')}), com os anexos. Revê, muda o remetente para billing@ se o tiveres disponível, e envia de lá.</div>
+    <div class="faint" style="font-size:12px;margin:10px 0 6px">Os números em cinzento são calculados (documentos marcados “vai em anexo”, despesas e retenções lançadas no Financeiro). Escreve por cima para mudar. O resultado da conferência com o e-Fatura (abaixo) entra sozinho no texto.</div>
+    <div style="background:#fff;color:#000;border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;max-height:380px;overflow:auto">${mailBodyHtml(accBody2(m))}</div>
+    <div class="bar" style="margin:12px 0 0"><button class="btn primary" data-act="acc-draft" data-n="2" ${accBusy.draft2 ? 'disabled' : ''}>${icon('send')}${accBusy.draft2 ? 'A criar rascunho…' : `Criar rascunho no Zoho (${accAttN(m, ACC_EXP_KINDS)} anexo${accAttN(m, ACC_EXP_KINDS) === 1 ? '' : 's'})`}</button>
+      <button class="btn ghost sm" data-act="acc-copy" data-n="2">${icon('copy')}Copiar texto</button></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">Anexos: extratos, faturas de fornecedores confirmadas e outros documentos marcados “vai em anexo”.</div>
   </div>
 
   <div class="card">
@@ -5520,7 +5558,7 @@ function finAccountingTab(){
     <div class="faint" style="font-size:13px;margin-bottom:10px">No e-Fatura (Faturas → Consultar), filtra ${esc(accMonthName(m).toLowerCase())} e exporta o ficheiro (CSV). Carrega aqui as <b>emitidas</b> (comparo com o SAF-T) e as <b>recebidas</b> (comparo com as despesas lançadas no Financeiro).</div>
     <div class="bar" style="margin:0"><label class="btn sm">${icon('plus')}Faturas emitidas (CSV)<input type="file" accept=".csv,.txt,.xlsx,.xls" data-accef="emitidas" hidden></label>
       <label class="btn sm">${icon('plus')}Faturas recebidas (CSV)<input type="file" accept=".csv,.txt,.xlsx,.xls" data-accef="recebidas" hidden></label>
-      ${chk.emitidas || chk.recebidas ? `<span class="sp"></span><button class="btn ghost sm" data-act="acc-chkdraft" ${accBusy.chk ? 'disabled' : ''}>${icon('send')}Rascunho do resultado para a Susana</button>` : ''}</div>
+</div>
     ${chkBlock('emitidas', 'Emitidas')}${chkBlock('recebidas', 'Recebidas')}
   </div>`;
 }
@@ -5588,13 +5626,15 @@ const ACC_ACTIONS = {
   'acc-sent': () => act(async () => { await accPatch(state.ui.accMonth, { sent_at: new Date().toISOString(), status: 'enviado' }); render(); }, 'Marcado como enviado.'),
   'acc-unsent': () => act(async () => { await accPatch(state.ui.accMonth, { sent_at: null, sent_message_id: null, status: 'por_preparar' }); render(); }),
   'acc-done': () => act(async () => { await accPatch(state.ui.accMonth, { status: 'conferido' }); render(); }, 'Mês conferido.'),
-  'acc-copy': () => copyRich(accBody(state.ui.accMonth), 'Texto copiado, com os links nas palavras.'),
-  'acc-draft': () => { const m = state.ui.accMonth, r = accRow(m); accBusy.draft = true; render();
-    act(async () => { try{ const out = await accFn({ action: 'draft', month: m, to: r.mail_to || ACC_TO, cc: r.mail_cc ?? accCc(), subject: r.subject || accSubject(m), html: mailHtml(accBody(m)) });
-      await accLoad(true); toastLink(`Rascunho criado no Zoho com ${out.attachments} anexo${out.attachments === 1 ? '' : 's'}.`, out.open_url, 'Abrir rascunhos'); } finally { accBusy.draft = false; render(); } }); },
-  'acc-chkdraft': () => { const m = state.ui.accMonth, r = accRow(m); accBusy.chk = true; render();
-    act(async () => { try{ const out = await accFn({ action: 'draft', month: m, with_docs: false, to: r.mail_to || ACC_TO, cc: r.mail_cc ?? accCc(), subject: `Conferência e-Fatura ${accMonthName(m).toUpperCase()} ${m.slice(0, 4)} | Are&Be`, html: mailHtml(accCheckText(m)) });
-      toastLink('Rascunho da conferência criado no Zoho.', out.open_url, 'Abrir rascunhos'); } finally { accBusy.chk = false; render(); } }); },
+  'acc-copy': d => copyRich(d.n === '2' ? accBody2(state.ui.accMonth) : accBody(state.ui.accMonth), 'Texto copiado, com os links nas palavras.'),
+  'acc-sent2': () => { const m = state.ui.accMonth, f = { ...(accRow(m).fields || {}) }; if(f.sent2_at) delete f.sent2_at; else f.sent2_at = new Date().toISOString(); act(async () => { await accPatch(m, { fields: f }); render(); }); },
+  'acc-draft': d => { const m = state.ui.accMonth, r = accRow(m), two = d.n === '2'; accBusy['draft' + (two ? 2 : 1)] = true; render();
+    act(async () => { try{
+      const out = await accFn({ action: 'draft', month: m, kinds: two ? ACC_EXP_KINDS : ACC_SALES_KINDS, keep_status: two, to: r.mail_to || ACC_TO, cc: r.mail_cc ?? accCc(),
+        subject: two ? (r.fields?.subject2 || accSubject2(m)) : (r.subject || accSubject(m)), html: mailHtml(two ? accBody2(m) : accBody(m)) });
+      if(two) await accPatch(m, { fields: { ...(accRow(m).fields || {}), draft2_at: new Date().toISOString() } });
+      await accLoad(true); toastLink(`Rascunho do email ${two ? 2 : 1} criado no Zoho com ${out.attachments} anexo${out.attachments === 1 ? '' : 's'}.`, out.open_url, 'Abrir rascunhos');
+    } finally { accBusy['draft' + (two ? 2 : 1)] = false; render(); } }); },
 };
 document.addEventListener('change', e => {
   const t = e.target; if(!t?.closest || !state.acc) return;

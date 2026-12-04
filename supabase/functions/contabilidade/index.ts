@@ -2,7 +2,7 @@
 // POST { action: 'scan', month: 'AAAA-MM' }  → vai ao email (caixa Zoho de quem está ligado, já indexada em mail_index) buscar:
 //        SAF-T da BOL, faturas emitidas pelo billing@, o email do SAF-T já enviado à contabilista e a resposta "Contabilidade_<Mês>".
 //        Os anexos ficam no bucket privado 'contabilidade' e em accounting_docs (sem duplicar).
-// POST { action: 'draft', month, to, cc, subject, html, with_docs? } → cria o rascunho no Zoho Mail de quem está ligado, com os documentos
+// POST { action: 'draft', month, to, cc, subject, html, with_docs?, kinds?, keep_status? } → cria o rascunho no Zoho Mail de quem está ligado, com os documentos
 //        marcados "vai em anexo". Nada é enviado: a pessoa revê e envia no Zoho.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -143,7 +143,10 @@ Deno.serve(async (req) => {
       const to = String(body.to || "").trim();
       if (!/^[^@\s]+@[^@\s]+[.][^@\s]+$/.test(to.split(",")[0].trim())) return json({ error: "Indica o email da contabilista." }, 400);
       const withDocs = body.with_docs !== false; // o email da conferência vai sem anexos
-      const { data: docs } = withDocs ? await admin.from("accounting_docs").select("*").eq("month", month).eq("attach", true).order("kind").order("created_at") : { data: [] as any[] };
+      const kinds: string[] | null = Array.isArray(body.kinds) && body.kinds.length ? body.kinds.map(String) : null; // email 1 (vendas) ou email 2 (despesas)
+      let dq = admin.from("accounting_docs").select("*").eq("month", month).eq("attach", true);
+      if (kinds) dq = dq.in("kind", kinds);
+      const { data: docs } = withDocs ? await dq.order("kind").order("created_at") : { data: [] as any[] };
       const attachments: Record<string, unknown>[] = [];
       let total = 0;
       for (const d of docs || []) {
@@ -165,7 +168,7 @@ Deno.serve(async (req) => {
       const rj = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(`O Zoho não criou o rascunho (${r.status}): ${JSON.stringify(rj).slice(0, 200)}`);
       const { data: cur } = await admin.from("accounting_months").select("status").eq("month", month).single();
-      if (withDocs) await admin.from("accounting_months").update({ status: cur?.status === "por_preparar" ? "rascunho" : cur?.status, mail_to: to, mail_cc: body.cc || null, subject: body.subject || null, updated_at: new Date().toISOString(), updated_by: uid }).eq("month", month);
+      if (withDocs && !body.keep_status) await admin.from("accounting_months").update({ status: cur?.status === "por_preparar" ? "rascunho" : cur?.status, mail_to: to, mail_cc: body.cc || null, subject: body.subject || null, updated_at: new Date().toISOString(), updated_by: uid }).eq("month", month);
       return json({ ok: true, attachments: attachments.length, from: t.email, open_url: `${t.api_domain || "https://mail.zoho.eu"}/zm/#mail/folder/drafts` });
     }
     return json({ error: "Ação desconhecida." }, 400);
