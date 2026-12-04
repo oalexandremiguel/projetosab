@@ -5632,6 +5632,99 @@ function viewFinanceiro(){
     ${body}`;
 }
 
+/* ---------- Financeiro › Resumo: tesouraria (saldos, a receber, a pagar, IVA estimado, previsão a 90 dias) ---------- */
+// Valores com IVA (é dinheiro que entra e sai). Saldo: último saldo de cada conta (à mão ou lido do extrato).
+// A receber: recebimentos faturados dos projetos por receber + faturas importadas/sincronizadas por pagar que não estão em nenhum projeto (mesmo n.º não conta duas vezes).
+// A pagar: pagamentos a fornecedores com fatura por pagar + despesas por pagar. Previsto (sem fatura ainda): pedir/aguardar fatura.
+// IVA: liquidado nas vendas − dedutível nas despesas e faturas de fornecedores, no trimestre corrente (regime trimestral).
+const tesState = { loaded: false, busy: false };
+async function tesLoad(force){
+  if(tesState.loaded && !force) return;
+  const [a, b, c] = await Promise.all([
+    sb.from('bank_accounts').select('*').eq('active', true).order('id'),
+    sb.from('bank_balances').select('*').order('balance_date', { ascending: false }).limit(200),
+    sb.from('moloni_config').select('last_check,last_error').eq('id', 1).maybeSingle(),
+  ]);
+  if(a.error) throw a.error; if(b.error) throw b.error;
+  state.bank_accounts = a.data || []; state.bank_balances = b.data || []; state.moloni_cfg = c.data || null; tesState.loaded = true;
+}
+function tesCalc(){
+  const today = todayISO(), in90 = (() => { const d = new Date(); d.setDate(d.getDate() + 90); return d.toISOString().slice(0, 10); })();
+  const accts = (state.bank_accounts || []).map(a => { const b = (state.bank_balances || []).filter(x => x.account_id === a.id).sort((x, y) => String(y.balance_date).localeCompare(String(x.balance_date)) || String(y.created_at).localeCompare(String(x.created_at)))[0]; return { ...a, bal: b ? num(b.balance) : null, date: b?.balance_date || null }; });
+  const cash = accts.reduce((s, a) => s + (a.bal || 0), 0);
+  const cpInv = new Set();
+  const rec = [];
+  state.client_payments.filter(x => x.status === 'faturado').forEach(x => { const left = num(x.total) - num(x.received_amount); if(left > 0.01){ rec.push({ who: project(x.project_id)?.name || x.description, no: x.invoice_number, due: x.due_date || x.expected_pay_date, v: left }); if(x.invoice_number) cpInv.add(x.invoice_number); } });
+  state.fin_entries.filter(e => e.kind === 'venda' && !e.paid && num(e.total) > 0 && !/ANULADA/.test(e.notes || '') && !(e.invoice_number && cpInv.has(e.invoice_number)) && String(e.entry_date) >= '2026-01-01')
+    .forEach(e => rec.push({ who: e.party || e.description, no: e.invoice_number, due: e.due_date || e.entry_date, v: num(e.total) }));
+  const toInvoice = state.client_payments.filter(x => x.status === 'por_faturar');
+  const pay = [], planned = [];
+  state.supplier_payments.forEach(x => {
+    const it = { who: state.suppliers.find(s => s.id === x.supplier_id)?.name || x.description, proj: project(x.project_id)?.name, due: x.due_date || x.planned_pay_date, v: num(x.total) - num(x.withholding_amount) };
+    if(x.status === 'a_pagamento') pay.push(it); else if(['pedir_fatura','aguardar_fatura'].includes(x.status)) planned.push(it);
+  });
+  state.fin_entries.filter(e => e.kind === 'despesa' && !e.paid && num(e.total) > 0 && !e.supplier_payment_id && String(e.entry_date) >= '2026-01-01' && e.source !== 'importacao')
+    .forEach(e => pay.push({ who: e.party || e.description, due: e.due_date || e.entry_date, v: num(e.total) }));
+  // IVA do trimestre corrente
+  const d = new Date(), q0 = Math.floor(d.getMonth() / 3) * 3, qs = `${d.getFullYear()}-${String(q0 + 1).padStart(2, '0')}-01`, qe = `${d.getFullYear()}-${String(q0 + 3).padStart(2, '0')}-31`;
+  const inQ = s => s && s >= qs && s <= qe;
+  const vatOut = state.fin_entries.filter(e => e.kind === 'venda' && inQ(e.entry_date) && !/ANULADA/.test(e.notes || '')).reduce((s, e) => s + num(e.vat_amount), 0);
+  const vatIn = state.fin_entries.filter(e => e.kind === 'despesa' && inQ(e.entry_date)).reduce((s, e) => s + num(e.vat_amount), 0)
+    + state.supplier_payments.filter(x => x.invoice_number && inQ(x.invoice_date) && !state.fin_entries.some(e => e.kind === 'despesa' && e.invoice_number && e.invoice_number === x.invoice_number)).reduce((s, x) => s + num(x.vat_amount), 0);
+  const vat = Math.round((vatOut - vatIn) * 100) / 100;
+  const qn = q0 / 3 + 1, vatDue = `${q0 + 3 === 12 ? d.getFullYear() + 1 : d.getFullYear()}-${String((q0 + 3) % 12 + 2).padStart(2, '0')}-20`;
+  // custos fixos dos próximos 3 meses (com IVA)
+  let fixed3 = 0; for(let k = 0; k < 3; k++){ const dt = new Date(d.getFullYear(), d.getMonth() + k, 1); state.fixed_costs.forEach(fc => { fixed3 += num(fixedCostMonths(fc, dt.getFullYear())[dt.getMonth()]) * (1 + num(fc.vat_rate) / 100); }); }
+  const sum = a => a.reduce((s, x) => s + x.v, 0);
+  const within = a => a.filter(x => !x.due || x.due <= in90);
+  const inflow = sum(within(rec)) + toInvoice.filter(x => !x.expected_pay_date || x.expected_pay_date <= in90).reduce((s, x) => s + num(x.total), 0);
+  const outflow = sum(within(pay)) + sum(within(planned)) + fixed3 + (vatDue <= in90 && vat > 0 ? vat : 0);
+  const overdue = rec.filter(x => x.due && x.due < today);
+  return { accts, cash, rec, recT: sum(rec), overdue, overdueT: sum(overdue), toInvoiceT: toInvoice.reduce((s, x) => s + num(x.total), 0), pay, payT: sum(pay), planned, plannedT: sum(planned),
+    vat, vatOut, vatIn, qn, vatDue, fixed3, inflow, outflow, proj: cash + inflow - outflow, in90 };
+}
+function tesCard(year){
+  if(!isAdmin() || year !== new Date().getFullYear()) return '';
+  if(!tesState.loaded){ if(!tesState.busy){ tesState.busy = true; tesLoad().then(render, () => {}).finally(() => { tesState.busy = false; }); } return ''; }
+  const t = tesCalc();
+  const lastSale = state.fin_entries.filter(e => e.kind === 'venda').map(e => e.created_at).sort().pop();
+  const fresh = [state.moloni_cfg?.last_check ? `vendas do Moloni a ${fmtShort(dOf(state.moloni_cfg.last_check))}` : (lastSale ? `vendas a ${fmtShort(dOf(lastSale))}` : ''),
+    ...t.accts.map(a => a.date ? `${a.name.toLowerCase()} a ${fmtShort(a.date)}` : `${a.name.toLowerCase()} sem saldo`)].filter(Boolean).join(' · ');
+  const box = (lbl, v, sub, cls = '') => `<div class="kpi ${cls}"><span>${lbl}</span><strong>${eur(v)}</strong>${sub ? `<small class="fk">${sub}</small>` : ''}</div>`;
+  const list = (a, max = 6) => a.slice().sort((x, y) => String(x.due || '9').localeCompare(String(y.due || '9'))).slice(0, max).map(x => `<li>${esc(x.who || '—')}${x.proj ? ` <span class="faint">· ${esc(x.proj)}</span>` : ''}${x.no ? ` <span class="faint">· ${esc(x.no)}</span>` : ''} · <b>${eur(x.v)}</b>${x.due ? ` <span class="${x.due < todayISO() ? '' : 'faint'}" style="${x.due < todayISO() ? 'color:var(--danger)' : ''}">· ${x.due < todayISO() ? 'venceu' : 'vence'} ${esc(fmtShort(x.due))}</span>` : ''}</li>`).join('') + (a.length > max ? `<li class="faint">… e mais ${a.length - max}</li>` : '');
+  return `<div class="card" style="margin-bottom:20px">
+    <h3>${icon('calc')}Tesouraria <span class="faint" style="font-weight:400;font-size:12px">· com IVA · dados: ${esc(fresh)}</span>
+      <button class="btn sm ghost" data-act="tes-balance" style="margin-left:auto">${icon('edit')}Atualizar saldos</button>
+      <button class="btn sm ghost" data-act="tes-sync">${icon('refresh')}Vendas do Moloni</button></h3>
+    <div class="kpis">
+      ${box('Saldo nas contas', t.cash, t.accts.map(a => `${esc(a.name.replace('Conta ', ''))}: ${a.bal == null ? '—' : eur(a.bal)}`).join(' · '), 'hl')}
+      ${box('A receber', t.recT, `${t.overdue.length ? `<b class="badc">${eur(t.overdueT)} vencido</b> · ` : ''}${eur(t.toInvoiceT)} ainda por faturar`)}
+      ${box('A pagar', t.payT, `${eur(t.plannedT)} previsto (à espera de fatura)`)}
+      ${box(`IVA ${t.qn}.º trimestre (estimado)`, t.vat, `liquidado ${eur(t.vatOut)} − dedutível ${eur(t.vatIn)} · entrega até ${fmtShort(t.vatDue)}`, t.vat > 0 ? '' : '')}
+    </div>
+    <div class="kpi" style="margin-top:12px"><span>Previsão a 90 dias (até ${esc(fmtShort(t.in90))})</span><strong class="${t.proj < 0 ? 'badc' : ''}">${eur(t.proj)}</strong>
+      <small class="fk">saldo ${eur(t.cash)} + entradas ${eur(t.inflow)} − saídas ${eur(t.outflow)} (fornecedores, fixos ${eur(t.fixed3)}${t.vatDue <= t.in90 && t.vat > 0 ? ', IVA' : ''})</small></div>
+    <div class="grid g2" style="margin-top:12px;font-size:13px">
+      <div><b>A receber</b><ul style="margin:6px 0 0 18px;padding:0">${list(t.rec) || '<li class="faint">Nada por receber.</li>'}</ul></div>
+      <div><b>A pagar</b><ul style="margin:6px 0 0 18px;padding:0">${list(t.pay) || '<li class="faint">Nada por pagar.</li>'}</ul></div>
+    </div>
+    <div class="faint" style="font-size:12px;margin-top:10px">Estimativa de gestão para decidir no dia a dia: o IVA e os resultados oficiais são os da contabilista. Regime de IVA considerado: trimestral.</div>
+  </div>`;
+}
+const TES_ACTIONS = {
+  'tes-balance': () => openForm({ title: 'Saldos das contas', submitLabel: 'Guardar',
+    intro: 'Saldo disponível hoje em cada conta (vê no CA Online). Quando carregarem o extrato em Excel/CSV, isto passa a ser preenchido sozinho.',
+    values: Object.fromEntries((state.bank_accounts || []).map(a => [a.id, ''])),
+    fields: [{ name: 'balance_date', label: 'Data', type: 'date', required: true, half: true }, ...(state.bank_accounts || []).map(a => ({ name: a.id, label: `${a.name} (€)`, type: 'number', half: true }))],
+    onSubmit: async v => { const d = v.balance_date || todayISO(); const rows = (state.bank_accounts || []).filter(a => v[a.id] !== '' && v[a.id] != null).map(a => ({ account_id: a.id, balance_date: d, balance: num(v[a.id]), source: 'manual' }));
+      if(!rows.length) throw new Error('Indica pelo menos um saldo.');
+      const { error } = await sb.from('bank_balances').upsert(rows, { onConflict: 'account_id,balance_date,source' }); if(error) throw error;
+      await tesLoad(true); render(); toast('Saldos guardados.'); } }),
+  'tes-sync': (d, el) => { el.disabled = true; el.textContent = 'A sincronizar… (≈1 min)';
+    act(async () => { const { data, error } = await sb.functions.invoke('moloni', { body: { action: 'sync' } }); if(error){ let m = error.message; try{ m = (await error.context.json()).error || m; }catch(x){} throw new Error(m); }
+      const n = (data?.results || []).reduce((s, r) => s + (r.added || 0), 0); await loadAll(); await tesLoad(true); render(); toast(n ? `${n} venda${n > 1 ? 's' : ''} nova${n > 1 ? 's' : ''} do Moloni.` : 'Vendas do Moloni já estavam em dia.'); }); },
+};
+
 function finSummaryTab(year){
   const r = finReal(year), p = finPlan(year), el = finElapsed(year), planned = hasPlan(year);
   const nowY = new Date().getFullYear();
@@ -5650,7 +5743,7 @@ function finSummaryTab(year){
   };
   const marginR = vR ? resR / vR * 100 : null, marginP = vP ? resP / vP * 100 : null;
   const noPlanNote = !planned ? `<div class="note" style="margin-bottom:16px">Ainda não há orçamento previsto para ${year}. Preenche-o em <button class="link u" data-act="ui" data-k="finTab" data-v="orcamento">Orçamento</button> para veres a comparação com o real.</div>` : '';
-  return `${noPlanNote}
+  return `${tesCard(year)}${noPlanNote}
     <div class="kpis">
       ${kpi('Vendas', vR, vP, vPY, 'hl', 'up')}
       ${kpi('Despesas', dR, dP, dPY, '', 'down')}
@@ -15076,7 +15169,7 @@ const ACTIONS = {
     }, 'Contactos eliminados.');
   },
 };
-Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, ACC_ACTIONS, SI_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
+Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, ACC_ACTIONS, SI_ACTIONS, TES_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
 document.addEventListener('click', e => {
   if(e.target.closest('[data-closedlg]')) document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); });
   const el = e.target.closest('[data-act]');
