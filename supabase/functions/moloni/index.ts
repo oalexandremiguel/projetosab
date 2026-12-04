@@ -7,7 +7,9 @@
 //   POST { action: 'schema' }  → nomes das queries/mutations da API ligadas a documentos, clientes, artigos, SAF-T e PDF,
 //                                 para confirmar como emitir rascunhos, exportar o SAF-T e descarregar PDFs.
 //   POST { action: 'products', search? } → artigos do Moloni (para ligar às categorias em moloni_products).
-// Fase 2 (a seguir, depois de confirmados os nomes): draft, issue, receipt, credit_note, saft_export, process_queue, sync, ocr.
+//   POST { action: 'saft_export', month?: 'AAAA-MM' | months?: [...], force? } → gera e guarda o SAF-T do mês na Contabilidade mensal.
+//   POST { action: 'saft_meta' } → recalcula o resumo (n.º de documentos, NC, anuladas, totais) dos SAF-T já guardados.
+// Fase 2 (a seguir, depois de confirmados os nomes): draft, issue, receipt, credit_note, process_queue, sync, ocr.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const CORS = {
@@ -98,6 +100,81 @@ async function schema() {
   return { queries: pick(d.__schema.queryType.fields), mutations: pick(d.__schema.mutationType?.fields || []) };
 }
 
+// SAF-T (PT) do mês: o Moloni gera o ficheiro (generateSAFTXML) e deixa uma notificação "SAF-T(PT) XML is ready"
+// com o caminho em extraParams.fullPath; pedimos um token (getSAFTXMLToken) e descarregamos logo de mediaapi.moloni.org.
+// A notificação não diz o período, por isso confirmamos pelo cabeçalho do XML (StartDate). Reaproveita ficheiros
+// gerados nas últimas 48 h. Fica no bucket 'contabilidade' e em accounting_docs (kind 'saft', source 'moloni'). Não repete.
+const saftCache = new Map<string, { bin: Uint8Array; start: string | null; end: string | null; product: string | null; company: string | null }>();
+async function saftNotes() {
+  const d = await gql(`query { notifications(options:{ pagination:{ page:1, qty:30 } }) { errors { field msg } data { notificationId title extraParams createdAt } } }`);
+  const n = d?.notifications; const arr: any[] = Array.isArray(n) ? n.flatMap((x: any) => x?.data || []) : (n?.data || []);
+  return arr.filter((x) => /SAF-?T/i.test(String(x.title))).map((x) => {
+    let fp = ""; try { fp = JSON.parse(x.extraParams || "{}").fullPath || ""; } catch { /* */ }
+    return { id: x.notificationId as number, fullPath: fp, at: String(x.createdAt) };
+  }).filter((x) => x.fullPath);
+}
+async function saftFetch(c: number, fullPath: string) {
+  if (saftCache.has(fullPath)) return saftCache.get(fullPath)!;
+  const t = await gql(`query($c:Int!,$p:String!){ getSAFTXMLToken(companyId:$c, path:$p){ errors { field msg } data { token } } }`, { c, p: fullPath });
+  const tk = t?.getSAFTXMLToken?.data; if (!tk?.token) throw new Error("Moloni não deu o token do SAF-T: " + JSON.stringify(t?.getSAFTXMLToken?.errors || []));
+  const r = await fetch(`https://mediaapi.moloni.org${fullPath}?jwt=${encodeURIComponent(tk.token)}`);
+  if (!r.ok) throw new Error(`Não consegui descarregar o SAF-T (${r.status}).`);
+  const bin = new Uint8Array(await r.arrayBuffer());
+  const head = new TextDecoder("windows-1252").decode(bin.slice(0, 20000));
+  const gx = (k: string) => (head.match(new RegExp(`<(?:\\w+:)?${k}>([^<]*)<`)) || [])[1] || null;
+  const out = { bin, start: gx("StartDate"), end: gx("EndDate"), product: gx("ProductID"), company: gx("CompanyName") };
+  saftCache.set(fullPath, out); return out;
+}
+function saftSummary(bin: Uint8Array) {
+  const txt = new TextDecoder("windows-1252").decode(bin);
+  const inv = txt.split(/<(?:\w+:)?Invoice>/).slice(1);
+  const by: Record<string, number> = {}; let nc = 0, anul = 0, net = 0, gross = 0; const nums: string[] = [];
+  for (const b of inv) {
+    const g = (k: string) => (b.match(new RegExp(`<(?:\\w+:)?${k}>([^<]*)<`)) || [])[1] || "";
+    const type = g("InvoiceType"), st = g("InvoiceStatus") || "N", n = Number(g("NetTotal")) || 0, gr = Number(g("GrossTotal")) || 0;
+    by[type] = (by[type] || 0) + 1; nums.push(g("InvoiceNo"));
+    if (st === "A") { anul++; continue; }
+    const sg = type === "NC" ? -1 : 1; net += sg * n; gross += sg * gr; if (type === "NC") nc++;
+  }
+  return { n_docs: inv.length, by_type: by, nc, anuladas: anul, net: Math.round(net * 100) / 100, gross: Math.round(gross * 100) / 100, numbers: nums.slice(0, 200) };
+}
+async function saftExport(month: string, force = false) {
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("Mês inválido (AAAA-MM).");
+  const { data: cfg } = await admin.from("moloni_config").select("company_id").eq("id", 1).maybeSingle();
+  const c = cfg?.company_id; if (!c) throw new Error("Corre primeiro o check.");
+  await admin.from("accounting_months").upsert({ month }, { onConflict: "month", ignoreDuplicates: true });
+  if (!force) {
+    const { data: have } = await admin.from("accounting_docs").select("id,name").eq("month", month).eq("kind", "saft").eq("source", "moloni").limit(1);
+    if (have?.length) return { ok: true, month, already: have[0].name };
+  }
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const wanted = (f: any) => f.start?.slice(0, 7) === month && f.end?.slice(0, 7) === month;
+  const pick = async (notes: { fullPath: string }[]) => { for (const x of notes) { const f = await saftFetch(c, x.fullPath); if (wanted(f)) return f; } return null; };
+
+  const recent = (await saftNotes()).filter((x) => Date.now() - new Date(x.at).getTime() < 48 * 3600e3);
+  let f = await pick(recent);
+  if (!f) {
+    const before = new Set(recent.map((x) => x.id));
+    const g = await gql(`mutation($c:Int!,$o:SAFTOptions!){ generateSAFTXML(companyId:$c, options:$o){ data errors { field msg } } }`,
+      { c, o: { dateStart: `${month}-01T00:00:00.000Z`, dateEnd: `${month}-${String(last).padStart(2, "0")}T23:59:59.000Z` } });
+    const ge = g?.generateSAFTXML?.errors; if (ge?.length) throw new Error("Moloni (SAF-T): " + ge.map((e: any) => e.msg || e.field).join(" · "));
+    for (let i = 0; i < 20 && !f; i++) {
+      await new Promise((r) => setTimeout(r, i < 3 ? 2000 : 4000));
+      f = await pick((await saftNotes()).filter((x) => !before.has(x.id)));
+    }
+  }
+  if (!f) throw new Error(`O Moloni ainda não acabou de gerar o SAF-T de ${month}. Tenta outra vez daqui a 1 minuto.`);
+  const name = `Moloni ON - SAF-T ${month}.xml`;
+  const path = `${month}/saft/${Date.now()}-${name}`;
+  const up = await admin.storage.from("contabilidade").upload(path, f.bin, { contentType: "application/xml" });
+  if (up.error) throw new Error(up.error.message);
+  const meta = { start: f.start, end: f.end, product: f.product, company: f.company, summary: saftSummary(f.bin) };
+  const { data: doc, error } = await admin.from("accounting_docs").insert({ month, kind: "saft", name, path, size: f.bin.length, source: "moloni", attach: true, meta }).select("id,name,size").single();
+  if (error) throw new Error(error.message);
+  return { ok: true, month, doc, period: `${f.start} a ${f.end}`, summary: meta.summary };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   let body: any = {};
@@ -112,7 +189,27 @@ Deno.serve(async (req) => {
         if (!cfg?.company_id) return json({ error: "Corre primeiro o check." }, 400);
         return json(await gql(`query($c:Int!){ products(companyId:$c){ errors { field msg } data { productId name reference type price } } }`, { c: cfg.company_id }));
       }
-      case "sync": case "saft_export": case "process_queue":
+      case "saft_export": {
+        const months: string[] = Array.isArray(body.months) ? body.months : [body.month || (() => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })()];
+        const out = [];
+        for (const m of months) out.push(await saftExport(String(m), !!body.force));
+        await admin.from("moloni_config").update({ last_error: null, last_check: new Date().toISOString() }).eq("id", 1);
+        return json({ ok: true, results: out });
+      }
+      case "saft_meta": { // recalcula o resumo dos SAF-T do Moloni já guardados (só leitura no Moloni)
+        const { data: docs } = await admin.from("accounting_docs").select("id,month,path,meta").eq("kind", "saft").eq("source", "moloni");
+        const out = [];
+        for (const d of docs || []) {
+          const dl = await admin.storage.from("contabilidade").download(d.path); if (dl.error || !dl.data) continue;
+          const summary = saftSummary(new Uint8Array(await dl.data.arrayBuffer()));
+          await admin.from("accounting_docs").update({ meta: { ...(d.meta || {}), summary } }).eq("id", d.id);
+          out.push({ month: d.month, ...summary, numbers: undefined });
+        }
+        return json({ ok: true, results: out });
+      }
+      case "notifications": // diagnóstico (só leitura): últimas notificações do Moloni
+        return json(await gql(`query { me { data { userId name } errors { field msg } } notifications(options:{ pagination:{ page:1, qty:10 } }) { errors { field msg } data { notificationId path title titleParams extraParams type createdAt company { companyId } } } }`));
+      case "sync": case "process_queue":
         // Fase 2: ainda não implementado. Fica registado para não falhar em silêncio quando o cron correr.
         await admin.from("moloni_config").update({ last_error: `Ação '${body.action}' ainda não implementada (fase 2).`, last_check: new Date().toISOString() }).eq("id", 1);
         return json({ ok: false, pending: body.action });

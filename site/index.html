@@ -5246,6 +5246,8 @@ function finAccountingTab(){
   }
   if(!/^\d{4}-\d{2}$/.test(state.ui.accMonth || '')) state.ui.accMonth = accMonthDefault();
   const m = state.ui.accMonth, r = accRow(m), docs = accDocs(m), v = accVals(m), auto = accAuto(m);
+  // SAF-T que chegaram sem resumo completo (ex.: exportados do Moloni pelo servidor): ler uma vez no browser
+  if(!accBusy['p' + m] && docs.some(d => /\.xml$/i.test(d.name) && !d.meta?.inv && !d.meta?.error)){ accBusy['p' + m] = true; accParseDocs(m).then(render, () => {}); }
   const opts = []; { const d = new Date(); d.setDate(1); for(let i = 0; i < 6; i++){ const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; opts.unshift([k, `${MONTHS_S[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`]); d.setMonth(d.getMonth() - 1); } }
   const st = ACC_STATUS[r.status] || ACC_STATUS.por_preparar;
   const day10 = (() => { const [y, mm] = m.split('-').map(Number); return mm === 12 ? `${y + 1}-01-10` : `${y}-${String(mm + 1).padStart(2, '0')}-10`; })();
