@@ -5461,6 +5461,7 @@ const accSubject2 = m => `DESPESAS ${accMonthName(m).toUpperCase()} ${m.slice(0,
 const accAttN = (m, kinds) => accDocs(m).filter(d => d.attach && kinds.includes(d.kind)).length;
 const accCc = () => ['mariana.morado@areandbe.pt', 'alexandre.miguel@areandbe.pt'].filter(e => e.toLowerCase() !== String(me.email || '').toLowerCase()).join(', ');
 
+const ACC_FIRST_MONTH = '2026-01';
 function finAccountingTab(){
   if(!state.acc){
     if(!accBusy.load){ accBusy.load = true; accLoad().then(render, e => { accBusy.loadErr = errMsg(e); render(); }).finally(() => { accBusy.load = false; }); }
@@ -5470,7 +5471,9 @@ function finAccountingTab(){
   const m = state.ui.accMonth, r = accRow(m), docs = accDocs(m), v = accVals(m), auto = accAuto(m);
   // SAF-T que chegaram sem resumo completo (ex.: exportados do Moloni pelo servidor): ler uma vez no browser
   if(!accBusy['p' + m] && docs.some(d => /\.xml$/i.test(d.name) && !d.meta?.inv && !d.meta?.error)){ accBusy['p' + m] = true; accParseDocs(m).then(render, () => {}); }
-  const opts = []; { const d = new Date(); d.setDate(1); for(let i = 0; i < 6; i++){ const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; opts.unshift([k, `${MONTHS_S[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`]); d.setMonth(d.getMonth() - 1); } }
+  // todos os meses desde janeiro de 2026 até ao mês corrente (para carregar o ano inteiro)
+  const opts = []; { const d = new Date(); d.setDate(1); while(true){ const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; if(k < ACC_FIRST_MONTH) break; opts.push([k, `${MONTHS_S[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`]); d.setMonth(d.getMonth() - 1); } }
+  const monthSel = `<select class="plain" data-uisel="accMonth" aria-label="Mês">${opts.map(([k, l]) => { const n = accDocs(k).length; return `<option value="${k}" ${k === m ? 'selected' : ''}>${esc(l)}${n ? ` · ${n} doc.` : ''}</option>`; }).join('')}</select>`;
   const st = ACC_STATUS[r.status] || ACC_STATUS.por_preparar;
   const day10 = (() => { const [y, mm] = m.split('-').map(Number); return mm === 12 ? `${y + 1}-01-10` : `${y}-${String(mm + 1).padStart(2, '0')}-10`; })();
   const missing = opts.map(o => o[0]).filter(k => k < accMonthDefault() && k >= '2026-10' && accRow(k).status === 'por_preparar' && k !== m);
@@ -5494,7 +5497,7 @@ function finAccountingTab(){
 
   return `
   <div class="card" style="margin-bottom:16px">
-    <div class="bar" style="margin-bottom:8px"><h3 style="margin:0">${icon('calc')}Contabilidade de ${esc(accMonthName(m).toLowerCase())} ${m.slice(0, 4)}</h3><span class="chip" style="color:${st[1]}">${st[0]}</span><span class="sp"></span>${seg('accMonth', opts)}</div>
+    <div class="bar" style="margin-bottom:8px"><h3 style="margin:0">${icon('calc')}Contabilidade de ${esc(accMonthName(m).toLowerCase())} ${m.slice(0, 4)}</h3><span class="chip" style="color:${st[1]}">${st[0]}</span><span class="sp"></span>${monthSel}</div>
     ${missing.length ? `<div class="note" style="margin:0 0 10px">⚠️ Ainda por enviar à contabilista: ${missing.map(k => `<button class="link u" data-act="ui" data-k="accMonth" data-v="${k}">${esc(accMonthName(k).toLowerCase())}</button>`).join(', ')}.</div>` : ''}
     <ol style="margin:0 0 0 18px;padding:0;line-height:1.9;font-size:14px">
       <li>Documentos do mês: ${docs.length ? `${docs.length} (${docs.filter(d => d.kind === 'saft').length} SAF-T)` : 'nenhum ainda'}${r.last_scan ? ` <span class="faint" style="font-size:12px">· email verificado a ${esc(fmtShort(dOf(r.last_scan)))}</span>` : ''}</li>
