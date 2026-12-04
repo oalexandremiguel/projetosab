@@ -1371,7 +1371,7 @@ async function loadAll(){
   state.partner_artists = [];
   if(isAdmin()) try{ const r = await sb.from('partner_artists').select('*').neq('status', 'apagado').order('position').order('name'); if(!r.error) state.partner_artists = r.data || []; }catch(e){}
   state.client_link_views = [];
-  if(isAdmin()) try{ const r = await sb.from('client_link_views').select('id,kind,venue_series_id,project_id,viewed_at,device,suspect').eq('suspect', false).order('viewed_at', { ascending: false }).limit(500); if(!r.error) state.client_link_views = r.data || []; }catch(e){}
+  if(isAdmin()) try{ const r = await sb.from('client_link_views').select('id,kind,venue_series_id,project_id,viewed_at,device,suspect').eq('suspect', false).eq('ignored', false).order('viewed_at', { ascending: false }).limit(500); if(!r.error) state.client_link_views = r.data || []; }catch(e){}
   DATA_REV++;
   if(!isAdmin()){
     const [sp, bi, pr] = await Promise.all([
@@ -12035,7 +12035,7 @@ function viewSala(id){
       ${v.request_slug === 'auditorio-bombeiros' ? `<button class="btn" data-act="lp-edit" data-slug="auditorio-bombeiros">${icon('ticket')}Página de bilhetes</button>` : ''}
       <button class="btn" data-act="vs-edit" data-id="${v.id}">${icon('edit')}Definições</button>
       <button class="btn primary" data-act="vs-new" data-id="${v.id}">${icon('plus')}Nova data</button>` : ''}</div>
-    ${adm && v.share_enabled ? `<div class="note" style="margin-bottom:14px">${icon('eye')}O link do cliente está ativo: ${party} vê cada data e o resumo da parte dele (sem os custos nem o resultado da Are&amp;Be). <button class="link" data-act="vs-link-off" data-id="${v.id}">Desativar</button>
+    ${adm && v.share_enabled ? `<div class="note" style="margin-bottom:14px">${icon('eye')}O link do cliente está ativo: ${party} vê cada data e o resumo da parte dele (sem os custos nem o resultado da Are&amp;Be). <a class="link" href="${esc(vsLink(v))}&equipa=1" target="_blank" rel="noopener" title="Abre o painel como o cliente o vê, sem contar como entrada dele">Ver o painel (sem contar)</a> · <button class="link" data-act="vs-link-off" data-id="${v.id}">Desativar</button>
       <div class="tsm" style="margin-top:4px" title="Não conta a equipa com sessão iniciada, filtros automáticos nem recarregar a página em menos de 30 min">${icon('eye')}Resumo: ${clvTxt(v.view_count, v.last_viewed_at, v.last_view_device)}${(() => { const L = (state.client_link_views || []).filter(x => x.venue_series_id === v.id || D.some(p => p.id === x.project_id)).slice(0, 8);
         return L.length ? `<div style="margin-top:4px">Últimas entradas: ${L.map(x => `${esc(clvWhen(x.viewed_at))} · ${x.kind === 'resumo' ? 'resumo' : esc(project(x.project_id)?.name || 'data')}${x.device ? ' (' + esc(x.device) + ')' : ''}`).join(' · ')}</div>` : ''; })()}</div></div>` : ''}
     ${adm ? `<div class="kpis" style="margin-bottom:16px">

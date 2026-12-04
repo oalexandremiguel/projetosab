@@ -168,6 +168,8 @@ async function api(method, body){
 function logView(kind){
   try{
     if(window.__UPLOAD_MOCK || window.__VENUE_MOCK) return;
+    // link da equipa (&equipa=1): não conta, e este browser fica marcado para não contar nas próximas vezes
+    try{ if(new URLSearchParams(location.search).get('equipa') === '1') localStorage.setItem('ab_equipa', '1'); if(localStorage.getItem('ab_equipa') === '1') return; }catch(e){}
     let team = false; try{ team = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)); }catch(e){}
     if(team) return;
     fetch((CFG.SUPABASE_URL || '').replace(/[/]$/, '') + '/rest/v1/rpc/log_client_link_view', { method: 'POST', keepalive: true,
