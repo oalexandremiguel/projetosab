@@ -1364,6 +1364,8 @@ async function loadAll(){
   try{ const r = await sb.from('venue_series').select('*').is('deleted_at', null).order('created_at'); if(!r.error) state.venue_series = r.data || []; }catch(e){}
   state.venue_bookings = [];
   try{ const r = await sb.from('venue_bookings').select('*').is('deleted_at', null).order('start_date'); if(!r.error) state.venue_bookings = r.data || []; }catch(e){}
+  state.venue_payments = [];
+  if(isAdmin()) try{ const r = await sb.from('venue_payments').select('*').is('deleted_at', null).order('pay_date', { ascending: false }); if(!r.error) state.venue_payments = r.data || []; }catch(e){}
   state.venue_reserve_moves = [];
   if(isAdmin()) try{ const r = await sb.from('venue_reserve_moves').select('*').is('deleted_at', null).order('move_date', { ascending: false }); if(!r.error) state.venue_reserve_moves = r.data || []; }catch(e){}
   state.partner_artists = [];
@@ -11952,6 +11954,44 @@ function vsReserveCard(v, accrued){
       : '<div class="empty">Ainda sem gastos registados.</div>'}
     <div class="faint" style="font-size:12px;margin-top:8px">${party} vê estes movimentos no resumo dele.</div></div>`;
 }
+// v78: acertos com o parceiro. Saldo = o que é deles (sem a reserva) − bilhetes físicos que eles venderam (o dinheiro já ficou com eles) − pagamentos da Are&Be
+const vsIsPartnerCash = ch => /parceiro/i.test(String(ch || ''));
+function vsBalance(v, F){
+  const owed = vsR(F.reduce((t, x) => t + num(x.free), 0));
+  const cash = F.map(x => ({ p: x.p, L: tkSales(x.p.id).filter(s => vsIsPartnerCash(s.channel)) })).filter(x => x.L.length)
+    .map(x => ({ p: x.p, qty: x.L.reduce((t, s) => t + num(s.qty), 0), amount: vsR(x.L.reduce((t, s) => t + num(s.amount), 0)) }));
+  const P = (state.venue_payments || []).filter(m => m.venue_series_id === v.id && !m.deleted_at).sort((a, b) => String(b.pay_date).localeCompare(String(a.pay_date)));
+  const held = vsR(cash.reduce((t, x) => t + x.amount, 0)), paid = vsR(P.reduce((t, x) => t + num(x.amount), 0));
+  return { owed, cash, held, P, paid, due: vsR(owed - held - paid) };
+}
+function vsPayCard(v, F){
+  const b = vsBalance(v, F), party = esc(v.client_name || 'parceiro');
+  const rows = [...b.cash.map(x => ({ d: x.p.event_date, t: `Bilhetes físicos vendidos por ${party} · ${esc(x.p.name)} (${x.qty})`, a: x.amount })),
+    ...b.P.map(m => ({ d: m.pay_date, t: esc(m.description || 'Pagamento'), a: num(m.amount), id: m.id }))].sort((x, y) => String(y.d || '').localeCompare(String(x.d || '')));
+  return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('out')}Acertos com ${party}<button class="btn sm ghost" style="margin-left:auto" data-act="vs-pay-new" data-id="${v.id}">${icon('plus')}Registar pagamento</button></h3>
+    <div class="kpis" style="margin-bottom:12px">
+      <div class="kpi"><span>Para ${party}</span><strong>${eur(b.owed)}</strong><small class="fk">das vendas, sem o fundo de reserva</small></div>
+      <div class="kpi"><span>Já com eles</span><strong>${eur(vsR(b.held + b.paid))}</strong><small class="fk">bilhetes físicos ${eur(b.held)} · pagamentos ${eur(b.paid)}</small></div>
+      <div class="kpi hl"><span>${b.due < 0 ? `${party} deve à Are&amp;Be` : 'Por pagar'}</span><strong><span class="${b.due < 0 ? 'neg' : ''}">${eur(Math.abs(b.due))}</span></strong><small class="fk">${b.due === 0 ? 'contas certas' : 'muda sempre que se registam vendas'}</small></div></div>
+    ${rows.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Movimento</th><th class="r">Valor</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.d ? esc(fmtShort(r.d)) : '—'}</td><td>${r.t}</td><td class="r">${eur(r.a)}</td><td class="r">${r.id ? `<button class="btn sm ghost" data-act="vs-pay-edit" data-id="${r.id}">${icon('edit')}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Ainda sem pagamentos nem bilhetes físicos vendidos por eles.</div>'}
+    <div class="faint" style="font-size:12px;margin-top:8px">As vendas com canal “BOL · Bilhetes físicos (parceiro)” contam como já pagas: o dinheiro ficou com ${party}. ${party} vê estes acertos no painel.</div></div>`;
+}
+function vsPayForm(v, m){
+  const F = vsDates(v).map(p => ({ p, ...vsFig(p) })), due = vsBalance(v, F).due;
+  openForm({
+    title: m ? 'Pagamento' : `Registar pagamento a ${v.client_name || 'parceiro'}`, submitLabel: m ? 'Guardar' : 'Registar',
+    values: m ? { ...m } : { pay_date: todayISO(), amount: due > 0 ? due : '', description: 'Transferência bancária' },
+    fields: [
+      { name: 'pay_date', label: 'Data', type: 'date', required: true, half: true },
+      { name: 'amount', label: 'Valor (€)', type: 'number', required: true, half: true, hint: m ? '' : `Por pagar agora: ${eur(due)}` },
+      { name: 'description', label: 'Descrição', placeholder: 'Ex.: Transferência bancária · Caçoilas e Cante Novo' },
+      ...(m ? [{ name: 'remove', label: 'Anular este pagamento', type: 'checkbox' }] : []),
+    ],
+    validate: x => !(num(x.amount) > 0) ? 'Indica um valor maior que zero.' : null,
+    onSubmit: async x => { await save('venue_payments', x.remove ? { deleted_at: new Date().toISOString() } : { venue_series_id: v.id, pay_date: x.pay_date, amount: num(x.amount), description: (x.description || '').trim() || null }, m?.id); },
+    okMsg: 'Pagamento registado.',
+  });
+}
 function vsReserveForm(v, m){
   openForm({
     title: m ? 'Gasto do fundo de reserva' : `Registar gasto · fundo de reserva`, submitLabel: m ? 'Guardar' : 'Registar',
@@ -12010,6 +12050,7 @@ function viewSala(id){
         <div class="faint" style="font-size:12px;margin-top:8px">Custos do orçamento de cada data. O IVA dos bilhetes e as comissões BOL saem da parte de ${party}.</div></div>` : ''}
     </div>
     ${vsBookingsCard(v, adm)}
+    ${adm ? vsPayCard(v, F) : ''}
     ${adm ? vsReserveCard(v, reserve) : ''}
     ${adm ? (() => { const R = vsRequests(v); return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('flag')}Pedidos de data${R.length ? ` <span class="faint">${R.length}</span>` : ''}${v.request_slug ? `<span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm ghost" data-act="copy" data-text="${esc(vsRequestLink(v))}">${icon('copy')}Link da landing (pedidos)</button><a class="btn sm ghost" href="${esc(vsRequestLink(v))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a></span>` : ''}</h3>
       ${R.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Pedido</th><th>Sala</th><th>Estado</th><th></th></tr></thead><tbody>${R.map(p => { const c = vsClash(p); return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '—'}${c.length ? ' <span class="chip danger" style="font-size:11px" title="Já há outra data marcada neste dia">conflito</span>' : ''}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a>${p.venue_request?.contact || p.venue_request?.email ? `<div class="tsm">${esc([p.venue_request.contact, p.venue_request.email].filter(Boolean).join(' · '))}</div>` : ''}</td><td class="tsm">${esc(vsRoomTxt(v, p))}</td><td><span class="chip ${PS_CHIP[p.status] || ''}">${esc(label(PROJECT_STATUS, p.status))}</span></td>
@@ -15235,6 +15276,8 @@ const ACTIONS = {
   'vs-bk-new': d => { const v = vsById(d.id); if(v) vsBookingForm(v); },
   'vs-bk-edit': d => { const b = (state.venue_bookings || []).find(x => x.id === d.id); const v = b && vsById(b.venue_series_id); if(v) vsBookingForm(v, b); },
   'vs-res-new': d => { const v = vsById(d.id); if(v) vsReserveForm(v); },
+  'vs-pay-new': d => { const v = vsById(d.id); if(v) vsPayForm(v); },
+  'vs-pay-edit': d => { const m = (state.venue_payments || []).find(x => x.id === d.id); const v = m && vsById(m.venue_series_id); if(v) vsPayForm(v, m); },
   'vs-res-edit': d => { const m = (state.venue_reserve_moves || []).find(x => x.id === d.id); const v = m && vsById(m.venue_series_id); if(v) vsReserveForm(v, m); },
   'vs-req-approve': d => { const p = project(d.id); if(p) act(() => vsRequestApproval(p), 'Passou a “Por aprovar”. Envia o email ao cliente.'); },
   'vs-req-mail': d => { const p = project(d.id); if(p) vsApprovalMail(p); },
