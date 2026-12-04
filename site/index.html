@@ -5493,7 +5493,8 @@ function finAccountingTab(){
       ${c.only_ours.length ? `<div style="margin-top:6px">⚠️ <b>${c.only_ours.length}</b> ${k === 'emitidas' ? 'no SAF-T mas não no e-Fatura (falta comunicar?)' : 'lançadas na plataforma mas não no e-Fatura (o fornecedor não comunicou?)'}${li(c.only_ours, x => `<li>${esc(x.no)} · ${esc(fmtShort(x.date))} · ${eur(x.total)}${x.who ? ' · ' + esc(x.who) : ''}</li>`)}</div>` : ''}
       ${c.only_efatura.length ? `<div style="margin-top:6px">⚠️ <b>${c.only_efatura.length}</b> ${k === 'emitidas' ? 'no e-Fatura mas não no SAF-T' : 'no e-Fatura mas ainda não lançadas na plataforma'}${li(c.only_efatura, x => `<li>${esc(x.no)} · ${esc(fmtShort(x.date))} · ${eur(x.total)}${x.who ? ' · ' + esc(x.who) : ''}${x.sit ? ' · ' + esc(x.sit) : ''}</li>`)}</div>` : ''}
       ${c.diff.length ? `<div style="margin-top:6px">⚠️ <b>${c.diff.length}</b> com valores diferentes${li(c.diff, x => `<li>${esc(x.no)} · e-Fatura ${eur(x.ef)} · nosso ${eur(x.ours)}</li>`)}</div>` : ''}
-      ${c.pending ? `<div style="margin-top:6px">⏳ <b>${c.pending}</b> por validar/pendentes no e-Fatura.</div>` : ''}</div></div>`; };
+      ${c.pending ? `<div style="margin-top:6px">⏳ <b>${c.pending}</b> por validar/pendentes no e-Fatura.</div>` : ''}
+      ${c.anulados ? `<div class="faint" style="margin-top:6px;font-size:12px">${c.anulados} anulado${c.anulados > 1 ? 's' : ''} pelo emitente no e-Fatura (fica${c.anulados > 1 ? 'm' : ''} de fora).</div>` : ''}</div></div>`; };
 
   return `
   <div class="card" style="margin-bottom:16px">
@@ -5582,7 +5583,9 @@ async function accReadEfatura(file){
     who: cWho >= 0 ? String(r[cWho]).trim() : '', sit: cSit >= 0 ? String(r[cSit]).trim() : '' }));
 }
 async function accCheck(m, kind, file){
-  const ef = (await accReadEfatura(file)).filter(x => !x.date || x.date.startsWith(m));
+  // documentos anulados pelo emitente não são despesa nem venda: ficam de fora da comparação (mas contam-se)
+  const efAll = (await accReadEfatura(file)).filter(x => !x.date || x.date.startsWith(m));
+  const ef = efAll.filter(x => !/anulad/i.test(norm(x.sit)));
   const near = (a, b) => Math.abs(num(a) - num(b)) < 0.015;
   let ours = [];
   if(kind === 'emitidas'){
@@ -5594,14 +5597,17 @@ async function accCheck(m, kind, file){
   const used = new Set(), only_ef = [], diff = [];
   ef.forEach(x => {
     const abs = y => Math.abs(num(y.total)) ;
-    let i = ours.findIndex((o, j) => !used.has(j) && o.key && o.key === x.key);
+    // o mesmo n.º pode existir em emitentes diferentes (ex.: faturas-recibo do Portal das Finanças, série ATSIRE01FR):
+    // primeiro n.º + valor, depois só o n.º, depois valor + data
+    let i = ours.findIndex((o, j) => !used.has(j) && o.key && o.key === x.key && near(abs(o), abs(x)));
+    if(i < 0) i = ours.findIndex((o, j) => !used.has(j) && o.key && o.key === x.key);
     if(i < 0 && kind === 'recebidas') i = ours.findIndex((o, j) => !used.has(j) && near(abs(o), abs(x)) && (!x.date || !o.date || Math.abs(new Date(o.date) - new Date(x.date)) < 6 * 86400000));
     if(i < 0){ only_ef.push(x); return; }
     used.add(i); if(!near(Math.abs(ours[i].total), Math.abs(x.total))) diff.push({ no: x.no, ef: x.total, ours: ours[i].total });
   });
   const only_ours = ours.filter((o, j) => !used.has(j));
   const pending = ef.filter(x => /pend|validar|falta/i.test(norm(x.sit))).length;
-  const res = { ...(accRow(m).check_result || {}), [kind]: { file: file.name, at: new Date().toISOString(), n_efatura: ef.length, n_ours: ours.length, only_ours, only_efatura: only_ef, diff, pending } };
+  const res = { ...(accRow(m).check_result || {}), [kind]: { file: file.name, at: new Date().toISOString(), n_efatura: ef.length, n_ours: ours.length, only_ours, only_efatura: only_ef, diff, pending, anulados: efAll.length - ef.length } };
   await accPatch(m, { check_result: res, checked_at: new Date().toISOString() });
 }
 function accCheckText(m){
