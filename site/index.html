@@ -1095,7 +1095,7 @@ const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persi
 
 let me = null, booted = false, lastLoad = 0, signingUp = false;
 const UI_KEY = 'areandbe-interno-ui';
-const UI_SAVED = ['accMonth','accKind','teamTab','impPer','tkF','budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','taskKind','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
+const UI_SAVED = ['accMonth','accKind','accBank','teamTab','impPer','tkF','budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','taskKind','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
@@ -5123,6 +5123,8 @@ function billInfoDialog(id){
 
 /* ---------- Financeiro › Contabilidade mensal (SAF-T e documentos para a contabilista + conferência com o e-Fatura) ---------- */
 const ACC_KINDS = [['saft','SAF-T'],['listagem','Listagem de faturas'],['extrato','Extrato bancário'],['fatura_emitida','Fatura emitida'],['contabilista','Da contabilista'],['efatura','Exportação e-Fatura'],['outro','Outro']];
+const ACC_BANKS = [['principal','Conta principal'],['secundaria','Conta secundária']];
+const accBank = d => d.meta?.account || '';
 const ACC_KIND_LBL = k => (ACC_KINDS.find(x => x[0] === k) || [])[1] || k;
 const ACC_STATUS = { por_preparar: ['Por preparar', 'var(--muted)'], rascunho: ['Rascunho criado', 'var(--info)'], enviado: ['Enviado', 'var(--ok)'], conferido: ['Conferido', 'var(--accent)'] };
 const ACC_TO = 'zanapereiramendes@gmail.com';
@@ -5213,7 +5215,7 @@ function accAuto(m){
     nc_n: safts.reduce((s, d) => s + num(d.meta?.nc), 0),
     des_n: des.length, des_link: '',
     ret_n: ret.length, ret_txt: who.length ? (who.length === 1 ? who[0] : who.slice(0, -1).join(', ') + ' e ' + who.slice(-1)) : '', ret_link: '',
-    ext_n: docs.filter(d => d.kind === 'extrato' && d.attach).length, km_n: 0,
+    ext_n: new Set(docs.filter(d => d.kind === 'extrato' && d.attach).map(d => accBank(d) || d.id)).size, km_n: 0,
   };
 }
 const accVals = m => ({ ...accAuto(m), ...Object.fromEntries(Object.entries(accRow(m).fields || {}).filter(([k, v]) => v !== '' && v != null)) });
@@ -5229,7 +5231,7 @@ function accBody(m){
     `- **Notas de crédito** (${v.nc_n}) ✅`,
     `- **Despesas e Fornecedores** (${v.des_n} despesas, ${link(v.des_link)})`,
     `- **Faturas com retenção** (${v.ret_n}${v.ret_txt ? ', ' + v.ret_txt : ''}, ${link(v.ret_link)})`,
-    `- **Extrato bancário** (${v.ext_n}, em anexo) ✅`,
+    `- **Extrato bancário** (${v.ext_n}${(() => { const n = accDocs(m).filter(d => d.kind === 'extrato' && d.attach).length; return n > Number(v.ext_n) ? ` contas, ${n} ficheiros` : ''; })()}, em anexo) ✅`,
     `- **Mapa de Km's** (${v.km_n}) ✅`, '',
     'Alguma questão que surja, não hesites em colocar!', '',
     P.mail_signoff || (isM ? 'Muito obrigada e até breve,' : 'Muito obrigado e até breve,'), P.full_name || '', 'Are&Be',
@@ -5256,7 +5258,7 @@ function finAccountingTab(){
   const kv = (k, l, ph, half = true) => `<div class="f${half ? ' half' : ''}"><label>${l}</label><input data-accf="${k}" value="${esc((r.fields || {})[k] ?? '')}" placeholder="${esc(String(auto[k] ?? ph ?? ''))}"></div>`;
   const saftLine = d => d.meta?.error ? `<span style="color:var(--danger)">${esc(d.meta.error)}</span>` : d.meta?.inv ? `${esc(d.meta.product || '')} · ${esc(fmtShort(d.meta.start))}–${esc(fmtShort(d.meta.end))} · ${d.meta.n_docs} doc. (${Object.entries(d.meta.by_type || {}).map(([t, n]) => `${n} ${esc(t)}`).join(', ')})${d.meta.nc ? ` · ${d.meta.nc} NC` : ''}${d.meta.anuladas ? ` · ${d.meta.anuladas} anulada${d.meta.anuladas > 1 ? 's' : ''}` : ''} · ${eur(d.meta.gross)} c/ IVA` : '';
   const docRows = docs.slice().sort((a, b) => ACC_KINDS.findIndex(k => k[0] === a.kind) - ACC_KINDS.findIndex(k => k[0] === b.kind)).map(d => `<tr>
-      <td style="white-space:nowrap"><span class="chip">${esc(ACC_KIND_LBL(d.kind))}</span></td>
+      <td style="white-space:nowrap"><span class="chip">${esc(ACC_KIND_LBL(d.kind))}</span>${d.kind === 'extrato' ? `<div style="margin-top:4px"><select data-accbank="${d.id}" style="font-size:12px;padding:2px 6px">${[['', 'Que conta?'], ...ACC_BANKS].map(([k, l]) => `<option value="${k}" ${accBank(d) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}</td>
       <td><button class="link u" data-act="acc-dl" data-id="${d.id}">${esc(d.name)}</button><div class="faint" style="font-size:12px">${d.source === 'email' ? `Email · ${esc(fmtShort(dOf(d.mail_at)))} · ${esc(String(d.mail_from || '').replace(/^.*</, '').replace(/>.*$/, ''))}` : 'Carregado à mão'}${d.size ? ` · ${Math.max(1, Math.round(d.size / 1024))} KB` : ''}${saftLine(d) ? '<br>' + saftLine(d) : ''}</div></td>
       <td class="r" style="white-space:nowrap"><label class="faint" style="font-size:12px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-accatt="${d.id}" ${d.attach ? 'checked' : ''}>vai em anexo</label></td>
       <td class="r"><button class="icon-btn" data-act="acc-del" data-id="${d.id}" title="Retirar" aria-label="Retirar">✕</button></td></tr>`).join('');
@@ -5276,6 +5278,7 @@ function finAccountingTab(){
     ${missing.length ? `<div class="note" style="margin:0 0 10px">⚠️ Ainda por enviar à contabilista: ${missing.map(k => `<button class="link u" data-act="ui" data-k="accMonth" data-v="${k}">${esc(accMonthName(k).toLowerCase())}</button>`).join(', ')}.</div>` : ''}
     <ol style="margin:0 0 0 18px;padding:0;line-height:1.9;font-size:14px">
       <li>Documentos do mês: ${docs.length ? `${docs.length} (${docs.filter(d => d.kind === 'saft').length} SAF-T)` : 'nenhum ainda'}${r.last_scan ? ` <span class="faint" style="font-size:12px">· email verificado a ${esc(fmtShort(dOf(r.last_scan)))}</span>` : ''}</li>
+      <li>Extratos bancários: ${ACC_BANKS.map(([k, l]) => { const n = docs.filter(d => d.kind === 'extrato' && accBank(d) === k).length; return `${esc(l)} ${n ? `✅${n > 1 ? ` (${n} ficheiros)` : ''}` : '⚠️ falta'}`; }).join(' · ')}${docs.some(d => d.kind === 'extrato' && !accBank(d)) ? ' · <span style="color:var(--danger)">há extratos sem conta indicada</span>' : ''}</li>
       <li>Email à contabilista: ${r.sent_at ? `enviado a ${esc(fmtShort(dOf(r.sent_at)))}` : r.status === 'rascunho' ? 'rascunho criado no Zoho, falta enviar' : 'por enviar'} <span class="faint" style="font-size:12px">· até dia 5–10</span></li>
       <li>Resposta da contabilista: ${r.reply_at ? `“${esc(r.reply_subject || '')}” a ${esc(fmtShort(dOf(r.reply_at)))}` : 'ainda não chegou'}</li>
       <li>Conferência com o e-Fatura: ${r.checked_at ? `feita a ${esc(fmtShort(dOf(r.checked_at)))}` : `por fazer <span class="faint" style="font-size:12px">· a partir de ${esc(fmtShort(day10))}</span>`}</li>
@@ -5289,6 +5292,7 @@ function finAccountingTab(){
   <div class="card" style="margin-bottom:16px">
     <div class="bar" style="margin-bottom:8px"><h3 style="margin:0">${icon('doc')}Documentos</h3><span class="sp"></span>
       <select id="accKind" style="max-width:190px">${ACC_KINDS.filter(k => !['fatura_emitida', 'contabilista', 'efatura'].includes(k[0])).map(([k, l]) => `<option value="${k}" ${state.ui.accKind === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${(state.ui.accKind || 'saft') === 'extrato' ? `<select id="accBankSel" style="max-width:170px">${ACC_BANKS.map(([k, l]) => `<option value="${k}" ${state.ui.accBank === k ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}
       <label class="btn sm">${icon('plus')}Carregar ficheiros<input type="file" multiple data-accup hidden></label></div>
     <div class="faint" style="font-size:12px;margin-bottom:8px">Carrega aqui o SAF-T do Centralgest, as listagens de faturas e os extratos. Os SAF-T (.xml) são lidos logo: período, n.º de faturas, notas de crédito e totais.</div>
     ${docs.length ? `<div style="overflow-x:auto"><table class="minitbl">${docRows}</table></div>` : '<div class="empty">Ainda não há documentos deste mês.</div>'}
@@ -5399,7 +5403,9 @@ const ACC_ACTIONS = {
 document.addEventListener('change', e => {
   const t = e.target; if(!t?.closest || !state.acc) return;
   const m = state.ui.accMonth;
-  if(t.id === 'accKind'){ state.ui.accKind = t.value; return; }
+  if(t.id === 'accKind'){ state.ui.accKind = t.value; render(); return; }
+  if(t.id === 'accBankSel'){ state.ui.accBank = t.value; return; }
+  if(t.dataset.accbank){ const id = t.dataset.accbank, v = t.value; act(async () => { const x = state.acc.docs.find(y => y.id === id); const meta = { ...(x?.meta || {}), account: v || undefined }; const { error } = await sb.from('accounting_docs').update({ meta }).eq('id', id); if(error) throw error; if(x) x.meta = meta; render(); }); return; }
   if(t.dataset.accf != null){ const f = { ...(accRow(m).fields || {}) }; const v = t.value.trim(); if(v === '') delete f[t.dataset.accf]; else f[t.dataset.accf] = v; act(async () => { await accPatch(m, { fields: f }); render(); }); return; }
   if(t.dataset.accm != null){ act(async () => { await accPatch(m, { [t.dataset.accm]: t.value.trim() }); render(); }); return; }
   if(t.dataset.accatt){ const id = t.dataset.accatt, on = t.checked; act(async () => { const { error } = await sb.from('accounting_docs').update({ attach: on }).eq('id', id); if(error) throw error; const x = state.acc.docs.find(y => y.id === id); if(x) x.attach = on; render(); }); return; }
@@ -5410,7 +5416,8 @@ document.addEventListener('change', e => {
         const k = /\.xml$/i.test(f.name) ? 'saft' : kind, name = f.name.replace(/[\\/:*?"<>|#%]+/g, '-');
         const path = `${m}/${k}/${Date.now()}-${name}`;
         const up = await sb.storage.from('contabilidade').upload(path, f, { contentType: f.type || 'application/octet-stream' }); if(up.error) throw up.error;
-        const { data, error } = await sb.from('accounting_docs').insert({ month: m, kind: k, name, path, size: f.size, source: 'upload', attach: true, created_by: me.id }).select().single(); if(error) throw error;
+        const meta = k === 'extrato' ? { account: state.ui.accBank || 'principal' } : null;
+        const { data, error } = await sb.from('accounting_docs').insert({ month: m, kind: k, name, path, size: f.size, source: 'upload', attach: true, meta, created_by: me.id }).select().single(); if(error) throw error;
         state.acc.docs.push(data);
       }
       await accParseDocs(m); render(); }, files.length > 1 ? `${files.length} ficheiros carregados.` : 'Ficheiro carregado.'); return; }
