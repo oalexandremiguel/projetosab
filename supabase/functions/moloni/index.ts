@@ -8,9 +8,11 @@
 //                                 para confirmar como emitir rascunhos, exportar o SAF-T e descarregar PDFs.
 //   POST { action: 'products', search? } → artigos do Moloni (para ligar às categorias em moloni_products).
 //   POST { action: 'saft_export', month?: 'AAAA-MM' | months?: [...], force? } → gera e guarda o SAF-T do mês na Contabilidade mensal.
+//   POST { action: 'invoice_list', month | months } → listagem de faturas (Excel) do mês a partir do SAF-T do Moloni (também corre após o saft_export).
 //   POST { action: 'saft_meta' } → recalcula o resumo (n.º de documentos, NC, anuladas, totais) dos SAF-T já guardados.
 // Fase 2 (a seguir, depois de confirmados os nomes): draft, issue, receipt, credit_note, process_queue, sync, ocr.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import * as XLSX from "npm:xlsx@0.18.5";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -138,6 +140,52 @@ function saftSummary(bin: Uint8Array) {
   }
   return { n_docs: inv.length, by_type: by, nc, anuladas: anul, net: Math.round(net * 100) / 100, gross: Math.round(gross * 100) / 100, numbers: nums.slice(0, 200) };
 }
+// Listagem de faturas do mês (Excel) a partir do SAF-T do Moloni já guardado: n.º, tipo, data, cliente, NIF, base, IVA,
+// retenção, total e estado. As anuladas aparecem marcadas e não somam; as notas de crédito somam a negativo.
+const MESES_PT = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+async function invoiceList(month: string) {
+  const { data: src } = await admin.from("accounting_docs").select("path").eq("month", month).eq("kind", "saft").eq("source", "moloni").order("created_at", { ascending: false }).limit(1);
+  if (!src?.length) throw new Error(`Não há SAF-T do Moloni de ${month}. Exporta primeiro o SAF-T.`);
+  const dl = await admin.storage.from("contabilidade").download(src[0].path);
+  if (dl.error || !dl.data) throw new Error("Não consegui abrir o SAF-T guardado.");
+  const txt = new TextDecoder("windows-1252").decode(new Uint8Array(await dl.data.arrayBuffer()));
+  const g = (b: string, k: string) => (b.match(new RegExp(`<(?:\\w+:)?${k}>([^<]*)<`)) || [])[1] || "";
+  const unx = (v: string) => v.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+  const cust: Record<string, { name: string; nif: string }> = {};
+  for (const b of txt.split(/<(?:\w+:)?Customer>/).slice(1)) cust[g(b, "CustomerID")] = { name: unx(g(b, "CompanyName")), nif: g(b, "CustomerTaxID") };
+  const rows: any[] = [];
+  let tB = 0, tI = 0, tR = 0, tT = 0, nOk = 0, nA = 0;
+  for (const b of txt.split(/<(?:\w+:)?Invoice>/).slice(1)) {
+    const type = g(b, "InvoiceType"), st = g(b, "InvoiceStatus") || "N", c = cust[g(b, "CustomerID")] || { name: "", nif: "" };
+    const tot = b.slice(b.search(/<(?:\w+:)?DocumentTotals>/));
+    const base = Number(g(tot, "NetTotal")) || 0, iva = Number(g(tot, "TaxPayable")) || 0, total = Number(g(tot, "GrossTotal")) || 0;
+    const ret = (b.match(/<(?:\w+:)?WithholdingTaxAmount>([^<]*)</g) || []).reduce((s2, x) => s2 + (Number(x.replace(/<[^>]*>/g, "")) || 0), 0);
+    const anul = st === "A", sg = type === "NC" ? -1 : 1;
+    if (anul) nA++; else { nOk++; tB += sg * base; tI += sg * iva; tR += sg * ret; tT += sg * total; }
+    rows.push([g(b, "InvoiceNo"), type, g(b, "InvoiceDate"), c.name, c.nif, sg * base, sg * iva, sg * ret, sg * total, anul ? "Anulada" : "Normal"]);
+  }
+  rows.sort((a, b) => String(a[2]).localeCompare(String(b[2])) || String(a[0]).localeCompare(String(b[0]), "pt", { numeric: true }));
+  const [y, m] = month.split("-").map(Number);
+  const title = `Listagem de faturas · ${MESES_PT[m - 1]} ${y} · Are&Be, LDA (Moloni ON)`;
+  const aoa: any[][] = [[title], [], ["N.º", "Tipo", "Data", "Cliente", "NIF", "Base (s/ IVA)", "IVA", "Retenção", "Total", "Estado"], ...rows, [],
+    ["Total (sem anuladas)", "", "", `${nOk} documento${nOk === 1 ? "" : "s"}${nA ? ` · ${nA} anulada${nA === 1 ? "" : "s"}` : ""}`, "", tB, tI, tR, tT, ""]];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = [{ wch: 16 }, { wch: 6 }, { wch: 11 }, { wch: 38 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 11 }, { wch: 14 }, { wch: 10 }];
+  const fmt = '#,##0.00 "€"';
+  for (let r = 3; r < aoa.length; r++) for (const col of ["F", "G", "H", "I"]) { const cell = ws[`${col}${r + 1}`]; if (cell && typeof cell.v === "number") cell.z = fmt; }
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, `${MESES_PT[m - 1]} ${y}`);
+  const bin = new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
+  const name = `Moloni ON - Listagem de faturas ${month}.xlsx`;
+  const { data: old } = await admin.from("accounting_docs").select("id,path").eq("month", month).eq("kind", "listagem").eq("source", "moloni");
+  for (const o of old || []) { await admin.storage.from("contabilidade").remove([o.path]); await admin.from("accounting_docs").delete().eq("id", o.id); }
+  const path = `${month}/listagem/${Date.now()}-${name}`;
+  const up = await admin.storage.from("contabilidade").upload(path, bin, { contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  if (up.error) throw new Error(up.error.message);
+  const summary = { docs: nOk, anuladas: nA, base: Math.round(tB * 100) / 100, iva: Math.round(tI * 100) / 100, retencao: Math.round(tR * 100) / 100, total: Math.round(tT * 100) / 100 };
+  const { data: doc, error } = await admin.from("accounting_docs").insert({ month, kind: "listagem", name, path, size: bin.length, source: "moloni", attach: true, meta: { summary } }).select("id,name,size").single();
+  if (error) throw new Error(error.message);
+  return { ok: true, month, doc, summary };
+}
 async function saftExport(month: string, force = false) {
   if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("Mês inválido (AAAA-MM).");
   const { data: cfg } = await admin.from("moloni_config").select("company_id").eq("id", 1).maybeSingle();
@@ -192,8 +240,14 @@ Deno.serve(async (req) => {
       case "saft_export": {
         const months: string[] = Array.isArray(body.months) ? body.months : [body.month || (() => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })()];
         const out = [];
-        for (const m of months) out.push(await saftExport(String(m), !!body.force));
+        for (const m of months) { const r = await saftExport(String(m), !!body.force); let list: any = null; try { list = await invoiceList(String(m)); } catch (e) { list = { error: (e as Error).message }; } out.push({ ...r, list }); }
         await admin.from("moloni_config").update({ last_error: null, last_check: new Date().toISOString() }).eq("id", 1);
+        return json({ ok: true, results: out });
+      }
+      case "invoice_list": { // listagem de faturas (Excel) do mês, a partir do SAF-T do Moloni guardado
+        const months: string[] = Array.isArray(body.months) ? body.months : [String(body.month || "")];
+        const out = [];
+        for (const m of months) out.push(await invoiceList(String(m)));
         return json({ ok: true, results: out });
       }
       case "saft_meta": { // recalcula o resumo dos SAF-T do Moloni já guardados (só leitura no Moloni)
