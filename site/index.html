@@ -5361,6 +5361,14 @@ async function accToFin(m, what){
   if(d && d.added) parts.push(`${d.added} despesa${d.added === 1 ? '' : 's'} do e-Fatura`);
   return parts.length ? `No Financeiro: ${parts.join(' e ')}.` : '';
 }
+// recibos dos SAF-T (<Payments>) → faturas marcadas como recebidas no Financeiro e nos recebimentos dos projetos
+async function accReceipts(){
+  const { data, error } = await sb.functions.invoke('recebimentos', { body: { action: 'apply' } }); if(error) return;
+  if(data?.sales_marked?.length || data?.project_payments_marked?.length){
+    const [a, b] = await Promise.all([fetchAll(() => sb.from('fin_entries').select('*').order('entry_date').order('id')), sb.from('client_payments').select('*').order('due_date', { ascending: true, nullsFirst: false })]);
+    if(!a.error) state.fin_entries = a.data || []; if(!b.error) state.client_payments = b.data || []; DATA_REV++;
+  }
+}
 async function accFn(body){
   const { data, error } = await sb.functions.invoke('contabilidade', { body });
   if(error){ let msg = error.message; try{ const j = await error.context.json(); msg = j.error || msg; }catch(x){} throw new Error(msg); }
@@ -5680,7 +5688,7 @@ document.addEventListener('change', e => {
         state.acc.docs.push(data);
       }
       await accParseDocs(m);
-      let fin = ''; if(files.some(f => /\.xml$/i.test(f.name))){ try{ fin = await accToFin(m, 'vendas'); }catch(e){ fin = 'Não consegui passar as vendas para o Financeiro: ' + errMsg(e); } }
+      let fin = ''; if(files.some(f => /\.xml$/i.test(f.name))){ try{ fin = await accToFin(m, 'vendas'); await accReceipts(); }catch(e){ fin = 'Não consegui passar as vendas para o Financeiro: ' + errMsg(e); } }
       render(); if(fin) toast(fin); }, files.length > 1 ? `${files.length} ficheiros carregados.` : 'Ficheiro carregado.'); return; }
   if(t.dataset.accef && t.files?.[0]){ const f = t.files[0], kind = t.dataset.accef; act(async () => { await accCheck(m, kind, f);
     if(kind === 'recebidas'){ const fin = await accToFin(m, 'despesas'); await accLoad(true); if(fin){ await accCheck(m, kind, f); toast(fin); } }
@@ -5721,8 +5729,12 @@ function tesCalc(){
   const cash = accts.reduce((s, a) => s + (a.bal || 0), 0);
   const cpInv = new Set();
   const rec = [];
-  state.client_payments.filter(x => x.status === 'faturado').forEach(x => { const left = num(x.total) - num(x.received_amount); if(left > 0.01){ rec.push({ who: project(x.project_id)?.name || x.description, no: x.invoice_number, due: x.due_date || x.expected_pay_date, v: left }); if(x.invoice_number) cpInv.add(x.invoice_number); } });
-  state.fin_entries.filter(e => e.kind === 'venda' && !e.paid && num(e.total) > 0 && !/ANULADA/.test(e.notes || '') && !(e.invoice_number && cpInv.has(e.invoice_number)) && String(e.entry_date) >= '2026-01-01')
+  // n.º de fatura normalizado ("FT 26 AB/10" = "26AB/10"): uma fatura que esteja nos recebimentos dos projetos não conta duas vezes,
+  // e uma que lá esteja como recebida não aparece por receber
+  const invK = v => String(v || '').toUpperCase().replace(/^(FT|FR|FS)\s+/, '').replace(/\s+/g, '');
+  state.client_payments.filter(x => x.status === 'recebido' && x.invoice_number).forEach(x => cpInv.add(invK(x.invoice_number)));
+  state.client_payments.filter(x => x.status === 'faturado').forEach(x => { const left = num(x.total) - num(x.received_amount); if(left > 0.01){ rec.push({ who: project(x.project_id)?.name || x.description, no: x.invoice_number, due: x.due_date || x.expected_pay_date, v: left }); if(x.invoice_number) cpInv.add(invK(x.invoice_number)); } });
+  state.fin_entries.filter(e => e.kind === 'venda' && !e.paid && num(e.total) > 0 && !/ANULADA/.test(e.notes || '') && !(e.invoice_number && cpInv.has(invK(e.invoice_number))) && String(e.entry_date) >= '2026-01-01')
     .forEach(e => rec.push({ who: e.party || e.description, no: e.invoice_number, due: e.due_date || e.entry_date, v: num(e.total) }));
   const toInvoice = state.client_payments.filter(x => x.status === 'por_faturar');
   const pay = [], planned = [];
