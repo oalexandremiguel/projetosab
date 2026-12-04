@@ -302,7 +302,7 @@ button.link:hover,a.u:hover{color:var(--accent)}
 .seg button{border:0;background:transparent;color:var(--muted);padding:6px 13px;border-radius:100px;cursor:pointer;font-family:var(--mono);font-size:12px}
 .seg button.on{background:var(--accent);color:var(--accent-ink)}
 .search{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:100px;padding:0 12px;min-width:min(320px,100%)}
-.search input{border:0;background:transparent;outline:0;padding:8px 0;width:100%}
+.search input{border:0;background:transparent;outline:0;padding:8px 0;width:100%;min-width:0}
 select.plain{background:var(--card);border:1px solid var(--line);border-radius:100px;padding:8px 14px;font-family:var(--mono);font-size:12px}
 
 /* ---------- lista de projetos ---------- */
@@ -951,6 +951,35 @@ dialog.modal.wide{width:min(780px,calc(100vw - 24px))}
 .tmonth th,.tmonth td{font-size:12.5px;white-space:nowrap}.tsales .fbar{height:8px}.showres tr.fut td{opacity:.75}
 .fmtbar{display:flex;gap:6px;margin:0 0 6px}.fmtbar .btn{padding:3px 10px}
 .catvids{display:grid;gap:8px;margin-top:6px}.catvid{display:flex;align-items:center;gap:10px;padding:6px;border:1px solid var(--line);border-radius:12px}.catvid.off{opacity:.5}.catvid img{width:96px;height:54px;object-fit:cover;border-radius:8px;flex:none}.catvid .t{display:flex;flex-direction:column;min-width:0}.catvid .t a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:320px}.catvid .sp{flex:1}
+/* ---------- responsividade (iPhone e MacBook): nada pode sair do ecrã ---------- */
+.card h3{flex-wrap:wrap;row-gap:8px}
+/* ícone + texto do título juntos (ver h3Junta): quando o título quebra, o ícone não fica sozinho numa linha */
+.card h3 .h3t{display:flex;align-items:flex-start;gap:9px;min-width:0}
+.card h3 .h3t>svg.i{margin-top:-1px}
+.card h3>span{min-width:0}
+.btn{max-width:100%}
+.chip{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+select,input,textarea{max-width:100%}
+.tl-i .chip{flex:0 1 auto}
+td .chip{white-space:nowrap}
+.td-links .btn{white-space:normal;text-align:center}
+button.link,.row .t a,.prow .n{overflow-wrap:anywhere}
+/* linhas com muitos elementos (tarefas, pagamentos…): se o título ficar apertado, o resto passa para a linha de baixo */
+.row{flex-wrap:wrap}
+.row>.t{flex:1 1 120px}
+/* ecrãs baixos (iPhone SE, telemóvel deitado): a janela inteira desliza, para o rodapé com botões não tapar o formulário */
+@media (max-width:900px) and (max-height:760px),(max-height:500px){
+  dialog.modal{overflow-y:auto;overscroll-behavior:contain}
+  dialog.modal form{max-height:none}
+  dialog.modal .body,dialog.modal .pform{overflow-y:visible}
+  dialog.modal.mailed,dialog.modal.mailed form{height:auto}
+}
+@media (max-width:860px){
+  .btn{white-space:normal;text-align:center}
+  .bar>*{min-width:0}
+  .bar>.search{min-width:min(220px,100%)}
+  .bar>select{flex:1 1 auto}
+}
 </style>
 </head>
 <body>
@@ -1654,6 +1683,18 @@ function render(){
   if(document.getElementById('bkCals')) bkCalsInit();
   if(focusId){ const el = document.getElementById(focusId); if(el && el.tagName==='INPUT'){ el.focus(); try{ el.setSelectionRange(caret,caret); }catch(e){} } }
 }
+
+// Títulos dos cartões: junta o ícone e o texto num só bloco, para que no telemóvel os botões passem para a linha de baixo sem separar o ícone do título
+function h3Junta(el){
+  (el || document).querySelectorAll('.card h3').forEach(h => {
+    const ic = h.firstElementChild;
+    if(!ic || !ic.matches('svg.i') || [...h.childNodes].indexOf(ic) !== [...h.childNodes].findIndex(n => n.nodeType === 1 || n.textContent.trim())) return;
+    const txt = []; for(let n = ic.nextSibling; n && n.nodeType === 3; n = n.nextSibling) txt.push(n);
+    if(!txt.some(n => n.textContent.trim())) return;
+    const w = document.createElement('span'); w.className = 'h3t'; h.insertBefore(w, ic); w.append(ic, ...txt);
+  });
+}
+new MutationObserver(ms => { if(ms.some(m => m.addedNodes.length)) h3Junta(document.getElementById('root')); }).observe(document.getElementById('root'), { childList:true, subtree:true });
 
 // telemóvel: quadros a deslizar na horizontal, com atalhos para cada fase
 function kanbanJumps(pos){
