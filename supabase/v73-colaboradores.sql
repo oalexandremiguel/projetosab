@@ -22,3 +22,4 @@ alter table public.payroll_slips enable row level security;
 drop policy if exists payroll_slips_admin on public.payroll_slips;
 create policy payroll_slips_admin on public.payroll_slips for all to authenticated using (public.is_admin()) with check (public.is_admin());
 alter table public.payroll_slips add column if not exists verified boolean not null default false; -- lido automaticamente do PDF até alguém confirmar
+alter table public.payroll_slips add column if not exists childcare numeric not null default 0; -- vales de infância (em espécie): informativo, o custo conta pela fatura da Ticket
