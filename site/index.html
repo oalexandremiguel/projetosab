@@ -5405,8 +5405,8 @@ function accAuto(m){
   const who = [...new Set(ret.map(e => String(e.party || '').trim()).filter(Boolean))];
   return {
     greet: 'Susana', saft_n: safts.length,
-    saft_note: 'Comunicado Automaticamente pelo Centralgest, e temos o da BOL, enviado e comunicado por ti Susana, ambos em anexo',
-    list_n: docs.filter(d => d.kind === 'listagem' && d.attach).length, list_note: 'BOL e Centralgest em anexo',
+    saft_note: 'do Moloni ON, comunicado automaticamente, e o da BOL, ambos em anexo',
+    list_n: docs.filter(d => d.kind === 'listagem' && d.attach).length, list_note: 'do Moloni ON, em anexo',
     nc_n: safts.reduce((s, d) => s + num(d.meta?.nc), 0),
     des_n: des.length, des_link: '',
     ret_n: ret.length, ret_txt: who.length ? (who.length === 1 ? who[0] : who.slice(0, -1).join(', ') + ' e ' + who.slice(-1)) : '', ret_link: '',
