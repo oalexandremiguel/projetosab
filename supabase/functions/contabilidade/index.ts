@@ -161,7 +161,17 @@ Deno.serve(async (req) => {
         if (!up.ok || !att?.storeName) throw new Error(`O Zoho não aceitou o anexo ${d.name} (${up.status}).`);
         attachments.push({ storeName: att.storeName, attachmentPath: att.attachmentPath, attachmentName: att.attachmentName || d.name });
       }
-      const msg: Record<string, unknown> = { fromAddress: t.email, toAddress: to, subject: String(body.subject || ""), content: String(body.html || ""), mailFormat: "html", mode: "draft" };
+      // os emails à contabilista saem do billing@areandbe.pt quando está como "Enviar como" na conta Zoho de quem cria o rascunho
+      const BILLING = "billing@areandbe.pt";
+      let from = t.email, billingOk = false;
+      try {
+        const ar = await fetchRetry(api, { headers: H }); const aj = await ar.json().catch(() => ({}));
+        const acc = Array.isArray(aj?.data) ? aj.data[0] : aj?.data;
+        const sends: string[] = [...(acc?.sendMailDetails || []).map((x: any) => String(x.fromAddress || x.sendMailId || "")), ...(acc?.emailAddress || []).map((x: any) => String(x.mailId || ""))];
+        billingOk = sends.some((a) => a.toLowerCase() === BILLING);
+        if (billingOk) from = BILLING;
+      } catch { /* fica com o endereço da pessoa */ }
+      const msg: Record<string, unknown> = { fromAddress: from, toAddress: to, subject: String(body.subject || ""), content: String(body.html || ""), mailFormat: "html", mode: "draft" };
       if (body.cc) msg.ccAddress = String(body.cc);
       if (attachments.length) msg.attachments = attachments;
       const r = await fetchRetry(`${api}/messages`, { method: "POST", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify(msg) });
@@ -169,7 +179,7 @@ Deno.serve(async (req) => {
       if (!r.ok) throw new Error(`O Zoho não criou o rascunho (${r.status}): ${JSON.stringify(rj).slice(0, 200)}`);
       const { data: cur } = await admin.from("accounting_months").select("status").eq("month", month).single();
       if (withDocs && !body.keep_status) await admin.from("accounting_months").update({ status: cur?.status === "por_preparar" ? "rascunho" : cur?.status, mail_to: to, mail_cc: body.cc || null, subject: body.subject || null, updated_at: new Date().toISOString(), updated_by: uid }).eq("month", month);
-      return json({ ok: true, attachments: attachments.length, from: t.email, open_url: `${t.api_domain || "https://mail.zoho.eu"}/zm/#mail/folder/drafts` });
+      return json({ ok: true, attachments: attachments.length, from, billing_ok: billingOk, open_url: `${t.api_domain || "https://mail.zoho.eu"}/zm/#mail/folder/drafts` });
     }
     return json({ error: "Ação desconhecida." }, 400);
   } catch (e) {
