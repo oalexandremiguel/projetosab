@@ -2315,6 +2315,7 @@ function viewProjeto(id){
       </div>
       ${isPack(p) ? packCard(p) : ''}${isCampaign(p) ? campaignCard(p) : planCard(p)}
       ${vsRequestCard(p)}${isTicketed(p) ? ticketsCard(p) : ''}
+      ${siCard(p.id)}
       ${filesCard(p)}
       ${admin ? budgetCard(p, f) : ''}
     </div>
@@ -5121,6 +5122,200 @@ function billInfoDialog(id){
   dlg.querySelector('[data-x]').addEventListener('click', close);
 }
 
+/* ---------- Faturas de fornecedores: fotografar / carregar, ler o QR da AT, rever e confirmar ---------- */
+// Fluxo: ficheiro → (QR lido no browser) → supplier_invoices 'por_rever' em contabilidade/fornecedores/por-rever/
+// → alguém confirma → o ficheiro passa a contabilidade/fornecedores/AAAA-MM/AAAA-MM-DD_Fornecedor_Projeto_N.ext
+// → supplier_invoice_apply (cria/atualiza o pagamento ao fornecedor do projeto, ou a despesa sem projeto) → entra no Financeiro e na Contabilidade do mês.
+const AREBE_NIF = '515732630';
+const SI_CATS = ['Fornecedores','Viaturas e deslocações','Combustível, portagens e carregamentos','Restauração','Alojamento','Marketing e publicidade','Equipamento','Bancos e comissões','Software e subscrições','Telecomunicações','Outros'];
+const siState = { loaded: false, busy: false };
+async function siLoad(force){
+  if(siState.loaded && !force) return;
+  const { data, error } = await sb.from('supplier_invoices').select('*').in('status', ['por_ler','por_rever','erro']).order('created_at', { ascending: false });
+  if(error) throw error;
+  state.supplier_invoices = data || []; siState.loaded = true;
+}
+const siOpen = pid => (state.supplier_invoices || []).filter(x => pid === undefined || (pid === null ? !x.project_id : x.project_id === pid));
+function loadScript(src, test){
+  if(test()) return Promise.resolve();
+  return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('Não foi possível carregar o leitor (sem internet?).')); document.head.append(s); });
+}
+// QR da AT: "A:NIF emitente*B:NIF adquirente*…*F:AAAAMMDD*G:FT 2026/12*H:ATCUD*…*N:total IVA*O:total*P:retenção"
+function parseAtQr(txt){
+  if(!/^A:\d{9}\*B:/.test(String(txt || ''))) return null;
+  const f = {}; String(txt).split('*').forEach(p => { const i = p.indexOf(':'); if(i > 0) f[p.slice(0, i)] = p.slice(i + 1); });
+  const n = k => f[k] != null && f[k] !== '' ? Number(f[k]) : 0;
+  const d = String(f.F || ''); const date = /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : null;
+  const vat = n('N'), total = n('O'), ret = n('P');
+  const lines = [['isento', n('I2'), 0], ['reduzida', n('I3'), n('I4')], ['intermédia', n('I5'), n('I6')], ['normal', n('I7'), n('I8')]].filter(x => x[1] || x[2]).map(([taxa, base, iva]) => ({ taxa, base, iva }));
+  const base = lines.length ? lines.reduce((s, x) => s + x.base, 0) : Math.round((total - vat) * 100) / 100;
+  return { nifFrom: f.A, nifTo: f.B, type: f.D, status: f.E, date, number: String(f.G || '').trim(), atcud: f.H || null,
+    base: Math.round(base * 100) / 100, vat, total, ret, lines, raw: txt };
+}
+async function readQr(file){
+  await loadScript('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js', () => !!window.jsQR);
+  const tryCanvas = cv => { const ctx = cv.getContext('2d', { willReadFrequently: true }); const im = ctx.getImageData(0, 0, cv.width, cv.height); const r = window.jsQR(im.data, cv.width, cv.height, { inversionAttempts: 'attemptBoth' }); return r?.data || null; };
+  const fromImage = async (src, sizes) => {
+    const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('Imagem ilegível.')); i.src = src; });
+    for(const max of sizes){
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      const r = tryCanvas(cv); if(r) return r;
+    }
+    return null;
+  };
+  if(/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)){
+    await loadScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', () => !!window.pdfjsLib);
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+    const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    for(let p = 1; p <= Math.min(pdf.numPages, 3); p++){
+      const page = await pdf.getPage(p);
+      for(const scale of [3, 2]){
+        const vp = page.getViewport({ scale }); const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+        await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+        const r = tryCanvas(cv); if(r) return r;
+      }
+    }
+    return null;
+  }
+  const url = URL.createObjectURL(file);
+  try{ return await fromImage(url, [1600, 2400, 1000, 3200]); } finally { URL.revokeObjectURL(url); }
+}
+const siSlug = s => String(s || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/&/g, 'e').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'x';
+const siExt = (name, mime) => (String(name).match(/\.([a-z0-9]{2,5})$/i)?.[1] || (/pdf/.test(mime) ? 'pdf' : /png/.test(mime) ? 'png' : 'jpg')).toLowerCase();
+const siStdName = (si, supName, projName) => `${si.invoice_date || 'sem-data'}_${siSlug(supName || si.supplier_name || ('NIF-' + (si.supplier_nif || '')))}_${siSlug(projName || 'Geral')}_${siSlug(si.invoice_number || 'sem-numero')}.${siExt(si.file_name, si.mime)}`;
+
+async function siUpload(files, projectId){
+  const list = [...files]; if(!list.length) return;
+  const big = list.find(f => f.size > 25 * 1024 * 1024); if(big) throw new Error(`"${big.name}" tem mais de 25 MB.`);
+  await siLoad();
+  let okQr = 0, noQr = 0, notOurs = 0;
+  for(const f of list){
+    let qr = null; try{ qr = parseAtQr(await readQr(f)); }catch(e){ /* sem QR: fica para preencher à mão */ }
+    const path = `fornecedores/por-rever/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${siExt(f.name, f.type)}`;
+    const up = await sb.storage.from('contabilidade').upload(path, f, { contentType: f.type || 'application/octet-stream' }); if(up.error) throw up.error;
+    const sup = qr ? state.suppliers.find(s => String(s.nif || '').replace(/\D/g, '') === qr.nifFrom) : null;
+    if(qr && qr.nifTo !== AREBE_NIF) notOurs++;
+    const row = { status: 'por_rever', source: 'upload', file_name: f.name.slice(0, 200), path, mime: f.type || null, size: f.size,
+      ocr: qr ? { qr: qr.raw, nif_adquirente: qr.nifTo, tipo: qr.type, estado: qr.status } : null, confidence: qr ? 1 : null,
+      supplier_name: sup?.name || null, supplier_nif: qr?.nifFrom || null, supplier_id: sup?.id || null,
+      invoice_number: qr?.number || null, atcud: qr?.atcud || null, invoice_date: qr?.date || null,
+      amount_net: qr ? qr.base : null, vat_amount: qr ? qr.vat : null, withholding_amount: qr ? qr.ret : null, total: qr ? qr.total : null,
+      vat_lines: qr?.lines?.length ? qr.lines : null, project_id: projectId || null,
+      notes: qr && qr.nifTo !== AREBE_NIF ? `Atenção: emitida ao NIF ${qr.nifTo || '(sem NIF)'}, não ao da Are&Be` : null };
+    // pagamento ao fornecedor já previsto no projeto (à espera desta fatura): associa em vez de criar outro
+    if(projectId && sup){ const sp = state.supplier_payments.find(x => x.project_id === projectId && x.supplier_id === sup.id && ['pedir_fatura','aguardar_fatura'].includes(x.status) && !x.invoice_number); if(sp) row.supplier_payment_id = sp.id; }
+    const { data, error } = await sb.from('supplier_invoices').insert(row).select().single();
+    if(error){ await sb.storage.from('contabilidade').remove([path]); throw error; }
+    state.supplier_invoices.unshift(data);
+    qr ? okQr++ : noQr++;
+  }
+  render();
+  toast([okQr ? `${okQr} lida${okQr > 1 ? 's' : ''} pelo QR` : '', noQr ? `${noQr} sem QR legível (preenche à mão)` : '', notOurs ? `⚠️ ${notOurs} não está${notOurs > 1 ? 'ão' : ''} em nome da Are&Be` : ''].filter(Boolean).join(' · ') + '. Revê e confirma.', notOurs ? 'error' : undefined);
+}
+
+function siCard(pid){
+  if(!isAdmin()) return '';
+  if(!siState.loaded){ if(!siState.busy){ siState.busy = true; siLoad().then(render, () => {}).finally(() => { siState.busy = false; }); } }
+  const open = siOpen(pid);
+  const btns = `<label class="btn sm primary" style="cursor:pointer">${icon('plus')}Fotografar fatura<input type="file" accept="image/*" capture="environment" hidden data-sinv="${pid || ''}"></label>
+    <label class="btn sm" style="cursor:pointer">${icon('doc')}Carregar PDF ou imagem<input type="file" accept="application/pdf,image/*" multiple hidden data-sinv="${pid || ''}"></label>`;
+  return `<div class="card" style="margin-bottom:16px"><h3>${icon('doc')}Faturas de fornecedores${open.length ? ` <span class="chip" style="color:var(--danger)">${open.length} por rever</span>` : ''}</h3>
+    <div class="bar" style="margin:0 0 8px">${btns}</div>
+    <div class="faint" style="font-size:12px;margin-bottom:${open.length ? 10 : 0}px">A plataforma lê o código QR da fatura (NIF, data, n.º, IVA e total) e dá-lhe o nome <b>AAAA-MM-DD_Fornecedor_${pid ? 'Projeto' : 'Geral'}_N.º</b>. Só conta no Financeiro depois de confirmada.</div>
+    ${open.length ? `<div class="rows">${open.map(x => `<div class="row"><div class="t"><button class="link u" data-act="si-review" data-id="${x.id}">${esc(x.supplier_name || (x.supplier_nif ? 'NIF ' + x.supplier_nif : x.file_name))}${x.invoice_number ? ' · ' + esc(x.invoice_number) : ''}</button>
+      <div class="s">${[x.invoice_date ? fmtShort(x.invoice_date) : 'sem data', x.total != null ? eur(x.total) : 'sem valores', x.confidence ? 'lida pelo QR' : 'por preencher', !pid && x.project_id ? esc(project(x.project_id)?.name || '') : ''].filter(Boolean).join(' · ')}${x.notes && /Atenção/.test(x.notes) ? ` · <span style="color:var(--danger)">${esc(x.notes)}</span>` : ''}</div></div>
+      <button class="btn sm" data-act="si-review" data-id="${x.id}">Rever</button></div>`).join('')}</div>` : ''}
+  </div>`;
+}
+
+function siReview(id){
+  const si = (state.supplier_invoices || []).find(x => x.id === id); if(!si) return;
+  document.querySelectorAll('dialog.sidlg').forEach(d => { d.close(); d.remove(); });
+  const dlg = document.createElement('dialog'); dlg.className = 'modal sidlg'; document.body.append(dlg);
+  const projs = state.projects.filter(p => !p.deleted_at && (p.status !== 'concluido' || p.id === si.project_id)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const sups = state.suppliers.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const pays = pid => state.supplier_payments.filter(x => x.project_id === pid && !x.invoice_number && ['pedir_fatura','aguardar_fatura','a_pagamento'].includes(x.status));
+  const v = k => esc(si[k] ?? '');
+  const draw = () => {
+    const pid = dlg.querySelector('[name=project_id]')?.value ?? (si.project_id || '');
+    dlg.innerHTML = `<form novalidate>
+      <header><h2>Rever fatura de fornecedor</h2><button type="button" class="icon-btn" data-x="close" aria-label="Fechar">✕</button></header>
+      <div class="body">
+      ${si.notes && /Atenção/.test(si.notes) ? `<div class="note" style="color:var(--danger);margin-bottom:10px">⚠️ ${esc(si.notes)}. Pede ao fornecedor uma fatura com o NIF ${AREBE_NIF}.</div>` : ''}
+      <div class="faint" style="font-size:12px;margin-bottom:8px">${si.confidence ? '✅ Dados lidos do QR da fatura.' : 'Sem QR legível: preenche os dados a partir da fatura.'} <button type="button" class="link u" data-x="open">Ver a fatura</button></div>
+      <div class="fields">
+        <div class="f"><label>Fornecedor</label><select name="supplier_id"><option value="">— Novo fornecedor —</option>${sups.map(s => `<option value="${s.id}" ${s.id === si.supplier_id ? 'selected' : ''}>${esc(s.name)}${s.nif ? ' · ' + esc(s.nif) : ''}</option>`).join('')}</select></div>
+        <div class="f half"><label>Nome (se for novo)</label><input name="supplier_name" value="${v('supplier_name')}"></div>
+        <div class="f half"><label>NIF do fornecedor</label><input name="supplier_nif" inputmode="numeric" value="${v('supplier_nif')}"></div>
+        <div class="f half"><label>N.º da fatura</label><input name="invoice_number" value="${v('invoice_number')}" required></div>
+        <div class="f half"><label>Data</label><input type="date" name="invoice_date" value="${v('invoice_date')}" required></div>
+        <div class="f half"><label>Base (sem IVA)</label><input name="amount_net" inputmode="decimal" value="${si.amount_net ?? ''}"></div>
+        <div class="f half"><label>IVA</label><input name="vat_amount" inputmode="decimal" value="${si.vat_amount ?? ''}"></div>
+        <div class="f half"><label>Retenção</label><input name="withholding_amount" inputmode="decimal" value="${si.withholding_amount ?? ''}"></div>
+        <div class="f half"><label>Total</label><input name="total" inputmode="decimal" value="${si.total ?? ''}"></div>
+        <div class="f half"><label>Vencimento</label><input type="date" name="due_date" value="${v('due_date')}"></div>
+        <div class="f half"><label>Projeto</label><select name="project_id"><option value="">Geral (sem projeto)</option>${projs.map(p => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+        ${pid ? `<div class="f"><label>Pagamento previsto no projeto</label><select name="supplier_payment_id"><option value="">Criar pagamento novo</option>${pays(pid).map(x => `<option value="${x.id}" ${x.id === si.supplier_payment_id ? 'selected' : ''}>${esc(x.description || '')} · ${eur(x.amount_net)} · ${esc((SPAY.find(s => s[0] === x.status) || [])[1] || x.status)}</option>`).join('')}</select></div>`
+              : `<div class="f"><label>Categoria da despesa</label><select name="expense_category">${SI_CATS.map(c => `<option ${c === (si.expense_category || 'Outros') ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>`}
+      </div></div>
+      <div class="ferr err"></div>
+      <footer><button type="button" class="btn ghost danger" data-x="ignore">Ignorar</button><span class="sp"></span>
+        <button type="button" class="btn ghost" data-x="close">Fechar</button><button type="button" class="btn primary" data-x="ok">Confirmar fatura</button></footer>
+    </form>`;
+    dlg.querySelector('[name=project_id]').addEventListener('change', () => { si.project_id = dlg.querySelector('[name=project_id]').value || null; draw(); });
+    dlg.querySelector('[name=supplier_id]').addEventListener('change', e => { const s = state.suppliers.find(x => x.id === e.target.value); if(s){ dlg.querySelector('[name=supplier_name]').value = s.name; if(s.nif) dlg.querySelector('[name=supplier_nif]').value = s.nif; } });
+    dlg.querySelector('[data-x=open]').onclick = () => act(async () => { const { data, error } = await sb.storage.from('contabilidade').createSignedUrl(si.path, 300); if(error) throw error; window.open(data.signedUrl, '_blank', 'noopener'); });
+    dlg.querySelectorAll('[data-x=close]').forEach(b => { b.onclick = () => { dlg.close(); dlg.remove(); }; });
+    dlg.querySelector('[data-x=ignore]').onclick = () => { if(!confirm('Ignorar esta fatura? Não conta no Financeiro (o ficheiro fica guardado).')) return;
+      act(async () => { const { error } = await sb.from('supplier_invoices').update({ status: 'ignorado' }).eq('id', si.id); if(error) throw error; state.supplier_invoices = state.supplier_invoices.filter(x => x.id !== si.id); dlg.close(); dlg.remove(); render(); }, 'Fatura ignorada.'); };
+    dlg.querySelector('[data-x=ok]').onclick = () => {
+      const F = Object.fromEntries(new FormData(dlg.querySelector('form')).entries());
+      const errEl = dlg.querySelector('.err'); errEl.textContent = '';
+      const amt = k => F[k] === '' || F[k] == null ? null : parseAmount(F[k]);
+      if(!F.invoice_number?.trim() || !F.invoice_date){ errEl.textContent = 'Falta o n.º ou a data da fatura.'; return; }
+      if(amt('total') == null){ errEl.textContent = 'Falta o total.'; return; }
+      if(F.project_id && !F.supplier_id && !F.supplier_name?.trim()){ errEl.textContent = 'Indica o fornecedor.'; return; }
+      act(async () => {
+        let supId = F.supplier_id || null, supName = F.supplier_name?.trim() || null;
+        const nif = String(F.supplier_nif || '').replace(/\D/g, '') || null;
+        if(!supId && supName && F.project_id){ // fornecedor novo: só cria se não houver um com o mesmo NIF (não duplicar)
+          const same = nif && state.suppliers.find(s => String(s.nif || '').replace(/\D/g, '') === nif);
+          if(same) supId = same.id; else { const { data, error } = await sb.from('suppliers').insert({ name: supName, nif }).select().single(); if(error) throw error; state.suppliers.push(data); supId = data.id; }
+        }
+        if(supId) supName = state.suppliers.find(s => s.id === supId)?.name || supName;
+        const pname = F.project_id ? project(F.project_id)?.name : null;
+        const patch = { supplier_id: supId, supplier_name: supName, supplier_nif: nif, invoice_number: F.invoice_number.trim(), invoice_date: F.invoice_date,
+          amount_net: amt('amount_net') ?? Math.round(((amt('total') || 0) - (amt('vat_amount') || 0) + (amt('withholding_amount') || 0)) * 100) / 100,
+          vat_amount: amt('vat_amount') || 0, withholding_amount: amt('withholding_amount') || 0, total: amt('total'), due_date: F.due_date || null,
+          project_id: F.project_id || null, supplier_payment_id: F.project_id ? (F.supplier_payment_id || null) : null,
+          expense_category: F.project_id ? null : (F.expense_category || 'Outros') };
+        // nome uniformizado e pasta do mês
+        const std = siStdName({ ...si, ...patch }, supName, pname), month = patch.invoice_date.slice(0, 7);
+        const newPath = `fornecedores/${month}/${std}`;
+        if(si.path !== newPath){
+          let target = newPath, n = 1;
+          for(;;){ const mv = await sb.storage.from('contabilidade').move(si.path, target); if(!mv.error) break;
+            if(!/exist|duplicate/i.test(mv.error.message || '') || n > 5) throw mv.error; target = newPath.replace(/(\.[a-z0-9]+)$/i, `_${++n}$1`); }
+          patch.path = target; patch.file_name = target.split('/').pop();
+        }
+        const { error } = await sb.from('supplier_invoices').update(patch).eq('id', si.id); if(error) throw error;
+        const r = await sb.rpc('supplier_invoice_apply', { p_id: si.id }); if(r.error) throw r.error;
+        state.supplier_invoices = state.supplier_invoices.filter(x => x.id !== si.id);
+        dlg.close(); dlg.remove(); await loadAll(); render();
+      }, 'Fatura confirmada: já conta no Financeiro e vai para a contabilidade do mês.');
+    };
+  };
+  draw(); dlg.showModal();
+}
+document.addEventListener('change', e => {
+  const t = e.target; if(!t?.dataset || t.dataset.sinv == null || !t.files?.length) return;
+  const files = [...t.files], pid = t.dataset.sinv || null; t.value = '';
+  act(() => siUpload(files, pid));
+});
+const SI_ACTIONS = { 'si-review': d => siReview(d.id) };
+
 /* ---------- Financeiro › Contabilidade mensal (SAF-T e documentos para a contabilista + conferência com o e-Fatura) ---------- */
 const ACC_KINDS = [['saft','SAF-T'],['listagem','Listagem de faturas'],['extrato','Extrato bancário'],['fatura_emitida','Fatura emitida'],['contabilista','Da contabilista'],['efatura','Exportação e-Fatura'],['outro','Outro']];
 const ACC_BANKS = [['principal','Conta principal'],['secundaria','Conta secundária']];
@@ -5289,6 +5484,7 @@ function finAccountingTab(){
     <div class="faint" style="font-size:12px;margin-top:8px">Vai à tua caixa Zoho (onde chegam os emails do billing@) buscar o SAF-T da BOL, as faturas enviadas pelo billing@, o email do SAF-T se já foi enviado e a resposta “Contabilidade_${esc(accMonthName(m))}” da Susana.</div>
   </div>
 
+  ${siCard(undefined)}
   <div class="card" style="margin-bottom:16px">
     <div class="bar" style="margin-bottom:8px"><h3 style="margin:0">${icon('doc')}Documentos</h3><span class="sp"></span>
       <select id="accKind" style="max-width:190px">${ACC_KINDS.filter(k => !['fatura_emitida', 'contabilista', 'efatura'].includes(k[0])).map(([k, l]) => `<option value="${k}" ${state.ui.accKind === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -14880,7 +15076,7 @@ const ACTIONS = {
     }, 'Contactos eliminados.');
   },
 };
-Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, ACC_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
+Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, ACC_ACTIONS, SI_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
 document.addEventListener('click', e => {
   if(e.target.closest('[data-closedlg]')) document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); });
   const el = e.target.closest('[data-act]');

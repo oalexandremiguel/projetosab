@@ -9,8 +9,9 @@
 //   POST { action: 'products', search? } → artigos do Moloni (para ligar às categorias em moloni_products).
 //   POST { action: 'saft_export', month?: 'AAAA-MM' | months?: [...], force? } → gera e guarda o SAF-T do mês na Contabilidade mensal.
 //   POST { action: 'invoice_list', month | months } → listagem de faturas (Excel) do mês a partir do SAF-T do Moloni (também corre após o saft_export).
+//   POST { action: 'sync', months? } → vendas do Moloni (pelo SAF-T) para o Financeiro, sem duplicar n.º de fatura (cron diário).
 //   POST { action: 'saft_meta' } → recalcula o resumo (n.º de documentos, NC, anuladas, totais) dos SAF-T já guardados.
-// Fase 2 (a seguir, depois de confirmados os nomes): draft, issue, receipt, credit_note, process_queue, sync, ocr.
+// Fase 2 (a seguir, depois de confirmados os nomes): draft, issue, receipt, credit_note, process_queue, ocr.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import * as XLSX from "npm:xlsx@0.18.5";
 
@@ -186,24 +187,17 @@ async function invoiceList(month: string) {
   if (error) throw new Error(error.message);
   return { ok: true, month, doc, summary };
 }
-async function saftExport(month: string, force = false) {
-  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("Mês inválido (AAAA-MM).");
-  const { data: cfg } = await admin.from("moloni_config").select("company_id").eq("id", 1).maybeSingle();
-  const c = cfg?.company_id; if (!c) throw new Error("Corre primeiro o check.");
-  await admin.from("accounting_months").upsert({ month }, { onConflict: "month", ignoreDuplicates: true });
-  if (!force) {
-    const { data: have } = await admin.from("accounting_docs").select("id,name").eq("month", month).eq("kind", "saft").eq("source", "moloni").limit(1);
-    if (have?.length) return { ok: true, month, already: have[0].name };
-  }
+async function saftGet(c: number, month: string, maxAgeH = 48) {
   const [y, m] = month.split("-").map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const wanted = (f: any) => f.start?.slice(0, 7) === month && f.end?.slice(0, 7) === month;
   const pick = async (notes: { fullPath: string }[]) => { for (const x of notes) { const f = await saftFetch(c, x.fullPath); if (wanted(f)) return f; } return null; };
 
-  const recent = (await saftNotes()).filter((x) => Date.now() - new Date(x.at).getTime() < 48 * 3600e3);
+  const all = await saftNotes();
+  const recent = all.filter((x) => Date.now() - new Date(x.at).getTime() < maxAgeH * 3600e3);
   let f = await pick(recent);
   if (!f) {
-    const before = new Set(recent.map((x) => x.id));
+    const before = new Set(all.map((x) => x.id));
     const g = await gql(`mutation($c:Int!,$o:SAFTOptions!){ generateSAFTXML(companyId:$c, options:$o){ data errors { field msg } } }`,
       { c, o: { dateStart: `${month}-01T00:00:00.000Z`, dateEnd: `${month}-${String(last).padStart(2, "0")}T23:59:59.000Z` } });
     const ge = g?.generateSAFTXML?.errors; if (ge?.length) throw new Error("Moloni (SAF-T): " + ge.map((e: any) => e.msg || e.field).join(" · "));
@@ -213,6 +207,79 @@ async function saftExport(month: string, force = false) {
     }
   }
   if (!f) throw new Error(`O Moloni ainda não acabou de gerar o SAF-T de ${month}. Tenta outra vez daqui a 1 minuto.`);
+  return f;
+}
+// Faturas de um SAF-T (texto): n.º, série, tipo, data, cliente, NIF, base, IVA, retenção, total, estado
+function saftInvoices(txt: string) {
+  const g = (b: string, k: string) => (b.match(new RegExp(`<(?:\\w+:)?${k}>([^<]*)<`)) || [])[1] || "";
+  const unx = (v: string) => v.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+  const cust: Record<string, { name: string; nif: string }> = {};
+  for (const b of txt.split(/<(?:\w+:)?Customer>/).slice(1)) cust[g(b, "CustomerID")] = { name: unx(g(b, "CompanyName")), nif: g(b, "CustomerTaxID") };
+  return txt.split(/<(?:\w+:)?Invoice>/).slice(1).map((b) => {
+    const tot = b.slice(b.search(/<(?:\w+:)?DocumentTotals>/));
+    const no = g(b, "InvoiceNo"), type = g(b, "InvoiceType"), c = cust[g(b, "CustomerID")] || { name: "", nif: "" };
+    const number = no.replace(/^\S+\s+/, "");                       // "FT 26AV/20" → "26AV/20"
+    const series = (number.split("/")[0] || "").replace(/^\d{2}/, ""); // "26AV" → "AV"
+    const ret = (b.match(/<(?:\w+:)?WithholdingTaxAmount>([^<]*)</g) || []).reduce((s2, x) => s2 + (Number(x.replace(/<[^>]*>/g, "")) || 0), 0);
+    return { no, number, set: number.split("/")[0] || "", series, type, date: g(b, "InvoiceDate"), status: g(b, "InvoiceStatus") || "N",
+      name: c.name, nif: c.nif, net: Number(g(tot, "NetTotal")) || 0, vat: Number(g(tot, "TaxPayable")) || 0, gross: Number(g(tot, "GrossTotal")) || 0, ret };
+  });
+}
+const TYPE_PT: Record<string, string> = { FT: "Fatura", FR: "Fatura-recibo", FS: "Fatura simplificada", NC: "Nota de crédito", ND: "Nota de débito" };
+// Vendas do Moloni → Financeiro (fin_entries), sem duplicar: uma fatura que já lá esteja (mesmo n.º) não volta a entrar.
+// Mês corrente entra como 'moloni' (ainda aberto); meses terminados ficam como 'importacao', como as importações feitas à mão.
+// Faturas anuladas no Moloni: as que foram criadas por esta sincronização ficam a zero (com nota); as outras só levam nota.
+const SYNC_FILE = "Moloni ON (sincronização automática)";
+async function syncSales(months: string[]) {
+  const { data: cfg } = await admin.from("moloni_config").select("company_id").eq("id", 1).maybeSingle();
+  const c = cfg?.company_id; if (!c) throw new Error("Corre primeiro o check.");
+  const { data: lines } = await admin.from("moloni_lines").select("business_line,document_set_name");
+  const catOf = (set: string) => (lines || []).find((l: any) => l.document_set_name === set)?.business_line || null;
+  const cur = new Date().toISOString().slice(0, 7);
+  const out: any[] = [];
+  for (const month of months) {
+    const f = await saftGet(c, month, month >= cur ? 1 : 48); // mês corrente: SAF-T fresco (no máximo 1 h)
+    const inv = saftInvoices(new TextDecoder("windows-1252").decode(f.bin)).filter((x) => x.date.startsWith(month));
+    const { data: have } = await admin.from("fin_entries").select("id,invoice_number,source,import_file,notes,amount_net").eq("kind", "venda").in("invoice_number", inv.map((x) => x.number).concat(["__"]));
+    const byNo = new Map((have || []).map((e: any) => [e.invoice_number, e]));
+    const src = month < cur ? "importacao" : "moloni";
+    const batch = crypto.randomUUID();
+    const rows: any[] = []; let anul = 0;
+    for (const x of inv) {
+      const e: any = byNo.get(x.number);
+      if (x.status === "A") {
+        if (e && !/ANULADA no Moloni/.test(e.notes || "")) {
+          const ours = e.import_file === SYNC_FILE;
+          await admin.from("fin_entries").update({ notes: `${e.notes ? e.notes + " · " : ""}ANULADA no Moloni`, ...(ours ? { amount_net: 0, vat_amount: 0, withholding_amount: 0, total: 0 } : {}) }).eq("id", e.id);
+          anul++;
+        }
+        continue;
+      }
+      if (e) continue;
+      const sg = x.type === "NC" ? -1 : 1;
+      rows.push({ kind: "venda", entry_date: x.date, description: `${TYPE_PT[x.type] || x.type} ${x.number}${x.name ? " · " + x.name : ""}`.slice(0, 500),
+        party: x.name || null, category: catOf(x.set), amount_net: sg * x.net, vat_rate: x.net ? Math.round(x.vat / x.net * 10000) / 100 : 0,
+        vat_amount: sg * x.vat, withholding_amount: sg * x.ret, total: sg * x.gross, invoice_number: x.number,
+        notes: `Série ${x.series} · Moloni${x.nif ? " · NIF " + x.nif : ""}`, source: src, paid: ["FR", "FS"].includes(x.type),
+        import_batch: batch, import_file: SYNC_FILE });
+    }
+    if (rows.length) { const { error } = await admin.from("fin_entries").insert(rows); if (error) throw new Error(error.message); }
+    // mês já terminado: o que esta sincronização meteu como 'moloni' passa a 'importacao' (fecha o mês como as importações à mão)
+    if (month < cur) await admin.from("fin_entries").update({ source: "importacao" }).eq("kind", "venda").eq("source", "moloni").eq("import_file", SYNC_FILE).gte("entry_date", `${month}-01`).lt("entry_date", new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 1)).toISOString().slice(0, 10));
+    out.push({ month, in_moloni: inv.filter((x) => x.status !== "A").length, added: rows.length, already: inv.filter((x) => x.status !== "A").length - rows.length, anuladas_marcadas: anul, source: src });
+  }
+  return out;
+}
+async function saftExport(month: string, force = false) {
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("Mês inválido (AAAA-MM).");
+  const { data: cfg } = await admin.from("moloni_config").select("company_id").eq("id", 1).maybeSingle();
+  const c = cfg?.company_id; if (!c) throw new Error("Corre primeiro o check.");
+  await admin.from("accounting_months").upsert({ month }, { onConflict: "month", ignoreDuplicates: true });
+  if (!force) {
+    const { data: have } = await admin.from("accounting_docs").select("id,name").eq("month", month).eq("kind", "saft").eq("source", "moloni").limit(1);
+    if (have?.length) return { ok: true, month, already: have[0].name };
+  }
+  const f = await saftGet(c, month);
   const name = `Moloni ON - SAF-T ${month}.xml`;
   const path = `${month}/saft/${Date.now()}-${name}`;
   const up = await admin.storage.from("contabilidade").upload(path, f.bin, { contentType: "application/xml" });
@@ -263,7 +330,15 @@ Deno.serve(async (req) => {
       }
       case "notifications": // diagnóstico (só leitura): últimas notificações do Moloni
         return json(await gql(`query { me { data { userId name } errors { field msg } } notifications(options:{ pagination:{ page:1, qty:10 } }) { errors { field msg } data { notificationId path title titleParams extraParams type createdAt company { companyId } } } }`));
-      case "sync": case "process_queue":
+      case "sync": { // vendas do Moloni → Financeiro: mês corrente e, até dia 15, também o anterior (ou months: [...])
+        const d = new Date(), cur = d.toISOString().slice(0, 7);
+        const p = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+        const months: string[] = Array.isArray(body.months) ? body.months.map(String) : (d.getUTCDate() <= 15 ? [p, cur] : [cur]);
+        const out = await syncSales(months);
+        await admin.from("moloni_config").update({ last_error: null, last_check: new Date().toISOString() }).eq("id", 1);
+        return json({ ok: true, results: out });
+      }
+      case "process_queue":
         // Fase 2: ainda não implementado. Fica registado para não falhar em silêncio quando o cron correr.
         await admin.from("moloni_config").update({ last_error: `Ação '${body.action}' ainda não implementada (fase 2).`, last_check: new Date().toISOString() }).eq("id", 1);
         return json({ ok: false, pending: body.action });
