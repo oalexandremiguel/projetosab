@@ -89,7 +89,7 @@ function parsePage(lines0: It[][], people: string[]) {
   // nome do recibo → nome usado na plataforma (perfil), pelo primeiro nome e mais uma palavra
   const pn = norm(r.person).split(/\s+/);
   r.person = people.find((p) => { const w = norm(p).split(/\s+/); return w[0] === pn[0] && w.slice(1).every((x) => pn.includes(x)); }) || r.person;
-  r.ok = !!(r.month && r.person && r.gross);
+  r.ok = !!(r.month && r.person && (r.gross || r.extra));
   return r;
 }
 async function parse(path: string) {
