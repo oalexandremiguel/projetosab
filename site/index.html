@@ -1638,9 +1638,15 @@ document.addEventListener('keydown', e => { if(e.key === 'Escape' && document.ge
 
 function render(){
   if(!me) return;
+  if(/^#\/nova-tarefa/.test(location.hash)){ history.replaceState(null, '', '#/tarefas'); setTimeout(quickTask, 100); }
   const ae = document.activeElement; const focusId = ae?.id; const caret = ae?.selectionStart;
   const { page, id } = route();
   if(!document.getElementById('view')) root.innerHTML = shell();
+  if(!document.getElementById('qtFab')){
+    document.body.insertAdjacentHTML('beforeend', `<button id="qtFab" type="button" aria-label="Tarefa rápida" title="Tarefa rápida (tecla T)" style="position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:900;width:56px;height:56px;border-radius:50%;border:0;background:#FCCB00;color:#111;font-size:30px;line-height:1;box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer">+</button>`);
+    document.getElementById('qtFab').addEventListener('click', quickTask);
+    document.addEventListener('keydown', e => { if(e.key.toLowerCase() === 't' && !e.ctrlKey && !e.metaKey && !e.altKey && !/input|textarea|select/i.test(document.activeElement?.tagName || '') && !document.activeElement?.isContentEditable && !document.querySelector('dialog[open]')){ e.preventDefault(); quickTask(); } });
+  }
   updateNav(page); updateBell();
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas, reunioes:viewReunioes, reuniao:()=>viewReuniao(id),
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id), imprensa:viewImprensa, recrutamento:viewRecrutamento, concursos:viewConcursos,
@@ -3346,16 +3352,64 @@ function taskStep(id, dlt){
   else if(p < tg && t.status === 'feito') patch.status = 'por_fazer';
   act(() => save('tasks', patch, id), patch.status === 'feito' ? `Meta cumprida: ${p}/${tg}.` : null);
 }
+// lembrete: dia do prazo (ou hoje) à hora escolhida; mudar a hora volta a armar o lembrete
+function taskRemind(date, time, t){
+  if(!time) return { remind_at: null, reminded_at: null };
+  const d = date || todayISO(), at = new Date(`${d}T${time}`).toISOString();
+  return t && t.remind_at && new Date(t.remind_at).getTime() === new Date(at).getTime() ? { remind_at: at } : { remind_at: at, reminded_at: null };
+}
+// Tarefa rápida: escreve como falas — "Ligar ao Rui amanhã 15h", "Enviar proposta sexta 10h30", "Pagar Leasys 12/12"
+const QT_DAYS = ['domingo','segunda','terca','quarta','quinta','sexta','sabado'];
+function qtParse(raw){
+  let t = ' ' + String(raw || '') + ' ', date = null, time = null;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const cut = re => { const m = t.match(re); if(m) t = t.replace(m[0], ' '); return m; };
+  let m;
+  if((m = cut(/\s(?:às|as|pelas)?\s*(\d{1,2})(?::|h)(\d{2})?\s*(?:h|horas)?(?=\s)/i))){ const h = +m[1], mi = +(m[2] || 0); if(h < 24 && mi < 60) time = `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`; }
+  if((m = cut(/\s(depois de amanh[ãa])(?=\s)/i))){ const d = new Date(today); d.setDate(d.getDate() + 2); date = iso(d); }
+  else if((m = cut(/\s(amanh[ãa])(?=\s)/i))){ const d = new Date(today); d.setDate(d.getDate() + 1); date = iso(d); }
+  else if((m = cut(/\s(hoje)(?=\s)/i))){ date = iso(today); }
+  else if((m = cut(/\s(?:na |no |próxima |proxima |próximo |proximo )?(segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)(?:-feira)?(?=\s)/i))){
+    const wd = QT_DAYS.indexOf(norm(m[1])); const d = new Date(today); let add = (wd - d.getDay() + 7) % 7; if(add === 0) add = 7; d.setDate(d.getDate() + add); date = iso(d); }
+  else if((m = cut(/\s(?:dia\s)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s)/))){ let y = m[3] ? +m[3] : today.getFullYear(); if(y < 100) y += 2000; const d = new Date(y, +m[2] - 1, +m[1]); if(!m[3] && d < today) d.setFullYear(y + 1); date = iso(d); }
+  if(time && !date){ const d = new Date(today); const [h, mi] = time.split(':').map(Number); if(new Date().getHours() * 60 + new Date().getMinutes() >= h * 60 + mi) d.setDate(d.getDate() + 1); date = iso(d); }
+  const prio = /\s!+\s|urgente/i.test(t) ? 'alta' : 'normal'; t = t.replace(/\s!+\s/g, ' ').replace(/\burgente\b/i, ' ');
+  return { title: t.replace(/\s+/g, ' ').trim(), date, time, prio };
+}
+function quickTask(){
+  if(document.getElementById('qtDlg')) return;
+  const dlg = document.createElement('dialog'); dlg.className = 'modal'; dlg.id = 'qtDlg';
+  dlg.innerHTML = `<form novalidate><header><h2>Tarefa rápida</h2><button type="button" class="icon-btn" data-x aria-label="Fechar">✕</button></header>
+    <div class="body"><div class="f"><input id="qtIn" autocomplete="off" enterkeyhint="done" placeholder="Ex.: Ligar ao Rui amanhã 15h" style="font-size:17px"></div>
+      <div class="faint" id="qtPrev" style="font-size:13px;min-height:20px;margin:6px 0 10px"></div>
+      <div class="bar" style="flex-wrap:wrap;gap:6px">${[['hoje','Hoje'],['amanhã','Amanhã'],['9h','9h'],['14h','14h'],['18h','18h'],['!','Urgente']].map(([k, l]) => `<button type="button" class="btn sm ghost" data-qt="${k}">${l}</button>`).join('')}</div>
+      <div class="faint" style="font-size:12px;margin-top:10px">Escreve o dia e a hora no texto (hoje, amanhã, sexta, 12/12, 15h, 10h30) e recebes o lembrete a essa hora. Fica atribuída a ti, sem projeto.</div></div>
+    <footer><button type="button" class="btn ghost" data-more>Mais opções</button><span class="sp"></span><button type="submit" class="btn primary">Criar</button></footer></form>`;
+  document.body.append(dlg);
+  const inp = dlg.querySelector('#qtIn'), prev = dlg.querySelector('#qtPrev'), close = () => { dlg.close(); dlg.remove(); };
+  const show = () => { const p = qtParse(inp.value); prev.innerHTML = p.title ? `${p.date ? '📅 ' + esc(fmtDate(p.date)) : 'Sem prazo'}${p.time ? ' · ⏰ ' + p.time : ''}${p.prio === 'alta' ? ' · urgente' : ''}` : ''; };
+  inp.addEventListener('input', show);
+  dlg.querySelectorAll('[data-qt]').forEach(b => b.addEventListener('click', () => { inp.value = (inp.value.trim() + ' ' + b.dataset.qt).trim() + ' '; inp.focus(); show(); }));
+  dlg.querySelector('[data-x]').addEventListener('click', close);
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  dlg.querySelector('[data-more]').addEventListener('click', () => { const p = qtParse(inp.value); close(); taskForm(null, { title: p.title, due_date: p.date, remind_time: p.time || '', priority: p.prio }); });
+  dlg.querySelector('form').addEventListener('submit', e => { e.preventDefault(); const p = qtParse(inp.value); if(!p.title){ inp.focus(); return; }
+    act(async () => { await save('tasks', { title: p.title, due_date: p.date, priority: p.prio, status: 'por_fazer', assignee_id: me.id, assign_all: false, ...taskRemind(p.date, p.time, null) }); close(); },
+      `Tarefa criada${p.date ? ' para ' + fmtShort(p.date) : ''}${p.time ? ' · lembrete às ' + p.time : ''}.`); });
+  dlg.showModal(); setTimeout(() => inp.focus(), 50);
+}
 function taskForm(t, defaults={}){
   openForm({
     title: t ? 'Editar tarefa' : 'Nova tarefa',
     intro: (m0 => m0 ? `Da reunião <a class="u" href="#/reuniao/${m0.id}" data-closedlg>${esc(m0.title)}</a>` : '')(cmById(t?.meeting_id || defaults.meeting_id)),
-    values: t ? { ...t, assignee: t.assign_all ? ALL : (t.assignee_id || ALL) } : { assignee: me.id, priority:'normal', status:'por_fazer', ...defaults },
+    values: t ? { ...t, assignee: t.assign_all ? ALL : (t.assignee_id || ALL), remind_time: t.remind_at ? new Date(t.remind_at).toTimeString().slice(0, 5) : '' } : { assignee: me.id, priority:'normal', status:'por_fazer', ...defaults },
     fields: [
       { name:'title', label:'Tarefa', required:true, placeholder:'Ex.: Pedir fatura ao Tiago David' },
       { name:'project_id', label:'Projeto', type:'select', empty:'Sem projeto (interna)', options:projectOpts(t?.project_id||defaults.project_id) },
       { name:'assignee', label:'Atribuída a', type:'select', options:ownerOpts(), half:true, hint:'"Todos" mostra a tarefa a toda a equipa.' },
       { name:'due_date', label:'Prazo', type:'date', half:true },
+      { name:'remind_time', label:'Lembrete às (opcional)', type:'time', half:true, hint:'Recebes uma notificação no telemóvel nesse dia, a essa hora.' },
       { name:'priority', label:'Prioridade', type:'select', options:PRIORITY, half:true },
       { name:'status', label:'Estado', type:'select', options:TASK_STATUS, half:true },
       { name:'target', label:'Meta (opcional)', type:'number', half:true, hint:'Ex.: 5 reativações. Aparece um contador +1 na tarefa.' },
@@ -3367,6 +3421,7 @@ function taskForm(t, defaults={}){
       title:v.title, project_id:v.project_id, due_date:v.due_date, priority:v.priority, status:v.status, description:v.description,
       target: +v.target > 0 ? Math.round(+v.target) : null, progress: +v.target > 0 ? Math.max(0, Math.round(+v.progress || 0)) : 0,
       assign_all: v.assignee === ALL, assignee_id: v.assignee === ALL ? null : v.assignee,
+      ...taskRemind(v.due_date, v.remind_time, t),
       ...(t ? {} : { meeting_id: defaults.meeting_id || null }),
     }, t?.id),
     onDelete: t ? () => remove('tasks', t.id) : null,
