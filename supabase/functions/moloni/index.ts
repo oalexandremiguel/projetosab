@@ -187,6 +187,13 @@ async function invoiceList(month: string) {
   if (error) throw new Error(error.message);
   return { ok: true, month, doc, summary };
 }
+// Hora de Lisboa → UTC (o Moloni lê as datas em hora de Portugal; no horário de verão 23:59Z já é o dia seguinte)
+function lisbonUTC(day: string, h: number, mi: number, se: number) {
+  const guess = new Date(`${day}T${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}:${String(se).padStart(2, "0")}.000Z`);
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(guess).map((x) => [x.type, x.value]));
+  const asLocal = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+  return new Date(guess.getTime() - (asLocal - guess.getTime())).toISOString(); // tira o desvio de Lisboa (0 h ou 1 h)
+}
 async function saftGet(c: number, month: string, maxAgeH = 48) {
   const [y, m] = month.split("-").map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -199,7 +206,7 @@ async function saftGet(c: number, month: string, maxAgeH = 48) {
   if (!f) {
     const before = new Set(all.map((x) => x.id));
     const g = await gql(`mutation($c:Int!,$o:SAFTOptions!){ generateSAFTXML(companyId:$c, options:$o){ data errors { field msg } } }`,
-      { c, o: { dateStart: `${month}-01T00:00:00.000Z`, dateEnd: `${month}-${String(last).padStart(2, "0")}T23:59:59.000Z` } });
+      { c, o: { dateStart: lisbonUTC(`${month}-01`, 0, 0, 0), dateEnd: lisbonUTC(`${month}-${String(last).padStart(2, "0")}`, 23, 59, 59) } });
     const ge = g?.generateSAFTXML?.errors; if (ge?.length) throw new Error("Moloni (SAF-T): " + ge.map((e: any) => e.msg || e.field).join(" · "));
     for (let i = 0; i < 20 && !f; i++) {
       await new Promise((r) => setTimeout(r, i < 3 ? 2000 : 4000));
