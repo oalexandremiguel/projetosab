@@ -4090,11 +4090,14 @@ function taxData(year){
     .forEach(x => put(x.invoice_date || x.paid_at || String(x.created_at).slice(0,10), 'ded', x.vat_amount));
   state.supplier_payments.filter(x => x.status === 'pago' && num(x.withholding_amount))
     .forEach(x => put(x.paid_at || x.invoice_date, 'ret', x.withholding_amount));
-  tourFinItems(year).forEach(it => put(it.date, it.kind === 'venda' ? 'liq' : 'ded', it.vat));
-  state.fin_entries.forEach(e => { put(e.entry_date, e.kind === 'venda' ? 'liq' : 'ded', e.vat_amount); if(e.kind === 'despesa' && num(e.withholding_amount)) put(e.entry_date, 'ret', e.withholding_amount); });
+  tourFinItems(year).forEach(it => put(it.date, it.kind === 'venda' ? 'liq' : 'ded', it.kind !== 'venda' && /aliment|restaura|refei/i.test(it.category || it.desc || '') ? 0 : it.vat));
+  state.fin_entries.forEach(e => { put(e.entry_date, e.kind === 'venda' ? 'liq' : 'ded', e.kind === 'venda' ? e.vat_amount : vatDed(e)); if(e.kind === 'despesa' && num(e.withholding_amount)) put(e.entry_date, 'ret', e.withholding_amount); });
   const pendingRet = sum(state.supplier_payments.filter(x => x.status !== 'pago' && num(x.withholding_amount)), 'withholding_amount');
   return { rows, pendingRet };
 }
+// IVA dedutível de uma despesa: o IVA das refeições (Restauração) não se deduz
+const NO_VAT_DED = ['Restauração'];
+const vatDed = e => NO_VAT_DED.includes(e.category) ? 0 : num(e.vat_amount);
 function taxCard(forceYear){
   const nowY = new Date().getFullYear(), year = forceYear || +state.ui.taxYear || nowY, curM = new Date().getMonth();
   const { rows, pendingRet } = taxData(year);
@@ -5748,7 +5751,7 @@ function tesCalc(){
   const d = new Date(), q0 = Math.floor(d.getMonth() / 3) * 3, qs = `${d.getFullYear()}-${String(q0 + 1).padStart(2, '0')}-01`, qe = `${d.getFullYear()}-${String(q0 + 3).padStart(2, '0')}-31`;
   const inQ = s => s && s >= qs && s <= qe;
   const vatOut = state.fin_entries.filter(e => e.kind === 'venda' && inQ(e.entry_date) && !/ANULADA/.test(e.notes || '')).reduce((s, e) => s + num(e.vat_amount), 0);
-  const vatIn = state.fin_entries.filter(e => e.kind === 'despesa' && inQ(e.entry_date)).reduce((s, e) => s + num(e.vat_amount), 0)
+  const vatIn = state.fin_entries.filter(e => e.kind === 'despesa' && inQ(e.entry_date)).reduce((s, e) => s + vatDed(e), 0)
     + state.supplier_payments.filter(x => x.invoice_number && inQ(x.invoice_date) && !state.fin_entries.some(e => e.kind === 'despesa' && e.invoice_number && e.invoice_number === x.invoice_number)).reduce((s, x) => s + num(x.vat_amount), 0);
   const vat = Math.round((vatOut - vatIn) * 100) / 100;
   const qn = q0 / 3 + 1, vatDue = `${q0 + 3 === 12 ? d.getFullYear() + 1 : d.getFullYear()}-${String((q0 + 3) % 12 + 2).padStart(2, '0')}-20`;
