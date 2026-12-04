@@ -5592,10 +5592,12 @@ async function accReadEfatura(file){
   if(h < 0) throw new Error('Não encontrei as colunas do e-Fatura (n.º da fatura e total) neste ficheiro.');
   const H = rows[h].map(c => norm(c));
   const col = re => H.findIndex(c => re.test(c));
-  const cNo = col(/(n.?o?|numero).*(fatura|documento)|^fatura|documento/), cDate = col(/data/), cTot = col(/^total|valor total/), cBase = col(/base/),
+  const cNo = col(/(n.?o?|numero).*(fatura|documento)|^fatura|documento/), cDate = col(/data/), cTot = col(/^total|valor total/), cBase = col(/base|tribut|incid/), cIva = col(/^iva|total.*iva|valor.*iva|imposto/),
         cWho = col(/emitente|adquirente|fornecedor|cliente|nif/), cSit = col(/situa|estado/);
   return rows.slice(h + 1).filter(r => String(r[cNo] || '').trim()).map(r => ({
-    no: String(r[cNo]).trim(), key: accInvNo(r[cNo]), date: parseAnyDate(r[cDate]) || '', total: parseAmount(r[cTot]) || 0, base: cBase >= 0 ? parseAmount(r[cBase]) || 0 : null,
+    // sem coluna da base (alguns ecrãs do e-Fatura): base = total − IVA
+    no: String(r[cNo]).trim(), key: accInvNo(r[cNo]), date: parseAnyDate(r[cDate]) || '', total: parseAmount(r[cTot]) || 0,
+    base: cBase >= 0 ? parseAmount(r[cBase]) || 0 : cIva >= 0 && cIva !== cTot ? Math.round(((parseAmount(r[cTot]) || 0) - (parseAmount(r[cIva]) || 0)) * 100) / 100 : null,
     who: cWho >= 0 ? String(r[cWho]).trim() : '', sit: cSit >= 0 ? String(r[cSit]).trim() : '' }));
 }
 async function accCheck(m, kind, file){
