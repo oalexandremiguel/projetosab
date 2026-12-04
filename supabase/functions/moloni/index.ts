@@ -10,6 +10,7 @@
 //   POST { action: 'saft_export', month?: 'AAAA-MM' | months?: [...], force? } → gera e guarda o SAF-T do mês na Contabilidade mensal.
 //   POST { action: 'invoice_list', month | months } → listagem de faturas (Excel) do mês a partir do SAF-T do Moloni (também corre após o saft_export).
 //   POST { action: 'sync', months? } → vendas do Moloni (pelo SAF-T) para o Financeiro, sem duplicar n.º de fatura (cron diário).
+//   POST { action: 'fin_from_docs', months, what? } → SAF-T (vendas, BOL num total mensal) e e-Fatura (despesas) do mês → Financeiro, sem duplicar.
 //   POST { action: 'saft_meta' } → recalcula o resumo (n.º de documentos, NC, anuladas, totais) dos SAF-T já guardados.
 // Fase 2 (a seguir, depois de confirmados os nomes): draft, issue, receipt, credit_note, process_queue, ocr.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -277,6 +278,100 @@ async function syncSales(months: string[]) {
   }
   return out;
 }
+
+// ── Documentos da Contabilidade mensal → Financeiro (para carregar cada ficheiro uma só vez) ─────────────────────────
+// Vendas: cada SAF-T do mês (Moloni ON, Moloni antigo, Centralgest…) entra fatura a fatura, sem repetir o n.º já lançado
+// nesse mês; notas de crédito a negativo, anuladas de fora. A BOL entra numa linha por mês ("Série BOL"), atualizada se
+// o SAF-T for carregado outra vez. Despesas: as faturas do e-Fatura (conferência "recebidas") que ainda não estão no
+// Financeiro entram com a categoria do mesmo fornecedor (pelo NIF) ou por palavras-chave; anuladas, a zero ou sem base
+// (export de outro ecrã do e-Fatura) ficam de fora.
+const monthEnd = (month: string) => new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 1)).toISOString().slice(0, 10);
+const lastDay = (month: string) => new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).toISOString().slice(0, 10);
+async function finFromSaft(month: string) {
+  const { data: docs } = await admin.from("accounting_docs").select("id,name,path").eq("month", month).eq("kind", "saft");
+  const { data: lines } = await admin.from("moloni_lines").select("business_line,document_set_name");
+  const catOf = (set: string) => (lines || []).find((l: any) => l.document_set_name === set)?.business_line || null;
+  const { data: have } = await admin.from("fin_entries").select("id,invoice_number").eq("kind", "venda").gte("entry_date", `${month}-01`).lt("entry_date", monthEnd(month));
+  const haveNo = new Map((have || []).filter((e: any) => e.invoice_number).map((e: any) => [e.invoice_number, e.id]));
+  const batch = crypto.randomUUID(), rows: any[] = [];
+  const bol = { net: 0, vat: 0, gross: 0, ret: 0, n: 0, nc: 0 }; let hasBol = false; const progs: string[] = [];
+  for (const d of docs || []) {
+    const dl = await admin.storage.from("contabilidade").download(d.path); if (dl.error || !dl.data) continue;
+    const txt = new TextDecoder("windows-1252").decode(new Uint8Array(await dl.data.arrayBuffer()));
+    const prod = (txt.match(/<(?:\w+:)?ProductID>([^<]*)</) || [])[1] || "";
+    const prog = /BilheteiraOnline/i.test(prod) ? "BOL" : /MoloniON/i.test(prod) ? "Moloni ON" : /Moloni/i.test(prod) ? "Moloni" : /CentralGest/i.test(prod) ? "Centralgest" : (prod.split("/")[0] || "SAF-T");
+    const inv = saftInvoices(txt).filter((x) => x.date.startsWith(month) && x.status !== "A");
+    if (prog === "BOL") {
+      hasBol = true;
+      for (const x of inv) { const sg = x.type === "NC" ? -1 : 1; bol.net += sg * x.net; bol.vat += sg * x.vat; bol.gross += sg * x.gross; bol.ret += sg * x.ret; bol.n++; if (x.type === "NC") bol.nc++; }
+      continue;
+    }
+    if (!progs.includes(prog)) progs.push(prog);
+    for (const x of inv) {
+      if (haveNo.has(x.number)) continue; haveNo.set(x.number, "novo");
+      const sg = x.type === "NC" ? -1 : 1;
+      rows.push({ kind: "venda", entry_date: x.date, description: `${TYPE_PT[x.type] || x.type} ${x.number}${x.name ? " · " + x.name : ""}`.slice(0, 500),
+        party: x.name || null, category: prog === "Moloni ON" ? catOf(x.set) : null, amount_net: sg * x.net, vat_rate: x.net ? Math.round(x.vat / x.net * 10000) / 100 : 0,
+        vat_amount: sg * x.vat, withholding_amount: sg * x.ret, total: sg * x.gross, invoice_number: x.number,
+        notes: `Série ${x.set || "—"} · ${prog} (SAF-T)${x.nif ? " · NIF " + x.nif : ""}`, source: "importacao", paid: ["FR", "FS"].includes(x.type),
+        import_batch: batch, import_file: `SAF-T ${prog} ${month}` });
+    }
+  }
+  if (rows.length) { const { error } = await admin.from("fin_entries").insert(rows); if (error) throw new Error(error.message); }
+  let bolOut: any = null;
+  if (hasBol) {
+    const r2 = (v: number) => Math.round(v * 100) / 100;
+    const [y, m] = month.split("-").map(Number), key = `BOL ${month}`;
+    const rec = { kind: "venda", entry_date: lastDay(month), description: `Vendas BOL · ${MESES_PT[m - 1]} ${y} (${bol.n} documentos${bol.nc ? `, ${bol.nc} notas de crédito descontadas` : ""})`,
+      party: "BOL · Bilheteira Online", category: null, amount_net: r2(bol.net), vat_rate: bol.net ? Math.round(bol.vat / bol.net * 10000) / 100 : 0, vat_amount: r2(bol.vat),
+      withholding_amount: r2(bol.ret), total: r2(bol.gross), invoice_number: key, notes: "Série BOL · SAF-T da Bilheteira Online (total do mês)", source: "importacao", paid: true,
+      import_file: `SAF-T BOL ${month}` };
+    const id = haveNo.get(key);
+    if (id && id !== "novo") { const { error } = await admin.from("fin_entries").update(rec).eq("id", id); if (error) throw new Error(error.message); }
+    else { const { error } = await admin.from("fin_entries").insert({ ...rec, import_batch: batch }); if (error) throw new Error(error.message); }
+    bolOut = { docs: bol.n, nc: bol.nc, net: r2(bol.net) };
+  }
+  return { month, programs: progs, added: rows.length, added_net: Math.round(rows.reduce((t, r) => t + r.amount_net, 0) * 100) / 100, bol: bolOut };
+}
+const EXP_RULES: [RegExp, string][] = [
+  [/atlante|via verde|brisa|ascendi|galp|repsol|bp portugal|petrogal|prio |cepsa|portag/i, "Combustível, portagens e carregamentos"],
+  [/leasys|europcar|valpi|hertz|sixt|avis|rent.?a.?car|guerin/i, "Viaturas e deslocações"],
+  [/seguros|fidelidade|generali|allianz|tranquilidade|ageas|zurich/i, "Seguros"],
+  [/hotel|hoteleir|alojamento|residencial|hostel|pousada|booking/i, "Alojamento"],
+  [/restaura|padaria|pastelaria|caf[eé]|snack|bk portugal|mcdonald|telepizza|ibersol|pizza|cervejaria|tasca/i, "Restauração"],
+  [/cr[eé]dito agr[ií]cola m[uú]tuo|caixa de cr[eé]dito/i, "Bancos e comissões"],
+  [/\bmeo\b|nos comunica|vodafone|nowo|digi portugal/i, "Telecomunicações e internet"],
+  [/etnaga|amen|google|microsoft|adobe|zoho|moloni|informa d|canva|dropbox/i, "Software e subscrições"],
+  [/ticket restaurant|edenred/i, "Salários e honorários"],
+  [/worten|fnac|ikea|leroy|bricomarch|\baki\b|thomann|castanheira/i, "Equipamento"],
+  [/bizay|meta platforms|facebook|vistaprint/i, "Marketing e publicidade"],
+];
+async function finFromEfatura(month: string) {
+  const { data: row } = await admin.from("accounting_months").select("check_result").eq("month", month).maybeSingle();
+  const rec = row?.check_result?.recebidas; if (!rec) return { month, added: 0, skipped: 0, reason: "sem conferência de recebidas" };
+  const { data: hist } = await admin.from("fin_entries").select("notes,category,invoice_number,entry_date,amount_net").eq("kind", "despesa").not("category", "is", null);
+  const byNif: Record<string, Record<string, number>> = {};
+  for (const e of hist || []) { const n = (String(e.notes || "").match(/NIF (\d{9})/) || [])[1]; if (!n) continue; (byNif[n] ||= {})[e.category] = (byNif[n][e.category] || 0) + 1; }
+  const catFor = (nif: string, name: string) => { const h = byNif[nif]; if (h) return Object.entries(h).sort((a, b) => b[1] - a[1])[0][0]; return (EXP_RULES.find(([re]) => re.test(name)) || [])[1] || null; };
+  const normNo = (v: string) => String(v || "").toUpperCase().replace(/\s+/g, "");
+  const have = new Set((hist || []).concat(((await admin.from("fin_entries").select("invoice_number,notes").eq("kind", "despesa").gte("entry_date", `${month}-01`).lt("entry_date", monthEnd(month))).data) || [] as any)
+    .filter((e: any) => e.invoice_number).map((e: any) => `${normNo(e.invoice_number)}|${(String(e.notes || "").match(/NIF (\d{9})/) || [])[1] || ""}`));
+  const batch = crypto.randomUUID(), rows: any[] = [], keep: any[] = []; let skipped = 0;
+  for (const x of rec.only_efatura || []) {
+    const no = String(x.no || "").split(" / ")[0].trim(), who = String(x.who || ""), nif = (who.match(/^(\d{9})/) || [])[1] || "", name = who.replace(/^\d{9}\s*-\s*/, "").trim();
+    const total = Number(x.total) || 0, base = x.base == null ? null : Number(x.base);
+    if (/anulad/i.test(String(x.sit || "")) || !total || base == null || !x.date || !String(x.date).startsWith(month)) { skipped++; keep.push(x); continue; }
+    if (have.has(`${normNo(no)}|${nif}`)) continue; have.add(`${normNo(no)}|${nif}`);
+    const sg = /^NC\b/i.test(no) ? -1 : 1, b = Math.abs(base), t = Math.abs(total), v = Math.round((t - b) * 100) / 100;
+    rows.push({ kind: "despesa", entry_date: x.date, description: `${no}${name ? " · " + name : ""}`.slice(0, 500), party: name || null, category: catFor(nif, name),
+      amount_net: sg * b, vat_rate: b ? Math.round(v / b * 10000) / 100 : 0, vat_amount: sg * v, withholding_amount: 0, total: sg * t, invoice_number: no,
+      notes: `e-Fatura (AT)${nif ? " · NIF " + nif : ""}`, source: "importacao", import_batch: batch, import_file: `e-Fatura ${month} (conferência)` });
+  }
+  if (rows.length) { const { error } = await admin.from("fin_entries").insert(rows); if (error) throw new Error(error.message); }
+  // a conferência passa a mostrar só o que ficou por lançar
+  await admin.from("accounting_months").update({ check_result: { ...row!.check_result, recebidas: { ...rec, only_efatura: keep, n_ours: (Number(rec.n_ours) || 0) + rows.length, launched: (Number(rec.launched) || 0) + rows.length } } }).eq("month", month);
+  return { month, added: rows.length, added_net: Math.round(rows.reduce((t, r) => t + r.amount_net, 0) * 100) / 100, skipped, uncategorized: rows.filter((r) => !r.category).length };
+}
 async function saftExport(month: string, force = false) {
   if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("Mês inválido (AAAA-MM).");
   const { data: cfg } = await admin.from("moloni_config").select("company_id").eq("id", 1).maybeSingle();
@@ -343,6 +438,12 @@ Deno.serve(async (req) => {
         const months: string[] = Array.isArray(body.months) ? body.months.map(String) : (d.getUTCDate() <= 15 ? [p, cur] : [cur]);
         const out = await syncSales(months);
         await admin.from("moloni_config").update({ last_error: null, last_check: new Date().toISOString() }).eq("id", 1);
+        return json({ ok: true, results: out });
+      }
+      case "fin_from_docs": { // SAF-T e e-Fatura da Contabilidade mensal → Financeiro (months: [...], what: 'vendas' | 'despesas' | ambos)
+        const months: string[] = (Array.isArray(body.months) ? body.months : [body.month]).map(String).filter((m: string) => /^\d{4}-\d{2}$/.test(m));
+        const out: any[] = [];
+        for (const m of months) out.push({ month: m, vendas: body.what === "despesas" ? null : await finFromSaft(m), despesas: body.what === "vendas" ? null : await finFromEfatura(m) });
         return json({ ok: true, results: out });
       }
       case "process_queue":

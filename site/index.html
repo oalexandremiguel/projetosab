@@ -4272,9 +4272,13 @@ function finReal(year){
   tkFinItems(year).forEach(it => { const m = +String(it.date).slice(5,7) - 1;
     if(it.kind === 'venda'){ if(closed.v[m]) return; vendas[m] += it.net; src.bilh[m] += it.net; }
     else { if(closed.d[m]) return; fornecedores[m] += it.net; fornSub[it.part ? 'Parte do cliente (bilheteira)' : 'Comissões de bilheteira'][m] += it.net; } });
+  // gastos fixos previstos: num mês com despesas importadas só saem as categorias que vieram nessas despesas
+  // (seguros, software… vêm no e-Fatura; ordenados e Segurança Social não, e continuam a contar)
+  const impCat = Array.from({ length: 12 }, () => new Set());
+  state.fin_entries.forEach(e => { if(e.kind !== 'despesa' || e.source !== 'importacao') return; const m = mOf(e.entry_date); if(m >= 0) impCat[m].add(FIXED_CATS.includes(e.category) ? e.category : 'Outros'); });
   state.fixed_costs.forEach(fc => {
     const cat = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros';
-    fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !closed.d[m] && !(E[m] != null && VAR_CATS.includes(cat))) fixos[cat][m] += v; });
+    fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !(closed.d[m] && impCat[m].has(cat)) && !(E[m] != null && VAR_CATS.includes(cat))) fixos[cat][m] += v; });
   });
   E.forEach((v, m) => { if(v == null) return; fornecedores[m] += v; fornSub['Valor real (sem detalhe)'][m] += v; });
   A.forEach((v, m) => { if(v == null) return; vendas[m] += v; src.fat[m] += v; (src.series['Faturas (valor real, sem BOL)'] ||= zeros())[m] += v; });
@@ -5350,6 +5354,17 @@ async function accPatch(m, patch){
   if(error) throw error;
   const i = state.acc.months.findIndex(x => x.month === m); state.acc.months[i] = data;
 }
+// SAF-T e e-Fatura carregados na Contabilidade mensal → Financeiro (vendas e despesas), sem duplicar: carrega-se cada ficheiro uma vez
+async function accToFin(m, what){
+  const { data, error } = await sb.functions.invoke('moloni', { body: { action: 'fin_from_docs', months: [m], what } });
+  if(error){ let msg = error.message; try{ msg = (await error.context.json()).error || msg; }catch(x){} throw new Error(msg); }
+  const r = await fetchAll(() => sb.from('fin_entries').select('*').order('entry_date').order('id')); if(r.error) throw r.error;
+  state.fin_entries = r.data || []; DATA_REV++;
+  const x = data?.results?.[0] || {}, v = x.vendas, d = x.despesas, parts = [];
+  if(v && (v.added || v.bol)) parts.push(`${v.added} fatura${v.added === 1 ? '' : 's'} de venda${v.bol ? ` e a BOL do mês (${eur(v.bol.net)})` : ''}`);
+  if(d && d.added) parts.push(`${d.added} despesa${d.added === 1 ? '' : 's'} do e-Fatura`);
+  return parts.length ? `No Financeiro: ${parts.join(' e ')}.` : '';
+}
 async function accFn(body){
   const { data, error } = await sb.functions.invoke('contabilidade', { body });
   if(error){ let msg = error.message; try{ const j = await error.context.json(); msg = j.error || msg; }catch(x){} throw new Error(msg); }
@@ -5494,6 +5509,7 @@ function finAccountingTab(){
       ${c.only_efatura.length ? `<div style="margin-top:6px">⚠️ <b>${c.only_efatura.length}</b> ${k === 'emitidas' ? 'no e-Fatura mas não no SAF-T' : 'no e-Fatura mas ainda não lançadas na plataforma'}${li(c.only_efatura, x => `<li>${esc(x.no)} · ${esc(fmtShort(x.date))} · ${eur(x.total)}${x.who ? ' · ' + esc(x.who) : ''}${x.sit ? ' · ' + esc(x.sit) : ''}</li>`)}</div>` : ''}
       ${c.diff.length ? `<div style="margin-top:6px">⚠️ <b>${c.diff.length}</b> com valores diferentes${li(c.diff, x => `<li>${esc(x.no)} · e-Fatura ${eur(x.ef)} · nosso ${eur(x.ours)}</li>`)}</div>` : ''}
       ${c.pending ? `<div style="margin-top:6px">⏳ <b>${c.pending}</b> por validar/pendentes no e-Fatura.</div>` : ''}
+      ${c.launched ? `<div class="faint" style="margin-top:6px;font-size:12px">${c.launched} lançada${c.launched > 1 ? 's' : ''} no Financeiro a partir deste ficheiro.</div>` : ''}
       ${c.anulados ? `<div class="faint" style="margin-top:6px;font-size:12px">${c.anulados} anulado${c.anulados > 1 ? 's' : ''} pelo emitente no e-Fatura (fica${c.anulados > 1 ? 'm' : ''} de fora).</div>` : ''}</div></div>`; };
 
   return `
@@ -5607,7 +5623,7 @@ async function accCheck(m, kind, file){
   });
   const only_ours = ours.filter((o, j) => !used.has(j));
   const pending = ef.filter(x => /pend|validar|falta/i.test(norm(x.sit))).length;
-  const res = { ...(accRow(m).check_result || {}), [kind]: { file: file.name, at: new Date().toISOString(), n_efatura: ef.length, n_ours: ours.length, only_ours, only_efatura: only_ef, diff, pending, anulados: efAll.length - ef.length } };
+  const res = { ...(accRow(m).check_result || {}), [kind]: { file: file.name, at: new Date().toISOString(), n_efatura: ef.length, n_ours: ours.length, only_ours, only_efatura: only_ef, diff, pending, anulados: efAll.length - ef.length, launched: accRow(m).check_result?.[kind]?.launched || 0 } };
   await accPatch(m, { check_result: res, checked_at: new Date().toISOString() });
 }
 function accCheckText(m){
@@ -5665,8 +5681,12 @@ document.addEventListener('change', e => {
         const { data, error } = await sb.from('accounting_docs').insert({ month: m, kind: k, name, path, size: f.size, source: 'upload', attach: true, meta, created_by: me.id }).select().single(); if(error) throw error;
         state.acc.docs.push(data);
       }
-      await accParseDocs(m); render(); }, files.length > 1 ? `${files.length} ficheiros carregados.` : 'Ficheiro carregado.'); return; }
-  if(t.dataset.accef && t.files?.[0]){ const f = t.files[0], kind = t.dataset.accef; act(async () => { await accCheck(m, kind, f); render(); }, 'Conferência feita.'); }
+      await accParseDocs(m);
+      let fin = ''; if(files.some(f => /\.xml$/i.test(f.name))){ try{ fin = await accToFin(m, 'vendas'); }catch(e){ fin = 'Não consegui passar as vendas para o Financeiro: ' + errMsg(e); } }
+      render(); if(fin) toast(fin); }, files.length > 1 ? `${files.length} ficheiros carregados.` : 'Ficheiro carregado.'); return; }
+  if(t.dataset.accef && t.files?.[0]){ const f = t.files[0], kind = t.dataset.accef; act(async () => { await accCheck(m, kind, f);
+    if(kind === 'recebidas'){ const fin = await accToFin(m, 'despesas'); await accLoad(true); if(fin){ await accCheck(m, kind, f); toast(fin); } }
+    render(); }, 'Conferência feita.'); }
 });
 
 function viewFinanceiro(){
