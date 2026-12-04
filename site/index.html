@@ -5784,10 +5784,10 @@ function viewFinanceiro(){
   if(!state.ui.finYear) state.ui.finYear = String(nowY);
   const year = +state.ui.finYear || nowY, tab = state.ui.finTab || 'resumo';
   const years = [nowY - 1, nowY, nowY + 1].map(y => [String(y), String(y)]);
-  const body = tab === 'comparativo' ? finCompareTab() : tab === 'orcamento' ? finBudgetTab(year) : tab === 'colaboradores' || tab === 'fixos' ? finStaffTab(year) : tab === 'impostos' ? taxCard(year) : tab === 'vendas' ? finEntriesTab('venda', year) : tab === 'despesas' ? finEntriesTab('despesa', year) : tab === 'contabilidade' ? finAccountingTab() : finSummaryTab(year);
+  const body = tab === 'comparativo' ? finCompareTab() : tab === 'plano' ? planTab(year) : tab === 'orcamento' ? finBudgetTab(year) : tab === 'colaboradores' || tab === 'fixos' ? finStaffTab(year) : tab === 'impostos' ? taxCard(year) : tab === 'vendas' ? finEntriesTab('venda', year) : tab === 'despesas' ? finEntriesTab('despesa', year) : tab === 'contabilidade' ? finAccountingTab() : finSummaryTab(year);
   return `<div class="top"><div><div class="eyebrow">Só administradores</div><h1>Financeiro</h1><div class="sub">Vendas, despesas e orçamento · previsto vs real · valores sem IVA</div></div><span class="sp"></span>${dupBtn(tab === 'vendas' ? 'vendas' : tab === 'despesas' ? 'despesas' : 'fin')}
       ${tab === 'colaboradores' || tab === 'fixos' ? `<button class="btn" data-act="pay-new">${icon('plus')}Recibo à mão</button><label class="btn primary">${icon('plus')}Carregar recibos (PDF)<input type="file" multiple accept=".pdf,image/*" data-payup hidden></label>` : ''}</div>
-    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['vendas','Vendas'],['despesas','Despesas'],['orcamento','Orçamento · previsto e real'],['colaboradores','Colaboradores'],['impostos','IVA e retenções'],['contabilidade','Contabilidade'],['comparativo','Comparativo anual']])}<span class="sp"></span>${['comparativo','contabilidade'].includes(tab) ? '' : seg('finYear', years)}</div>
+    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['plano','Plano · objetivos'],['vendas','Vendas'],['despesas','Despesas'],['orcamento','Orçamento · previsto e real'],['colaboradores','Colaboradores'],['impostos','IVA e retenções'],['contabilidade','Contabilidade'],['comparativo','Comparativo anual']])}<span class="sp"></span>${['comparativo','contabilidade'].includes(tab) ? '' : seg('finYear', years)}</div>
     ${body}`;
 }
 
@@ -6116,6 +6116,109 @@ function finBudgetSideBySide(year){
   </div>`;
 }
 
+/* ---------- Financeiro · Plano anual (objetivos e acompanhamento) ---------- */
+const PLAN_DEFAULT = { base: 100000, stretch: 115000, profit: 15000,
+  lines: { 'Audiovisual': 52, 'Comunicação Digital': 31, 'Agenciamento de Artistas': 17 },
+  season: [4425, 3700, 5010, 6925, 11034, 8300, 7760, 6750, 7410, 7526, 6850, 7000],
+  week: { envios: 150, reunioes: 2, propostas: 4, adjudicacoes: 1.5 },
+  avg_deal: 1420, recurring: 3500, shows: 4, show_margin: 1000, cash_reserve: 10500, dso: 30, close_day: 15 };
+const planState = { loaded: false, busy: false, rows: [] };
+async function planLoad(){ const { data, error } = await sb.from('plans').select('*'); planState.rows = error ? [] : (data || []); planState.loaded = true; planState.err = error ? errMsg(error) : null; }
+const planCfg = y => ({ ...PLAN_DEFAULT, ...((planState.rows.find(r => r.year === y) || {}).config || {}) });
+// meta de cada mês: objetivo base repartido pela sazonalidade de 2026
+const planMonths = (c, total = c.base) => { const s = c.season.reduce((t, v) => t + num(v), 0) || 12; return c.season.map(v => total * num(v) / s); };
+// faturação real sem BOL nem bilheteira/tours (faturas, vendas registadas e, a partir de 2027, adjudicado do CRM)
+function planReal(year){
+  const r = finReal(year), bol = r.src.series['Série BOL'] || zeros();
+  return r.vendas.map((v, m) => v - bol[m] - r.src.bilh[m] - r.src.tour[m]);
+}
+function planLineReal(year){
+  const y = String(year), out = {};
+  state.fin_entries.filter(e => e.kind === 'venda' && String(e.entry_date).startsWith(y) && !/^Série BOL/.test(e.notes || '') && !/ANULADA/.test(e.notes || '')).forEach(e => { const k = e.category || 'Sem linha'; out[k] = (out[k] || 0) + num(e.amount_net); });
+  (state.deals || []).filter(d => d.stage === 'adjudicado' && String(d.won_at || '').startsWith(y) && !crmFinOff(d)).forEach(d => { const k = d.business_line || 'Sem linha'; out[k] = (out[k] || 0) + num(d.value_estimate); });
+  return out;
+}
+function planWeek(start){ // segunda-feira AAAA-MM-DD → atividade comercial dessa semana
+  const end = addDays(start, 7), inW = d => d && String(d).slice(0, 10) >= start && String(d).slice(0, 10) < end;
+  const log = state.deal_stage_log || [], cw = (state.cadence_weeks || []).filter(w => String(w.week_start) === start);
+  const won = (state.deals || []).filter(d => d.stage === 'adjudicado' && inW(d.won_at));
+  return { envios: cw.reduce((t, w) => t + num(w.first_sends) + num(w.followups), 0), reunioes: new Set(log.filter(l => l.to_stage === 'reuniao_agendada' && inW(l.changed_at)).map(l => l.deal_id)).size,
+    propostas: new Set(log.filter(l => l.to_stage === 'proposta' && inW(l.changed_at)).map(l => l.deal_id)).size, adjudicacoes: won.length, valor: won.reduce((t, d) => t + num(d.value_estimate), 0) };
+}
+function planTab(year){
+  if(!planState.loaded){ if(!planState.busy){ planState.busy = true; planLoad().then(render, () => {}).finally(() => { planState.busy = false; }); } return '<div class="card"><div class="empty">A carregar…</div></div>'; }
+  const c = planCfg(year), saved = planState.rows.some(r => r.year === year), nowY = new Date().getFullYear(), curM = year < nowY ? 12 : year > nowY ? 0 : new Date().getMonth() + 1;
+  const meta = planMonths(c), metaS = planMonths(c, c.stretch), real = planReal(year);
+  const accMeta = meta.slice(0, curM).reduce((t, v) => t + v, 0), accReal = real.slice(0, curM).reduce((t, v) => t + v, 0), yReal = real.reduce((t, v) => t + v, 0);
+  const pace = curM ? accReal / Math.max(1, accMeta) * 100 : null, proj = curM ? yReal + meta.slice(curM).reduce((t, v) => t + v, 0) * (accMeta ? accReal / accMeta : 1) : null;
+  const bar = (v, t) => `<div style="height:6px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px"><div style="height:100%;width:${Math.min(100, Math.max(0, t ? v / t * 100 : 0))}%;background:${t && v >= t ? 'var(--ok,#2e9e5b)' : '#FCCB00'}"></div></div>`;
+  const mRows = MONTHS.map((mn, m) => { const done = m < curM, d = real[m] - meta[m];
+    return `<tr><td>${mn}</td><td class="r money">${eur(meta[m])}</td><td class="r money faint">${eur(metaS[m])}</td><td class="r money">${done || real[m] ? eur(real[m]) : '<span class="faint">—</span>'}</td><td class="r money ${done && d < 0 ? 'negc' : ''}">${done ? (d >= 0 ? '+' : '') + eur(d) : ''}</td><td class="r">${done && meta[m] ? pct(real[m] / meta[m] * 100) : ''}</td></tr>`; }).join('');
+  const lr = planLineReal(year), lines = Object.entries(c.lines || {});
+  const lRows = lines.map(([l, p]) => { const t = c.base * num(p) / 100, v = lr[l] || 0; return `<div class="row"><div class="t"><strong>${esc(l)}</strong> <span class="faint">${num(p)}%</span><div class="s"><span>${eur(v)} de ${eur(t)}</span><span>${t ? pct(v / t * 100) : ''}</span></div>${bar(v, t)}</div></div>`; }).join('')
+    + (lr['Sem linha'] ? `<div class="faint" style="font-size:12px;margin-top:6px">${eur(lr['Sem linha'])} faturados sem linha de negócio: indica a linha nas faturas/oportunidades para entrarem aqui.</div>` : '');
+  // semanas: a atual e as 4 anteriores
+  const mon = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; })();
+  const weeks = [0, 1, 2, 3, 4].map(k => { const d = new Date(mon); d.setDate(d.getDate() - 7 * k); const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return [iso, planWeek(iso)]; });
+  const W = c.week || {}, wk = [['envios', 'Envios e follow-ups'], ['reunioes', 'Reuniões marcadas'], ['propostas', 'Propostas enviadas'], ['adjudicacoes', 'Adjudicações']];
+  const wCell = (v, t) => `<td class="r ${v >= t ? '' : 'negc'}">${v}${t ? `<span class="faint"> / ${String(t).replace('.', ',')}</span>` : ''}</td>`;
+  const wRows = wk.map(([k, l]) => `<tr><td>${l}</td>${weeks.map(([, w]) => wCell(w[k], num(W[k]))).join('')}</tr>`).join('') + `<tr class="trow"><td>Valor adjudicado</td>${weeks.map(([, w]) => `<td class="r money">${eur(w.valor)}</td>`).join('')}</tr>`;
+  // outros objetivos
+  const ex = ebitdaOf(year), lucro = ex ? ex.A : 0, tes = (() => { try{ return tesCalc(); }catch(e){ return null; } })();
+  const rec = (state.client_payments || []).filter(x => x.status === 'recebido' && x.received_at && x.invoice_date && String(x.received_at).startsWith(String(year)));
+  const dso = rec.length ? Math.round(rec.reduce((t, x) => t + Math.max(0, daysBetween(x.invoice_date, x.received_at)), 0) / rec.length) : null;
+  const shows = (state.projects || []).filter(p => isTicketed(p) && String(p.event_date || '').startsWith(String(year))).length;
+  const noCat = state.fin_entries.filter(e => e.kind === 'despesa' && !e.category && String(e.entry_date).startsWith(String(year))).length;
+  const obj = (l, v, t, fmt = eur, good = v >= t, note = '') => `<div class="kpi ${good ? '' : 'bad'}"><span>${l}</span><strong>${fmt(v)}</strong><small class="fk">objetivo ${fmt(t)}${note ? ' · ' + note : ''}</small></div>`;
+  return `${saved ? '' : `<div class="note" style="margin-bottom:12px">${planState.err ? '⚠️ O plano ainda não está guardado na base de dados (falta aplicar a tabela dos planos). Os valores abaixo são os propostos.' : `Plano de ${year} ainda por gravar: estes são os valores propostos.`} <button class="link u" data-act="plan-edit" data-y="${year}">Rever e gravar</button></div>`}
+    <div class="kpis">
+      <div class="kpi hl"><span>Faturação ${year} sem BOL</span><strong>${eur(yReal)}</strong><small class="fk">objetivo ${eur(c.base)} · ambicioso ${eur(c.stretch)}</small>${bar(yReal, c.base)}</div>
+      <div class="kpi ${pace != null && pace < 100 ? 'bad' : ''}"><span>Ritmo até ${curM ? MONTHS[curM - 1].toLowerCase() : '—'}</span><strong>${pace == null ? '—' : pct(pace)}</strong><small class="fk">${curM ? `${eur(accReal)} de ${eur(accMeta)} previstos até agora` : 'o ano ainda não começou'}</small></div>
+      <div class="kpi"><span>Projeção a este ritmo</span><strong>${proj == null ? '—' : eur(proj)}</strong><small class="fk">real + o que falta, ao ritmo atual</small></div>
+      <div class="kpi"><span>Por mês / por semana</span><strong>${eur(c.base / 12)}</strong><small class="fk">${eur(c.base / 52)} por semana · ≈ ${Math.round(c.base / num(c.avg_deal || 1))} projetos de ${eur(c.avg_deal)}</small></div>
+    </div>
+    <div class="card" style="margin-bottom:16px"><h3>${icon('chart')}Objetivo mês a mês · ${year}<button class="btn sm ghost" data-act="plan-edit" data-y="${year}" style="margin-left:auto">${icon('edit')}Editar plano</button></h3>
+      <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Mês</th><th class="r">Objetivo</th><th class="r">Ambicioso</th><th class="r">Real</th><th class="r">Diferença</th><th class="r">%</th></tr></thead><tbody>${mRows}
+        <tr class="trow"><td>Total</td><td class="r money">${eur(c.base)}</td><td class="r money faint">${eur(c.stretch)}</td><td class="r money">${eur(yReal)}</td><td class="r money">${curM ? (accReal - accMeta >= 0 ? '+' : '') + eur(accReal - accMeta) : ''}</td><td class="r">${pace == null ? '' : pct(pace)}</td></tr></tbody></table></div>
+      <div class="faint" style="font-size:12px;margin-top:8px">Objetivo repartido pela sazonalidade de 2026 (janeiro e fevereiro mais fracos, pico em maio). Real = faturas e vendas registadas sem BOL, mais o adjudicado no CRM.</div></div>
+    <div class="card" style="margin-bottom:16px"><h3>${icon('folder')}Por linha de negócio</h3><div class="rows">${lRows}</div></div>
+    <div class="card" style="margin-bottom:16px"><h3>${icon('calc')}Metas semanais · comercial</h3>
+      <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th></th>${weeks.map(([d], i) => `<th class="r">${i ? fmtShort(d) : 'Esta semana'}</th>`).join('')}</tr></thead><tbody>${wRows}</tbody></table></div>
+      <div class="faint" style="font-size:12px;margin-top:8px">Para ${eur(c.base)} com projetos de ${eur(c.avg_deal)} em média são ≈ ${(c.base / num(c.avg_deal || 1) / 47).toFixed(1).replace('.', ',')} adjudicações por semana útil. Envios vêm da cadência semanal; reuniões, propostas e adjudicações do CRM. Para a reunião comercial de segunda-feira.</div></div>
+    <h2 class="ind-h">Outros objetivos de ${year}</h2>
+    <div class="kpis">
+      ${obj('Resultado antes de impostos', lucro, c.profit)}
+      ${obj('Reserva de tesouraria', tes ? tes.cash : 0, c.cash_reserve, eur, (tes ? tes.cash : 0) >= c.cash_reserve, '3 meses de custos fixos')}
+      ${obj('Prazo médio de recebimento', dso ?? 0, c.dso, v => v + ' dias', dso == null || dso <= c.dso)}
+      ${obj('Espetáculos (BOL) · extra', shows, c.shows, v => String(v), shows >= c.shows, `cada um deve deixar ≥ ${eur(c.show_margin)}`)}
+      ${obj('Receita recorrente por mês', num(c.recurring_real || 0), c.recurring, eur, num(c.recurring_real || 0) >= c.recurring, 'contratos mensais/anuais')}
+      ${obj('Despesas sem categoria', noCat, 0, v => String(v), noCat === 0, 'fecho mensal até dia ' + c.close_day)}
+    </div>`;
+}
+function planForm(year){
+  const c = planCfg(year);
+  const v = { base: c.base, stretch: c.stretch, profit: c.profit, l_av: c.lines['Audiovisual'], l_dig: c.lines['Comunicação Digital'], l_ag: c.lines['Agenciamento de Artistas'],
+    w_env: c.week.envios, w_reu: c.week.reunioes, w_pro: c.week.propostas, w_adj: c.week.adjudicacoes, avg_deal: c.avg_deal, recurring: c.recurring, recurring_real: c.recurring_real || 0,
+    shows: c.shows, show_margin: c.show_margin, cash_reserve: c.cash_reserve, dso: c.dso, close_day: c.close_day };
+  const n = (name, label, half = true, step = '1') => ({ name, label, type: 'number', step, half });
+  openForm({ title: `Plano ${year}`, submitLabel: 'Guardar plano', values: v,
+    intro: 'Objetivos do ano (valores sem IVA). O objetivo mensal reparte-se pela sazonalidade de 2026. A BOL e os espetáculos ficam à parte, como extra.',
+    fields: [n('base', 'Objetivo de faturação sem BOL (€)'), n('stretch', 'Objetivo ambicioso (€)'), n('profit', 'Resultado antes de impostos (€)'), n('avg_deal', 'Valor médio por projeto (€)'),
+      n('l_av', 'Audiovisual (%)'), n('l_dig', 'Comunicação Digital (%)'), n('l_ag', 'Agenciamento de Artistas (%)'), n('recurring', 'Receita recorrente por mês (€)'),
+      n('w_env', 'Envios + follow-ups por semana'), n('w_reu', 'Reuniões por semana'), n('w_pro', 'Propostas por semana'), n('w_adj', 'Adjudicações por semana', true, '0.5'),
+      n('recurring_real', 'Receita recorrente atual por mês (€)'), n('cash_reserve', 'Reserva de tesouraria (€)'), n('dso', 'Prazo médio de recebimento (dias)'), n('close_day', 'Fecho mensal até ao dia'),
+      n('shows', 'Espetáculos no ano (extra)'), n('show_margin', 'Mínimo que cada espetáculo deixa (€)')],
+    calc: f => `Por mês: <b>${eur(num(f.base) / 12)}</b> · por semana: <b>${eur(num(f.base) / 52)}</b> · linhas: ${num(f.l_av) + num(f.l_dig) + num(f.l_ag)}%`,
+    onSubmit: async f => {
+      const cfg = { ...c, base: num(f.base), stretch: num(f.stretch), profit: num(f.profit), avg_deal: num(f.avg_deal) || 1, recurring: num(f.recurring), recurring_real: num(f.recurring_real),
+        lines: { 'Audiovisual': num(f.l_av), 'Comunicação Digital': num(f.l_dig), 'Agenciamento de Artistas': num(f.l_ag) },
+        week: { envios: num(f.w_env), reunioes: num(f.w_reu), propostas: num(f.w_pro), adjudicacoes: num(f.w_adj) },
+        shows: num(f.shows), show_margin: num(f.show_margin), cash_reserve: num(f.cash_reserve), dso: num(f.dso), close_day: num(f.close_day) };
+      const { error } = await sb.from('plans').upsert({ year, config: cfg, updated_at: new Date().toISOString(), updated_by: me.id }, { onConflict: 'year' }); if(error) throw error;
+      await planLoad(); setTimeout(render, 0);
+    }, okMsg: 'Plano guardado.' });
+}
+const PLAN_ACTIONS = { 'plan-edit': d => planForm(+d.y) };
 /* ---------- Financeiro · Colaboradores (recibos de vencimento) ---------- */
 const SS_EMPLOYER = 23.75; // % a cargo da empresa
 const slipCost = x => num(x.gross) + num(x.extra) + num(x.meal) + num(x.ss_employer);
@@ -15443,7 +15546,7 @@ const ACTIONS = {
     }, 'Contactos eliminados.');
   },
 };
-Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, ACC_ACTIONS, SI_ACTIONS, TES_ACTIONS, PAY_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
+Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, ACC_ACTIONS, SI_ACTIONS, TES_ACTIONS, PAY_ACTIONS, PLAN_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
 document.addEventListener('click', e => {
   if(e.target.closest('[data-closedlg]')) document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); });
   const el = e.target.closest('[data-act]');
