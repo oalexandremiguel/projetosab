@@ -6032,13 +6032,15 @@ function payrollMonths(year){
 async function payPdfLines(file){
   await loadScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', () => !!window.pdfjsLib);
   window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
-  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise, out = [];
-  for(let p = 1; p <= Math.min(pdf.numPages, 2); p++){
-    const tc = await (await pdf.getPage(p)).getTextContent(), rows = [];
+  // uma lista de linhas por página: cada página pode ser o recibo de um colaborador diferente
+  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise, pages = [];
+  for(let p = 1; p <= Math.min(pdf.numPages, 12); p++){
+    const tc = await (await pdf.getPage(p)).getTextContent(), rows = [], out = [];
     tc.items.forEach(it => { const y = Math.round(it.transform[5]), x = it.transform[4]; let r = rows.find(r => Math.abs(r.y - y) <= 2); if(!r){ r = { y, items: [] }; rows.push(r); } r.items.push({ x, s: it.str }); });
     rows.sort((a, b) => b.y - a.y).forEach(r => out.push(r.items.sort((a, b) => a.x - b.x).map(i => i.s).join(' ').replace(/\s+/g, ' ').trim()));
+    pages.push(out.filter(Boolean));
   }
-  return out.filter(Boolean);
+  return pages;
 }
 const PAY_AMT = /-?\d{1,3}(?:[.\s]\d{3})*,\d{2}\b|-?\d+\.\d{2}\b/g;
 const payAmt = t => { const a = String(t).match(PAY_AMT); if(!a) return null; const v = a[a.length - 1].replace(/\s/g, ''); return v.includes(',') ? parseFloat(v.replace(/\./g, '').replace(',', '.')) : parseFloat(v); };
@@ -6049,7 +6051,9 @@ function payParse(lines, fileName){
   if(mm) r.month = `${mm[2]}-${String(['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'].indexOf(mm[1]) + 1).padStart(2, '0')}`;
   else { const d = n.match(/\b(20\d\d)[\/.-](0[1-9]|1[0-2])\b/) || n.match(/\b(0[1-9]|1[0-2])[\/.-](20\d\d)\b/); if(d) r.month = d[1].length === 4 ? `${d[1]}-${d[2]}` : `${d[2]}-${d[1]}`; }
   const known = (state.profiles || []).map(p => p.full_name).filter(Boolean);
-  r.person = known.find(k => { const w = norm(k).split(/\s+/); return w.length && n.includes(w[0]) && (w.length < 2 || n.includes(w[w.length - 1])); }) || '';
+  // se aparecerem vários nomes conhecidos na página, fica o que aparece primeiro (o do cabeçalho do recibo)
+  const hits = known.map(k => { const w = norm(k).split(/\s+/), i = n.indexOf(w[0]); return w.length && i >= 0 && (w.length < 2 || n.includes(w[w.length - 1])) ? [k, i] : null; }).filter(Boolean).sort((a, b) => a[1] - b[1]);
+  r.person = hits[0]?.[0] || '';
   if(!r.person){ const l = lines.find(l => /^nome\b|trabalhador|colaborador/i.test(norm(l))); if(l) r.person = l.replace(/^.*?(nome|trabalhador|colaborador)\s*:?\s*/i, '').replace(PAY_AMT, '').trim().slice(0, 60); }
   const first = re => { const l = lines.find(l => re.test(norm(l))); return l ? payAmt(l) || 0 : 0; };
   const sum = re => lines.filter(l => re.test(norm(l))).reduce((t, l) => t + (payAmt(l) || 0), 0);
@@ -6069,15 +6073,23 @@ async function payUpload(files){
   for(const f of list){
     if(f.size > 25 * 1024 * 1024) throw new Error(`"${f.name}" tem mais de 25 MB.`);
     if((state.payroll_slips || []).some(x => x.file_name === f.name)){ out.skip++; continue; }
-    let r = { gross: 0, extra: 0, meal: 0, ss_employee: 0, irs: 0, net: 0, ss_employer: 0, ok: false };
-    if(/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)){ try{ r = payParse(await payPdfLines(f), f.name); }catch(e){ /* fica para preencher à mão */ } }
-    const month = r.month || state.ui.payMonth || todayISO().slice(0, 7);
-    const path = `colaboradores/${month}/${Date.now()}-${safeFileName(f.name)}`;
+    // um PDF pode ter vários recibos (uma página por colaborador): um registo por página com valores
+    const blank = { gross: 0, extra: 0, meal: 0, ss_employee: 0, irs: 0, net: 0, ss_employer: 0, ok: false };
+    let found = [];
+    if(/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)){ try{ found = (await payPdfLines(f)).map(l => payParse(l, f.name)).filter(r => r.gross || r.net || r.person); }catch(e){ /* fica para preencher à mão */ } }
+    // a mesma pessoa em duas páginas seguidas (recibo com continuação): junta
+    const merged = []; found.forEach(r => { const last = merged[merged.length - 1]; if(last && r.person && last.person === r.person && (!r.month || r.month === last.month) && !r.gross){ ['extra','meal','ss_employee','irs','net'].forEach(k => { last[k] = last[k] || r[k]; }); } else merged.push(r); });
+    if(!merged.length) merged.push(blank);
+    const month0 = merged.find(r => r.month)?.month || state.ui.payMonth || todayISO().slice(0, 7);
+    const path = `colaboradores/${month0}/${Date.now()}-${safeFileName(f.name)}`;
     const up = await sb.storage.from('contabilidade').upload(path, f, { contentType: f.type || 'application/octet-stream' }); if(up.error) throw up.error;
-    const row = { month: `${month}-01`, person: r.person || 'Por identificar', gross: r.gross, extra: r.extra, meal: r.meal, ss_employee: r.ss_employee, irs: r.irs, net: r.net, ss_employer: r.ss_employer,
-      file_path: path, file_name: f.name, verified: false, notes: r.ok ? 'Lido automaticamente do PDF: confirmar valores.' : 'Não consegui ler tudo do ficheiro: preencher os valores.' };
-    const { data, error } = await sb.from('payroll_slips').insert(row).select().single(); if(error) throw error;
-    state.payroll_slips.push(data); r.ok ? out.ok++ : out.check++;
+    for(const [i, r] of merged.entries()){
+      const month = r.month || month0;
+      const row = { month: `${month}-01`, person: r.person || 'Por identificar', gross: r.gross, extra: r.extra, meal: r.meal, ss_employee: r.ss_employee, irs: r.irs, net: r.net, ss_employer: r.ss_employer,
+        file_path: path, file_name: f.name, verified: false, notes: (merged.length > 1 ? `Página ${i + 1} de ${f.name}. ` : '') + (r.ok ? 'Lido automaticamente do PDF: confirmar valores.' : 'Não consegui ler tudo: preencher os valores.') };
+      const { data, error } = await sb.from('payroll_slips').insert(row).select().single(); if(error) throw error;
+      state.payroll_slips.push(data); r.ok ? out.ok++ : out.check++;
+    }
   }
   DATA_REV++; return out;
 }
@@ -6106,7 +6118,7 @@ function paySlipForm(x){
       await save('payroll_slips', { month: `${String(f.month).trim()}-01`, person: String(f.person).trim(), gross: g, extra: e, meal: num(f.meal), ss_employee: num(f.ss_employee), irs: num(f.irs), net: num(f.net),
         ss_employer: f.ss_employer == null ? Math.round((g + e) * SS_EMPLOYER) / 100 : num(f.ss_employer), verified: !!f.verified, notes: f.notes || null, updated_at: new Date().toISOString() }, x?.id);
     },
-    onDelete: x ? async () => { if(x.file_path) await sb.storage.from('contabilidade').remove([x.file_path]); await remove('payroll_slips', x.id); } : null,
+    onDelete: x ? async () => { if(x.file_path && !state.payroll_slips.some(y => y.id !== x.id && y.file_path === x.file_path)) await sb.storage.from('contabilidade').remove([x.file_path]); await remove('payroll_slips', x.id); } : null,
     okMsg: 'Recibo guardado.' });
 }
 const PAY_ACTIONS = {
