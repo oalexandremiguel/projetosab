@@ -6155,6 +6155,15 @@ function finStaffTab(year){
           <td class="r"><button class="icon-btn" data-act="pay-edit" data-id="${x.id}" title="Editar">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>`
         : '<div class="empty">Nenhum recibo carregado.</div>'}</div>`;
 }
+// classificar uma despesa/venda sem categoria: aplica também às outras sem categoria do mesmo fornecedor (NIF ou nome)
+document.addEventListener('change', e => {
+  const t = e.target; if(t.dataset?.fecat == null || !t.value) return;
+  const id = t.dataset.fecat, cat = t.value, x = state.fin_entries.find(y => y.id === id); if(!x) return;
+  const nif = (String(x.notes || '').match(/NIF (\d{9})/) || [])[1], same = y => y.kind === x.kind && !y.category && (y.id === id || (nif ? String(y.notes || '').includes('NIF ' + nif) : y.party && norm(y.party) === norm(x.party || '')));
+  const ids = state.fin_entries.filter(same).map(y => y.id);
+  act(async () => { const { error } = await sb.from('fin_entries').update({ category: cat }).in('id', ids); if(error) throw error;
+    state.fin_entries.forEach(y => { if(ids.includes(y.id)) y.category = cat; }); DATA_REV++; render(); }, ids.length > 1 ? `${ids.length} registos de ${x.party || 'este fornecedor'} classificados como ${cat}.` : `Classificado como ${cat}.`);
+});
 document.addEventListener('change', e => {
   const t = e.target; if(t.dataset?.payup == null || !t.files?.length) return;
   const files = [...t.files]; t.value = '';
@@ -6230,6 +6239,7 @@ function finEntriesTab(kind, year){
   const q = norm(state.ui.finQ || ''), srcF = state.ui.finSrc || '';
   let list = all;
   if(srcF === 'pend') list = list.filter(r => r.paid === false);
+  else if(srcF === 'nocat') list = list.filter(r => r.id && !r.cat);
   else if(srcF === 'bilh') list = list.filter(r => r.src === 'bilh');
   else if(srcF) list = list.filter(r => srcF === 'reg' ? ['imp','man'].includes(r.src) : ['crm','pag','tour','bilh'].includes(r.src));
   if(q) list = list.filter(r => norm(`${r.desc} ${r.party || ''} ${r.cat || ''} ${r.inv || ''}`).includes(q));
@@ -6250,7 +6260,7 @@ function finEntriesTab(kind, year){
       <button class="btn ghost" data-act="fin-template" data-kind="${kind}">${icon('doc')}Modelo de ficheiro</button>
       <button class="btn ghost" data-act="link-bulk" data-kind="${kind}" data-year="${year}" title="Associar ${kind === 'venda' ? 'faturas' : 'despesas'} a projetos">${icon('folder')}Associar a projetos</button>
       <span class="sp"></span>
-      ${seg('finSrc', [['','Tudo'],['reg','Registos'],['ext', crmLbl],...(all.some(r => r.src === 'bilh') ? [['bilh', 'Bilheteira']] : []),['pend', paidWord(kind, false) + (all.some(r => r.paid === false) ? ' · ' + all.filter(r => r.paid === false).length : '')]])}
+      ${seg('finSrc', [['','Tudo'],['reg','Registos'],['ext', crmLbl],...(all.some(r => r.src === 'bilh') ? [['bilh', 'Bilheteira']] : []),['pend', paidWord(kind, false) + (all.some(r => r.paid === false) ? ' · ' + all.filter(r => r.paid === false).length : '')],...(all.some(r => r.id && !r.cat) ? [['nocat', 'Sem categoria · ' + all.filter(r => r.id && !r.cat).length]] : [])])}
       <label class="search">${icon('search')}<input id="finQ" data-ui="finQ" placeholder="Descrição, ${K.party.toLowerCase()}, categoria, fatura" value="${esc(state.ui.finQ || '')}"></label>
     </div>
     <div class="kpis">
@@ -6268,7 +6278,7 @@ function finEntriesTab(kind, year){
       <tbody>${list.length ? list.slice(0, lim).map(r => `<tr class="${r.out ? 'outrow' : ''}">
         <td>${esc(fmtShort(r.date))}${r.tbl ? paidChip(r.tbl, kind, { id: r.id || r.pid, paid: r.paid, due_date: r.due_date }) : ''}</td>
         <td class="wrap">${esc(r.desc)}${r.inv ? `<div class="faint" style="font-size:12px">Fatura ${esc(r.inv)}</div>` : ''}</td>
-        <td class="wrap">${esc(r.party || '—')}</td><td>${esc(r.cat || '—')}</td>
+        <td class="wrap">${esc(r.party || '—')}</td><td>${r.id && !r.cat ? `<select data-fecat="${r.id}" style="font-size:12px;padding:2px 6px;max-width:170px"><option value="">Classificar…</option>${K.cats().map(c => `<option>${esc(c)}</option>`).join('')}</select>` : esc(r.cat || '—')}</td>
         <td class="r money">${eur(r.net)}</td><td class="r money faint">${r.vat == null ? '—' : eur(r.vat)}${r.multi ? `<div class="tsm" title="${esc(r.multi.map(l => `${l.rate ? l.rate + '%' : 'Isento'}: ${eur(l.net)} + IVA ${eur(l.vat)}`).join(' · '))}">${r.multi.length} taxas</div>` : ''}</td><td class="r money">${r.total == null ? '—' : eur(r.total)}</td>
         <td><span class="chip ${SRC[r.src][1]}">${SRC[r.src][0]}</span>${r.out ? `<span class="chip" title="${esc(r.why || 'Este mês já tem a contabilidade lançada: o valor está nas faturas/despesas importadas e não é somado outra vez')}">${r.why ? (r.imp && !/Substitu/.test(r.why) ? 'Histórico · fora do total' : kind === 'venda' ? 'Substituída' : 'Substituído') : 'Fora do total'}</span>` : ''}${r.proj && project(r.proj) ? `<a class="chip ok" href="#/projeto/${r.proj}" title="${esc(project(r.proj).name)}">${icon('folder')}${esc(project(r.proj).name.slice(0, 22))}${project(r.proj).name.length > 22 ? '…' : ''}</a>` : r.deal && byId('deals', r.deal) ? `<a class="chip ok" href="#/oportunidade/${r.deal}" title="${esc(byId('deals', r.deal).name)}">${icon('funnel')}${esc(byId('deals', r.deal).name.slice(0, 22))}${byId('deals', r.deal).name.length > 22 ? '…' : ''}</a>` : ''}${r.eff ? `<div class="faint" style="font-size:11px">conta em ${MONTHS[+r.eff.slice(5, 7) - 1].toLowerCase()}</div>` : ''}</td>
         <td style="white-space:nowrap">${r.id ? `<button class="icon-btn" data-act="link-entry" data-id="${r.id}" title="${r.proj ? 'Associação ao projeto' : 'Associar a um projeto'}">${icon('folder')}</button><button class="icon-btn" data-act="edit-entry" data-id="${r.id}" title="Editar">${icon('edit')}</button>` : r.link ? `<a class="icon-btn" href="${r.link}" title="Abrir">${icon('ext')}</a>` : ''}</td></tr>`).join('')
