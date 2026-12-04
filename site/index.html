@@ -6030,6 +6030,8 @@ function payrollMonths(year){
 }
 async function payUpload(files){
   const list = [...files], out = { ok: 0, check: 0, skip: 0 };
+  // lista atualizada (outra pessoa ou o Claude podem ter mudado os recibos desde que a página abriu)
+  { const r = await sb.from('payroll_slips').select('*').order('month').order('person'); if(!r.error) state.payroll_slips = r.data || []; }
   for(const f of list){
     if(f.size > 25 * 1024 * 1024) throw new Error(`"${f.name}" tem mais de 25 MB.`);
     if((state.payroll_slips || []).some(x => x.file_name === f.name)){ out.skip++; continue; }
