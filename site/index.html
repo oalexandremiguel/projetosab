@@ -1774,7 +1774,7 @@ const PS_COLOR = { em_analise:'var(--faint)', por_aprovar:'#FF9F43', preparacao:
 function projectStats(){
   const year = String(new Date().getFullYear()), month = todayISO().slice(0,7);
   const live = state.projects.filter(p => p.status !== 'cancelado');
-  const by = Object.fromEntries(['preparacao','execucao','concluido','fechado'].map(k => [k, live.filter(p => p.status === k).length]));
+  const by = Object.fromEntries(Object.keys(PS_COLOR).map(k => [k, live.filter(p => p.status === k).length]));
   const delivered = live.filter(p => ['concluido','fechado'].includes(p.status));
   const when = p => p.event_date || String(p.updated_at || p.created_at || '').slice(0,10);
   const active = by.preparacao + by.execucao;
