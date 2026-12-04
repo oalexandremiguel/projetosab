@@ -1100,7 +1100,7 @@ const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
   suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
-  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
+  unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], payroll_slips:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
   email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], partner_artists:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], client_meetings:[], documents:[], service_sheets:[], project_ticket_sales:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
   ui:{ budView:'lado', crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', taskKind:'dia', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
@@ -1335,6 +1335,7 @@ async function loadAll(){
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
   state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items_deleted = (res[22].data || []).filter(x => x.status === 'apagado'); state.catalog_items = (res[22].data || []).filter(x => x.status !== 'apagado'); state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || []; state.catalog_goals = res[28].data || []; state.catalog_meetings = res[29].data || [];
   if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(30).map(r => r.data||[]);
+  if(isAdmin()){ const r = await sb.from('payroll_slips').select('*').order('month').order('person'); state.payroll_slips = r.error ? [] : (r.data || []); }
   { const all = state.projects || []; state.projects_deleted = all.filter(p => p.deleted_at); state.projects = all.filter(p => !p.deleted_at);
     const gone = new Set(state.projects_deleted.map(p => p.id)); if(gone.size) state.tasks = (state.tasks || []).filter(t => !gone.has(t.project_id)); }
   {
@@ -4272,19 +4273,9 @@ function finReal(year){
   tkFinItems(year).forEach(it => { const m = +String(it.date).slice(5,7) - 1;
     if(it.kind === 'venda'){ if(closed.v[m]) return; vendas[m] += it.net; src.bilh[m] += it.net; }
     else { if(closed.d[m]) return; fornecedores[m] += it.net; fornSub[it.part ? 'Parte do cliente (bilheteira)' : 'Comissões de bilheteira'][m] += it.net; } });
-  // gastos fixos previstos: num mês com despesas importadas só saem as categorias que vieram nessas despesas
-  // (seguros, software… vêm no e-Fatura; ordenados e Segurança Social não, e continuam a contar)
-  // Em Salários e honorários só sai o gasto fixo com o mesmo nome do fornecedor (ex.: "Ticket Infância" ↔ fatura da Ticket);
-  // vencimentos e Segurança Social nunca vêm no e-Fatura e contam sempre
-  const impCat = Array.from({ length: 12 }, () => new Set()), impSal = Array.from({ length: 12 }, () => []);
-  state.fin_entries.forEach(e => { if(e.kind !== 'despesa' || e.source !== 'importacao') return; const m = mOf(e.entry_date); if(m < 0) return;
-    const c = FIXED_CATS.includes(e.category) ? e.category : 'Outros'; impCat[m].add(c); if(c === 'Salários e honorários') impSal[m].push(norm(e.party || e.description || '')); });
-  const replaced = (fc, cat, m) => { if(!closed.d[m] || !impCat[m].has(cat)) return false; if(cat !== 'Salários e honorários') return true;
-    const w = norm(fc.name || '').split(/\s+/)[0]; return !!w && w.length > 3 && impSal[m].some(p => p.includes(w)); };
-  state.fixed_costs.forEach(fc => {
-    const cat = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros';
-    fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !replaced(fc, cat, m) && !(E[m] != null && VAR_CATS.includes(cat))) fixos[cat][m] += v; });
-  });
+  // Colaboradores: custo real de cada recibo de vencimento (bruto, subsídios, refeição e SS da empresa) no mês do recibo.
+  // Os antigos "Gastos fixos" deixaram de contar: os restantes custos fixos vêm das faturas (e-Fatura / despesas).
+  payrollMonths(year).total.forEach((v, m) => { fixos['Salários e honorários'][m] += v; });
   E.forEach((v, m) => { if(v == null) return; fornecedores[m] += v; fornSub['Valor real (sem detalhe)'][m] += v; });
   A.forEach((v, m) => { if(v == null) return; vendas[m] += v; src.fat[m] += v; (src.series['Faturas (valor real, sem BOL)'] ||= zeros())[m] += v; });
   const fixosTot = zeros(); Object.values(fixos).forEach(a => a.forEach((v, m) => { fixosTot[m] += v; }));
@@ -4876,7 +4867,7 @@ function fixedRealCard(year){
   const y = String(year), months = [...Array(el).keys()];
   const staffE = state.fin_entries.filter(e => e.kind === 'despesa' && e.category === 'Salários e honorários' && String(e.entry_date).startsWith(y));
   const people = {}; staffE.forEach(e => { const k = /ticket/i.test(e.party || '') ? 'Ticket Infância' : (e.party || 'Outros'); (people[k] ||= zeros())[+e.entry_date.slice(5, 7) - 1] += num(e.amount_net); });
-  state.fixed_costs.filter(fc => fc.category === 'Salários e honorários').forEach(fc => fixedCostMonths(fc, year).forEach((v, m) => { if(m < el && !cl[m] && v){ (people[fc.name + ' (previsto)'] ||= zeros())[m] += v; } }));
+  Object.entries(payrollMonths(year).by).forEach(([k, a]) => { (people[k] ||= zeros()).forEach((_, m) => { people[k][m] += a[m]; }); });
   const head = `<th></th>${months.map(m => `<th class="r">${MONTHS_S[m]}${cl[m] ? '<br><span class="lanc">lançado</span>' : ''}</th>`).join('')}<th class="r">Total</th>`;
   const line = (lbl, a, cls = '') => `<tr class="${cls}"><td>${lbl}</td>${months.map(m => `<td class="r money ${cl[m] ? '' : 'faint'}">${Math.abs(a[m]) < 0.005 ? '—' : eur(a[m])}</td>`).join('')}<td class="r money"><b>${eur(tot(a, el))}</b></td></tr>`;
   const totA = zeros(); cats.forEach(c => r.fixos[c].forEach((v, m) => { totA[m] += v; }));
@@ -4887,7 +4878,7 @@ function fixedRealCard(year){
     </tbody></table></div>
     ${pk.length ? `<h3 style="margin-top:18px">${icon('users')}Custo de cada colaborador</h3><div style="overflow-x:auto"><table class="taxtbl fintbl"><thead><tr>${head}</tr></thead><tbody>
       ${pk.map(k => line(esc(k), people[k])).join('')}${line('<strong>Total pessoal</strong>', pk.reduce((a, k) => a.map((v, m) => v + people[k][m]), zeros()), 'trow')}</tbody></table></div>` : ''}
-    <div class="faint" style="font-size:12px;margin-top:8px">Meses "lançados": valores reais das despesas importadas da contabilidade. Restantes meses (a cinzento): previsão a partir dos gastos fixos registados abaixo. O custo de pessoal inclui vencimento bruto, Segurança Social da empresa, subsídio de alimentação e Ticket Infância.</div></div>`;
+    <div class="faint" style="font-size:12px;margin-top:8px">Meses "lançados": valores reais das despesas importadas da contabilidade. O custo de pessoal vem dos recibos de vencimento (separador Colaboradores): bruto, subsídios, refeição e Segurança Social da empresa; a Ticket vem das faturas.</div></div>`;
 }
 
 /* ---------- Associação de faturas e despesas a projetos e oportunidades ----------
@@ -5701,10 +5692,10 @@ function viewFinanceiro(){
   if(!state.ui.finYear) state.ui.finYear = String(nowY);
   const year = +state.ui.finYear || nowY, tab = state.ui.finTab || 'resumo';
   const years = [nowY - 1, nowY, nowY + 1].map(y => [String(y), String(y)]);
-  const body = tab === 'comparativo' ? finCompareTab() : tab === 'orcamento' ? finBudgetTab(year) : tab === 'fixos' ? finFixedTab(year) : tab === 'impostos' ? taxCard(year) : tab === 'vendas' ? finEntriesTab('venda', year) : tab === 'despesas' ? finEntriesTab('despesa', year) : tab === 'contabilidade' ? finAccountingTab() : finSummaryTab(year);
+  const body = tab === 'comparativo' ? finCompareTab() : tab === 'orcamento' ? finBudgetTab(year) : tab === 'colaboradores' || tab === 'fixos' ? finStaffTab(year) : tab === 'impostos' ? taxCard(year) : tab === 'vendas' ? finEntriesTab('venda', year) : tab === 'despesas' ? finEntriesTab('despesa', year) : tab === 'contabilidade' ? finAccountingTab() : finSummaryTab(year);
   return `<div class="top"><div><div class="eyebrow">Só administradores</div><h1>Financeiro</h1><div class="sub">Vendas, despesas e orçamento · previsto vs real · valores sem IVA</div></div><span class="sp"></span>${dupBtn(tab === 'vendas' ? 'vendas' : tab === 'despesas' ? 'despesas' : 'fin')}
-      ${tab === 'fixos' ? `<button class="btn primary" data-act="new-fixed">${icon('plus')}Gasto fixo</button>` : ''}</div>
-    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['vendas','Vendas'],['despesas','Despesas'],['orcamento','Orçamento · previsto e real'],['fixos','Gastos fixos'],['impostos','IVA e retenções'],['contabilidade','Contabilidade'],['comparativo','Comparativo anual']])}<span class="sp"></span>${['comparativo','contabilidade'].includes(tab) ? '' : seg('finYear', years)}</div>
+      ${tab === 'colaboradores' || tab === 'fixos' ? `<button class="btn" data-act="pay-new">${icon('plus')}Recibo à mão</button><label class="btn primary">${icon('plus')}Carregar recibos (PDF)<input type="file" multiple accept=".pdf,image/*" data-payup hidden></label>` : ''}</div>
+    <div class="bar finbar">${seg('finTab', [['resumo','Resumo'],['vendas','Vendas'],['despesas','Despesas'],['orcamento','Orçamento · previsto e real'],['colaboradores','Colaboradores'],['impostos','IVA e retenções'],['contabilidade','Contabilidade'],['comparativo','Comparativo anual']])}<span class="sp"></span>${['comparativo','contabilidade'].includes(tab) ? '' : seg('finYear', years)}</div>
     ${body}`;
 }
 
@@ -5749,8 +5740,8 @@ function tesCalc(){
     + state.supplier_payments.filter(x => x.invoice_number && inQ(x.invoice_date) && !state.fin_entries.some(e => e.kind === 'despesa' && e.invoice_number && e.invoice_number === x.invoice_number)).reduce((s, x) => s + num(x.vat_amount), 0);
   const vat = Math.round((vatOut - vatIn) * 100) / 100;
   const qn = q0 / 3 + 1, vatDue = `${q0 + 3 === 12 ? d.getFullYear() + 1 : d.getFullYear()}-${String((q0 + 3) % 12 + 2).padStart(2, '0')}-20`;
-  // custos fixos dos próximos 3 meses (com IVA)
-  let fixed3 = 0; for(let k = 0; k < 3; k++){ const dt = new Date(d.getFullYear(), d.getMonth() + k, 1); state.fixed_costs.forEach(fc => { fixed3 += num(fixedCostMonths(fc, dt.getFullYear())[dt.getMonth()]) * (1 + num(fc.vat_rate) / 100); }); }
+  // custos fixos dos próximos 3 meses: média dos últimos 3 meses lançados (colaboradores + seguros, software… das faturas)
+  let fixed3 = 0; { const v = []; for(let k = 1; k <= 3; k++){ const dt = new Date(d.getFullYear(), d.getMonth() - k, 1); v.push(finReal(dt.getFullYear()).fixosTot[dt.getMonth()] || 0); } fixed3 = v.reduce((a, b) => a + b, 0); }
   const sum = a => a.reduce((s, x) => s + x.v, 0);
   const within = a => a.filter(x => !x.due || x.due <= in90);
   const inflow = sum(within(rec)) + toInvoice.filter(x => !x.expected_pay_date || x.expected_pay_date <= in90).reduce((s, x) => s + num(x.total), 0);
@@ -5907,7 +5898,7 @@ function finSalesList(year, r){
 function finBudgetTab(year){
   if((state.ui.budView || 'lado') === 'lado') return finBudgetSideBySide(year);
   const p = finPlan(year);
-  const fixedProj = zeros(); state.fixed_costs.forEach(fc => fixedCostMonths(fc, year).forEach((v, m) => { fixedProj[m] += v; }));
+  const fixedProj = finReal(year).fixosTot.slice();
   const prevHas = hasPlan(year - 1);
   const inputRow = ([k, lbl], cls = '') => {
     const a = p.lines[k], same = a.every(v => v === a[0]);
@@ -5923,7 +5914,7 @@ function finBudgetTab(year){
     <h3>${icon('calc')}Orçamento previsto · ${year}
       <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
         ${seg('budView', [['lado', 'Previsto e real'], ['prev', 'Só previsto']])}
-        ${state.fixed_costs.length ? `<button class="btn sm" data-act="fin-fill-fixed" data-year="${year}" title="Preenche as linhas de gastos fixos com os gastos fixos registados">${icon('refresh')}Usar gastos fixos registados</button>` : ''}
+        ${true ? `<button class="btn sm" data-act="fin-fill-fixed" data-year="${year}" title="Preenche as linhas de gastos fixos com a média dos últimos 3 meses lançados">${icon('refresh')}Usar gastos fixos registados</button>` : ''}
         ${prevHas ? `<button class="btn sm" data-act="fin-copy-prev" data-year="${year}">${icon('copy')}Copiar de ${year - 1}</button>` : ''}
       </span></h3>
     <p class="muted" style="margin:0 0 12px;font-size:14px">Introduz os valores previstos sem IVA. Grava sozinho ao sair de cada campo. Para repetir o mesmo valor em todos os meses, usa a coluna <b>Mensal</b>. Aceita "1500", "1.500" ou "1500,50".</p>
@@ -5934,7 +5925,7 @@ function finBudgetTab(year){
         ${inputRow(L[0])}
         <tr class="sec"><td colspan="15">Despesas</td></tr>
         ${inputRow(L[1])}
-        <tr class="sub"><td colspan="15">Gastos fixos${fixedProj.some(Boolean) ? ` <span class="faint">· registados: ${eur(tot(fixedProj))}/ano</span>` : ''}</td></tr>
+        <tr class="sub"><td colspan="15">Gastos fixos${fixedProj.some(Boolean) ? ` <span class="faint">· lançados: ${eur(tot(fixedProj))} este ano</span>` : ''}</td></tr>
         ${L.slice(2).map(l => inputRow(l)).join('')}
         ${sumRow('Total de despesas', p.despesas, 'qrow')}
         ${sumRow('<strong>Resultado previsto</strong>', res, 'trow')}
@@ -5987,7 +5978,7 @@ function finMonthSummary(kind, year, all){
 // Orçamento: previsto (editável) e real lado a lado, mês a mês
 function finBudgetSideBySide(year){
   const p = finPlan(year), r = finReal(year), el = finElapsed(year);
-  const fixedProj = zeros(); state.fixed_costs.forEach(fc => fixedCostMonths(fc, year).forEach((v, m) => { fixedProj[m] += v; }));
+  const fixedProj = finReal(year).fixosTot.slice();
   const prevHas = hasPlan(year - 1);
   const realOf = k => k === 'vendas' ? r.vendas : k === 'fornecedores' ? r.fornecedores : (r.fixos[k.slice(5)] || zeros());
   const L = FIN_LINES();
@@ -6008,7 +5999,7 @@ function finBudgetSideBySide(year){
     <h3>${icon('calc')}Orçamento · previsto e real · ${year}
       <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
         ${seg('budView', [['lado', 'Previsto e real'], ['prev', 'Só previsto']])}
-        ${state.fixed_costs.length ? `<button class="btn sm" data-act="fin-fill-fixed" data-year="${year}" title="Preenche as linhas de gastos fixos com os gastos fixos registados">${icon('refresh')}Usar gastos fixos registados</button>` : ''}
+        ${true ? `<button class="btn sm" data-act="fin-fill-fixed" data-year="${year}" title="Preenche as linhas de gastos fixos com a média dos últimos 3 meses lançados">${icon('refresh')}Usar gastos fixos registados</button>` : ''}
         ${prevHas ? `<button class="btn sm" data-act="fin-copy-prev" data-year="${year}">${icon('copy')}Copiar de ${year - 1}</button>` : ''}
       </span></h3>
     <p class="muted" style="margin:0 0 12px;font-size:14px">Em cada mês, à esquerda o <b>previsto</b> (editável, grava ao sair do campo) e à direita o <b>real</b>, calculado como no Resumo. Real a verde = melhor do que o previsto; a vermelho = pior. Os meses que ainda não chegaram ficam com "—".</p>
@@ -6020,7 +6011,7 @@ function finBudgetSideBySide(year){
         ${inputRow(L[0])}
         <tr class="sec"><td colspan="${n}">Despesas</td></tr>
         ${inputRow(L[1])}
-        <tr class="sub"><td colspan="${n}">Gastos fixos${fixedProj.some(Boolean) ? ` <span class="faint">· registados: ${eur(tot(fixedProj))}/ano</span>` : ''}</td></tr>
+        <tr class="sub"><td colspan="${n}">Gastos fixos${fixedProj.some(Boolean) ? ` <span class="faint">· lançados: ${eur(tot(fixedProj))} este ano</span>` : ''}</td></tr>
         ${L.slice(2).map(l => inputRow(l)).join('')}
         ${sumRow('Total de despesas', p.despesas, r.despesas, 'out', 'qrow')}
         ${sumRow('<strong>Resultado</strong>', res, resR, 'in', 'trow')}
@@ -6028,6 +6019,133 @@ function finBudgetSideBySide(year){
     <div class="faint" style="font-size:12px;margin-top:10px">Margem prevista para ${year}: <b>${tot(p.vendas) ? pct(tot(res) / tot(p.vendas) * 100) : '—'}</b>${el && tot(r.vendas, el) ? ` · margem real até agora: <b>${pct(tot(resR, el) / tot(r.vendas, el) * 100)}</b>` : ''}. O desvio do ano compara o real com o previsto dos mesmos meses.</div>
   </div>`;
 }
+
+/* ---------- Financeiro · Colaboradores (recibos de vencimento) ---------- */
+const SS_EMPLOYER = 23.75; // % a cargo da empresa
+const slipCost = x => num(x.gross) + num(x.extra) + num(x.meal) + num(x.ss_employer);
+function payrollMonths(year){
+  const by = {}, total = zeros(), y = String(year);
+  (state.payroll_slips || []).filter(x => String(x.month).startsWith(y)).forEach(x => { const m = +String(x.month).slice(5, 7) - 1, c = slipCost(x); (by[x.person] ||= zeros())[m] += c; total[m] += c; });
+  return { by, total };
+}
+// Lê o texto de um recibo em PDF (linhas reconstruídas pela posição) e tenta tirar mês, pessoa e valores
+async function payPdfLines(file){
+  await loadScript('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', () => !!window.pdfjsLib);
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise, out = [];
+  for(let p = 1; p <= Math.min(pdf.numPages, 2); p++){
+    const tc = await (await pdf.getPage(p)).getTextContent(), rows = [];
+    tc.items.forEach(it => { const y = Math.round(it.transform[5]), x = it.transform[4]; let r = rows.find(r => Math.abs(r.y - y) <= 2); if(!r){ r = { y, items: [] }; rows.push(r); } r.items.push({ x, s: it.str }); });
+    rows.sort((a, b) => b.y - a.y).forEach(r => out.push(r.items.sort((a, b) => a.x - b.x).map(i => i.s).join(' ').replace(/\s+/g, ' ').trim()));
+  }
+  return out.filter(Boolean);
+}
+const PAY_AMT = /-?\d{1,3}(?:[.\s]\d{3})*,\d{2}\b|-?\d+\.\d{2}\b/g;
+const payAmt = t => { const a = String(t).match(PAY_AMT); if(!a) return null; const v = a[a.length - 1].replace(/\s/g, ''); return v.includes(',') ? parseFloat(v.replace(/\./g, '').replace(',', '.')) : parseFloat(v); };
+function payParse(lines, fileName){
+  const txt = lines.join('\n'), n = norm(txt), r = { gross: 0, extra: 0, meal: 0, ss_employee: 0, irs: 0, net: 0, ss_employer: 0 };
+  const mesRx = /(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\s*(?:de\s*)?(20\d\d)/;
+  const mm = n.match(mesRx) || norm(fileName).match(mesRx);
+  if(mm) r.month = `${mm[2]}-${String(['janeiro','fevereiro','marco','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'].indexOf(mm[1]) + 1).padStart(2, '0')}`;
+  else { const d = n.match(/\b(20\d\d)[\/.-](0[1-9]|1[0-2])\b/) || n.match(/\b(0[1-9]|1[0-2])[\/.-](20\d\d)\b/); if(d) r.month = d[1].length === 4 ? `${d[1]}-${d[2]}` : `${d[2]}-${d[1]}`; }
+  const known = (state.profiles || []).map(p => p.full_name).filter(Boolean);
+  r.person = known.find(k => { const w = norm(k).split(/\s+/); return w.length && n.includes(w[0]) && (w.length < 2 || n.includes(w[w.length - 1])); }) || '';
+  if(!r.person){ const l = lines.find(l => /^nome\b|trabalhador|colaborador/i.test(norm(l))); if(l) r.person = l.replace(/^.*?(nome|trabalhador|colaborador)\s*:?\s*/i, '').replace(PAY_AMT, '').trim().slice(0, 60); }
+  const first = re => { const l = lines.find(l => re.test(norm(l))); return l ? payAmt(l) || 0 : 0; };
+  const sum = re => lines.filter(l => re.test(norm(l))).reduce((t, l) => t + (payAmt(l) || 0), 0);
+  r.gross = first(/vencimento|remuneracao base|ordenado base|salario base/);
+  r.meal = sum(/subsidio de (refeicao|alimentacao)|sub\.? ?(refeicao|alimentacao)|refeicao/);
+  r.extra = sum(/subsidio de (natal|ferias)|sub\.? ?(natal|ferias)/);
+  r.ss_employer = first(/(seguranca social|\btsu\b).*(entidade|patronal|empresa)|(entidade|patronal|empresa).*(seguranca social|\btsu\b)/);
+  r.ss_employee = (() => { const l = lines.find(l => /seguranca social|\bs\.?s\.?\b|\btsu\b/.test(norm(l)) && !/entidade|patronal|empresa/.test(norm(l))); return l ? payAmt(l) || 0 : 0; })();
+  r.irs = first(/\birs\b|retencao/);
+  r.net = first(/liquido/);
+  if(!r.ss_employer && (r.gross || r.extra)) r.ss_employer = Math.round((r.gross + r.extra) * SS_EMPLOYER) / 100;
+  r.ok = !!(r.month && r.person && r.gross);
+  return r;
+}
+async function payUpload(files){
+  const list = [...files], out = { ok: 0, check: 0, skip: 0 };
+  for(const f of list){
+    if(f.size > 25 * 1024 * 1024) throw new Error(`"${f.name}" tem mais de 25 MB.`);
+    if((state.payroll_slips || []).some(x => x.file_name === f.name)){ out.skip++; continue; }
+    let r = { gross: 0, extra: 0, meal: 0, ss_employee: 0, irs: 0, net: 0, ss_employer: 0, ok: false };
+    if(/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)){ try{ r = payParse(await payPdfLines(f), f.name); }catch(e){ /* fica para preencher à mão */ } }
+    const month = r.month || state.ui.payMonth || todayISO().slice(0, 7);
+    const path = `colaboradores/${month}/${Date.now()}-${safeFileName(f.name)}`;
+    const up = await sb.storage.from('contabilidade').upload(path, f, { contentType: f.type || 'application/octet-stream' }); if(up.error) throw up.error;
+    const row = { month: `${month}-01`, person: r.person || 'Por identificar', gross: r.gross, extra: r.extra, meal: r.meal, ss_employee: r.ss_employee, irs: r.irs, net: r.net, ss_employer: r.ss_employer,
+      file_path: path, file_name: f.name, verified: false, notes: r.ok ? 'Lido automaticamente do PDF: confirmar valores.' : 'Não consegui ler tudo do ficheiro: preencher os valores.' };
+    const { data, error } = await sb.from('payroll_slips').insert(row).select().single(); if(error) throw error;
+    state.payroll_slips.push(data); r.ok ? out.ok++ : out.check++;
+  }
+  DATA_REV++; return out;
+}
+function paySlipForm(x){
+  const v = x ? { ...x, month: String(x.month).slice(0, 7) } : { month: state.ui.payMonth || todayISO().slice(0, 7), person: '', gross: null, extra: null, meal: null, ss_employee: null, irs: null, net: null, ss_employer: null, verified: true };
+  const people = [...new Set([...(state.payroll_slips || []).map(s => s.person), ...(state.profiles || []).filter(p => p.status === 'ativo').map(p => p.full_name)].filter(Boolean))];
+  openForm({ title: x ? `Recibo · ${x.person}` : 'Novo recibo de vencimento', submitLabel: 'Guardar', values: v,
+    intro: `Valores do recibo, sem arredondar. A Segurança Social da empresa (${String(SS_EMPLOYER).replace('.', ',')} % do bruto e subsídios) calcula-se sozinha se ficar em branco. Custo para a empresa = bruto + subsídios + refeição + SS da empresa.${x?.file_name ? `<br>Ficheiro: <b>${esc(x.file_name)}</b>` : ''}`,
+    fields: [
+      { name: 'month', label: 'Mês (AAAA-MM)', half: true, required: true, placeholder: '2026-11' },
+      { name: 'person', label: 'Colaborador', half: true, required: true, placeholder: people.join(', ') },
+      { name: 'gross', label: 'Vencimento bruto', type: 'number', step: '0.01', half: true },
+      { name: 'meal', label: 'Subsídio de refeição', type: 'number', step: '0.01', half: true },
+      { name: 'extra', label: 'Subsídios de Natal / férias', type: 'number', step: '0.01', half: true },
+      { name: 'ss_employer', label: `SS da empresa (${String(SS_EMPLOYER).replace('.', ',')} %)`, type: 'number', step: '0.01', half: true },
+      { name: 'ss_employee', label: 'SS do colaborador (11 %)', type: 'number', step: '0.01', half: true },
+      { name: 'irs', label: 'IRS retido', type: 'number', step: '0.01', half: true },
+      { name: 'net', label: 'Líquido recebido', type: 'number', step: '0.01', half: true },
+      { name: 'verified', label: 'Valores confirmados', type: 'checkbox', half: true },
+      { name: 'notes', label: 'Notas', type: 'textarea' },
+    ],
+    calc: f => { const g = num(f.gross), e = num(f.extra), ss = f.ss_employer == null || f.ss_employer === '' ? Math.round((g + e) * SS_EMPLOYER) / 100 : num(f.ss_employer); return `Custo para a empresa: <b>${eur(g + e + num(f.meal) + ss)}</b>`; },
+    onSubmit: async f => {
+      if(!/^\d{4}-\d{2}$/.test(String(f.month || '').trim())) throw new Error('Mês no formato AAAA-MM (ex.: 2026-11).');
+      const g = num(f.gross), e = num(f.extra);
+      await save('payroll_slips', { month: `${String(f.month).trim()}-01`, person: String(f.person).trim(), gross: g, extra: e, meal: num(f.meal), ss_employee: num(f.ss_employee), irs: num(f.irs), net: num(f.net),
+        ss_employer: f.ss_employer == null ? Math.round((g + e) * SS_EMPLOYER) / 100 : num(f.ss_employer), verified: !!f.verified, notes: f.notes || null, updated_at: new Date().toISOString() }, x?.id);
+    },
+    onDelete: x ? async () => { if(x.file_path) await sb.storage.from('contabilidade').remove([x.file_path]); await remove('payroll_slips', x.id); } : null,
+    okMsg: 'Recibo guardado.' });
+}
+const PAY_ACTIONS = {
+  'pay-new': () => paySlipForm(null),
+  'pay-edit': d => paySlipForm(state.payroll_slips.find(x => x.id === d.id)),
+  'pay-dl': d => act(async () => { const x = state.payroll_slips.find(y => y.id === d.id); const { data, error } = await sb.storage.from('contabilidade').createSignedUrl(x.file_path, 300); if(error) throw error; window.open(data.signedUrl, '_blank'); }),
+};
+function finStaffTab(year){
+  const { by, total } = payrollMonths(year), el = Math.max(finElapsed(year) || 12, total.reduce((k, v, i) => v ? i + 1 : k, 0));
+  const slips = (state.payroll_slips || []).filter(x => String(x.month).startsWith(String(year))).sort((a, b) => String(b.month).localeCompare(String(a.month)) || a.person.localeCompare(b.person));
+  const months = [...Array(el).keys()], people = Object.keys(by).sort();
+  const nM = total.filter(Boolean).length, toCheck = slips.filter(x => !x.verified).length;
+  const head = `<th></th>${months.map(m => `<th class="r">${MONTHS_S[m]}</th>`).join('')}<th class="r">Total</th>`;
+  const line = (lbl, a, cls = '') => `<tr class="${cls}"><td>${lbl}</td>${months.map(m => `<td class="r money">${Math.abs(a[m]) < 0.005 ? '<span class="faint">—</span>' : eur(a[m])}</td>`).join('')}<td class="r money"><b>${eur(tot(a, el))}</b></td></tr>`;
+  const missing = months.filter(m => m < (finElapsed(year) || 12) - 1 && !total[m]).map(m => MONTHS_S[m]);
+  return `<div class="kpis">
+      <div class="kpi hl"><span>Custo com colaboradores em ${year}</span><strong>${eur(tot(total))}</strong><small class="fk">bruto + subsídios + refeição + SS da empresa</small></div>
+      <div class="kpi"><span>Média por mês</span><strong>${eur(nM ? tot(total) / nM : 0)}</strong><small class="fk">${nM} mês${nM === 1 ? '' : 'es'} com recibos</small></div>
+      <div class="kpi"><span>Recibos carregados</span><strong>${slips.length}</strong><small class="fk">${toCheck ? `${toCheck} por confirmar` : 'todos confirmados'}</small></div>
+    </div>
+    ${missing.length ? `<div class="note" style="margin-bottom:12px">⚠️ Sem recibos: ${missing.join(', ')}. Nesses meses o Financeiro não conta custos com colaboradores.</div>` : ''}
+    <div class="card" style="margin-bottom:16px"><h3>${icon('users')}Custo de cada colaborador · ${year}</h3>
+      ${people.length ? `<div style="overflow-x:auto"><table class="taxtbl fintbl"><thead><tr>${head}</tr></thead><tbody>${people.map(p => line(esc(p), by[p])).join('')}${line('<strong>Total</strong>', total, 'trow')}</tbody></table></div>`
+        : `<div class="empty">Ainda não há recibos de ${year}. Carrega os recibos de vencimento (PDF): leio o mês, o colaborador e os valores, e tu confirmas.</div>`}
+      <div class="faint" style="font-size:12px;margin-top:8px">Conta no Financeiro em "Salários e honorários", no mês de cada recibo. A SS da empresa (${String(SS_EMPLOYER).replace('.', ',')} %) não vem no recibo: é calculada, e podes corrigi-la em cada um.</div></div>
+    <div class="card"><h3>${icon('doc')}Recibos de vencimento</h3>
+      ${slips.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Mês</th><th>Colaborador</th><th class="r">Bruto</th><th class="r">Subsídios</th><th class="r">Refeição</th><th class="r">SS empresa</th><th class="r">Líquido</th><th class="r">Custo</th><th></th></tr></thead><tbody>
+        ${slips.map(x => `<tr><td style="white-space:nowrap">${MONTHS_S[+String(x.month).slice(5, 7) - 1]} ${String(x.month).slice(2, 4)}</td>
+          <td><button class="link u" data-act="pay-edit" data-id="${x.id}">${esc(x.person)}</button>${x.verified ? '' : ' <span class="chip warn">confirmar</span>'}${x.file_path ? ` <button class="link faint" style="font-size:12px" data-act="pay-dl" data-id="${x.id}">ficheiro</button>` : ''}</td>
+          <td class="r money">${eur(x.gross)}</td><td class="r money">${num(x.extra) ? eur(x.extra) : '—'}</td><td class="r money">${eur(x.meal)}</td><td class="r money">${eur(x.ss_employer)}</td><td class="r money faint">${num(x.net) ? eur(x.net) : '—'}</td><td class="r money"><b>${eur(slipCost(x))}</b></td>
+          <td class="r"><button class="icon-btn" data-act="pay-edit" data-id="${x.id}" title="Editar">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>`
+        : '<div class="empty">Nenhum recibo carregado.</div>'}</div>`;
+}
+document.addEventListener('change', e => {
+  const t = e.target; if(t.dataset?.payup == null || !t.files?.length) return;
+  const files = [...t.files]; t.value = '';
+  act(async () => { const r = await payUpload(files); render();
+    toast(`${r.ok} recibo${r.ok === 1 ? '' : 's'} lido${r.ok === 1 ? '' : 's'}${r.check ? ` · ${r.check} para preencher à mão` : ''}${r.skip ? ` · ${r.skip} já carregado${r.skip === 1 ? '' : 's'}` : ''}. Confirma os valores em cada recibo.`); });
+});
 
 function finFixedTab(year){
   const realCard = fixedRealCard(year);
@@ -12898,13 +13016,10 @@ function indTile(label, value, sub, how, cls = ''){
 const DIRECT_CATS = ['Som','Luz','Vídeo','Fotografia','Streaming','Artista / Talento','Produção'];
 const isDirect = cat => !cat || DIRECT_CATS.includes(cat);
 function fixedCostsIn(from, to, only){
-  let tot = 0;
-  (state.fixed_costs || []).filter(fc => !only || only(fc)).forEach(fc => {
-    if(fc.frequency === 'pontual'){ const d = fc.start_date; if(d && d >= from && d <= to) tot += num(fc.amount_net); return; }
-    const a = fc.start_date && fc.start_date > from ? fc.start_date : from, b = fc.end_date && fc.end_date < to ? fc.end_date : to;
-    if(a > b) return;
-    tot += monthlyEq(fc) * (daysBetween(a, b) + 1) / 30.4375;
-  });
+  if(only) return 0; // juros e amortizações: não há registo próprio
+  const fixCat = c => FIXED_CATS.includes(c) && !VAR_CATS.includes(c) && c !== 'Outros';
+  let tot = (state.payroll_slips || []).filter(x => String(x.month) >= from.slice(0, 7) + '-01' && String(x.month) <= to).reduce((t, x) => t + slipCost(x), 0);
+  state.fin_entries.forEach(e => { if(e.kind === 'despesa' && fixCat(e.category) && e.entry_date >= from && e.entry_date <= to) tot += num(e.amount_net); });
   return tot;
 }
 // Data em que uma fatura a cliente conta (ponto 2: pela emissão, não pela data do evento)
@@ -15194,7 +15309,9 @@ const ACTIONS = {
   'fin-fill-fixed': d => {
     const y = +d.year, by = {};
     FIXED_CATS.forEach(c => { by[c] = zeros(); });
-    state.fixed_costs.forEach(fc => { const c = FIXED_CATS.includes(fc.category) ? fc.category : 'Outros'; fixedCostMonths(fc, y).forEach((v, m) => { by[c][m] += v; }); });
+    // média dos últimos 3 meses lançados, por categoria, em todos os meses do ano
+    { const now = new Date(), src = []; for(let k = 1; k <= 3; k++){ const dt = new Date(now.getFullYear(), now.getMonth() - k, 1); src.push([finReal(dt.getFullYear()).fixos, dt.getMonth()]); }
+      FIXED_CATS.forEach(c => { const avg = src.reduce((t, [fx, m]) => t + num(fx[c]?.[m]), 0) / 3; by[c] = by[c].map(() => avg); }); }
     const rows = []; FIXED_CATS.forEach(c => by[c].forEach((v, m) => { rows.push({ year:y, month:m+1, line:'fixo:'+c, amount:Math.round(v*100)/100 }); }));
     act(() => finSet(rows), 'Gastos fixos copiados para o orçamento.');
   },
@@ -15246,7 +15363,7 @@ const ACTIONS = {
     }, 'Contactos eliminados.');
   },
 };
-Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, ACC_ACTIONS, SI_ACTIONS, TES_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
+Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, ACC_ACTIONS, SI_ACTIONS, TES_ACTIONS, PAY_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
 document.addEventListener('click', e => {
   if(e.target.closest('[data-closedlg]')) document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); });
   const el = e.target.closest('[data-act]');
