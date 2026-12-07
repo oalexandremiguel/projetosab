@@ -1103,7 +1103,7 @@ const state = {
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], payroll_slips:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
   email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], partner_artists:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], client_meetings:[], documents:[], service_sheets:[], project_ticket_sales:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
-  ui:{ budView:'lado', crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', taskKind:'dia', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'' }
+  ui:{ budView:'lado', crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', taskKind:'dia', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'', ocF:'curso', ocWho:'todos', ocQ:'' }
 };
 try{ const s = JSON.parse(localStorage.getItem(UI_KEY)||'{}'); UI_SAVED.forEach(k => { if(typeof s[k]==='string') state.ui[k] = s[k]; }); }catch(e){}
 // secções que abrem e fecham (ex.: "Restantes tarefas" n'O meu dia): o estado fica guardado
@@ -8383,25 +8383,48 @@ function viewEnvios(){
     return `<div class="top"><div><h1>Envios comerciais</h1></div></div><div class="card"><div class="empty">A carregar…</div></div>`;
   }
   const list = oc.list.filter(c => (c.kind || 'comercial') === 'comercial'), all = list.map(c => ocStats(c.id));
-  const running = list.filter(c => c.status === 'a_enviar').length;
-  return `
-  <div class="top"><div><h1>Envios comerciais</h1><div class="sub">Emails individuais e personalizados, enviados um a um da tua caixa Zoho Mail.</div></div><span class="sp"></span>
-    <button class="btn primary" data-act="oc-new">${icon('plus')}Novo envio</button></div>
-  <div style="margin-bottom:14px">${ocZmCard()}${ocSigCard()}</div>
-  ${list.length ? `<div class="kpis">
-    <div class="kpi"><span>Envios</span><strong>${list.length}</strong></div>
-    <div class="kpi hl"><span>A decorrer</span><strong>${running}</strong></div>
-    <div class="kpi"><span>Emails enviados</span><strong>${sum(all, 'sent')}</strong></div>
-    <div class="kpi"><span>Respostas</span><strong>${sum(all, 'replied')}</strong><small>${sum(all, 'sent') ? pct(sum(all, 'replied') / sum(all, 'sent') * 100) + ' de resposta' : '—'}</small></div>
-    <div class="kpi"><span>Reuniões</span><strong>${sum(all, 'meetings')}</strong></div>
-  </div>
-  <div class="nlgrid">${list.map((c, i) => { const st = all[i];
+  const running = list.filter(c => c.status === 'a_enviar').length, ui = state.ui, q = norm(ui.ocQ || '');
+  // em curso: ainda por enviar/em pausa, ou concluídos há menos de 14 dias (os follow-ups ainda estão a sair)
+  const recent = c => Date.now() - new Date(c.last_sent_at || c.finished_at || c.created_at).getTime() < 14 * 864e5;
+  const isCur = c => ['rascunho', 'a_enviar', 'pausado'].includes(c.status) || (c.status === 'concluido' && recent(c));
+  const groups = { curso: list.filter(isCur), anteriores: list.filter(c => c.status !== 'cancelado' && !isCur(c)), cancelados: list.filter(c => c.status === 'cancelado') };
+  const f = groups[ui.ocF] ? ui.ocF : 'curso'; ui.ocF = f; if(ui.ocWho !== 'meus') ui.ocWho = 'todos';
+  let shown = groups[f].filter(c => ui.ocWho !== 'meus' || c.owner_id === me.id);
+  if(q) shown = shown.filter(c => norm(`${c.name} ${c.subject || ''} ${ocWho(c.owner_id)}`).includes(q));
+  const stOf = c => all[list.indexOf(c)];
+  const card = c => { const st = stOf(c);
     return `<a class="nlcard" href="#/envio/${c.id}">
       <div><h3>${esc(c.name)}</h3><div class="nl-meta">${esc(ocWho(c.owner_id))} · ${esc(fmtShort(c.created_at))}</div></div>
       <div class="nl-rate"><span class="chip ${OC_CHIP[c.status] || ''}">${esc(label(OC_STATUS, c.status))}</span></div>
       ${ocBar(st)}
       <div class="nl-meta">${st.sent} de ${st.total} enviado${st.sent === 1 ? '' : 's'}${st.sent ? ` · <b>${st.replied}</b> resposta${st.replied === 1 ? '' : 's'} · <b>${st.meetings}</b> reuni${st.meetings === 1 ? 'ão' : 'ões'}` : ''}${st.err ? ` · ${st.err} com erro` : ''}${c.last_error && ['pausado', 'a_enviar'].includes(c.status) ? ` · <span style="color:var(--danger)">${esc(c.last_error)}</span>` : ''}</div>
-    </a>`; }).join('')}</div>`
+    </a>`; };
+  // anteriores e cancelados: lista compacta, agrupada por mês
+  const rowsByMonth = xs => { const by = {}; xs.forEach(c => { const k = String(c.created_at).slice(0, 7); (by[k] ||= []).push(c); });
+    return Object.keys(by).sort().reverse().map(k => { const cs = by[k], sts = cs.map(stOf);
+      return `<div class="card" style="margin-bottom:12px"><h3 style="margin-bottom:6px">${esc(MONTHS[+k.slice(5) - 1])} ${k.slice(0, 4)} <span class="faint" style="font-weight:400;font-size:13px;margin-left:8px">${cs.length} envio${cs.length === 1 ? '' : 's'} · ${sum(sts, 'sent')} emails · ${sum(sts, 'replied')} respostas · ${sum(sts, 'meetings')} reuniões</span></h3>
+        <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Envio</th><th class="hide-sm">Dono</th><th class="hide-sm">Criado</th><th class="r">Enviados</th><th class="r">Respostas</th><th class="r">Reuniões</th><th class="r hide-sm">Resposta</th></tr></thead><tbody>
+        ${cs.map(c => { const st = stOf(c); return `<tr><td><a class="u" href="#/envio/${c.id}">${esc(c.name)}</a>${c.status === 'cancelado' ? ' <span class="chip">Cancelado</span>' : ''}</td><td class="hide-sm">${esc(ocWho(c.owner_id))}</td><td class="hide-sm">${esc(fmtShort(c.created_at))}</td><td class="r">${st.sent}<span class="faint"> / ${st.total}</span></td><td class="r">${st.replied}</td><td class="r">${st.meetings}</td><td class="r hide-sm">${st.rate == null ? '—' : pct(st.rate)}</td></tr>`; }).join('')}
+        </tbody></table></div></div>`; }).join(''); };
+  const empty = { curso: 'Nenhum envio em curso. Os envios concluídos há mais de 14 dias passam para "Anteriores".', anteriores: 'Ainda não há envios anteriores.', cancelados: 'Sem envios cancelados.' }[f];
+  return `
+  <div class="top"><div><h1>Envios comerciais</h1><div class="sub">Emails individuais e personalizados, enviados um a um da tua caixa Zoho Mail.</div></div><span class="sp"></span>
+    <button class="btn primary" data-act="oc-new">${icon('plus')}Novo envio</button></div>
+  <div style="margin-bottom:14px">${ocZmCard()}${ocSigCard()}</div>
+  ${list.length ? `<div class="kpis">
+    <div class="kpi"><span>Envios</span><strong>${list.length - groups.cancelados.length}</strong></div>
+    <div class="kpi hl"><span>A decorrer</span><strong>${running}</strong></div>
+    <div class="kpi"><span>Emails enviados</span><strong>${sum(all, 'sent')}</strong></div>
+    <div class="kpi"><span>Respostas</span><strong>${sum(all, 'replied')}</strong><small>${sum(all, 'sent') ? pct(sum(all, 'replied') / sum(all, 'sent') * 100) + ' de resposta' : '—'}</small></div>
+    <div class="kpi"><span>Reuniões</span><strong>${sum(all, 'meetings')}</strong></div>
+  </div>
+  <div class="bar">
+    ${seg('ocF', [['curso', `Em curso · ${groups.curso.length}`], ['anteriores', `Anteriores · ${groups.anteriores.length}`], ...(groups.cancelados.length ? [['cancelados', `Cancelados · ${groups.cancelados.length}`]] : [])])}
+    ${seg('ocWho', [['todos', 'Todos'], ['meus', 'Os meus']])}
+    <label class="search">${icon('search')}<input id="ocQ" data-ui="ocQ" placeholder="Procurar envio" value="${esc(ui.ocQ || '')}"></label>
+  </div>
+  ${!shown.length ? `<div class="card"><div class="empty">${q || ui.ocWho === 'meus' ? 'Nenhum envio com estes filtros.' : empty}</div></div>`
+    : f === 'curso' ? `<div class="nlgrid">${shown.map(card).join('')}</div>` : rowsByMonth(shown)}`
   : `<div class="card"><div class="empty">Ainda sem envios. Carrega em "Novo envio", escolhe os contactos pelos ICP dos Clientes e escreve o email uma vez: cada pessoa recebe-o individualmente, com o seu nome.</div></div>`}
   <div class="card" style="margin-top:16px"><h3>Como funciona</h3>
     <ul class="faint" style="font-size:13.5px;margin:0;padding-left:18px;line-height:1.6">
