@@ -90,7 +90,16 @@ function lisbon(now = new Date()) {
   const midnight = new Date(Date.UTC(+p.year, +p.month - 1, +p.day) - offset);
   return { hour, weekend: p.weekday === "Sat" || p.weekday === "Sun", midnight, ymd: `${p.year}-${p.month}-${p.day}` };
 }
-const inWindow = (c: any, L: ReturnType<typeof lisbon>) => (!c.weekdays_only || !L.weekend) && L.hour >= c.start_hour && L.hour < c.end_hour;
+// feriados nacionais (não há envios nem follow-ups: passam para o dia útil seguinte)
+function ptHolidays(y: number) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const easter = Date.UTC(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
+  const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+  return new Set([`${y}-01-01`, iso(easter - 2 * DAY), iso(easter), `${y}-04-25`, `${y}-05-01`, iso(easter + 60 * DAY), `${y}-06-10`, `${y}-08-15`, `${y}-10-05`, `${y}-11-01`, `${y}-12-01`, `${y}-12-08`, `${y}-12-25`]);
+}
+const isHoliday = (ymd: string) => ptHolidays(+ymd.slice(0, 4)).has(ymd);
+const inWindow = (c: any, L: ReturnType<typeof lisbon>) => (!c.weekdays_only || (!L.weekend && !isHoliday(L.ymd))) && L.hour >= c.start_hour && L.hour < c.end_hour;
 const addDays = (ymd: string, n: number) => { const d = new Date(ymd + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 /* ---------- Zoho Mail (a caixa de cada pessoa, ligada na plataforma) ---------- */
@@ -447,11 +456,11 @@ async function checkReplies(owner: string, force = false) {
   }
   return log;
 }
-// dias úteis (segunda a sexta) entre o envio e agora
+// dias úteis (segunda a sexta, sem feriados) entre o envio e agora
 function workdaysSince(iso: string) {
   let d = new Date(iso), n = 0; const end = new Date();
   d = new Date(d.getTime() + DAY);
-  while (d <= end) { const wd = d.getUTCDay(); if (wd !== 0 && wd !== 6) n++; d = new Date(d.getTime() + DAY); }
+  while (d <= end) { const wd = d.getUTCDay(); if (wd !== 0 && wd !== 6 && !isHoliday(lisbon(d).ymd)) n++; d = new Date(d.getTime() + DAY); }
   return n;
 }
 // follow-up como resposta na mesma conversa; se o Zoho não aceitar, sai como email novo com "Re:"

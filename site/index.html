@@ -8150,9 +8150,9 @@ async function ocLoad(){
   const { data, error } = await sb.from('outreach_campaigns').select('*').order('created_at', { ascending: false });
   if(error) throw error;
   oc.list = data || [];
-  const rows = oc.list.length ? await fetchAllRows(() => sb.from('outreach_recipients').select('campaign_id,status,outcome,followup_sent_at,press_stage').order('id')) : [];
-  oc.counts = {};
-  rows.forEach(r => ocCount(oc.counts[r.campaign_id] || (oc.counts[r.campaign_id] = { total: 0 }), r));
+  const rows = oc.list.length ? await fetchAllRows(() => sb.from('outreach_recipients').select('id,campaign_id,status,outcome,sent_at,followup_sent_at,followup_skip,followup_error,press_stage').order('id')) : [];
+  oc.counts = {}; oc.lite = {};
+  rows.forEach(r => { ocCount(oc.counts[r.campaign_id] || (oc.counts[r.campaign_id] = { total: 0 }), r); (oc.lite[r.campaign_id] ||= []).push(r); });
 }
 function ocCount(c, r){ c.total++; c[r.status] = (c[r.status] || 0) + 1; if(r.press_stage) c['p_' + r.press_stage] = (c['p_' + r.press_stage] || 0) + 1; if(r.outcome) c['o_' + r.outcome] = (c['o_' + r.outcome] || 0) + 1; if(r.followup_sent_at) c.fu = (c.fu || 0) + 1;
   if('tracked' in r) c.hasTrack = true;
@@ -8214,6 +8214,57 @@ function ocBar(st, h = 8){
   return `<div class="nlbar" style="height:${h}px" role="img" aria-label="${seg.map(([k, v]) => `${label(OR_STATUS, k)}: ${v}`).join(', ')}">${seg.map(([k, v]) => `<i style="flex:${v};background:${OR_STATUS.find(x => x[0] === k)[2]}" title="${esc(label(OR_STATUS, k))}: ${v}"></i>`).join('')}</div>`;
 }
 function ocPerDay(c){ const hours = Math.max(0, c.end_hour - c.start_hour); return Math.max(1, Math.min(c.daily_cap, Math.floor(hours * 60 / c.interval_min))); }
+/* ---------- previsão dos follow-ups (mesmas regras do motor: dias úteis sem feriados, horário, ritmo e limite por dia) ---------- */
+function ptHolidays(y){
+  ptHolidays.c ||= {}; if(ptHolidays.c[y]) return ptHolidays.c[y];
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const easter = Date.UTC(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1), iso = t => new Date(t).toISOString().slice(0, 10), D = 864e5;
+  return ptHolidays.c[y] = new Set([`${y}-01-01`, iso(easter - 2 * D), iso(easter), `${y}-04-25`, `${y}-05-01`, iso(easter + 60 * D), `${y}-06-10`, `${y}-08-15`, `${y}-10-05`, `${y}-11-01`, `${y}-12-01`, `${y}-12-08`, `${y}-12-25`]);
+}
+// data e hora de Lisboa de um instante
+const ocLis = t => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' }).formatToParts(new Date(t)).map(x => [x.type, x.value]));
+  const ymd = `${p.year}-${p.month}-${p.day}`; return { ymd, hour: Number(p.hour) % 24, min: Number(p.minute), off: ['Sat', 'Sun'].includes(p.weekday) || ptHolidays(+p.year).has(ymd) }; };
+const ocWorkday = t => !ocLis(t).off;
+// devolve { at: Map(id → instante previsto), days: [[AAAA-MM-DD, n, primeiro, último]], why } — estimativa
+function ocFuPlan(c, recips){
+  const out = { at: new Map(), days: [], why: '' };
+  if(!c.followup_enabled){ out.why = 'O follow-up automático está desligado.'; return out; }
+  const elig = (recips || []).filter(r => r.status === 'enviado' && r.sent_at && !r.outcome && !r.followup_sent_at && !r.followup_skip && !r.followup_error);
+  if(!elig.length) return out;
+  if(c.status === 'pausado') out.why = 'O envio está em pausa: os follow-ups só saem quando o retomares.';
+  if(c.status === 'cancelado'){ out.why = 'O envio foi cancelado: já não saem follow-ups.'; return out; }
+  const D = 864e5, H = 36e5, step = Math.max(1, num(c.interval_min) || 2) * 60000, cap = Math.max(1, num(c.daily_cap) || 150);
+  const due = r => { let t = new Date(r.sent_at).getTime(), n = 0; while(n < (num(c.followup_days) || 4)){ t += D; if(ocWorkday(t)) n++; } return t; };
+  // próximo instante dentro do horário (dias úteis sem feriados, se for o caso)
+  const fit = t => { for(let i = 0; i < 400; i++){ const L = ocLis(t), dayOk = !c.weekdays_only || !L.off;
+      if(dayOk && L.hour >= c.start_hour && L.hour < c.end_hour) return t;
+      if(dayOk && L.hour < c.start_hour){ t += ((c.start_hour - L.hour) * 60 - L.min) * 60000; continue; }
+      t += ((24 - L.hour + c.start_hour) * 60 - L.min) * 60000; } return t; };
+  const list = elig.map(r => ({ r, d: due(r) })).sort((a, b) => a.d - b.d);
+  let cur = Math.ceil(Date.now() / 60000) * 60000 + 5 * 60000, perDay = {};
+  for(const x of list){
+    let t = fit(Math.max(cur, x.d));
+    while((perDay[ocLis(t).ymd] || 0) >= cap) t = fit(t + (24 - ocLis(t).hour) * H);
+    const ymd = ocLis(t).ymd; perDay[ymd] = (perDay[ymd] || 0) + 1; out.at.set(x.r.id, t); cur = t + step;
+  }
+  const by = {}; out.at.forEach(t => { const k = ocLis(t).ymd; const b = by[k] ||= [0, t, t]; b[0]++; b[1] = Math.min(b[1], t); b[2] = Math.max(b[2], t); });
+  out.days = Object.keys(by).sort().map(k => [k, ...by[k]]);
+  return out;
+}
+const ocDayLbl = ymd => new Date(ymd + 'T12:00:00Z').toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const ocHm = t => new Date(t).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
+function ocFuBox(c, recips){
+  const p = ocFuPlan(c, recips);
+  if(!c.followup_enabled) return '';
+  if(!p.days.length) return `<div class="faint" style="font-size:12.5px;margin-top:10px">${p.why || 'Sem follow-ups por sair: todos já receberam, responderam ou ficaram de fora.'}</div>`;
+  const tot = p.days.reduce((t, d) => t + d[1], 0);
+  return `<div style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px"><div style="font-size:13.5px;margin-bottom:6px"><b>Próximos follow-ups</b> <span class="faint">· ${tot} por sair</span></div>
+    ${p.why ? `<div class="note" style="margin-bottom:8px;font-size:12.5px">${esc(p.why)}</div>` : ''}
+    <table class="taxtbl" style="font-size:13px"><tbody>${p.days.map(([d, n, a, b]) => `<tr><td>${esc(ocDayLbl(d))}</td><td class="r"><b>${n}</b> follow-up${n === 1 ? '' : 's'}</td><td class="r faint">${ocHm(a)}${n > 1 ? '–' + ocHm(b) : ''}</td></tr>`).join('')}</tbody></table>
+    <div class="faint" style="font-size:11.5px;margin-top:6px">Previsão com as regras do envio (${c.followup_days} dias úteis, sem fins de semana nem feriados, horário, ritmo e limite por dia). Quem responder entretanto, ou for da mesma entidade de quem já respondeu, não recebe. Podes ver a data prevista de cada pessoa no filtro "Follow-up previsto".</div></div>`;
+}
+function ocNextFu(c){ const p = ocFuPlan(c, oc.recips[c.id] || (oc.lite || {})[c.id]); return p.days.length && c.status !== 'pausado' ? p.days[0] : null; }
 function ocEta(c, pending){
   if(!pending) return '';
   const per = ocPerDay(c), days = Math.ceil(pending / per);
@@ -8398,6 +8449,7 @@ function viewEnvios(){
       <div class="nl-rate"><span class="chip ${OC_CHIP[c.status] || ''}">${esc(label(OC_STATUS, c.status))}</span></div>
       ${ocBar(st)}
       <div class="nl-meta">${st.sent} de ${st.total} enviado${st.sent === 1 ? '' : 's'}${st.sent ? ` · <b>${st.replied}</b> resposta${st.replied === 1 ? '' : 's'} · <b>${st.meetings}</b> reuni${st.meetings === 1 ? 'ão' : 'ões'}` : ''}${st.err ? ` · ${st.err} com erro` : ''}${c.last_error && ['pausado', 'a_enviar'].includes(c.status) ? ` · <span style="color:var(--danger)">${esc(c.last_error)}</span>` : ''}</div>
+      ${(() => { const n = ocNextFu(c); return n ? `<div class="nl-meta" style="color:var(--info)">Próximo follow-up: ${esc(ocDayLbl(n[0]))} · ${n[1]} email${n[1] === 1 ? '' : 's'}</div>` : ''; })()}
     </a>`; };
   // anteriores e cancelados: lista compacta, agrupada por mês
   const rowsByMonth = xs => { const by = {}; xs.forEach(c => { const k = String(c.created_at).slice(0, 7); (by[k] ||= []).push(c); });
@@ -8451,13 +8503,14 @@ function viewEnvio(id){
   if(!c) return `${back}<div class="card">Envio não encontrado.</div>`;
   if(!oc.recips[id]){ ocLoadRecips(id).then(() => { if(route().id === id) render(); }).catch(e => toast(errMsg(e), 'error')); return `${back}<div class="top"><div><h1>${esc(c.name)}</h1></div></div><div class="card"><div class="empty">A carregar destinatários…</div></div>`; }
   if(state.ocOpen !== id){ state.ocOpen = id; state.ui.ocStatus = ''; state.ui.ocQ = ''; oc.show = 200; }
-  const all = oc.recips[id], st = ocStats(id), ui = state.ui, q = norm(ui.ocQ), mine = c.owner_id === me.id;
+  const all = oc.recips[id], st = ocStats(id), ui = state.ui, q = norm(ui.ocQ), mine = c.owner_id === me.id, fuP = ocFuPlan(c, all);
   let list = all;
   const OF = { respondeu: r => r.outcome === 'respondeu' || r.outcome === 'reuniao', reuniao: r => r.outcome === 'reuniao', saiu: r => r.outcome === 'saiu', semresposta: r => r.status === 'enviado' && !r.outcome,
     aberto: r => r.status === 'enviado' && !!(r.opened_at || r.clicked_at), clicou: r => !!r.clicked_at, automatica: r => !!r.auto_reply_at,
-    interessado: r => r.press_stage === 'interessado', publicado: r => r.press_stage === 'publicado' };
+    interessado: r => r.press_stage === 'interessado', publicado: r => r.press_stage === 'publicado', fuprev: r => fuP.at.has(r.id) };
   if(ui.ocStatus) list = list.filter(r => OF[ui.ocStatus] ? OF[ui.ocStatus](r) : (r.status === ui.ocStatus || (ui.ocStatus === 'pendente' && r.status === 'a_enviar')));
   if(q) list = list.filter(r => norm(`${r.name || ''} ${r.email} ${r.company || ''}`).includes(q));
+  if(ui.ocStatus === 'fuprev') list = [...list].sort((a, b) => (fuP.at.get(a.id) || 0) - (fuP.at.get(b.id) || 0));
   const ready = String(c.subject || '').trim() && String(c.body || '').trim();
   const can = ['rascunho', 'pausado'].includes(c.status);
   let actions = '';
@@ -8523,7 +8576,7 @@ function viewEnvio(id){
       ${c.followup_enabled ? `<p style="margin:0 0 8px;font-size:14px">Sai <b>${c.followup_days} dia${c.followup_days === 1 ? '' : 's'} út${c.followup_days === 1 ? 'il' : 'eis'}</b> depois do primeiro email, só a quem não respondeu, na mesma conversa.</p>
         <dl class="kv"><dt>Assunto</dt><dd>${esc(c.followup_subject || 'Re: ' + (c.subject || ''))}</dd></dl>
         <div style="margin-top:10px">${ocFrame(ocPreviewHTML({ ...c, body: c.followup_body || OC_FU_BODY }, all[0]), 220)}</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="oc-test" data-fu="1" data-id="${c.id}">${icon('mail')}Enviar teste do follow-up</button></div>`
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="oc-test" data-fu="1" data-id="${c.id}">${icon('mail')}Enviar teste do follow-up</button></div>${ocFuBox(c, all)}`
       : '<p class="muted" style="margin:0;font-size:14px">Desligado: ninguém recebe um segundo email deste envio.</p>'}
     </div>
     ${isPr || isRc ? '' : (() => { const sc = callScriptFor({ src: 'out', campaign_id: c.id, _camp: c }); const own = (state.documents || []).find(x => x.id === c.call_script_id);
@@ -8533,7 +8586,7 @@ function viewEnvio(id){
   </div>
   ${isPr ? prCampCards(c, all) : ''}
   <div class="bar" style="margin-top:14px">
-    ${seg('ocStatus', [['', `Todos · ${all.length}`], ['pendente', `Pendentes · ${st.pending}`], ['enviado', `Enviados · ${st.sent}`], ['respondeu', `Responderam · ${st.replied}`], ...(isPr ? [['interessado', `Interessados · ${all.filter(OF.interessado).length}`], ['publicado', `Publicados · ${all.filter(OF.publicado).length}`]] : [['reuniao', `Reuniões · ${st.meetings}`]]), ['semresposta', `Sem resposta · ${all.filter(OF.semresposta).length}`], ['saiu', `Pediram para sair · ${st.optout}`], ...(st.hasTrack ? [['aberto', `Abriram · ${all.filter(OF.aberto).length}`], ['clicou', `Clicaram · ${st.clicked}`], ['automatica', `Resposta automática · ${st.auto}`]] : []), ['erro', `Erros · ${st.err}`], ['excluido', `Excluídos · ${st.excl}`]])}
+    ${seg('ocStatus', [['', `Todos · ${all.length}`], ['pendente', `Pendentes · ${st.pending}`], ['enviado', `Enviados · ${st.sent}`], ['respondeu', `Responderam · ${st.replied}`], ...(isPr ? [['interessado', `Interessados · ${all.filter(OF.interessado).length}`], ['publicado', `Publicados · ${all.filter(OF.publicado).length}`]] : [['reuniao', `Reuniões · ${st.meetings}`]]), ['semresposta', `Sem resposta · ${all.filter(OF.semresposta).length}`], ...(fuP.at.size ? [['fuprev', `Follow-up previsto · ${fuP.at.size}`]] : []), ['saiu', `Pediram para sair · ${st.optout}`], ...(st.hasTrack ? [['aberto', `Abriram · ${all.filter(OF.aberto).length}`], ['clicou', `Clicaram · ${st.clicked}`], ['automatica', `Resposta automática · ${st.auto}`]] : []), ['erro', `Erros · ${st.err}`], ['excluido', `Excluídos · ${st.excl}`]])}
     ${st.sent ? `<button class="btn sm ghost" data-act="oc-check" data-id="${c.id}" title="Procurar já respostas na caixa do Zoho">${icon('refresh')}Verificar respostas</button>` : ''}
     <label class="search">${icon('search')}<input id="ocQ" data-ui="ocQ" placeholder="Nome, email, entidade" value="${esc(ui.ocQ)}"></label>
   </div>
@@ -8548,7 +8601,7 @@ function viewEnvio(id){
         ${r.reply_snippet ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:340px">“${esc(r.reply_snippet.slice(0, 160))}${r.reply_snippet.length > 160 ? '…' : ''}”</div>` : ''}
         ${r.error ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:320px">${esc(r.error)}</div>` : ''}
         ${r.followup_skip && !r.followup_sent_at ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:340px" title="O follow-up automático não é enviado a este contacto">Sem follow-up: ${esc(r.followup_skip)}</div>` : ''}</td>
-      <td data-label="Enviado em">${r.sent_at ? esc(new Date(r.sent_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })) : '<span class="faint">—</span>'}${r.followup_sent_at ? `<div class="faint" style="font-size:11.5px">follow-up a ${esc(new Date(r.followup_sent_at).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }))}</div>` : ''}${r.replied_at ? `<div class="faint" style="font-size:11.5px">respondeu a ${esc(new Date(r.replied_at).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }))}</div>` : ''}</td>
+      <td data-label="Enviado em">${r.sent_at ? esc(new Date(r.sent_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })) : '<span class="faint">—</span>'}${r.followup_sent_at ? `<div class="faint" style="font-size:11.5px">follow-up a ${esc(new Date(r.followup_sent_at).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }))}</div>` : fuP.at.has(r.id) ? `<div style="font-size:11.5px;color:var(--info)" title="Data prevista do follow-up automático (não sai se responder entretanto)">follow-up previsto: ${esc(ocDayLbl(ocLis(fuP.at.get(r.id)).ymd))}, ~${ocHm(fuP.at.get(r.id))}${c.status === 'pausado' ? ' (envio em pausa)' : ''}</div>` : ''}${r.replied_at ? `<div class="faint" style="font-size:11.5px">respondeu a ${esc(new Date(r.replied_at).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }))}</div>` : ''}</td>
       <td class="c-edit">${rowAct(r)}</td>
     </tr>`).join('') || `<tr><td colspan="5"><div class="empty">Nenhum destinatário com estes filtros.</div></td></tr>`}</tbody>
   </table></div>
