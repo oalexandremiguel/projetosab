@@ -628,6 +628,9 @@ body.is-cp{background:#08080a}
 .cp-strip.auto:hover .cp-strack,.cp-strip.stop .cp-strack{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){.cp-strack{animation:none}}
 mark.hl{background:none;color:var(--accent);font-weight:inherit}
+/* chips de marcas e trabalhos: os títulos já são a negrito, por isso o destaque também vai para o contorno */
+.cp-clients b{font-weight:800}.cp-clients span:has(b){border-color:var(--text)}.cp-clients span:has(mark.hl){border-color:var(--accent)}
+.pk-chips b{font-weight:800}
 .cp-end mark.hl{color:inherit;font-weight:700;background:none;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 </style>
 </head>
@@ -727,6 +730,8 @@ const img = p => p ? `${(CFG.SUPABASE_URL || '').replace(/[/]$/, '')}/storage/v1
 // Um parágrafo só com [Texto](https://…) vira botão (no PDF fica um link com o endereço)
 const LNK = /^\[([^\]\n]{1,80})\]\((https?:\/\/[^\s)]+)\)$/;
 // texto com formatação simples: **negrito** e ==amarelo== (o resto é escapado)
+// sem as marcas de formatação (para chaves, títulos e texto corrido)
+const plain = v => String(v ?? '').replace(/\*\*|==/g, '');
 const fx = v => esc(v).replace(/\*\*([^*\n]+?)\*\*/g, '<b>$1</b>').replace(/==([^=\n]+?)==/g, '<mark class="hl">$1</mark>');
 const pLink = (p, cls = '') => { const m = String(p).trim().match(LNK); return m ? `<p class="cp-lnk"><a class="cp-btn y" href="${esc(m[2])}" target="_blank" rel="noopener">${esc(m[1])}</a></p>` : `<p${cls ? ` class="${cls}"` : ''}>${fx(p)}</p>`; };
 const pLinkPrint = p => { const m = String(p).trim().match(LNK); return m ? `<p><a href="${esc(m[2])}">${esc(m[1])}</a>: ${esc(m[2])}</p>` : `<p>${fx(p)}</p>`; };
@@ -807,7 +812,7 @@ function campaignHTML(d){
     : d.cta_url ? `<a class="cp-btn y" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || 'Falar connosco')}</a>` : mail ? `<a class="cp-btn y" href="${esc(mail)}">Pedir proposta</a>` : '';
   const cta2 = venue && d.cta_url ? `<a class="cp-btn ghost" href="${esc(d.cta_url)}" target="_blank" rel="noopener">${esc(d.cta_label || 'Marcar uma conversa')}</a>` : '';
   const clients = (d.works || []).map(w => w.brand).filter(Boolean);
-  const band = [...(d.tags || []), ...(clients.length ? clients.map(c => `✦ ${c}`) : [])];
+  const band = [...(d.tags || []), ...(clients.length ? clients.map(c => `✦ ${plain(c)}`) : [])];
   let photoIx = 0, listsSeen = 0, wideUsed = false;
   const words = String(d.name || '').split(/\s+/);
   const fecho = metaSec(d, 'fecho'), marcas = metaSec(d, 'marcas');
@@ -895,7 +900,7 @@ function campaignHTML(d){
           return ps.length > 1 ? `<section class="cp-sec"><div class="cp-in cp-intro2"><div>${pLink(ps[0], 'cp-quote')}</div><div class="cp-intro">${ps.slice(1).map(t => pLink(t)).join('')}</div></div></section>`
             : `<section class="cp-sec"><div class="cp-in cp-intro2 one">${pLink(ps[0] || '', 'cp-quote')}</div></section>`; })() : ''}${stripHTML(by('sobre'))}
     ${secs.includes('<!--OPCOES-->') ? secs.replace('<!--OPCOES-->', () => opts + stripHTML(by('opcoes'))) : secs + opts + stripHTML(by('opcoes'))}
-    ${clients.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${marcas && marcas.title ? esc(marcas.title) : venue ? 'Já passou por' : 'Já trabalhámos com'}</h2>${marcas && marcas.text ? `<div class="cp-sub"><p>${esc(marcas.text)}</p></div>` : ''}<div class="cp-clients">${clients.map(c => `<span>${esc(c)}</span>`).join('')}</div></div></section>` : ''}${stripHTML(by('clientes'))}
+    ${clients.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${marcas && marcas.title ? esc(marcas.title) : venue ? 'Já passou por' : 'Já trabalhámos com'}</h2>${marcas && marcas.text ? `<div class="cp-sub"><p>${esc(marcas.text)}</p></div>` : ''}<div class="cp-clients">${clients.map(c => `<span>${fx(c)}</span>`).join('')}</div></div></section>` : ''}${stripHTML(by('clientes'))}
     ${stripHTML(PP.manual ? PP.loose : rest.slice(photoIx), galVids(d))}
     ${servicesHTML(venue ? 'artista' : d.kind)}
     <section class="cp-end"><div class="cp-in"><h2>${fecho && fecho.title ? esc(fecho.title) : venue ? `Vamos levar ${esc(d.name)} à vossa sala?` : d.kind === 'servico' ? 'Vamos pôr isto no vosso evento?' : 'Vamos falar do vosso evento?'}</h2>
@@ -921,7 +926,7 @@ function talentHTML(d){
   // números por publicação (estatísticas aprovadas)
   const nets = Object.keys(NETS).map(net => ({ net, fmts: ['publicacao', 'reel', 'story', 'mencao'].map(f => ({ f, rows: stats.filter(s => s.network === net && s.format === f) })).filter(x => x.rows.length) })).filter(x => x.fmts.length);
   const best = [...stats].filter(s => s.views != null || s.reach != null).sort((a, b) => (n(b.views) || n(b.reach)) - (n(a.views) || n(a.reach))).slice(0, 4);
-  const brandSet = new Map(); (d.works || []).forEach(w => w.brand && brandSet.set(w.brand.toLowerCase(), w)); stats.forEach(s => s.brand && !brandSet.has(s.brand.toLowerCase()) && brandSet.set(s.brand.toLowerCase(), { brand: s.brand, desc: '' }));
+  const brandSet = new Map(); (d.works || []).forEach(w => w.brand && brandSet.set(plain(w.brand).toLowerCase(), w)); stats.forEach(s => s.brand && !brandSet.has(s.brand.toLowerCase()) && brandSet.set(s.brand.toLowerCase(), { brand: s.brand, desc: '' }));
   const brands = [...brandSet.values()];
   // grandes números: seguidores + os maiores números da visão geral
   const big = [];
@@ -931,7 +936,7 @@ function talentHTML(d){
     (d.insights || []).flatMap(x => (x.metrics || []).map(m => ({ v: n(m.value), l: `${m.label.toLowerCase()} · ${NETS[x.network] || ''}`, dl: m.delta }))).sort((a, b) => b.v - a.v).slice(0, 2).forEach(m => big.push(m));
   }
   const lede = d.tagline || (String(d.bio || '').match(/^[^.!?]+[.!?]/) || [''])[0];
-  const band = isCr ? [...(d.tags || []), ...brands.map(b => `✦ ${b.brand}`), ...socials.map(s => s.handle).filter(Boolean)]
+  const band = isCr ? [...(d.tags || []), ...brands.map(b => `✦ ${plain(b.brand)}`), ...socials.map(s => s.handle).filter(Boolean)]
     : [d.category, ...fm.map(f => f.name).filter(x => x !== d.category), ...(d.tags || []), 'Ao vivo', vids.length ? 'Ouve antes de decidir' : '', d.rider_path ? 'Rider técnico disponível' : ''].filter(Boolean);
   const stamp = isCr ? (total ? `${compact(total)} seguidores` : (d.tags || [])[0]) : (fm[0]?.name || d.category);
   const words = String(d.name || '').split(/\s+/);
@@ -969,7 +974,7 @@ function talentHTML(d){
       ${d.audience ? `<div class="cp-aud"><b>Quem ${isCr ? 'segue' : 'ouve'}</b>${esc(d.audience)}</div>` : ''}</div></div></section>` : ''}${PP.manual ? stripHTML(by('sobre').slice(d.bio ? 1 : 0)) : ''}
     ${vidsHTML}${stripHTML(by('ouvir'))}${optsHTML}${stripHTML(by('formatos'))}
     ${(d.insights || []).length || nets.length || best.length ? `<section class="cp-sec cp-data"><div class="cp-in">${insightsHTML(d)}${numsHTML}${bestHTML}</div></section>` : ''}${stripHTML(by('dados'))}
-    ${brands.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${isCr ? 'Marcas que já confiaram' : 'Já passou por'}</h2><div class="cp-clients">${brands.map(b => `<span title="${esc(b.desc || '')}">${esc(b.brand)}${b.desc ? `<small>${esc(b.desc)}</small>` : ''}</span>`).join('')}</div></div></section>` : ''}${stripHTML(by('marcas'))}
+    ${brands.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${isCr ? 'Marcas que já confiaram' : 'Já passou por'}</h2><div class="cp-clients">${brands.map(b => `<span title="${esc(plain(b.desc))}">${fx(b.brand)}${b.desc ? `<small>${fx(b.desc)}</small>` : ''}</span>`).join('')}</div></div></section>` : ''}${stripHTML(by('marcas'))}
     ${priceList}
     ${stripHTML(PP.manual ? PP.loose : rest.slice(aboutPhoto ? 1 : 0), galVids(d))}
     ${othersHTML(d)}${isCr ? '' : servicesHTML('artista')}
@@ -1012,7 +1017,7 @@ function printHTML(d){
   const best = [...stats].filter(s => s.views != null || s.reach != null).sort((a, b) => (n(b.views) || n(b.reach)) - (n(a.views) || n(a.reach))).slice(0, 4);
   const bestH = best.length ? `<div class="pk-best">${best.map(s => `<div>${s.path ? `<img src="${esc(img(s.path))}" alt="">` : ''}<span><b>${compact(s.views || s.reach)} ${s.views != null ? 'visualizações' : 'de alcance'}</b>${[s.brand, NETS[s.network], fmtD(s.post_date)].filter(Boolean).map(esc).join(' · ')}</span></div>`).join('')}</div>` : '';
   // marcas
-  const bm = new Map(); (d.works || []).forEach(w => w.brand && bm.set(w.brand.toLowerCase(), w.brand)); stats.forEach(s => s.brand && bm.set(s.brand.toLowerCase(), bm.get(s.brand.toLowerCase()) || s.brand));
+  const bm = new Map(); (d.works || []).forEach(w => w.brand && bm.set(plain(w.brand).toLowerCase(), w.brand)); stats.forEach(s => s.brand && bm.set(s.brand.toLowerCase(), bm.get(s.brand.toLowerCase()) || s.brand));
   const brands = [...bm.values()];
   // formatos / opções
   const fmH = fm.length ? `<div class="pk-grid">${fm.map((f, k) => { const top = isCp ? optTop(d, fm, false).k === k : k === 0 && fm.length > 1;
@@ -1042,7 +1047,7 @@ function printHTML(d){
     ${sec(isCp ? (metaSec(d, 'opcoes')?.title ? esc(metaSec(d, 'opcoes').title) : 'Opções') : fm.length > 1 ? 'Formatos' : 'Em palco', fmH && fmH + pkPhotos(by(isCp ? 'opcoes' : 'formatos')))}
     ${sec('Resultados por conteúdo', resH && resH + pkPhotos(by('dados')))}
     ${sec('Os conteúdos que mais renderam', bestH)}
-    ${sec(pkM && pkM.title ? esc(pkM.title) : isCr ? 'Marcas que já confiaram' : isCp ? 'Já trabalhámos com' : 'Já passou por', brands.length ? `<div class="pk-chips">${brands.map(b => `<span>${esc(b)}</span>`).join('')}</div>${pkPhotos(by(isCp ? 'clientes' : 'marcas'))}` : '')}
+    ${sec(pkM && pkM.title ? esc(pkM.title) : isCr ? 'Marcas que já confiaram' : isCp ? 'Já trabalhámos com' : 'Já passou por', brands.length ? `<div class="pk-chips">${brands.map(b => `<span>${fx(b)}</span>`).join('')}</div>${pkPhotos(by(isCp ? 'clientes' : 'marcas'))}` : '')}
     ${sec('Formatos e valores', prices)}
     ${sec('Ouvir, ver e rider', linksH && linksH + pkPhotos([...by('ouvir'), ...by('video')]))}
     ${PP.manual ? sec('Galeria', pkPhotos(PP.loose, 6)) : ''}
