@@ -1864,9 +1864,10 @@ function clLoad(force){
     // só os envios de quem os assina (o remetente); sem remetente definido, os de quem os criou
     const { data: camps } = await sb.from('outreach_campaigns').select('id,name,owner_id,created_by,kind,call_script_id,calls_off'); cl.camps = camps || [];
     // envios com as chamadas em pausa (ex.: Catálogo de Artistas) não entram na lista automática
-    const mineIds = (camps || []).filter(x => (x.kind || 'comercial') === 'comercial' && !x.calls_off).filter(x => x.owner_id === me.id || (!x.owner_id && x.created_by === me.id)).map(x => x.id);
+    // todos os envios comerciais com chamadas ativas; a seguir só os destinatários que saíram da minha caixa (sender_id)
+    const mineIds = (camps || []).filter(x => (x.kind || 'comercial') === 'comercial' && !x.calls_off).map(x => x.id);
     const [auto, passed, nlPassed, skipped, refused] = await Promise.all([
-      mineIds.length ? sb.from('outreach_recipients').select(sel).in('campaign_id', mineIds).eq('status', 'enviado').is('outcome', null).is('called_at', null).is('call_skipped_at', null)
+      mineIds.length ? sb.from('outreach_recipients').select(sel).in('campaign_id', mineIds).eq('sender_id', me.id).eq('status', 'enviado').is('outcome', null).is('called_at', null).is('call_skipped_at', null)
         .or('click_count.gt.0,open_count.gte.2').lt('sent_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).limit(500) : { data: [] },
       sb.from('outreach_recipients').select(sel).eq('call_owner_id', me.id).is('outcome', null).is('called_at', null).is('call_skipped_at', null).limit(200),
       sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,opened_at,call_owner_id,call_assigned_by,call_note,call_attempts,call_retry_at,call_retry_time').eq('call_owner_id', me.id).is('called_at', null).is('meeting_at', null).is('call_skipped_at', null).limit(200),
@@ -8134,6 +8135,11 @@ const OUT_CHIP = { respondeu: ['Respondeu', 'ok'], reuniao: ['Reunião marcada',
 const oc = { list: null, counts: {}, recips: {}, zm: null, zmLoading: false, show: 200 };
 const ocById = id => (oc.list || []).find(c => c.id === id);
 const ocWho = uid => { const p = state.profiles.find(x => x.id === uid); return p ? (p.full_name || p.email) : '—'; };
+// remetentes de um envio: cada destinatário sai da caixa de quem o tem atribuído (sender_id); sem isso, do dono do envio
+const ocSender = (c, r) => r.sender_id || c.owner_id;
+function ocSenders(c, recips){ const m = new Map(); (recips || []).forEach(r => { const s = ocSender(c, r); m.set(s, (m.get(s) || 0) + 1); }); if(!m.size) m.set(c.owner_id, 0); return [...m.entries()].sort((a, b) => b[1] - a[1]); }
+const ocSenderIds = c => ocSenders(c, oc.recips[c.id] || (oc.lite || {})[c.id]).map(x => x[0]);
+const ocWhoAll = c => ocSenderIds(c).map(u => firstName(ocWho(u))).join(' e ');
 // primeiro nome para "Olá {nome}": só quando o contacto parece uma pessoa (não "Geral", "Cultural AEFFUP", "Comunicação | TMB"…)
 const OC_NOT_PERSON = /(^|[^a-zà-ú])(geral|junta|freguesia|c[âa]mara|munic[íi]pio|associa[çc][ãa]o|cultural|cultura|eventos?|dire[çc][ãa]o|gabinete|divis[ãa]o|comunica[çc][ãa]o|produ[çc][ãa]o|bilheteira|teatro|audit[óo]rio|atendimento|n[úu]cleo|departamento|servi[çc]os?|tesouraria|log[íi]stica|espa[çc]os|decora[çc][ãa]o|recreativo|semana|volunt[áa]rios|autoreply|centro|museu|c[íi]rculo|grupo|apoio|coordena[çc][ãa]o|estudantes|escola|universidade|faculdade|nebulae|blackbox|sociallab|secretaria|secretariado|recursos|reservas|loja|balc[ãa]o|educa[çc][ãa]o|pal[áa]cio|presid[êe]ncia|bombeiros|noivos?|noivas?|lda|cm|jf|uf|ae|tmb)(?![a-zà-ú])/i;
 const ocFirst = name => {
@@ -8160,7 +8166,7 @@ async function ocLoad(){
   const { data, error } = await sb.from('outreach_campaigns').select('*').order('created_at', { ascending: false });
   if(error) throw error;
   oc.list = data || [];
-  const rows = oc.list.length ? await fetchAllRows(() => sb.from('outreach_recipients').select('id,campaign_id,status,outcome,sent_at,followup_sent_at,followup_skip,followup_error,press_stage').order('id')) : [];
+  const rows = oc.list.length ? await fetchAllRows(() => sb.from('outreach_recipients').select('id,campaign_id,sender_id,status,outcome,sent_at,followup_sent_at,followup_skip,followup_error,press_stage').order('id')) : [];
   oc.counts = {}; oc.lite = {};
   rows.forEach(r => { ocCount(oc.counts[r.campaign_id] || (oc.counts[r.campaign_id] = { total: 0 }), r); (oc.lite[r.campaign_id] ||= []).push(r); });
 }
@@ -8251,12 +8257,16 @@ function ocFuPlan(c, recips){
       if(dayOk && L.hour >= c.start_hour && L.hour < c.end_hour) return t;
       if(dayOk && L.hour < c.start_hour){ t += ((c.start_hour - L.hour) * 60 - L.min) * 60000; continue; }
       t += ((24 - L.hour + c.start_hour) * 60 - L.min) * 60000; } return t; };
-  const list = elig.map(r => ({ r, d: due(r) })).sort((a, b) => a.d - b.d);
-  let cur = Math.ceil(Date.now() / 60000) * 60000 + 5 * 60000, perDay = {};
-  for(const x of list){
-    let t = fit(Math.max(cur, x.d));
-    while((perDay[ocLis(t).ymd] || 0) >= cap) t = fit(t + (24 - ocLis(t).hour) * H);
-    const ymd = ocLis(t).ymd; perDay[ymd] = (perDay[ymd] || 0) + 1; out.at.set(x.r.id, t); cur = t + step;
+  // cada remetente envia ao seu ritmo e com o seu limite por dia
+  const bySender = {}; elig.forEach(r => (bySender[r.sender_id || c.owner_id] ||= []).push(r));
+  for(const grp of Object.values(bySender)){
+    const list = grp.map(r => ({ r, d: due(r) })).sort((a, b) => a.d - b.d);
+    let cur = Math.ceil(Date.now() / 60000) * 60000 + 5 * 60000, perDay = {};
+    for(const x of list){
+      let t = fit(Math.max(cur, x.d));
+      while((perDay[ocLis(t).ymd] || 0) >= cap) t = fit(t + (24 - ocLis(t).hour) * H);
+      const ymd = ocLis(t).ymd; perDay[ymd] = (perDay[ymd] || 0) + 1; out.at.set(x.r.id, t); cur = t + step;
+    }
   }
   const by = {}; out.at.forEach(t => { const k = ocLis(t).ymd; const b = by[k] ||= [0, t, t]; b[0]++; b[1] = Math.min(b[1], t); b[2] = Math.max(b[2], t); });
   out.days = Object.keys(by).sort().map(k => [k, ...by[k]]);
@@ -8277,7 +8287,8 @@ function ocFuBox(c, recips){
 function ocNextFu(c){ const p = ocFuPlan(c, oc.recips[c.id] || (oc.lite || {})[c.id]); return p.days.length && c.status !== 'pausado' ? p.days[0] : null; }
 function ocEta(c, pending){
   if(!pending) return '';
-  const per = ocPerDay(c), days = Math.ceil(pending / per);
+  const nS = Math.max(1, new Set((oc.recips[c.id] || (oc.lite || {})[c.id] || []).filter(r => r.status === 'pendente').map(r => ocSender(c, r))).size);
+  const per = ocPerDay(c) * nS, days = Math.ceil(pending / per);
   return `${per} por dia · cerca de ${days} dia${days === 1 ? '' : 's'}${c.weekdays_only ? ' úteis' : ''} para os ${pending} pendentes`;
 }
 function ocZmCard(){
@@ -8450,12 +8461,12 @@ function viewEnvios(){
   const isCur = c => ['rascunho', 'a_enviar', 'pausado'].includes(c.status) || (c.status === 'concluido' && recent(c));
   const groups = { curso: list.filter(isCur), anteriores: list.filter(c => c.status !== 'cancelado' && !isCur(c)), cancelados: list.filter(c => c.status === 'cancelado') };
   const f = groups[ui.ocF] ? ui.ocF : 'curso'; ui.ocF = f; if(ui.ocWho !== 'meus') ui.ocWho = 'todos';
-  let shown = groups[f].filter(c => ui.ocWho !== 'meus' || c.owner_id === me.id);
+  let shown = groups[f].filter(c => ui.ocWho !== 'meus' || c.owner_id === me.id || ocSenderIds(c).includes(me.id));
   if(q) shown = shown.filter(c => norm(`${c.name} ${c.subject || ''} ${ocWho(c.owner_id)}`).includes(q));
   const stOf = c => all[list.indexOf(c)];
   const card = c => { const st = stOf(c);
     return `<a class="nlcard" href="#/envio/${c.id}">
-      <div><h3>${esc(c.name)}</h3><div class="nl-meta">${esc(ocWho(c.owner_id))} · ${esc(fmtShort(c.created_at))}</div></div>
+      <div><h3>${esc(c.name)}</h3><div class="nl-meta">${esc(ocSenderIds(c).length > 1 ? ocWhoAll(c) : ocWho(c.owner_id))} · ${esc(fmtShort(c.created_at))}</div></div>
       <div class="nl-rate"><span class="chip ${OC_CHIP[c.status] || ''}">${esc(label(OC_STATUS, c.status))}</span></div>
       ${ocBar(st)}
       <div class="nl-meta">${st.sent} de ${st.total} enviado${st.sent === 1 ? '' : 's'}${st.sent ? ` · <b>${st.replied}</b> resposta${st.replied === 1 ? '' : 's'} · <b>${st.meetings}</b> reuni${st.meetings === 1 ? 'ão' : 'ões'}` : ''}${st.err ? ` · ${st.err} com erro` : ''}${c.last_error && ['pausado', 'a_enviar'].includes(c.status) ? ` · <span style="color:var(--danger)">${esc(c.last_error)}</span>` : ''}</div>
@@ -8466,7 +8477,7 @@ function viewEnvios(){
     return Object.keys(by).sort().reverse().map(k => { const cs = by[k], sts = cs.map(stOf);
       return `<div class="card" style="margin-bottom:12px"><h3 style="margin-bottom:6px">${esc(MONTHS[+k.slice(5) - 1])} ${k.slice(0, 4)} <span class="faint" style="font-weight:400;font-size:13px;margin-left:8px">${cs.length} envio${cs.length === 1 ? '' : 's'} · ${sum(sts, 'sent')} emails · ${sum(sts, 'replied')} respostas · ${sum(sts, 'meetings')} reuniões</span></h3>
         <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Envio</th><th class="hide-sm">Dono</th><th class="hide-sm">Criado</th><th class="r">Enviados</th><th class="r">Respostas</th><th class="r">Reuniões</th><th class="r hide-sm">Resposta</th></tr></thead><tbody>
-        ${cs.map(c => { const st = stOf(c); return `<tr><td><a class="u" href="#/envio/${c.id}">${esc(c.name)}</a>${c.status === 'cancelado' ? ' <span class="chip">Cancelado</span>' : ''}</td><td class="hide-sm">${esc(ocWho(c.owner_id))}</td><td class="hide-sm">${esc(fmtShort(c.created_at))}</td><td class="r">${st.sent}<span class="faint"> / ${st.total}</span></td><td class="r">${st.replied}</td><td class="r">${st.meetings}</td><td class="r hide-sm">${st.rate == null ? '—' : pct(st.rate)}</td></tr>`; }).join('')}
+        ${cs.map(c => { const st = stOf(c); return `<tr><td><a class="u" href="#/envio/${c.id}">${esc(c.name)}</a>${c.status === 'cancelado' ? ' <span class="chip">Cancelado</span>' : ''}</td><td class="hide-sm">${esc(ocSenderIds(c).length > 1 ? ocWhoAll(c) : ocWho(c.owner_id))}</td><td class="hide-sm">${esc(fmtShort(c.created_at))}</td><td class="r">${st.sent}<span class="faint"> / ${st.total}</span></td><td class="r">${st.replied}</td><td class="r">${st.meetings}</td><td class="r hide-sm">${st.rate == null ? '—' : pct(st.rate)}</td></tr>`; }).join('')}
         </tbody></table></div></div>`; }).join(''); };
   const empty = { curso: 'Nenhum envio em curso. Os envios concluídos há mais de 14 dias passam para "Anteriores".', anteriores: 'Ainda não há envios anteriores.', cancelados: 'Sem envios cancelados.' }[f];
   return `
@@ -8513,19 +8524,21 @@ function viewEnvio(id){
   if(!c) return `${back}<div class="card">Envio não encontrado.</div>`;
   if(!oc.recips[id]){ ocLoadRecips(id).then(() => { if(route().id === id) render(); }).catch(e => toast(errMsg(e), 'error')); return `${back}<div class="top"><div><h1>${esc(c.name)}</h1></div></div><div class="card"><div class="empty">A carregar destinatários…</div></div>`; }
   if(state.ocOpen !== id){ state.ocOpen = id; state.ui.ocStatus = ''; state.ui.ocQ = ''; oc.show = 200; }
-  const all = oc.recips[id], st = ocStats(id), ui = state.ui, q = norm(ui.ocQ), mine = c.owner_id === me.id, fuP = ocFuPlan(c, all);
+  const all = oc.recips[id], st = ocStats(id), ui = state.ui, q = norm(ui.ocQ), snd = ocSenders(c, all), multi = snd.length > 1, mine = c.owner_id === me.id || snd.some(x => x[0] === me.id), fuP = ocFuPlan(c, all);
   let list = all;
   const OF = { respondeu: r => r.outcome === 'respondeu' || r.outcome === 'reuniao', reuniao: r => r.outcome === 'reuniao', saiu: r => r.outcome === 'saiu', semresposta: r => r.status === 'enviado' && !r.outcome,
     aberto: r => r.status === 'enviado' && !!(r.opened_at || r.clicked_at), clicou: r => !!r.clicked_at, automatica: r => !!r.auto_reply_at,
     interessado: r => r.press_stage === 'interessado', publicado: r => r.press_stage === 'publicado', fuprev: r => fuP.at.has(r.id) };
   if(ui.ocStatus) list = list.filter(r => OF[ui.ocStatus] ? OF[ui.ocStatus](r) : (r.status === ui.ocStatus || (ui.ocStatus === 'pendente' && r.status === 'a_enviar')));
   if(q) list = list.filter(r => norm(`${r.name || ''} ${r.email} ${r.company || ''}`).includes(q));
+  if(multi && ui.ocSnd && snd.some(x => x[0] === ui.ocSnd)) list = list.filter(r => ocSender(c, r) === ui.ocSnd);
   if(ui.ocStatus === 'fuprev') list = [...list].sort((a, b) => (fuP.at.get(a.id) || 0) - (fuP.at.get(b.id) || 0));
   const ready = String(c.subject || '').trim() && String(c.body || '').trim();
   const can = ['rascunho', 'pausado'].includes(c.status);
   let actions = '';
   if(c.status === 'a_enviar') actions = `<button class="btn" data-act="oc-pause" data-id="${c.id}">Pausar</button>`;
   else if(can) actions = `${ready ? `<button class="btn" data-act="oc-test" data-id="${c.id}">${icon('mail')}Enviar teste para mim</button>` : ''}
+    ${st.pending && (c.owner_id === me.id || isAdmin()) && !['imprensa', 'recrutamento'].includes(c.kind) ? `<button class="btn" data-act="oc-split" data-id="${c.id}" title="Repartir os pendentes entre quem envia">${icon('users')}Repartir</button>` : ''}
     ${mine ? `<button class="btn primary" data-act="oc-start" data-id="${c.id}" ${ready && st.pending ? '' : 'disabled'}>${icon('send')}${c.status === 'pausado' ? 'Retomar' : 'Iniciar envio'} · ${st.pending}</button>` : ''}`;
   const fwdBtn = r => r.status === 'enviado' && r.outcome !== 'saiu' && !['imprensa', 'recrutamento'].includes(c.kind) ? `<button class="btn sm ghost" data-act="oc-r-fwd" data-id="${r.id}" title="Indicou outra pessoa e já lhe escreveste à mão: regista o envio">Encaminhou</button>` : '';
   const rowAct = r => ocRowAct(r) + fwdBtn(r);
@@ -8540,9 +8553,10 @@ function viewEnvio(id){
   const shown = list.slice(0, oc.show);
   return `${back}
   <div class="top"><div><h1>${esc(c.name)} <span class="chip ${OC_CHIP[c.status] || ''}" style="vertical-align:middle">${esc(label(OC_STATUS, c.status))}</span></h1>
-    <div class="sub">Sai de ${esc(ocWho(c.owner_id))}${c.started_at ? ` · iniciado a ${esc(new Date(c.started_at).toLocaleString('pt-PT', { dateStyle: 'medium', timeStyle: 'short' }))}` : ''}${c.finished_at ? ` · concluído a ${esc(new Date(c.finished_at).toLocaleString('pt-PT', { dateStyle: 'medium', timeStyle: 'short' }))}` : ''}</div></div><span class="sp"></span>
+    <div class="sub">Sai de ${multi ? snd.map(([u, n]) => `${esc(firstName(ocWho(u)))} (${n})`).join(' e ') : esc(ocWho(snd[0][0]))}${c.started_at ? ` · iniciado a ${esc(new Date(c.started_at).toLocaleString('pt-PT', { dateStyle: 'medium', timeStyle: 'short' }))}` : ''}${c.finished_at ? ` · concluído a ${esc(new Date(c.finished_at).toLocaleString('pt-PT', { dateStyle: 'medium', timeStyle: 'short' }))}` : ''}</div></div><span class="sp"></span>
     ${actions}</div>
-  ${!mine && can ? `<div class="note" style="margin-bottom:12px">Os emails deste envio saem da caixa de ${esc(ocWho(c.owner_id))}, por isso só essa pessoa o pode iniciar. Podes rever o email e enviar-te um teste.</div>` : ''}
+  ${!mine && can ? `<div class="note" style="margin-bottom:12px">Os emails deste envio saem da caixa de ${esc(snd.map(x => ocWho(x[0])).join(' e '))}, por isso só ${snd.length > 1 ? 'essas pessoas o podem' : 'essa pessoa o pode'} iniciar. Podes rever o email e enviar-te um teste.</div>` : ''}
+  ${multi && can ? `<div class="note" style="margin-bottom:12px">Este envio está repartido: cada email sai da caixa de quem o tem atribuído, ao ritmo de cada pessoa. Os dois têm de ter o Zoho Mail ligado. Basta uma pessoa iniciar.</div>` : ''}
   ${c.last_error && ['pausado', 'a_enviar'].includes(c.status) ? `<div class="note" style="margin-bottom:12px;border-color:var(--danger)"><b>Último erro:</b> ${esc(c.last_error)}</div>` : ''}
   ${mine ? `<div style="margin-bottom:14px">${ocZmCard()}${ocSigCard()}</div>` : ''}
   <div class="nl-dash">
@@ -8599,6 +8613,7 @@ function viewEnvio(id){
   ${isPr ? prCampCards(c, all) : ''}
   <div class="bar" style="margin-top:14px">
     ${seg('ocStatus', [['', `Todos · ${all.length}`], ['pendente', `Pendentes · ${st.pending}`], ['enviado', `Enviados · ${st.sent}`], ['respondeu', `Responderam · ${st.replied}`], ...(isPr ? [['interessado', `Interessados · ${all.filter(OF.interessado).length}`], ['publicado', `Publicados · ${all.filter(OF.publicado).length}`]] : [['reuniao', `Reuniões · ${st.meetings}`]]), ['semresposta', `Sem resposta · ${all.filter(OF.semresposta).length}`], ...(fuP.at.size ? [['fuprev', `Follow-up previsto · ${fuP.at.size}`]] : []), ['saiu', `Pediram para sair · ${st.optout}`], ...(st.hasTrack ? [['aberto', `Abriram · ${all.filter(OF.aberto).length}`], ['clicou', `Clicaram · ${st.clicked}`], ['automatica', `Resposta automática · ${st.auto}`]] : []), ['erro', `Erros · ${st.err}`], ['excluido', `Excluídos · ${st.excl}`]])}
+    ${multi ? seg('ocSnd', [['', 'Todos os remetentes'], ...snd.map(([u, n]) => [u, `${firstName(ocWho(u))} · ${n}`])]) : ''}
     ${st.sent ? `<button class="btn sm ghost" data-act="oc-check" data-id="${c.id}" title="Procurar já respostas na caixa do Zoho">${icon('refresh')}Verificar respostas</button>` : ''}
     <label class="search">${icon('search')}<input id="ocQ" data-ui="ocQ" placeholder="Nome, email, entidade" value="${esc(ui.ocQ)}"></label>
   </div>
@@ -8615,7 +8630,7 @@ function viewEnvio(id){
         ${!isPr && c.kind !== 'recrutamento' && r.reply_snippet && !all.some(x => x.forwarded_from === r.id) ? ocReplyEmails(r).slice(0, 2).map(e => `<div style="font-size:11.5px;margin-top:3px;max-width:340px">Indicou outro contacto: <strong>${esc(e)}</strong> <button class="btn sm ghost" data-act="oc-r-fwd" data-id="${r.id}" data-email="${esc(e)}">Registar envio</button></div>`).join('') : ''}
         ${r.error ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:320px">${esc(r.error)}</div>` : ''}
         ${r.followup_skip && !r.followup_sent_at ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:340px" title="O follow-up automático não é enviado a este contacto">Sem follow-up: ${esc(r.followup_skip)}</div>` : ''}</td>
-      <td data-label="Enviado em">${r.sent_at ? esc(new Date(r.sent_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })) : '<span class="faint">—</span>'}${r.followup_sent_at ? `<div class="faint" style="font-size:11.5px">follow-up a ${esc(new Date(r.followup_sent_at).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }))}</div>` : fuP.at.has(r.id) ? `<div style="font-size:11.5px;color:var(--info)" title="Data prevista do follow-up automático (não sai se responder entretanto)">follow-up previsto: ${esc(ocDayLbl(ocLis(fuP.at.get(r.id)).ymd))}, ~${ocHm(fuP.at.get(r.id))}${c.status === 'pausado' ? ' (envio em pausa)' : ''}</div>` : ''}${r.replied_at ? `<div class="faint" style="font-size:11.5px">respondeu a ${esc(new Date(r.replied_at).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }))}</div>` : ''}</td>
+      <td data-label="Enviado em">${r.sent_at ? esc(new Date(r.sent_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })) : '<span class="faint">—</span>'}${multi ? `<div class="faint" style="font-size:11.5px">${r.sent_at ? 'enviado por' : 'sai de'} ${esc(firstName(ocWho(ocSender(c, r))))}</div>` : ''}${r.followup_sent_at ? `<div class="faint" style="font-size:11.5px">follow-up a ${esc(new Date(r.followup_sent_at).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }))}</div>` : fuP.at.has(r.id) ? `<div style="font-size:11.5px;color:var(--info)" title="Data prevista do follow-up automático (não sai se responder entretanto)">follow-up previsto: ${esc(ocDayLbl(ocLis(fuP.at.get(r.id)).ymd))}, ~${ocHm(fuP.at.get(r.id))}${c.status === 'pausado' ? ' (envio em pausa)' : ''}</div>` : ''}${r.replied_at ? `<div class="faint" style="font-size:11.5px">respondeu a ${esc(new Date(r.replied_at).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }))}</div>` : ''}</td>
       <td class="c-edit">${rowAct(r)}</td>
     </tr>`).join('') || `<tr><td colspan="5"><div class="empty">Nenhum destinatário com estes filtros.</div></td></tr>`}</tbody>
   </table></div>
@@ -9884,7 +9899,7 @@ async function ocMarkReplied(r){
     if(open){ if(['por_contactar', 'contactado', 'follow_up'].includes(open.stage)) await save('deals', { stage: 'em_conversa', ...step }, open.id); dealId = open.id; }
     else {
       const d = await save('deals', { name: `${c.deal_name || c.name || 'Envio comercial'}${r.company ? ' · ' + r.company : ''}`, client_id: r.client_id, client_name: r.company || '', contact_id: r.contact_id, client_contact: r.name, client_email: r.email,
-        stage: 'em_conversa', owner_id: c.owner_id || me.id, created_by: me.id, source: 'Prospeção ativa (email)', icp: r.icp, ...step, notes: `Respondeu ao envio comercial "${c.name || ''}" (marcado à mão).` });
+        stage: 'em_conversa', owner_id: (r.sender_id || c.owner_id) || me.id, created_by: me.id, source: 'Prospeção ativa (email)', icp: r.icp, ...step, notes: `Respondeu ao envio comercial "${c.name || ''}" (marcado à mão).` });
       dealId = d.id;
     }
   }
@@ -9935,7 +9950,7 @@ function ocForwardForm(r, hint){
         deal = await save('deals', { ...(['recusado', 'por_contactar'].includes(deal.stage) ? { stage: 'contactado' } : {}), ...step, notes: `${deal.notes ? deal.notes + '\n\n' : ''}${note}` }, deal.id);
       } else {
         deal = await save('deals', { name: `${c.deal_name || c.name || 'Envio comercial'}${r.company ? ' · ' + r.company : ''}`, client_id: r.client_id, client_name: r.company || '', contact_id: ct?.id || null, client_contact: name || role || '', client_email: em,
-          stage: 'contactado', owner_id: c.owner_id || me.id, created_by: me.id, source: 'Prospeção ativa (email)', icp: r.icp, ...step, notes: `Respondeu ao envio comercial "${c.name || ''}" e indicou outro contacto.\n\n${note}` });
+          stage: 'contactado', owner_id: (r.sender_id || c.owner_id) || me.id, created_by: me.id, source: 'Prospeção ativa (email)', icp: r.icp, ...step, notes: `Respondeu ao envio comercial "${c.name || ''}" e indicou outro contacto.\n\n${note}` });
       }
       const at = v.sent_on === todayISO() ? new Date() : new Date(`${v.sent_on}T10:00:00`);
       const pos = Math.max(-1, ...(oc.recips[r.campaign_id] || []).map(x => x.position || 0)) + 1;
@@ -10013,6 +10028,25 @@ const OC_ACTIONS = {
       toast(r.in_window ? `Envio iniciado. O primeiro email sai dentro de 1 minuto e depois 1 a cada ${c.interval_min} min.` : `Envio iniciado. Fora do horário agora: começa ${c.weekdays_only ? 'no próximo dia útil' : 'amanhã'} às ${c.start_hour}h.`);
     }).finally(() => { if(document.body.contains(el)) el.disabled = false; });
   },
+  'oc-split': d => { const c = ocById(d.id); if(!c) return;
+    const people = activePeople(), pend = (oc.recips[c.id] || []).filter(r => r.status === 'pendente');
+    if(!pend.length) return toast('Não há pendentes para repartir.', 'error');
+    openForm({ title: 'Repartir os pendentes · ' + c.name, submitLabel: 'Repartir',
+      intro: `${pend.length} pendentes. Cada email sai da caixa de quem o tiver atribuído, e fica registado quem enviou o quê. Os contactos da mesma entidade ficam sempre com a mesma pessoa.`,
+      values: { mode: 'meio', a: c.owner_id, b: people.find(p => p.id !== c.owner_id)?.id || c.owner_id },
+      fields: [{ name: 'mode', label: 'Como repartir', type: 'select', required: true, options: [['meio', 'Metade para cada pessoa (por entidade)'], ['todos', 'Todos para uma pessoa']] },
+        { name: 'a', label: 'Pessoa', type: 'select', required: true, options: people.map(p => [p.id, p.full_name || p.email]) },
+        { name: 'b', label: 'E a outra pessoa', type: 'select', options: people.map(p => [p.id, p.full_name || p.email]), showIf: v => v.mode === 'meio' }],
+      onSubmit: async v => {
+        const ids = { [v.a]: [] }; if(v.mode === 'meio'){ if(!v.b || v.b === v.a) throw new Error('Escolhe duas pessoas diferentes.'); ids[v.b] = []; }
+        const ents = []; const seen = new Map();
+        pend.forEach(r => { const k = r.client_id || norm(r.company || r.email.split('@')[1] || r.email); if(!seen.has(k)){ seen.set(k, []); ents.push(k); } seen.get(k).push(r.id); });
+        const who = Object.keys(ids); ents.forEach((k, i) => ids[who[i % who.length]].push(...seen.get(k)));
+        for(const [u, list] of Object.entries(ids)) for(let i = 0; i < list.length; i += 200){
+          const { error } = await sb.from('outreach_recipients').update({ sender_id: u }).in('id', list.slice(i, i + 200)).eq('status', 'pendente'); if(error) throw error; }
+        await ocReload(c.id);
+        toast(who.map(u => `${firstName(ocWho(u))}: ${ids[u].length}`).join(' · '));
+      } }); },
   'oc-pause': d => act(async () => { const { error } = await sb.from('outreach_campaigns').update({ status: 'pausado' }).eq('id', d.id).eq('status', 'a_enviar'); if(error) throw error; await ocReload(d.id); }, 'Envio em pausa. Podes retomar quando quiseres.'),
   'oc-cancel': (d, el) => {
     if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Confirmar cancelar (os pendentes não serão enviados)'; return; }

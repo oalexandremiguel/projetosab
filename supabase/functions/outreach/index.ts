@@ -6,6 +6,8 @@
 //
 // Regras do tick, por remetente: no máximo 1 email por intervalo (por defeito 2 min), só no horário
 // definido (hora de Lisboa, dias úteis por defeito) e até ao limite diário do envio.
+// Um envio pode ser repartido entre várias pessoas: cada destinatário tem o seu remetente (sender_id) e sai
+// da caixa dessa pessoa; o ritmo, o limite diário, os follow-ups e a leitura das respostas contam por remetente.
 // Também: verifica respostas, devoluções e reuniões (de 10 em 10 min) e envia o follow-up a quem não respondeu.
 // Envios de imprensa (kind = 'imprensa'): o mesmo motor, mas sem CRM — quem responde passa no pipeline de imprensa
 // (press_stage) em vez de ganhar uma oportunidade; {ficheiros} no texto lista o comunicado, as fotografias, etc.
@@ -300,12 +302,13 @@ async function checkReplies(owner: string, force = false) {
   if (!force && sy?.last_checked_at && Date.now() - new Date(sy.last_checked_at).getTime() < 10 * 60000) return [];
   if (force && sy?.last_checked_at && Date.now() - new Date(sy.last_checked_at).getTime() < 90000) return [];
   const log: string[] = [];
-  const { data: camps } = await admin.from("outreach_campaigns").select("*").eq("owner_id", owner);
-  const cById = new Map((camps || []).map((c: any) => [c.id, c]));
-  if (!cById.size) return log;
+  // os emails que esta pessoa enviou (em qualquer envio, mesmo repartido com outra pessoa)
   const since = new Date(Date.now() - 45 * DAY).toISOString();
-  const { data: watch } = await admin.from("outreach_recipients").select("*").in("campaign_id", [...cById.keys()])
+  const { data: watch } = await admin.from("outreach_recipients").select("*").eq("sender_id", owner)
     .eq("status", "enviado").gt("sent_at", since).or("outcome.is.null,outcome.eq.respondeu");
+  const campIds = [...new Set((watch || []).map((r: any) => r.campaign_id))];
+  const { data: camps } = campIds.length ? await admin.from("outreach_campaigns").select("*").in("id", campIds) : { data: [] as any[] };
+  const cById = new Map((camps || []).map((c: any) => [c.id, c]));
   const now = new Date().toISOString();
   if (!watch?.length) { await admin.from("outreach_sync").upsert({ owner_id: owner, last_checked_at: now, last_error: null }); return log; }
   const byEmail = new Map<string, any>(); watch.forEach((r: any) => byEmail.set(String(r.email).toLowerCase(), r));
@@ -483,13 +486,19 @@ const validEmail = (e: string) => /^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(e);
 async function notify(uid: string, title: string, body: string, url: string) {
   await admin.from("notifications").insert({ user_id: uid, kind: "envio", title, body, url }).then(() => {}, () => {});
 }
+// regista o último envio de uma pessoa (ritmo de 1 email por intervalo, em todos os envios dela)
+async function markSent(uid: string, at: string) {
+  const { data } = await admin.from("outreach_sync").update({ last_sent_at: at }).eq("owner_id", uid).select("owner_id");
+  if (!data?.length) await admin.from("outreach_sync").insert({ owner_id: uid, last_sent_at: at }).then(() => {}, () => {});
+}
 async function profileName(uid: string) { const { data } = await admin.from("profiles").select("full_name").eq("id", uid).maybeSingle(); return data?.full_name || ""; }
 
-async function sentTodayCount(campaignId: string, L: ReturnType<typeof lisbon>) {
+// enviados hoje neste envio por este remetente (o limite diário é de cada pessoa)
+async function sentTodayCount(campaignId: string, L: ReturnType<typeof lisbon>, sender: string) {
   const since = L.midnight.toISOString();
   const [{ count: a }, { count: b }] = await Promise.all([
-    admin.from("outreach_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId).eq("status", "enviado").gte("sent_at", since),
-    admin.from("outreach_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId).gte("followup_sent_at", since),
+    admin.from("outreach_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId).eq("sender_id", sender).eq("status", "enviado").gte("sent_at", since),
+    admin.from("outreach_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", campaignId).eq("sender_id", sender).gte("followup_sent_at", since),
   ]);
   return (a || 0) + (b || 0);
 }
@@ -552,16 +561,26 @@ async function tick() {
     .eq("status", "a_enviar").lt("claimed_at", new Date(now.getTime() - 10 * 60000).toISOString());
 
   const { data: camps } = await admin.from("outreach_campaigns").select("*").in("status", ["a_enviar", "concluido"]).order("started_at", { ascending: true });
+  // por remetente: os envios em que essa pessoa tem emails por enviar ou follow-ups por fazer
+  const { data: act } = await admin.rpc("outreach_active_senders");
   const byOwner = new Map<string, any[]>();
-  for (const c of camps || []) { if (!byOwner.has(c.owner_id)) byOwner.set(c.owner_id, []); byOwner.get(c.owner_id)!.push(c); }
+  for (const c of camps || []) for (const a of (act || []).filter((x: any) => x.campaign_id === c.id)) {
+    if (!byOwner.has(a.sender_id)) byOwner.set(a.sender_id, []);
+    byOwner.get(a.sender_id)!.push(c);
+  }
+  const { data: syncs } = await admin.from("outreach_sync").select("owner_id,last_sent_at");
+  const lastOf = new Map((syncs || []).map((x: any) => [x.owner_id, x.last_sent_at ? new Date(x.last_sent_at).getTime() : 0]));
 
   // quem tem emails enviados nos últimos 45 dias: verificar respostas (de 10 em 10 minutos)
-  const { data: watchers } = await admin.from("outreach_campaigns").select("owner_id").in("status", ["a_enviar", "concluido", "pausado", "cancelado"]).gt("last_sent_at", new Date(now.getTime() - 45 * DAY).toISOString());
-  for (const o of new Set((watchers || []).map((x: any) => x.owner_id))) log.push(...(await checkReplies(o as string)));
+  const since45 = new Date(now.getTime() - 45 * DAY).toISOString();
+  const { data: watchers } = await admin.from("outreach_campaigns").select("owner_id").in("status", ["a_enviar", "concluido", "pausado", "cancelado"]).gt("last_sent_at", since45);
+  const wset = new Set<string>([...(watchers || []).map((x: any) => x.owner_id), ...(syncs || []).filter((x: any) => x.last_sent_at && x.last_sent_at > since45).map((x: any) => x.owner_id)]);
+  for (const o of wset) log.push(...(await checkReplies(o as string)));
 
   for (const [owner, list] of byOwner) {
     // ritmo por remetente (vários envios da mesma pessoa não aceleram o ritmo)
-    const last = Math.max(0, ...list.map((c) => (c.last_sent_at ? new Date(c.last_sent_at).getTime() : 0)));
+    // (o último envio da própria pessoa; antes de haver registo, o último dos envios de que é dona)
+    const last = lastOf.get(owner) || Math.max(0, ...list.filter((c) => c.owner_id === owner).map((c) => (c.last_sent_at ? new Date(c.last_sent_at).getTime() : 0)));
     const gap = Math.min(...list.map((c) => c.interval_min)) * 60000 - 20000;
     if (now.getTime() - last < gap) { log.push(`${owner}: a aguardar intervalo`); continue; }
 
@@ -569,11 +588,11 @@ async function tick() {
     // 1.º follow-ups em atraso (a quem não respondeu), 2.º emails novos
     for (const c of list.filter((x) => x.followup_enabled)) {
       if (did || !inWindow(c, L)) continue;
-      const { data: cand } = await admin.from("outreach_recipients").select("*").eq("campaign_id", c.id).eq("status", "enviado").is("outcome", null)
+      const { data: cand } = await admin.from("outreach_recipients").select("*").eq("campaign_id", c.id).eq("sender_id", owner).eq("status", "enviado").is("outcome", null)
         .is("followup_sent_at", null).is("followup_error", null).is("followup_skip", null).lt("sent_at", new Date(now.getTime() - c.followup_days * DAY).toISOString()).order("sent_at").limit(20);
       const dueList = (cand || []).filter((r: any) => workdaysSince(r.sent_at) >= c.followup_days);
       if (!dueList.length) continue;
-      const sentToday = await sentTodayCount(c.id, L);
+      const sentToday = await sentTodayCount(c.id, L, owner);
       if (sentToday >= c.daily_cap) continue;
       let s: any; try { s = await sender(owner); } catch (_) { continue; }
       log.push(...(await checkReplies(owner, true)));
@@ -599,10 +618,12 @@ async function tick() {
         await admin.from("outreach_recipients").update({ followup_sent_at: at, followup_message_id: id || null, followup_error: null }).eq("id", fresh.id);
         if (fresh.track_token) await admin.from("outreach_recipients").update({ tracked: true }).eq("id", fresh.id);
         await admin.from("outreach_campaigns").update({ last_sent_at: at }).eq("id", c.id);
+        await markSent(owner, at);
         log.push(`${c.name}: follow-up para ${fresh.email}`);
       } catch (e) {
         await admin.from("outreach_recipients").update({ followup_error: String((e as Error).message || e).slice(0, 300) }).eq("id", fresh.id);
         await admin.from("outreach_campaigns").update({ last_sent_at: new Date().toISOString() }).eq("id", c.id);
+        await markSent(owner, new Date().toISOString());
       }
       did = true;
     }
@@ -610,7 +631,7 @@ async function tick() {
 
     for (const c of list.filter((x) => x.status === "a_enviar")) {
       if (!inWindow(c, L)) { log.push(`${c.name}: fora do horário`); continue; }
-      const today = await sentTodayCount(c.id, L);
+      const today = await sentTodayCount(c.id, L, owner);
       if ((today || 0) >= c.daily_cap) { log.push(`${c.name}: limite diário`); continue; }
 
       let s: any;
@@ -619,13 +640,14 @@ async function tick() {
         const m = String((e as Error).message);
         await admin.from("outreach_campaigns").update({ status: "pausado", last_error: m }).eq("id", c.id);
         await notify(owner, `Envio "${c.name}" em pausa`, m, `#/envio/${c.id}`);
+        if (c.owner_id !== owner) await notify(c.owner_id, `Envio "${c.name}" em pausa`, `Caixa de ${await profileName(owner)}: ${m}`, `#/envio/${c.id}`);
         continue;
       }
 
       // próximo destinatário (salta quem pediu para sair)
       let r: any = null;
       for (let i = 0; i < 10 && !r; i++) {
-        const { data: claimed, error } = await admin.rpc("outreach_claim", { p_campaign: c.id });
+        const { data: claimed, error } = await admin.rpc("outreach_claim", { p_campaign: c.id, p_sender: owner });
         if (error) { log.push(`${c.name}: ${error.message}`); break; }
         const row = Array.isArray(claimed) ? claimed[0] : claimed;
         if (!row) break;
@@ -640,7 +662,7 @@ async function tick() {
         if (!busy) {
           await admin.from("outreach_campaigns").update({ status: "concluido", finished_at: now.toISOString() }).eq("id", c.id);
           const { count: sent } = await admin.from("outreach_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "enviado");
-          await notify(owner, `Envio "${c.name}" concluído`, `${sent || 0} email${sent === 1 ? "" : "s"} enviado${sent === 1 ? "" : "s"}.`, `#/envio/${c.id}`);
+          await notify(c.owner_id, `Envio "${c.name}" concluído`, `${sent || 0} email${sent === 1 ? "" : "s"} enviado${sent === 1 ? "" : "s"}.`, `#/envio/${c.id}`);
         }
         continue;
       }
@@ -652,6 +674,7 @@ async function tick() {
         await admin.from("outreach_recipients").update({ status: "enviado", sent_at: at, error: null, zoho_message_id: id || null, ...(c.kind === "imprensa" && !r.press_stage ? { press_stage: "enviado" } : {}) }).eq("id", r.id);
         if (r.track_token) await admin.from("outreach_recipients").update({ tracked: true }).eq("id", r.id);
         await admin.from("outreach_campaigns").update({ last_sent_at: at, last_error: null }).eq("id", c.id);
+        await markSent(owner, at);
         // CRM: oportunidades ainda "Por contactar" deste contacto (ou da entidade) passam a "Contactado" (não nos envios de imprensa)
         if ((c.kind || "comercial") === "comercial") {
           const deals = admin.from("deals").update({ stage: "contactado", next_step: `Follow-up do email comercial "${c.name}"`, next_step_date: addDays(L.ymd, 4) }).eq("stage", "por_contactar");
@@ -666,11 +689,13 @@ async function tick() {
         const retry = e instanceof AuthErr || transient;
         await admin.from("outreach_recipients").update({ status: retry ? "pendente" : "erro", error: retry ? null : m, claimed_at: null }).eq("id", r.id);
         await admin.from("outreach_campaigns").update({ last_sent_at: new Date().toISOString(), last_error: m }).eq("id", c.id);
+        await markSent(owner, new Date().toISOString());
         // sessão do Zoho em baixo, ou 3 erros de envio seguidos (as devoluções não contam): pausa e avisa
-        const { data: lastRows } = await admin.from("outreach_recipients").select("status,error").eq("campaign_id", c.id).in("status", ["enviado", "erro"]).or("error.is.null,error.not.like.Email devolvido*").order("updated_at", { ascending: false }).limit(3);
+        const { data: lastRows } = await admin.from("outreach_recipients").select("status,error").eq("campaign_id", c.id).eq("sender_id", owner).in("status", ["enviado", "erro"]).or("error.is.null,error.not.like.Email devolvido*").order("updated_at", { ascending: false }).limit(3);
         if (e instanceof AuthErr || (!transient && (lastRows || []).length === 3 && lastRows!.every((x: any) => x.status === "erro"))) {
           await admin.from("outreach_campaigns").update({ status: "pausado" }).eq("id", c.id);
           await notify(owner, `Envio "${c.name}" em pausa`, m, `#/envio/${c.id}`);
+          if (c.owner_id !== owner) await notify(c.owner_id, `Envio "${c.name}" em pausa`, `Caixa de ${await profileName(owner)}: ${m}`, `#/envio/${c.id}`);
         }
         log.push(`${c.name}: erro ${m}`);
       }
@@ -678,6 +703,18 @@ async function tick() {
     }
   }
   return log;
+}
+
+// remetentes de um envio (os destinatários podem estar repartidos entre várias pessoas)
+async function sendersOf(campaignId: string, owner: string) {
+  const out = new Set<string>();
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data } = await admin.from("outreach_recipients").select("sender_id").eq("campaign_id", campaignId).range(from, from + 999);
+    (data || []).forEach((r: any) => r.sender_id && out.add(r.sender_id));
+    if (!data || data.length < 1000) break;
+  }
+  if (!out.size) out.add(owner);
+  return [...out];
 }
 
 Deno.serve(async (req) => {
@@ -732,7 +769,7 @@ Deno.serve(async (req) => {
       const { data: sample } = await admin.from("outreach_recipients").select("*").eq("campaign_id", c.id).order("position").limit(1).maybeSingle();
       const src = body.followup ? { ...c, subject: c.followup_subject || `Re: ${c.subject || ""}`, body: c.followup_body || DEFAULT_FU_BODY } : c;
       const smp = sample || { first_name: (prof?.full_name || "").split(" ")[0], company: "Entidade de exemplo" };
-      const tName = await profileName(c.owner_id), tSig = await signatureFor(uid, s);
+      const tName = await profileName(uid), tSig = await signatureFor(uid, s);
       const msg = render(src, smp, tName, tSig);
       if (body.followup) msg.html += quoteOriginal(c, smp, tName, s.t.email, tSig);
       if (!msg.subject) return json({ error: "Falta o assunto do email." }, 400);
@@ -740,8 +777,10 @@ Deno.serve(async (req) => {
       return json({ ok: true, to: s.t.email, sample: sample ? (sample.first_name || sample.email) : null });
     }
     if (body.action === "check") {
-      const log = await checkReplies(c.owner_id, true);
-      const { data: sy } = await admin.from("outreach_sync").select("last_checked_at,last_error").eq("owner_id", c.owner_id).maybeSingle();
+      const ss = await sendersOf(c.id, c.owner_id);
+      const log: string[] = [];
+      for (const x of ss) log.push(...(await checkReplies(x, true)));
+      const { data: sy } = await admin.from("outreach_sync").select("last_checked_at,last_error").eq("owner_id", ss.includes(uid) ? uid : c.owner_id).maybeSingle();
       return json({ ok: true, log, last_checked_at: sy?.last_checked_at || null, error: sy?.last_error || null });
     }
     if (body.action === "signature") {
@@ -749,10 +788,12 @@ Deno.serve(async (req) => {
       return json({ html: await zohoSignature(uid, s) });
     }
     if (body.action === "start") {
-      if (c.owner_id !== uid) return json({ error: "Só quem criou o envio o pode iniciar: os emails saem da caixa dessa pessoa." }, 403);
+      const ss = await sendersOf(c.id, c.owner_id);
+      if (c.owner_id !== uid && !ss.includes(uid)) return json({ error: "Só quem envia este envio o pode iniciar: os emails saem da caixa de cada remetente." }, 403);
       if (!String(c.subject || "").trim() || !String(c.body || "").trim()) return json({ error: "Escreve o assunto e a mensagem antes de iniciar." }, 400);
       if (!["rascunho", "pausado"].includes(c.status)) return json({ error: "Este envio não pode ser iniciado no estado atual." }, 400);
-      await sender(uid);
+      // todos os remetentes têm de ter o Zoho Mail ligado
+      for (const x of ss) { try { await sender(x); } catch (e) { return json({ error: `${await profileName(x)}: ${(e as Error).message}` }, 400); } }
       const { count } = await admin.from("outreach_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "pendente");
       if (!count) return json({ error: "Não há destinatários pendentes neste envio." }, 400);
       await admin.from("outreach_campaigns").update({ status: "a_enviar", started_at: c.started_at || new Date().toISOString(), last_error: null }).eq("id", c.id);
