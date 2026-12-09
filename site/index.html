@@ -5429,14 +5429,16 @@ const suLinks = e => [
 ];
 async function suReload(){
   try{
-    const [ev, tk, qq] = await Promise.all([
+    const [ev, tk, qq, md] = await Promise.all([
       sb.from('signup_events').select('*').is('deleted_at', null).order('starts_at', { ascending: false }),
       fetchAll(() => sb.from('signup_tickets').select('*').order('created_at').order('id')),
       sb.from('signup_quiz_questions').select('*').order('position').order('created_at'),
+      sb.from('signup_media').select('*').order('position').order('created_at'),
     ]);
     if(!ev.error) state.signup_events = ev.data || [];
     if(!tk.error) state.signup_tickets = tk.data || [];
     if(!qq.error) state.signup_quiz_questions = qq.data || [];
+    if(!md.error) state.signup_media = md.data || [];
   }catch(e){ state.signup_events = state.signup_events || []; state.signup_tickets = state.signup_tickets || []; state.signup_quiz_questions = state.signup_quiz_questions || []; }
 }
 function viewInscricoes(id){
@@ -5464,6 +5466,7 @@ function viewInscricoes(id){
       <div class="kpi"><span>Aceitam comunicações</span><strong>${conf.filter(t => t.marketing).length}</strong></div>
       <div class="kpi ${fails ? 'hl' : ''}"><span>Emails por enviar</span><strong>${fails}</strong></div></div>
     <div class="card" style="margin-bottom:16px"><h2 style="margin:0 0 8px">Links</h2><table class="minitbl"><tbody>${suLinks(e).map(([l, u, h]) => `<tr><td style="width:190px"><b>${esc(l)}</b><div class="faint" style="font-size:12px">${esc(h)}</div></td><td class="wrap"><a class="u" href="${esc(u)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(u)}</a></td><td class="r"><button class="btn sm ghost" data-act="su-copy" data-u="${esc(u)}">${icon('copy')}Copiar</button></td></tr>`).join('')}</tbody></table></div>
+    ${suMediaCard(e)}
     <div class="card" style="margin-bottom:16px"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px"><h2 style="margin:0">Inscritos (${all.filter(t => t.status !== 'cancelado').length})</h2><span class="sp" style="flex:1"></span>
       <label class="search">${icon('search')}<input id="suQ" data-ui="suQ" placeholder="Procurar nome, email, código" value="${esc(ui.suQ || '')}"></label>
       <select class="plain" aria-label="Estado" data-uisel="suF">${[['','Todos'],['confirmado','Confirmados'],['entrou','Entraram'],['espera','Lista de espera'],['cancelado','Cancelados']].map(([v, l]) => `<option value="${v}" ${f === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -5529,12 +5532,61 @@ function suNewTicket(evId){
     onSubmit: async v => { const { error } = await sb.rpc('signup_register', { p_slug: e.slug, p_name: v.name, p_age: Math.round(v.age), p_city: v.city, p_email: v.email, p_phone: v.phone, p_marketing: !!v.marketing, p_no_film: !!v.no_film, p_privacy: true, p_door: null }); if(error) throw error; await suReload(); render(); },
     okMsg: 'Inscrição feita. O bilhete segue por email.' });
 }
+/* Conteúdos de promoção do evento (cartazes, stories, reels…): a equipa carrega aqui e o cliente descarrega no resumo dele */
+const SU_MEDIA_KINDS = [['cartaz','Cartaz'],['story','Story'],['reel','Reel'],['video','Vídeo'],['foto','Fotografia'],['outro','Outro']];
+const suMedia = evId => (state.signup_media || []).filter(m => m.event_id === evId);
+const suMediaUrl = u => /^\//.test(u || '') ? SU_SITE + u : u;
+const suMb = n => !n ? '' : n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.round(n / 1024) + ' KB';
+const suMediaDl = m => m.storage_path ? suMediaUrl(m.url) + '?download=' + encodeURIComponent(m.file_name || '') : suMediaUrl(m.url);
+function suMediaCard(e){
+  const list = suMedia(e.id);
+  return `<div class="card" style="margin-bottom:16px"><div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><h2 style="margin:0">Conteúdos de promoção (${list.length})</h2><span class="sp" style="flex:1"></span><button class="btn sm" data-act="su-media" data-ev="${e.id}">${icon('plus')}Adicionar</button></div>
+    <p class="faint" style="margin:0 0 10px;font-size:13px">Cartazes, stories, reels e outros conteúdos do evento. Os que estão visíveis para o cliente aparecem no resumo dele, prontos a descarregar.</p>
+    ${list.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px">${list.map(m => `<div style="display:flex;flex-direction:column;gap:6px${m.client_visible ? '' : ';opacity:.55'}">
+      <a href="${esc(suMediaUrl(m.url))}" target="_blank" rel="noopener" style="aspect-ratio:4/5;border-radius:10px;overflow:hidden;background:var(--bg2,#f1f1f1);border:1px solid var(--line,#e5e5e5);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px">${m.thumb_url ? `<img src="${esc(suMediaUrl(m.thumb_url))}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;object-position:top">` : esc((SU_MEDIA_KINDS.find(k => k[0] === m.kind) || [])[1] || 'Ficheiro')}</a>
+      <div style="font-size:14px;line-height:1.3"><b>${esc(m.title)}</b><div class="faint" style="font-size:12px">${esc([m.format, suMb(m.size_bytes), m.client_visible ? '' : 'só para a equipa'].filter(Boolean).join(' · '))}</div></div>
+      <div style="display:flex;gap:4px"><a class="btn sm ghost" href="${esc(suMediaDl(m))}" download="${esc(m.file_name || '')}" target="_blank" rel="noopener">${icon('download')}Descarregar</a><span style="flex:1"></span><button class="icon-btn" data-act="su-media" data-id="${m.id}" title="Editar">${icon('edit')}</button></div></div>`).join('')}</div>` : '<div class="empty">Ainda não há conteúdos. Adicionem os cartazes, stories e reels do evento.</div>'}</div>`;
+}
+function suMediaForm(x, evId){
+  const ev = x ? x.event_id : evId;
+  openForm({ title: x ? 'Conteúdo de promoção' : 'Adicionar conteúdo de promoção',
+    intro: x ? '' : 'Carreguem o ficheiro (imagem, vídeo ou PDF) ou colem o link de um reel ou story já publicado.',
+    fields: [
+      { name:'kind', label:'Tipo', type:'select', options: SU_MEDIA_KINDS, half:true },
+      { name:'title', label:'Nome', half:true, required:true, placeholder:'Ex.: Reel melhores momentos' },
+      { name:'format', label:'Formato', placeholder:'Ex.: Instagram 9:16 · MP4', hint:'Aparece por baixo do nome, para o cliente saber onde usar.' },
+      { name:'file', label: x?.storage_path || x?.file_name ? 'Substituir o ficheiro' : 'Ficheiro', type:'file', hint:'Até 500 MB.' },
+      { name:'url', label:'Ou link', placeholder:'https://www.instagram.com/reel/…', hint:'Para conteúdos já publicados. Se carregarem um ficheiro, o link é ignorado.' },
+      { name:'thumb', label: x?.thumb_url ? 'Substituir a imagem de pré-visualização' : 'Imagem de pré-visualização (opcional)', type:'file', hint:'Para vídeos e PDFs. Nas imagens usamos a própria imagem.' },
+      { name:'position', label:'Ordem', type:'number', step:'1', min:'0', half:true },
+      { name:'client_visible', label:'Visível para o cliente', type:'checkbox' },
+    ],
+    values: x ? { ...x, url: x.storage_path || /^\//.test(x.url) ? '' : x.url } : { kind:'cartaz', client_visible:true, position: suMedia(evId).length + 1 },
+    validate: v => { const f = [...document.querySelectorAll('dialog[open] input[type=file][name=file]')].pop()?.files?.[0]; if(!x && !f && !String(v.url || '').trim()) return 'Escolham um ficheiro ou colem um link.'; if(String(v.url || '').trim() && !/^https?:\/\/\S+$/i.test(String(v.url).trim())) return 'O link tem de começar por https://'; if(f && f.size > 500 * 1024 * 1024) return 'O ficheiro tem mais de 500 MB.'; return null; },
+    onSubmit: async v => {
+      const dlg = [...document.querySelectorAll('dialog[open]')].pop();
+      const f = dlg?.querySelector('input[type=file][name=file]')?.files?.[0], th = dlg?.querySelector('input[type=file][name=thumb]')?.files?.[0];
+      const put = async fl => { const safe = fl.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.\- ]+/g, '').replace(/\s+/g, '-').slice(-80) || 'ficheiro';
+        const path = `${ev}/${Date.now()}-${safe}`; const up = await sb.storage.from('promo').upload(path, fl, { contentType: fl.type || 'application/octet-stream', upsert: false }); if(up.error) throw up.error;
+        return { path, url: sb.storage.from('promo').getPublicUrl(path).data.publicUrl }; };
+      const row = { kind: v.kind, title: v.title, format: v.format || null, position: Math.round(v.position || 0), client_visible: !!v.client_visible };
+      const old = x?.storage_path;
+      if(f){ const u = await put(f); Object.assign(row, { url: u.url, storage_path: u.path, file_name: f.name, size_bytes: f.size }); if(/^image\//.test(f.type) && !th) row.thumb_url = u.url; }
+      else if(String(v.url || '').trim()){ Object.assign(row, { url: String(v.url).trim(), storage_path: null, file_name: null, size_bytes: null }); }
+      if(th){ if(!/^image\//.test(th.type)) throw new Error('A pré-visualização tem de ser uma imagem.'); row.thumb_url = (await put(th)).url; }
+      await save('signup_media', x ? row : { ...row, event_id: ev }, x?.id);
+      if(old && row.storage_path && old !== row.storage_path) await sb.storage.from('promo').remove([old]).catch(() => {});
+      await suReload(); render(); },
+    onDelete: x ? async () => { await remove('signup_media', x.id); if(x.storage_path) await sb.storage.from('promo').remove([x.storage_path]).catch(() => {}); } : null,
+    okMsg: 'Conteúdo guardado.' });
+}
 const SU_ACTIONS = {
   'su-edit': d => suEventForm(suEvents().find(x => x.id === d.id)),
   'su-reload': () => act(async () => { await suReload(); render(); }, 'Atualizado.'),
   'su-copy': d => copyText(d.u, 'Link copiado.'),
   'su-q': d => suQForm((state.signup_quiz_questions || []).find(x => x.id === d.id), d.ev),
   'su-new-ticket': d => suNewTicket(d.id),
+  'su-media': d => suMediaForm((state.signup_media || []).find(x => x.id === d.id), d.ev),
   'su-checkin': d => act(async () => { const t = state.signup_tickets.find(x => x.id === d.id); if(!t) return; await save('signup_tickets', { checked_in_at: t.checked_in_at ? null : new Date().toISOString() }, t.id); }),
   'su-resend': d => act(async () => { const { error } = await sb.rpc('signup_resend', { p_ticket: d.id }); if(error) throw error; setTimeout(() => suReload().then(render), 4000); }, 'Email a caminho.'),
   'su-cancel': d => { const t = state.signup_tickets.find(x => x.id === d.id); if(!t) return;
