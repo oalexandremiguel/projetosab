@@ -66,7 +66,7 @@ function show(fb){
     app.innerHTML = `<div class="card lock"><img src="img/cookie/mascote.png" alt=""><h1 class="sec-t">${pts} de ${n} certas!</h1><p class="lead">Obrigado por jogares, ${esc(Q.name.split(' ')[0])}. A classificação aparece no ecrã do evento: fica atento ao Tiago!</p></div>`; return; }
   const q = Q.questions[cur];
   app.innerHTML = `<div class="prog" aria-hidden="true"><b style="width:${done / n * 100}%"></b></div>
-    <div class="card"><div class="kick" style="color:var(--r)">Pergunta ${cur + 1} de ${n}</div><p class="q">${esc(q.question)}</p>
+    <div class="card"><div class="muted" style="font-weight:600">Pergunta ${cur + 1} de ${n}</div><p class="q">${esc(q.question)}</p>
     <div class="opts">${q.options.map((o, i) => `<button class="opt ${fb ? (i === fb.correct ? 'right' : i === fb.choice ? 'wrong' : '') : ''}" data-i="${i}" ${fb ? 'disabled' : ''}><i>${L[i]}</i>${esc(o)}</button>`).join('')}</div>
     ${fb ? `<p style="font-weight:600;font-size:19px;margin:16px 0 0;color:${fb.right ? 'var(--gk)' : 'var(--r)'}">${fb.right ? 'Certo!' : 'Ups, não era essa.'}</p><div style="margin-top:14px"><button class="btn alt" id="nx">${cur + 1 < n ? 'Próxima pergunta' : 'Ver resultado'}</button></div>` : ''}</div>`;
   app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = async () => {

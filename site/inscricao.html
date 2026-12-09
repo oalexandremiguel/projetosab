@@ -16,67 +16,153 @@
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/tema-cookie.css">
 <style>
-.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.65fr);gap:22px;align-items:start}
-@media(max-width:860px){.two{grid-template-columns:1fr}}
-.quizbox{display:flex;gap:14px;align-items:center;background:#FFF4F6;border:1.5px solid var(--p);border-radius:16px;padding:14px 16px;margin-top:16px}
-.quizbox img{width:72px;flex:none}
+/* Plano de design · "Leite e bolachas no poster da Vigor"
+   Cor: verde Vigor #65B587 (campo), tinta #16241C (texto pequeno sobre verde, contraste 7:1), vermelho #E03E2D (carimbo, ação), rosa #F4B6C8 (apoio), leite #FFF8EF.
+   Tipo: Jost 900 para o título (geometria à Futura do poster), Bebas Neue só para os rótulos-autocolante, Jost 400/500 no resto.
+   Peça forte: a onda de leite que separa o poster do bilhete. Tudo o resto em silêncio. */
+.hero{background:var(--g);color:#fff;position:relative;overflow:hidden;padding:clamp(22px,3.5vw,44px) max(5vw,18px) 0}
+.hwrap{max-width:1180px;margin:0 auto;position:relative}
+.brandrow{display:flex;align-items:center;gap:14px}.brandrow img{height:clamp(40px,5vw,56px)}.brandrow span{font-size:24px;opacity:.9}
+.stage{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);align-items:end;gap:0 24px;margin-top:clamp(18px,3vw,34px)}
+.series{display:inline-block;background:var(--p);color:var(--gk);font-family:var(--disp);font-size:clamp(20px,2.2vw,26px);line-height:1;padding:7px 14px 5px;border-radius:8px;transform:rotate(-3deg)}
+.hero h1{font-weight:900;font-size:clamp(58px,9.6vw,132px);line-height:.86;letter-spacing:-.035em;margin:14px 0 0;transform:rotate(-3deg);transform-origin:left bottom}
+.hero h1 span{display:block}
+.xmas{font-family:var(--disp);color:var(--p);font-size:clamp(50px,7.4vw,104px);line-height:.9;margin:4px 0 0;transform:rotate(-3deg);transform-origin:left}
+.date{display:flex;gap:.45em;align-items:baseline;margin:clamp(22px,3vw,34px) 0 0;color:var(--ink);font-weight:500;font-size:clamp(38px,5vw,64px);line-height:.95;letter-spacing:-.01em}
+.place{margin:10px 0 0;color:var(--ink);font-size:17px;font-weight:500;max-width:34ch}
+.lineup{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:8px;color:var(--ink);font-weight:600;font-size:clamp(16px,1.5vw,19px)}
+.lineup li{display:flex;gap:10px;align-items:center}.lineup svg{flex:none}
+.txt{padding-bottom:clamp(90px,10vw,140px)}
+.hero{--edge:max(max(5vw,18px),calc((100vw - 1180px) / 2))}
+.hostfig{position:relative;margin:0 calc(-1 * var(--edge)) 0 0;align-self:end;justify-self:end;width:min(calc(100% + var(--edge)),580px)}
+.hostfig img{display:block;width:100%;position:relative;z-index:1}
+.tag{position:absolute;z-index:3;left:2%;bottom:clamp(96px,11vw,150px);background:var(--r);color:#fff;border-radius:12px;padding:8px 14px 6px;transform:rotate(-5deg);box-shadow:4px 4px 0 var(--gd);font-family:var(--disp);font-size:clamp(22px,2.4vw,30px);line-height:1}
+.tag small{display:block;font-family:var(--font);font-size:12px;font-weight:600;letter-spacing:.02em;opacity:.9;margin-bottom:2px}
+.stamp{position:absolute;z-index:2;top:6%;left:-4%;width:clamp(132px,14vw,176px);aspect-ratio:1;border-radius:50%;background:var(--r);border:4px solid #fff;box-shadow:5px 5px 0 var(--gd);display:grid;place-content:center;text-align:center;color:#fff;transform:rotate(-12deg);animation:stamp .7s cubic-bezier(.2,1.6,.4,1) .35s both}
+.stamp b{font-family:var(--disp);font-weight:400;font-size:clamp(30px,3.4vw,42px);line-height:.9}.stamp span{font-size:13px;font-weight:600;margin-top:4px}
+@keyframes stamp{from{transform:rotate(-40deg) scale(.4);opacity:0}to{transform:rotate(-12deg) scale(1);opacity:1}}
+.milk{display:block;position:absolute;left:0;right:0;bottom:-1px;width:100%;height:clamp(70px,9vw,130px);z-index:2;pointer-events:none}
+main.band{padding-top:clamp(6px,1.5vw,18px)}
+.two{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(0,.62fr);gap:clamp(18px,2.4vw,28px);align-items:start}
+.ticket{background:#fff;border-radius:26px;box-shadow:0 1px 0 var(--line),0 24px 50px -28px rgba(30,90,60,.45);position:relative}
+.ticket .head{padding:clamp(22px,3vw,34px) clamp(20px,3vw,36px) 22px}
+.ticket .head h2{font-weight:900;font-size:clamp(32px,3.6vw,46px);letter-spacing:-.02em;color:var(--gk)}
+.ticket .head p{margin:8px 0 0;color:var(--mut);max-width:52ch}
+.perf{position:relative;height:0;border-top:2.5px dashed #CFE0D3;margin:0 22px}
+.perf::before,.perf::after{content:"";position:absolute;top:-15px;width:28px;height:28px;border-radius:50%;background:var(--cream)}
+.perf::before{left:-36px}.perf::after{right:-36px}
+.ticket .body{padding:24px clamp(20px,3vw,36px) clamp(24px,3vw,34px)}
+.ticket label{color:var(--ink)}
+.quizbox{display:flex;gap:14px;align-items:center;background:#FFF1F4;border-radius:16px;padding:14px 16px;margin-top:20px}
+.quizbox img{width:76px;flex:none}
+.legal{margin-top:6px}.legal .chk{font-size:15.5px;color:#33423A}
+.go{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:24px}
+.go .btn{min-width:min(100%,260px);font-size:18px;min-height:58px;box-shadow:0 4px 0 #A82A1C}
+.go .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #A82A1C}
+.how{background:var(--gk);color:#E7F2EA;border-radius:26px;overflow:hidden}
+.how .pic{background:var(--g);padding:22px 18px 0}.how .pic img{display:block;width:100%}
+.how .in{padding:22px 24px 26px}
+.how h2{font-weight:700;font-size:22px;color:#fff;margin-bottom:12px}
+.how ol{margin:0;padding:0;list-style:none;display:grid;gap:12px;counter-reset:s}
+.how li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;font-size:16px;line-height:1.45;counter-increment:s}
+.how li::before{content:counter(s);width:28px;height:28px;border-radius:50%;background:var(--p);color:var(--gk);font-weight:700;font-size:15px;display:grid;place-items:center}
+.how .q{margin:18px 0 0;font-size:15px;color:#BFD8C7}
 .ok{text-align:center}
-.ok h2{font-family:var(--disp);font-weight:400;font-size:clamp(48px,7vw,80px);color:var(--gk);line-height:1}
-body.kiosk .hero .logos{margin-bottom:12px}
-body.kiosk .foot,body.kiosk .how{display:none}
-body.kiosk .two{grid-template-columns:1fr;max-width:760px;margin:0 auto}
-body.kiosk input[type=text],body.kiosk input[type=email],body.kiosk input[type=tel],body.kiosk input[type=number]{min-height:60px;font-size:21px}
-dialog{border:0;border-radius:20px;max-width:min(720px,94vw);padding:0}
+.ok h2{font-weight:900;font-size:clamp(40px,6vw,68px);letter-spacing:-.02em;color:var(--gk);line-height:1}
+.endband{background:var(--r);color:#fff;text-align:center;font-family:var(--disp);font-size:clamp(24px,3.4vw,40px);line-height:1.1;padding:20px 16px 16px}
+.foot{font-size:14px}
+dialog{border:0;border-radius:22px;max-width:min(720px,94vw);padding:0}
 dialog::backdrop{background:rgba(22,36,28,.55)}
-.pol{padding:24px 26px;max-height:80vh;overflow:auto}.pol h3{color:var(--gk);margin:16px 0 4px;font-size:19px}.pol p,.pol li{font-size:16px}
+.pol{padding:26px 28px;max-height:80vh;overflow:auto}.pol h2{font-weight:900;color:var(--gk);font-size:32px}.pol h3{color:var(--gk);margin:18px 0 4px;font-size:18px}.pol p{font-size:16px;margin:0}
+@media(max-width:640px){
+  .stage{grid-template-columns:minmax(0,1fr) 46%;grid-template-areas:'txt txt' 'date date' 'meta host'}
+  .txt{display:contents}
+  .txt .top{grid-area:txt}
+  .txt .date{grid-area:date}
+  .txt .meta{grid-area:meta;padding-bottom:clamp(84px,20vw,120px);align-self:center}
+  .place{margin:0 0 12px}
+  .hostfig{grid-area:host;width:calc(100% + var(--edge))}
+  .date{font-size:clamp(34px,9.4vw,52px);margin-top:20px}
+  .place{font-size:15px}
+  .lineup{font-size:15px;gap:7px;margin-top:0}
+  .stamp{width:104px;left:-14%;top:-4%}.stamp b{font-size:26px}.stamp span{font-size:11px}
+  .tag{bottom:clamp(70px,17vw,104px);left:auto;right:10%;font-size:20px;padding:6px 10px 4px}.tag small{font-size:10px}
+  .two{grid-template-columns:1fr}
+}
+body.kiosk .how,body.kiosk .foot{display:none}
+body.kiosk .two{grid-template-columns:1fr;max-width:780px;margin:0 auto}
+body.kiosk input[type=text],body.kiosk input[type=email],body.kiosk input[type=tel],body.kiosk input[type=number]{min-height:62px;font-size:21px}
+@media(max-width:860px){.two{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.stamp{animation:none}}
 </style>
 </head>
 <body>
-<header class="hero band" id="hero"><div class="wrap">
-  <div class="txt">
-    <div class="logos"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><span aria-hidden="true">×</span><img src="img/cookie/logo-funky.png" alt="Funky Chunky"></div>
-    <div class="kick" id="sub">Cookie Sessions</div>
-    <h1 id="title">COOKIES<br>&amp; MILK</h1>
-    <div class="xmas">XMAS PARTY</div>
+<header class="hero" id="hero"><div class="hwrap">
+  <div class="brandrow"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><span aria-hidden="true">×</span><img src="img/cookie/logo-funky.png" alt="Funky Chunky"></div>
+  <div class="stage">
+    <div class="txt">
+      <div class="top">
+        <span class="series" id="sub">Cookie Sessions</span>
+        <h1 id="title"><span>Cookies</span><span>&amp; Milk</span></h1>
+        <p class="xmas">Xmas Party</p>
+      </div>
+      <p class="date"><span id="day">21 DEZ</span><span id="hour">17H30</span></p>
+      <div class="meta">
+        <p class="place" id="place">Latteria Vigor, R. de Santa Catarina 521, Porto</p>
+        <ul class="lineup" id="prog"></ul>
+      </div>
+    </div>
+    <figure class="hostfig">
+      <div class="stamp" aria-hidden="true"><b>Entrada<br>grátis</b><span>com inscrição</span></div>
+      <img src="img/cookie/tiago.webp" alt="Tiago David, host do evento">
+      <figcaption class="tag"><small>O teu host</small>Tiago David</figcaption>
+    </figure>
   </div>
-  <div class="meta">
-    <div class="when"><span id="day">21 DEZ</span><span id="hour">17H30</span></div>
-    <ul class="prog" id="prog"><li>Quiz de Natal</li><li>Talk: o Natal dos convidados</li><li>Momento musical com Diogo Videira</li></ul>
-  </div>
-  <div class="tiago"><img src="img/cookie/tiago.webp" alt="Tiago David, host do evento"><div class="host">Host · Tiago David</div></div>
-</div></header>
-<div class="addr" id="addr">R. de Santa Catarina Nº521, Porto · Entrada gratuita com inscrição</div>
+</div>
+<svg class="milk" viewBox="0 0 1440 130" preserveAspectRatio="none" aria-hidden="true"><path d="M0 70 C 90 40 150 96 240 78 C 330 60 360 18 450 30 C 540 42 560 104 660 96 C 760 88 790 40 880 44 C 980 48 1000 100 1100 94 C 1200 88 1230 34 1320 40 C 1380 44 1410 62 1440 58 L1440 130 L0 130 Z" fill="#FFF8EF"/></svg>
+</header>
 
 <main class="band"><div class="wrap">
   <div class="two" id="formWrap">
-    <form class="card" id="frm" novalidate>
-      <h2 class="sec-t" id="ftitle">Garante o teu lugar</h2>
-      <p class="lead" id="flead">A entrada é gratuita, mas a inscrição é obrigatória. Recebes o bilhete com QR no teu email.</p>
-      <div class="note" id="waitNote" hidden style="background:#FBE3D8;color:#8C2F17;margin-bottom:14px">A lotação está completa. Podes inscrever-te na <b>lista de espera</b>: se se libertar um lugar, o bilhete chega-te por email.</div>
-      <div class="note" id="closedNote" hidden style="margin-bottom:14px">As inscrições estão fechadas.</div>
-      <div class="grid">
-        <label>Nome e apelido<input type="text" name="name" autocomplete="name" required></label>
-        <label>Idade<input type="number" name="age" min="1" max="110" inputmode="numeric" required></label>
-        <label>Localidade<input type="text" name="city" autocomplete="address-level2" required></label>
-        <label>Email<input type="email" name="email" autocomplete="email" inputmode="email" required></label>
-        <label>Telemóvel<input type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="9XX XXX XXX" required></label>
+    <form class="ticket" id="frm" novalidate>
+      <div class="head">
+        <h2 id="ftitle">Garante o teu lugar</h2>
+        <p id="flead">A entrada é gratuita e a inscrição é obrigatória. O bilhete com QR chega ao teu email.</p>
       </div>
-      <div class="quizbox"><img src="img/cookie/mascote.png" alt=""><div><b>Ficas inscrito no Quiz de Natal.</b><br><span class="muted">Depois do check-in à porta, o Quiz abre no teu telemóvel. Jogas se quiseres.</span></div></div>
-      <label class="chk"><input type="checkbox" name="privacy"><span>Li e aceito a <a href="#" id="polLink">Política de Privacidade</a> e o tratamento dos meus dados para gerir a inscrição e o acesso ao evento. <b>(obrigatório)</b></span></label>
-      <label class="chk" id="mkW"><input type="checkbox" name="marketing"><span>Quero receber novidades e convites da Latteria Vigor por email e SMS. (opcional)</span></label>
-      <label class="chk"><input type="checkbox" name="no_film"><span>O evento vai ser fotografado e filmado. Prefiro não aparecer (recebo uma pulseira à entrada).</span></label>
-      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:22px"><button class="btn" type="submit" id="sub1">Inscrever-me</button><span class="err" id="ferr" role="alert"></span></div>
+      <div class="perf" aria-hidden="true"></div>
+      <div class="body">
+        <div class="note" id="waitNote" hidden style="background:#FBE3D8;color:#8C2F17;margin-bottom:16px">Os lugares esgotaram. Inscreve-te na lista de espera: se alguém desistir, o bilhete chega-te por email.</div>
+        <div class="note" id="closedNote" hidden style="margin-bottom:16px">As inscrições estão fechadas.</div>
+        <div class="grid">
+          <label>Nome e apelido<input type="text" name="name" autocomplete="name" required></label>
+          <label>Idade<input type="number" name="age" min="1" max="110" inputmode="numeric" required></label>
+          <label>Localidade<input type="text" name="city" autocomplete="address-level2" required></label>
+          <label>Email<input type="email" name="email" autocomplete="email" inputmode="email" required></label>
+          <label>Telemóvel<input type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="912 345 678" required></label>
+        </div>
+        <div class="quizbox"><img src="img/cookie/mascote.png" alt=""><div><b>Já vais no Quiz de Natal.</b><br><span class="muted">Depois do check-in à porta, o Quiz abre no teu telemóvel. Jogas se quiseres.</span></div></div>
+        <div class="legal">
+          <label class="chk"><input type="checkbox" name="privacy"><span>Li e aceito a <a href="#" id="polLink">Política de Privacidade</a> e o tratamento dos meus dados para gerir a inscrição e o acesso ao evento. (obrigatório)</span></label>
+          <label class="chk" id="mkW"><input type="checkbox" name="marketing"><span>Quero receber novidades e convites da Latteria Vigor por email e SMS. (opcional)</span></label>
+          <label class="chk"><input type="checkbox" name="no_film"><span>O evento vai ser fotografado e filmado. Prefiro não aparecer e recebo uma pulseira à entrada.</span></label>
+        </div>
+        <div class="go"><button class="btn" type="submit" id="sub1">Inscrever-me</button><span class="err" id="ferr" role="alert"></span></div>
+      </div>
     </form>
-    <aside class="card how" style="background:var(--gk);color:#fff;border:0">
-      <h2 class="sec-t" style="color:var(--p)">Como funciona</h2>
-      <ol style="padding-left:20px;margin:0;display:grid;gap:10px"><li>Preenches os teus dados.</li><li>Recebes o bilhete com QR por email.</li><li>À porta mostras o QR.</li><li>Depois do check-in, o Quiz de Natal abre no teu telemóvel.</li><li>Não podes ir? Cancela no link do bilhete para libertar o lugar.</li></ol>
-      <p style="margin:16px 0 0;color:#CFE3D6;font-size:15px">Dúvidas: hello@areandbe.pt</p>
+    <aside class="how">
+      <div class="pic"><img src="img/cookie/mesa.webp" alt="Ilustração de duas pessoas à mesa a beber latte com uma bolacha"></div>
+      <div class="in">
+        <h2>Como funciona</h2>
+        <ol><li>Preenches os teus dados.</li><li>Recebes o bilhete com QR por email.</li><li>À porta, mostras o QR.</li><li>Depois do check-in, o Quiz de Natal abre no teu telemóvel.</li><li>Se não puderes ir, cancela no link do bilhete e o lugar passa a outra pessoa.</li></ol>
+        <p class="q">Dúvidas: hello@areandbe.pt</p>
+      </div>
     </aside>
   </div>
-  <section class="card ok" id="done" hidden aria-live="polite"></section>
+  <section class="ticket ok" id="done" hidden aria-live="polite" style="padding:clamp(24px,4vw,44px)"></section>
 </div></main>
 
-<footer class="band foot"><div class="wrap"><span>Cookie Sessions · uma produção Are&amp;Be para a Latteria Vigor × Funky Chunky</span><span>Dúvidas: hello@areandbe.pt</span></div></footer>
+<div class="endband" id="addr">R. de Santa Catarina Nº521, 4000-124 Porto</div>
+<footer class="band foot"><div class="wrap"><span>Cookie Sessions, uma produção Are&amp;Be para a Latteria Vigor e a Funky Chunky</span><span>Dúvidas: hello@areandbe.pt</span></div></footer>
 
 <dialog id="pol"><div class="pol">
   <h2 class="sec-t">Política de Privacidade</h2>
@@ -105,13 +191,14 @@ async function load(){
   document.title = ev.title + ' · Inscrição';
   document.getElementById('day').textContent = fmtDay(ev.starts_at);
   document.getElementById('hour').textContent = fmtHour(ev.starts_at);
-  if(ev.program?.length) document.getElementById('prog').innerHTML = ev.program.map(p => `<li>${esc(p)}</li>`).join('');
-  document.getElementById('addr').textContent = `${ev.address || ev.place || ''} · Entrada gratuita com inscrição`;
+  document.getElementById('prog').innerHTML = (ev.program || []).map(p => `<li><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2c.6 5 3.4 7.8 10 10-6.6 2.2-9.4 5-10 10-.6-5-3.4-7.8-10-10 6.6-2.2 9.4-5 10-10z"/></svg>${esc(p)}</li>`).join('');
+  document.getElementById('addr').textContent = ev.address || ev.place || '';
+  document.getElementById('place').textContent = [ev.place, (ev.address || '').replace(/,?\s*\d{4}-\d{3}\s*/, ', ')].filter(Boolean).join(', ').replace(/,\s*,/g, ',');
   document.getElementById('waitNote').hidden = !(ev.full && ev.waitlist);
   document.getElementById('sub1').textContent = ev.full && ev.waitlist ? 'Entrar na lista de espera' : door ? 'Fazer inscrição e entrar' : 'Inscrever-me';
   if(!ev.open && !door){ document.getElementById('closedNote').hidden = false; frm.querySelectorAll('input,button').forEach(x => x.disabled = true); }
   if(ev.full && !ev.waitlist){ document.getElementById('closedNote').hidden = false; document.getElementById('closedNote').textContent = 'A lotação está completa.'; frm.querySelectorAll('input,button').forEach(x => x.disabled = true); }
-  if(door){ document.getElementById('ftitle').textContent = 'Inscrição à porta'; document.getElementById('flead').textContent = 'Preenche os teus dados. Ficas logo com entrada feita e recebes o bilhete e o Quiz no teu email.'; }
+  if(door){ document.getElementById('ftitle').textContent = 'Inscrição à porta'; document.getElementById('flead').textContent = 'Preenche os teus dados. Ficas logo com entrada feita e o bilhete e o Quiz seguem para o teu email.'; }
 }
 frm.age.addEventListener('input', () => { const a = +frm.age.value; const h = a > 0 && a < 18; document.getElementById('mkW').hidden = h; if(h) frm.marketing.checked = false; });
 document.getElementById('polLink').onclick = e => { e.preventDefault(); document.getElementById('pol').showModal(); };
@@ -142,9 +229,9 @@ frm.addEventListener('submit', async e => {
 function showDone(r, v){
   wrapF.hidden = true; done.hidden = false; const first = esc(r.name.split(' ')[0]);
   const link = `bilhete.html?t=${encodeURIComponent(r.token)}`;
-  if(r.status === 'espera') done.innerHTML = `<div class="kick" style="color:var(--r)">Lista de espera</div><h2>Obrigado, ${first}!</h2><p class="lead" style="margin:12px auto 20px;max-width:520px">A lotação está completa. Ficaste na lista de espera e, se se libertar um lugar, o bilhete chega a <b>${esc(v.email)}</b>.</p>`;
+  if(r.status === 'espera') done.innerHTML = `<span class="series">Lista de espera</span><h2>Obrigado, ${first}!</h2><p class="lead" style="margin:12px auto 20px;max-width:520px">A lotação está completa. Ficaste na lista de espera e, se se libertar um lugar, o bilhete chega a <b>${esc(v.email)}</b>.</p>`;
   else if(door) done.innerHTML = `<img src="img/cookie/mascote.png" alt="" style="width:180px"><h2>Bem-vindo, ${first}!</h2><p class="lead" style="margin:12px auto 22px;max-width:560px;font-size:20px">Já tens entrada feita. Enviámos o bilhete e o acesso ao <b>Quiz de Natal</b> para <b>${esc(v.email)}</b>.</p><button class="btn alt" type="button" id="next" style="font-size:20px;min-height:60px">Próxima pessoa</button><p class="muted" style="font-size:14px;margin-top:12px">Volta ao formulário sozinho daqui a 20 segundos.</p>`;
-  else done.innerHTML = `<div class="kick" style="color:var(--r)">Inscrição confirmada</div><h2>Até dia 21, ${first}!</h2><p class="lead" style="margin:12px auto 20px;max-width:520px">Enviámos o bilhete para <b>${esc(v.email)}</b>. Também o tens aqui: mostra este QR à porta.</p>
+  else done.innerHTML = `<span class="series">Inscrição confirmada</span><h2>Até dia 21, ${first}!</h2><p class="lead" style="margin:12px auto 20px;max-width:520px">Enviámos o bilhete para <b>${esc(v.email)}</b>. Também o tens aqui: mostra este QR à porta.</p>
     <div class="tkt"><div class="top" style="text-align:left"><span class="kick">${esc(ev?.subtitle || '')}</span><div class="nm">${esc(r.name)}</div><div>${esc(ev?.title || '')} · ${esc(fmtDay(ev.starts_at))} · ${esc(fmtHour(ev.starts_at).toLowerCase())}</div></div><div class="qr"><canvas id="qr" role="img" aria-label="QR do bilhete ${esc(r.code)}"></canvas><span class="code">${esc(r.code)}</span></div></div>
     <p style="margin-top:20px"><a class="btn alt" href="${link}">Abrir o bilhete</a></p>`;
   const cv = document.getElementById('qr'); if(cv) drawQR(cv, r.code);

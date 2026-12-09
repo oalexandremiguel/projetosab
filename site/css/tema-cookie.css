@@ -14,7 +14,7 @@ a{color:var(--gk)}
 .wrap{max-width:1120px;margin:0 auto}
 .narrow{max-width:640px;margin:0 auto}
 .disp{font-family:var(--disp);font-weight:400;letter-spacing:.5px}
-.kick{font-family:var(--disp);letter-spacing:5px;color:var(--p);font-size:26px;line-height:1}
+.kick{display:inline-block;justify-self:start;font-family:var(--disp);letter-spacing:.02em;background:var(--p);color:var(--gk);font-size:22px;line-height:1;padding:6px 12px 4px;border-radius:8px;transform:rotate(-2deg)}
 .card{background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:clamp(18px,3vw,30px)}
 .sec-t{font-family:var(--disp);font-weight:400;font-size:clamp(34px,4vw,48px);color:var(--gk);margin-bottom:6px}
 .lead{color:var(--mut);margin:0 0 18px}
@@ -30,19 +30,6 @@ input.bad{border-color:var(--r);background:#FFF1EF}
 .btn.alt{background:var(--gk)}.btn.ghost{background:#fff;color:var(--gk);border:1.5px solid var(--gk)}.btn.sm{min-height:42px;padding:8px 18px;font-size:15px}
 .err{color:#B22A1C;font-size:15px;font-weight:500}
 .note{background:#EEF6F0;border-radius:14px;padding:12px 16px;color:var(--gd)}
-.hero{background:var(--g);color:#fff;position:relative;overflow:hidden}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);grid-template-areas:'txt tiago' 'meta tiago';column-gap:20px;align-items:end}
-.hero .txt{grid-area:txt}.hero .meta{grid-area:meta;padding-bottom:4px}.hero .tiago{grid-area:tiago}
-.logos{display:flex;align-items:center;gap:16px;margin-bottom:24px}.logos img{height:58px}.logos span{font-size:28px}
-.hero h1{font-weight:900;font-size:clamp(54px,8.5vw,108px);line-height:.9;letter-spacing:-2px;transform:rotate(-3deg);transform-origin:left;margin:8px 0}
-.xmas{font-family:var(--disp);color:var(--p);font-size:clamp(46px,6.5vw,84px);line-height:.95;transform:rotate(-3deg);transform-origin:left}
-.when{display:flex;flex-wrap:wrap;gap:8px 26px;margin:24px 0 16px;color:var(--ink);font-weight:500;font-size:clamp(28px,4vw,40px);line-height:1}
-.prog{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0}
-.prog li{background:rgba(255,255,255,.16);border:1.5px solid #fff;border-radius:999px;padding:6px 14px;font-weight:600;font-size:16px}
-.tiago{position:relative;align-self:end;margin:0 calc(-1 * max(5vw,16px)) calc(-1 * clamp(24px,4vw,56px)) 0}
-.tiago img{width:100%;max-width:470px;display:block;margin-left:auto}
-.host{position:absolute;left:4%;bottom:16%;background:var(--r);font-family:var(--disp);font-size:28px;padding:6px 16px;border-radius:999px;transform:rotate(-4deg);box-shadow:4px 4px 0 var(--gd);white-space:nowrap}
-.addr{background:var(--r);color:#fff;text-align:center;font-family:var(--disp);font-size:clamp(22px,3vw,32px);letter-spacing:1px;padding:14px 16px}
 .foot{background:var(--gk);color:#DDEBE1;font-size:14px}
 .foot .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
 .tkt{background:var(--g);color:#fff;border-radius:24px;overflow:hidden;max-width:520px;margin:0 auto;box-shadow:0 18px 40px rgba(30,90,60,.18)}
@@ -52,14 +39,4 @@ input.bad{border-color:var(--r);background:#FFF1EF}
 .tkt .qr canvas{width:min(78vw,300px);height:min(78vw,300px)}
 .tkt .code{font-family:ui-monospace,Menlo,monospace;color:var(--gk);font-weight:700;letter-spacing:3px;font-size:18px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:14px;z-index:50;max-width:min(92vw,520px)}
-@media(max-width:760px){
-  .hero .wrap{grid-template-columns:minmax(0,1fr) 44%;grid-template-areas:'txt txt' 'meta tiago';column-gap:10px}
-  .hero .meta{align-self:center;padding-bottom:28px}
-  .when{font-size:27px;margin:18px 0 12px;gap:4px 12px;flex-wrap:nowrap;white-space:nowrap}
-  .addr{font-size:20px;padding:12px 14px}
-  .prog{flex-direction:column;align-items:flex-start;gap:6px}.prog li{font-size:14px;padding:5px 12px;line-height:1.3}
-  .tiago{margin:12px calc(-1 * max(5vw,16px)) calc(-1 * clamp(24px,4vw,56px)) 0;max-width:none}
-  .tiago img{max-width:100%}
-  .host{font-size:17px;padding:4px 10px;left:auto;right:8px;bottom:12px;transform:rotate(-4deg)}
-}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
