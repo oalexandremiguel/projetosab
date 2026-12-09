@@ -31,8 +31,8 @@ body{background:var(--g);min-height:100vh}
 </style>
 </head>
 <body>
-<div class="head"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><span aria-hidden="true">×</span><img src="img/cookie/logo-funky.png" alt="Funky Chunky"></div>
-<div class="title"><div class="kick">Cookie Sessions</div><div class="disp">Quiz de Natal</div></div>
+<div class="brandhead"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><span aria-hidden="true">×</span><img src="img/cookie/logo-funky.png" alt="Funky Chunky"></div>
+<div class="title" style="position:relative;max-width:640px;margin:0 auto"><span class="kick">Cookie Sessions</span><h1 class="t900" style="font-size:clamp(52px,12vw,96px);margin:18px 0 0"><span class="hatted"><img class="hat" src="img/cookie/hat.webp" alt="">Quiz</span> de Natal</h1><img class="deco" src="img/cookie/cookie2.webp" alt="" style="width:clamp(54px,11vw,84px);right:4%;top:-34px;transform:rotate(16deg)"></div>
 <main class="band" style="padding-top:14px"><div id="app" class="narrow" aria-live="polite"><p style="color:#fff;text-align:center">A carregar…</p></div></main>
 <script src="config.js"></script>
 <script src="js/cookie.js"></script>
@@ -76,6 +76,7 @@ function show(fb){
   });
   const nx = document.getElementById('nx'); if(nx){ nx.onclick = () => { cur++; show(); }; nx.focus(); }
 }
+CK.snow(screen ? 70 : 40);
 if(screen){ loadBoard(); setInterval(loadBoard, 5000); } else load();
 }
 </script>

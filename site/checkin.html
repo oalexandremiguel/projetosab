@@ -29,8 +29,9 @@ table{width:100%;border-collapse:collapse;font-size:16px}td{padding:8px 4px;bord
 </style>
 </head>
 <body>
-<div class="bar"><div class="wrap"><h1 id="evt">Check-in</h1><a id="lPorta" href="#">Inscrição no iPad</a><a id="lEcra" href="#">Ecrã do Quiz</a></div></div>
-<main class="band"><div class="wrap cols">
+<div class="bar"><div class="wrap"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor" style="height:36px"><h1 id="evt">Check-in</h1><a id="lPorta" href="#">Inscrição no iPad</a><a id="lEcra" href="#">Ecrã do Quiz</a></div></div>
+<div style="background:var(--gk);line-height:0" id="wv"></div>
+<main class="band" style="padding-top:8px"><div class="wrap cols">
   <div style="display:grid;gap:16px">
     <div class="card" style="display:flex;flex-wrap:wrap;gap:18px;align-items:center"><div><span class="muted">Entradas</span><div class="stat"><span id="cIn">0</span> <small style="font-size:.45em;color:var(--mut)">/ <span id="cTot">0</span></small></div></div>
       <div style="flex:1 1 220px"><div class="meter"><b id="mIn" style="width:0"></b></div><span class="muted" id="cSub" style="font-size:15px"></span></div></div>
@@ -94,6 +95,7 @@ document.getElementById('camBtn').onclick = async () => {
     requestAnimationFrame(tick); };
   tick();
 };
+document.getElementById('wv').innerHTML = CK.WAVE;
 if(!door) document.getElementById('evt').textContent = 'Link de check-in incompleto'; else { stats(); setInterval(stats, 15000); }
 }
 </script>

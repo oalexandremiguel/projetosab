@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="css/tema-cookie.css">
 <style>
 .top{background:var(--g);color:#fff}.top .wrap{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
-.top img{height:48px}.top h1{font-family:var(--disp);font-weight:400;font-size:clamp(40px,6vw,64px)}
+.top{padding-bottom:10px}.top .wrap{position:relative}.top img.lg{height:48px}.top h1{font-weight:900;letter-spacing:-.03em;line-height:.95;font-size:clamp(40px,6vw,68px);margin:34px 0 8px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px}
 .kpis .card{padding:16px}.kpis span{color:var(--mut);font-size:15px;display:block}
 .stat{font-family:var(--disp);font-size:clamp(46px,6vw,64px);line-height:1;color:var(--gk)}
@@ -25,7 +25,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 </style>
 </head>
 <body>
-<header class="top band"><div class="wrap"><div><div class="kick">Resumo para a Latteria Vigor</div><h1 id="t">Inscrições</h1><div id="sub"></div></div><div style="display:flex;gap:12px;align-items:center"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><img src="img/cookie/logo-funky.png" alt="Funky Chunky"></div></div></header>
+<header class="top band"><div class="wrap"><div><div class="kick">Resumo para a Latteria Vigor</div><h1 id="t">Inscrições</h1><div id="sub"></div></div><div style="display:flex;gap:12px;align-items:center"><img class="lg" src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><img class="lg" src="img/cookie/logo-funky.png" alt="Funky Chunky"></div><img class="deco" src="img/cookie/cookie1.webp" alt="" style="width:86px;right:1%;bottom:-62px;transform:rotate(14deg)"><img class="deco" src="img/cookie/milk.webp" alt="" style="width:56px;right:9%;bottom:-56px;transform:rotate(-8deg)"></div></header><div style="background:var(--g);line-height:0" id="wv"></div>
 <main class="band"><div class="wrap" id="app"><p class="muted">A carregar…</p></div></main>
 <footer class="band foot"><div class="wrap"><span>Atualiza sozinho a cada minuto · Are&amp;Be</span><span>hello@areandbe.pt</span></div></footer>
 <script src="config.js"></script>
@@ -38,7 +38,7 @@ const bars = (rows, color) => { const mx = Math.max(1, ...rows.map(r => r[1])); 
 async function load(){
   let d, q; try{ [d, q] = await Promise.all([rpc('signup_client_panel', { p_share: tok }), rpc('signup_quiz_board', { p_token: tok })]); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   if(!d){ app.innerHTML = '<div class="card">Link inválido.</div>'; return; }
-  document.getElementById('t').textContent = d.title;
+  const tt = String(d.title).split(' '); document.getElementById('t').innerHTML = `<span class="hatted"><img class=\"hat\" src=\"img/cookie/hat.webp\" alt=\"\">${esc(tt[0])}</span> ${esc(tt.slice(1).join(' '))}`;
   document.getElementById('sub').textContent = `${fmtLong(d.starts_at)} · ${fmtHour(d.starts_at).toLowerCase()} · ${d.place || ''}`;
   const ages = ['Menos de 18','18–24','25–34','35–44','45 ou mais'].map(k => [k, (d.ages || {})[k] || 0]);
   const free = Math.max(0, d.capacity - d.confirmed);
@@ -58,6 +58,7 @@ async function load(){
   <div class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:4px">Contactos que aceitaram comunicações da Latteria Vigor (${d.optins.length})</h2><p class="muted" style="margin:0 0 10px;font-size:15px">Só aparecem aqui as pessoas que deram consentimento na inscrição.</p>
   ${d.optins.length ? `<div class="scroll"><table><thead><tr><th>Nome</th><th>Email</th><th>Telemóvel</th><th>Localidade</th></tr></thead><tbody>${d.optins.map(o => `<tr><td>${esc(o.name)}</td><td>${esc(o.email)}</td><td style="white-space:nowrap">${esc(o.phone)}</td><td>${esc(o.city)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Ainda ninguém.</p>'}</div>`;
 }
+document.getElementById('wv').innerHTML = CK.WAVE; CK.snow(30);
 load(); setInterval(load, 60000);
 }
 </script>

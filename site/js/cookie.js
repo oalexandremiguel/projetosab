@@ -36,5 +36,19 @@
     const put = () => { const w = s * .92, h = w * masc.height / masc.width; g.drawImage(masc, px / 2 - w / 2, px / 2 - h / 2, w, h); };
     if(masc.complete && masc.naturalWidth) put(); else masc.addEventListener('load', put, { once:true });
   }
-  window.CK = { rpc, esc, fmtDay, fmtLong, fmtHour, hm, toast, drawQR, qs: k => new URLSearchParams(location.search).get(k) };
+  // neve: flocos pequenos a cair devagar; desliga com "reduzir movimento" e quando a página está escondida
+  function snow(max){
+    if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cv = document.createElement('canvas'); cv.className = 'snow'; cv.setAttribute('aria-hidden', 'true'); document.body.prepend(cv);
+    const g = cv.getContext('2d'); let W, H, F = []; const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const flake = any => ({ x: Math.random() * W, y: any ? Math.random() * H : -8, r: .8 + Math.random() * 2.4, v: .25 + Math.random() * .6, a: Math.random() * 6.28, w: .4 + Math.random() * .8 });
+    const size = () => { W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); const n = Math.round((W < 640 ? .5 : 1) * (max || 50)); while(F.length < n) F.push(flake(true)); F.length = n; };
+    size(); addEventListener('resize', size);
+    (function tick(){ if(!document.hidden){ g.clearRect(0, 0, W, H);
+      for(const f of F){ f.y += f.v; f.a += .01; f.x += Math.sin(f.a) * f.w * .3; if(f.y > H + 8) Object.assign(f, flake(false));
+        g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.283); g.fillStyle = 'rgba(255,255,255,.95)'; g.shadowColor = 'rgba(30,90,60,.35)'; g.shadowBlur = 2; g.fill(); } }
+      requestAnimationFrame(tick); })();
+  }
+  const WAVE = '<svg class="wave" viewBox="0 0 1440 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 52 C 90 22 150 78 240 60 C 330 42 360 6 450 16 C 540 26 560 86 660 78 C 760 70 790 24 880 28 C 980 32 1000 84 1100 78 C 1200 72 1230 20 1320 26 C 1380 30 1410 46 1440 42 L1440 100 L0 100 Z"/></svg>';
+  window.CK = { rpc, snow, WAVE, esc, fmtDay, fmtLong, fmtHour, hm, toast, drawQR, qs: k => new URLSearchParams(location.search).get(k) };
 })();
