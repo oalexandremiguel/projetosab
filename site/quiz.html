@@ -12,72 +12,149 @@
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/tema-cookie.css">
 <style>
+/* Quiz ao vivo: o mesmo ficheiro serve o telemóvel de cada jogador (?t=) e a TV (?ecra=) */
 body{background:var(--g);min-height:100vh}
-.head{display:flex;justify-content:center;align-items:center;gap:14px;padding:22px 16px 6px}.head img{height:42px}.head span{color:#fff;font-size:22px}
-.title{text-align:center;color:#fff}.title .disp{font-size:clamp(48px,9vw,84px);line-height:.95}
-.prog{height:12px;background:rgba(255,255,255,.35);border-radius:6px;overflow:hidden;margin:6px 0 18px}.prog b{display:block;height:100%;background:var(--r)}
-.q{font-size:clamp(22px,4vw,28px);font-weight:600;line-height:1.25;margin:0 0 18px}
-.opts{display:grid;gap:10px}
-.opt{display:flex;align-items:center;gap:12px;text-align:left;border:2px solid var(--line);background:#fff;border-radius:16px;padding:14px 16px;min-height:60px;font-size:19px;font-weight:500;cursor:pointer}
-.opt i{font-style:normal;font-family:var(--disp);font-size:26px;width:36px;height:36px;border-radius:50%;background:var(--cream);color:var(--gk);display:grid;place-items:center;flex:none}
-.opt.right{border-color:var(--gk);background:#DDF1E3}.opt.wrong{border-color:var(--r);background:#FFE4DF}
-.opt:disabled{cursor:default;color:inherit}
-.lock{text-align:center}.lock img{width:200px}
-.board{display:grid;gap:10px;max-width:900px;margin:0 auto;list-style:none;padding:0;counter-reset:b}
-.board li{display:grid;grid-template-columns:70px minmax(0,1fr) auto;align-items:center;gap:14px;background:#fff;border-radius:18px;padding:12px 20px;font-size:clamp(22px,3vw,34px);font-weight:600}
-.board li .pos{font-family:var(--disp);font-size:1.4em;color:var(--r)}
-.board li .pts{font-family:var(--disp);font-size:1.3em;color:var(--gk);font-variant-numeric:tabular-nums}
-.board li:nth-child(1){background:var(--p)}
+:root{--oA:#E03E2D;--oB:#1E5A3C;--oC:#F4B6C8;--oD:#E8B634}
+.o0{background:var(--oA);color:#fff}.o1{background:var(--oB);color:#fff}.o2{background:var(--oC);color:var(--ink)}.o3{background:var(--oD);color:var(--ink)}
+.letter{font-family:var(--disp);width:1.5em;height:1.5em;border-radius:50%;background:rgba(255,255,255,.28);display:grid;place-items:center;flex:none;line-height:1}
+.qttl{text-align:center;color:#fff;position:relative;max-width:640px;margin:0 auto}
+.qttl h1{font-size:clamp(46px,11vw,88px);margin:14px 0 0}
+/* telemóvel */
+.pl .card{text-align:center}
+.pl .q{font-size:clamp(22px,5.4vw,30px);font-weight:700;line-height:1.2;margin:6px 0 16px}
+.pl .opts{display:grid;gap:10px}
+.pl .opt{display:flex;align-items:center;gap:12px;text-align:left;border:0;border-radius:18px;padding:16px;min-height:72px;font-size:20px;font-weight:600;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.18)}
+.pl .opt:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.18)}
+.pl .opt[disabled]{opacity:.35}.pl .opt.mine{opacity:1;outline:4px solid #fff;outline-offset:2px}
+.timer{height:12px;background:rgba(30,90,60,.15);border-radius:6px;overflow:hidden;margin:4px 0 6px}.timer b{display:block;height:100%;background:var(--r);transition:width .25s linear}
+.big{font-weight:900;letter-spacing:-.02em;font-size:clamp(40px,10vw,64px);line-height:1;color:var(--gk);margin:8px 0}
+.pill{display:inline-block;background:var(--cream);border-radius:999px;padding:6px 14px;font-weight:600;color:var(--gk)}
+.mascot{width:170px}
+/* TV */
+body.tv{overflow:hidden;height:100vh}
+.tv .stage{height:100vh;display:grid;grid-template-rows:auto 1fr auto;padding:2.2vh 3vw 3vh;gap:2vh}
+.tv .top{display:flex;align-items:center;gap:2vw;color:#fff}
+.tv .top img{height:6vh}.tv .top .tt{font-weight:900;letter-spacing:-.02em;font-size:4.6vh;margin-left:auto}
+.tv .count{font-family:var(--disp);font-size:4vh;color:#fff;background:rgba(0,0,0,.14);border-radius:999px;padding:.6vh 1.6vw}
+.tv .qtext{color:#fff;font-weight:800;font-size:clamp(30px,7.4vh,84px);line-height:1.08;letter-spacing:-.01em;text-wrap:balance;max-width:24ch}
+.tv .grid4{display:grid;grid-template-columns:1fr 1fr;gap:2vh 1.6vw}
+.tv .tile{display:flex;align-items:center;gap:1.4vw;border-radius:2.4vh;padding:3.6vh 2vw;font-size:clamp(24px,5vh,60px);font-weight:700;box-shadow:0 .7vh 0 rgba(0,0,0,.18);transition:opacity .4s,transform .4s}
+.tv .tile.dim{opacity:.25;transform:scale(.97)}.tv .tile.ok{outline:.8vh solid #fff;transform:scale(1.02)}
+.tv .tile .n{margin-left:auto;font-family:var(--disp);font-size:1.1em}
+.tv .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3vw;align-items:center}
+.ring{width:18vh;height:18vh;position:relative}.ring svg{width:100%;height:100%;transform:rotate(-90deg)}.ring b{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--disp);font-size:9vh;color:#fff}
+.tv .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);align-items:center;gap:3vw}
+.tv .hero h1{color:#fff;font-size:15vh;line-height:.9;margin:0}
+.tv .hero p{color:var(--ink);font-size:3.6vh;font-weight:600;margin:2vh 0 0;max-width:30ch}
+.tv .hero img{max-height:70vh;max-width:100%;justify-self:center}
+.tv .hits{color:#fff;text-align:center}.tv .hits .k{font-weight:900;font-size:22vh;line-height:.9;letter-spacing:-.03em}.tv .hits .l{font-size:4.4vh;font-weight:700}
+.bars{display:grid;gap:1.4vh;max-width:70vw;margin:3vh auto 0}.bars div{display:grid;grid-template-columns:5vh minmax(0,1fr) 7vh;gap:1.2vw;align-items:center;color:#fff;font-size:3.4vh;font-weight:700}
+.bars i{display:block;height:4vh;border-radius:1vh;min-width:.6vh}.bars span:last-child{text-align:right;font-family:var(--disp)}
+.lb{list-style:none;padding:0;margin:0 auto;display:grid;gap:1.1vh;width:min(70vw,1100px)}
+.lb li{display:grid;grid-template-columns:8vh minmax(0,1fr) auto;align-items:center;background:#fff;border-radius:1.8vh;padding:1.1vh 2vw;font-size:4vh;font-weight:700;color:var(--ink)}
+.lb li .p{font-family:var(--disp);color:var(--r);font-size:1.25em}.lb li .s{font-family:var(--disp);color:var(--gk);font-size:1.2em}
+.lb li:first-child{background:var(--p)}
+.podium{display:flex;justify-content:center;align-items:flex-end;gap:2vw;margin-top:2vh}
+.podium div{width:18vw;text-align:center;color:var(--ink);font-weight:800;font-size:3.4vh}
+.podium b{display:block;border-radius:2vh 2vh 0 0;background:#fff;font-family:var(--disp);font-size:9vh;color:var(--r);padding-top:2vh;margin-top:1vh}
+.podium .g b{height:30vh;background:var(--p)}.podium .s b{height:22vh}.podium .t b{height:16vh}
 </style>
 </head>
 <body>
-<div class="brandhead"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><span aria-hidden="true">×</span><img src="img/cookie/logo-funky.png" alt="Funky Chunky"></div>
-<div class="title" style="position:relative;max-width:640px;margin:0 auto"><span class="kick">Cookie Sessions</span><h1 class="t900" style="font-size:clamp(52px,12vw,96px);margin:18px 0 0"><span class="hatted"><img class="hat" src="img/cookie/hat.webp" alt="">Quiz</span> de Natal</h1><img class="deco" src="img/cookie/cookie2.webp" alt="" style="width:clamp(54px,11vw,84px);right:4%;top:-34px;transform:rotate(16deg)"></div>
-<main class="band" style="padding-top:14px"><div id="app" class="narrow" aria-live="polite"><p style="color:#fff;text-align:center">A carregar…</p></div></main>
+<div id="app"></div>
 <script src="config.js"></script>
 <script src="js/cookie.js"></script>
 <script>
 {
 const { rpc, esc, toast, qs } = CK;
 const token = qs('t'), screen = qs('ecra'), app = document.getElementById('app');
-let Q = null, cur = 0, poll = null;
-const L = 'ABCDEF';
-async function loadBoard(){
-  let b; try{ b = await rpc('signup_quiz_board', { p_token: screen }); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
-  if(!b){ app.innerHTML = '<div class="card">Link inválido.</div>'; return; }
-  app.className = 'wrap';
-  app.innerHTML = `<p style="text-align:center;color:#fff;font-size:20px;margin:0 0 16px">${b.players} a jogar · ${b.total} perguntas</p>` + (b.board.length ? `<ol class="board">${b.board.map((x, i) => `<li><span class="pos">${i + 1}º</span><span>${esc(x.name)}</span><span class="pts">${x.pts} pts</span></li>`).join('')}</ol>` : `<div class="card" style="text-align:center;font-size:22px">Ainda ninguém respondeu. O Quiz abre no telemóvel de cada pessoa depois do check-in.</div>`);
+const L = 'ABCD';
+let S = null, off = 0, busy = false, timerId = null;
+const HAT = '<img class="hat" src="img/cookie/hat.webp" alt="">';
+const head = `<div class="brandhead"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><span aria-hidden="true">×</span><img src="img/cookie/logo-funky.png" alt="Funky Chunky"></div>`;
+const left = () => { if(!S || !S.started_at || !S.question) return 0; const end = new Date(S.started_at).getTime() + S.question.seconds * 1000; return Math.max(0, (end - (Date.now() + off)) / 1000); };
+const sync = d => { if(d && d.now) off = new Date(d.now).getTime() - Date.now(); };
+
+/* ---------- telemóvel do jogador ---------- */
+async function pull(){
+  try{ const d = await rpc('signup_quiz', { p_token: token }); sync(d); const key = JSON.stringify([d?.phase, d?.question?.id, d?.mine, d?.pts, d?.rank, d?.unlocked]); S = d; if(key !== pull.k){ pull.k = key; drawPlayer(); } }
+  catch(e){ /* mantém o ecrã e tenta outra vez */ }
+  setTimeout(pull, S && S.phase === 'pergunta' ? 1200 : 2000);
 }
-async function load(){
-  if(!token){ app.innerHTML = '<div class="card">Abre o Quiz pelo link do teu email ou do teu bilhete.</div>'; return; }
-  try{ Q = await rpc('signup_quiz', { p_token: token }); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
-  if(!Q){ app.innerHTML = '<div class="card">Bilhete não encontrado.</div>'; return; }
-  if(!Q.unlocked){
-    app.innerHTML = `<div class="card lock"><img src="img/cookie/mascote.png" alt=""><h1 class="sec-t">Ainda não, ${esc(Q.name.split(' ')[0])}!</h1><p class="lead">${Q.status === 'espera' ? 'Estás na lista de espera. O Quiz abre quando tiveres lugar e fizeres check-in à porta.' : 'O Quiz de Natal abre depois do check-in à porta. Mostra o teu QR à entrada e esta página desbloqueia sozinha.'}</p><a class="btn ghost" href="bilhete.html?t=${encodeURIComponent(token)}">Ver o meu bilhete</a></div>`;
-    clearTimeout(poll); poll = setTimeout(load, 8000); return;
+function drawPlayer(){
+  if(!S){ app.innerHTML = head + `<main class="band narrow"><div class="card">Bilhete não encontrado. Abre o Quiz pelo link do teu email.</div></main>`; return; }
+  const first = esc(String(S.name).split(' ')[0]);
+  let body = '';
+  if(!S.unlocked) body = `<div class="card"><img class="mascot" src="img/cookie/mascote.png" alt=""><div class="big">Ainda não, ${first}!</div><p class="lead">${S.status === 'espera' ? 'Estás na lista de espera. O Quiz abre quando tiveres lugar e fizeres check-in.' : 'O Quiz abre depois do check-in à porta. Mostra o teu QR à entrada e esta página desbloqueia sozinha.'}</p><a class="btn ghost" href="bilhete.html?t=${encodeURIComponent(token)}">Ver o meu bilhete</a></div>`;
+  else if(S.phase === 'fim') body = `<div class="card"><img class="mascot" src="img/cookie/mascote.png" alt=""><div class="big">${S.rank ? S.rank + 'º lugar!' : 'Fim do Quiz!'}</div><p class="lead">Fizeste <b>${S.pts} pontos</b>. Obrigado por jogares, ${first}.</p></div>`;
+  else if(S.phase === 'espera' || !S.question) body = `<div class="card"><img class="mascot" src="img/cookie/mascote.png" alt=""><div class="big">Já estás dentro, ${first}!</div><p class="lead">Olha para a TV: o Tiago vai lançar as perguntas. Responde aqui, o mais depressa que conseguires. Quem acerta mais depressa ganha mais pontos.</p>${S.pts ? `<span class="pill">${S.pts} pontos</span>` : ''}</div>`;
+  else {
+    const q = S.question, m = S.mine;
+    const opts = q.options.map((o, i) => `<button class="opt o${i} ${m && m.choice === i ? 'mine' : ''}" data-i="${i}" ${m || S.phase !== 'pergunta' ? 'disabled' : ''}><span class="letter">${L[i]}</span>${esc(o)}</button>`).join('');
+    if(S.phase === 'pergunta'){
+      body = `<div class="card"><span class="pill">Pergunta ${q.idx} de ${q.total}</span><p class="q">${esc(q.text)}</p><div class="timer" aria-hidden="true"><b id="tb"></b></div><p class="muted" id="tl" style="margin:0 0 12px"></p><div class="opts">${opts}</div>
+        ${m ? `<p class="lead" style="margin:16px 0 0"><b>Resposta registada.</b> Espera pela revelação na TV.</p>` : ''}</div>`;
+    } else {
+      const ok = S.correct;
+      const verdict = !m ? `<div class="big">Não respondeste</div>` : m.right ? `<div class="big">Certo! +${m.points}</div>` : `<div class="big" style="color:var(--r)">Desta vez não</div>`;
+      body = `<div class="card"><span class="pill">Pergunta ${q.idx} de ${q.total}</span>${verdict}<p class="lead" style="margin:6px 0 14px">A resposta certa era <b>${L[ok]}: ${esc(q.options[ok])}</b>.</p>
+        ${S.phase === 'classificacao' && S.rank ? `<div class="big" style="font-size:44px">${S.rank}º lugar</div>` : ''}<span class="pill">${S.pts} pontos no total</span></div>`;
+    }
   }
-  cur = Q.questions.findIndex(q => q.answered == null); if(cur < 0) cur = Q.questions.length;
-  show();
+  app.innerHTML = head + `<div class="qttl"><span class="kick">Cookie Sessions</span><h1 class="t900"><span class="hatted">${HAT}Quiz</span> de Natal</h1></div><main class="band pl" style="padding-top:18px"><div class="narrow" aria-live="polite">${body}</div></main>`;
+  app.querySelectorAll('.opt:not([disabled])').forEach(b => b.onclick = () => answer(+b.dataset.i));
+  tick();
 }
-function show(fb){
-  const n = Q.questions.length, done = Q.questions.filter(q => q.answered != null).length;
-  if(!n){ app.innerHTML = '<div class="card">As perguntas ainda não estão disponíveis. Volta daqui a pouco.</div>'; clearTimeout(poll); poll = setTimeout(load, 15000); return; }
-  if(cur >= n){ const pts = Q.questions.filter(q => q.answered === q.correct).length;
-    app.innerHTML = `<div class="card lock"><img src="img/cookie/mascote.png" alt=""><h1 class="sec-t">${pts} de ${n} certas!</h1><p class="lead">Obrigado por jogares, ${esc(Q.name.split(' ')[0])}. A classificação aparece no ecrã do evento: fica atento ao Tiago!</p></div>`; return; }
-  const q = Q.questions[cur];
-  app.innerHTML = `<div class="prog" aria-hidden="true"><b style="width:${done / n * 100}%"></b></div>
-    <div class="card"><div class="muted" style="font-weight:600">Pergunta ${cur + 1} de ${n}</div><p class="q">${esc(q.question)}</p>
-    <div class="opts">${q.options.map((o, i) => `<button class="opt ${fb ? (i === fb.correct ? 'right' : i === fb.choice ? 'wrong' : '') : ''}" data-i="${i}" ${fb ? 'disabled' : ''}><i>${L[i]}</i>${esc(o)}</button>`).join('')}</div>
-    ${fb ? `<p style="font-weight:600;font-size:19px;margin:16px 0 0;color:${fb.right ? 'var(--gk)' : 'var(--r)'}">${fb.right ? 'Certo!' : 'Ups, não era essa.'}</p><div style="margin-top:14px"><button class="btn alt" id="nx">${cur + 1 < n ? 'Próxima pergunta' : 'Ver resultado'}</button></div>` : ''}</div>`;
-  app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = async () => {
-    app.querySelectorAll('.opt').forEach(x => x.disabled = true);
-    try{ const r = await rpc('signup_quiz_answer', { p_token: token, p_question: q.id, p_choice: +b.dataset.i }); q.answered = r.choice; q.correct = r.correct; show(r); }
-    catch(err){ toast(err.message); show(); }
-  });
-  const nx = document.getElementById('nx'); if(nx){ nx.onclick = () => { cur++; show(); }; nx.focus(); }
+async function answer(i){
+  if(busy || !S?.question) return; busy = true;
+  app.querySelectorAll('.opt').forEach(b => { b.disabled = true; if(+b.dataset.i === i) b.classList.add('mine'); });
+  try{ await rpc('signup_quiz_answer', { p_token: token, p_question: S.question.id, p_choice: i }); S.mine = { choice: i }; pull.k = null; drawPlayer(); if(navigator.vibrate) navigator.vibrate(40); }
+  catch(e){ toast(e.message); pull.k = null; }
+  finally{ busy = false; }
 }
-CK.snow(screen ? 70 : 40);
-if(screen){ loadBoard(); setInterval(loadBoard, 5000); } else load();
+function tick(){
+  clearTimeout(timerId);
+  if(!S || S.phase !== 'pergunta' || !S.question) return;
+  const tb = document.getElementById('tb'), tl = document.getElementById('tl'), lr = document.getElementById('lr'), ar = document.getElementById('arc');
+  const s = left(), tot = S.question.seconds;
+  if(tb) tb.style.width = (s / tot * 100) + '%';
+  if(tl) tl.textContent = s > 0 ? `${Math.ceil(s)} segundos` : 'Tempo!';
+  if(lr) lr.textContent = s > 0 ? Math.ceil(s) : '0';
+  if(ar) ar.setAttribute('stroke-dashoffset', String(283 * (1 - s / tot)));
+  if(s <= 0 && !screen) app.querySelectorAll('.opt').forEach(b => b.disabled = true);
+  timerId = setTimeout(tick, 200);
+}
+
+/* ---------- TV ---------- */
+async function pullTV(){
+  try{ const d = await rpc('signup_screen', { p_door: screen }); sync(d); const key = JSON.stringify([d?.phase, d?.question?.id, d?.answered, d?.players, d?.hits, d?.round]); S = d; if(key !== pullTV.k){ pullTV.k = key; drawTV(); } }
+  catch(e){}
+  setTimeout(pullTV, 1000);
+}
+function tiles(q, mode){
+  return `<div class="grid4">${q.options.map((o, i) => `<div class="tile o${i} ${mode === 'reveal' ? (i === S.correct ? 'ok' : 'dim') : ''}"><span class="letter">${L[i]}</span><span>${esc(o)}</span>${mode === 'reveal' && i === S.correct ? '<span class="n">✓</span>' : ''}</div>`).join('')}</div>`;
+}
+function drawTV(){
+  document.body.classList.add('tv');
+  if(!S){ app.innerHTML = `<div class="stage"><div></div><div class="hits"><div class="l">Link do ecrã inválido.</div></div><div></div></div>`; return; }
+  const q = S.question, top = `<div class="top"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><img src="img/cookie/logo-funky.png" alt="Funky Chunky">${q && S.phase !== 'espera' && S.phase !== 'fim' ? `<span class="count">Pergunta ${q.idx} de ${q.total}</span>` : ''}<span class="tt"><span class="hatted">${HAT}Quiz</span> de Natal</span></div>`;
+  let mid = '', foot = '';
+  if(S.phase === 'fim') { const b = S.board || [];
+    mid = `<div class="hits"><div class="l" style="font-size:6vh">Vencedores do Quiz de Natal</div><div class="podium">${[[1,'s'],[0,'g'],[2,'t']].map(([i, c]) => b[i] ? `<div class="${c}">${esc(b[i].name)}<div style="font-weight:600;font-size:2.8vh">${b[i].pts} pontos</div><b>${i + 1}º</b></div>` : '').join('')}</div></div>`; }
+  else if(S.phase === 'espera' || !q) mid = `<div class="hero"><div><h1 class="t900"><span class="hatted">${HAT}Quiz</span><br>de Natal</h1><p>Abre o Quiz no telemóvel pelo link do teu bilhete. Quem acerta mais depressa ganha mais pontos.</p><p style="color:#fff;font-size:5vh;font-family:var(--disp)">${S.players} ${S.players === 1 ? 'jogador pronto' : 'jogadores prontos'}</p></div><img src="img/cookie/tiago-natal.webp" alt="Tiago David de Pai Natal"></div>`;
+  else if(S.phase === 'pergunta') { mid = `<div class="row"><div class="qtext">${esc(q.text)}</div><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="8"/><circle id="arc" cx="50" cy="50" r="45" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="0"/></svg><b id="lr"></b></div></div>${tiles(q)}`; foot = `<div class="count" style="justify-self:center">${S.answered} de ${S.players} já responderam</div>`; }
+  else if(S.phase === 'resposta') { mid = `<div class="qtext">${esc(q.text)}</div>${tiles(q, 'reveal')}`; foot = `<div class="count" style="justify-self:center">A resposta certa é ${L[S.correct]}</div>`; }
+  else if(S.phase === 'resultados') { const mx = Math.max(1, ...S.dist);
+    mid = `<div class="hits"><div class="k">${S.hits}</div><div class="l">${S.hits === 1 ? 'pessoa acertou' : 'pessoas acertaram'}, em ${S.answered} ${S.answered === 1 ? 'resposta' : 'respostas'}</div>
+      <div class="bars">${S.dist.map((n, i) => `<div><span class="letter o${i}">${L[i]}</span><i class="o${i}" style="width:${n / mx * 100}%;${i === S.correct ? 'outline:.5vh solid #fff' : 'opacity:.55'}"></i><span>${n}</span></div>`).join('')}</div></div>`; }
+  else if(S.phase === 'classificacao') mid = `<div><div class="hits" style="margin-bottom:2vh"><div class="l">Pontuação depois da pergunta ${q.idx}</div></div><ol class="lb">${(S.board || []).map((b, i) => `<li><span class="p">${i + 1}º</span><span>${esc(b.name)}</span><span class="s">${b.pts}</span></li>`).join('') || '<li><span></span><span>Ainda ninguém pontuou</span><span></span></li>'}</ol></div>`;
+  app.innerHTML = `<div class="stage">${top}<div style="display:grid;align-content:center;gap:3vh">${mid}</div>${foot || '<div></div>'}</div>`;
+  tick();
+}
+
+if(screen){ CK.snow(60); pullTV(); }
+else if(token){ CK.snow(30); pull(); }
+else app.innerHTML = head + `<main class="band narrow"><div class="card">Abre o Quiz pelo link do teu email ou do teu bilhete.</div></main>`;
 }
 </script>
 </body>

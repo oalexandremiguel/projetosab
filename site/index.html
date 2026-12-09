@@ -5423,7 +5423,8 @@ const suLinks = e => [
   ['Inscrição (partilhar)', `${SU_SITE}/inscricao.html?e=${e.slug}`, 'Landing pública para partilhar nas redes e por mensagem.'],
   ['iPad à porta', `${SU_SITE}/inscricao.html?e=${e.slug}&porta=${e.door_token}`, 'Quem se inscreve aqui fica logo com entrada feita. Não partilhar.'],
   ['Check-in (equipa)', `${SU_SITE}/checkin.html?t=${e.door_token}`, 'Leitor de QR com a câmara e contador de entradas. Não partilhar.'],
-  ['Ecrã do Quiz', `${SU_SITE}/quiz.html?ecra=${e.door_token}`, 'Classificação ao vivo para mostrar num ecrã.'],
+  ['Ecrã do Quiz (TV)', `${SU_SITE}/quiz.html?ecra=${e.door_token}`, 'Perguntas, respostas e pontuação ao vivo, para a TV.'],
+  ['Apresentador do Quiz', `${SU_SITE}/apresentador.html?t=${e.host_token}`, 'Comando do Tiago: avança as perguntas e vê o guia de cada uma. Não partilhar.'],
   ['Resumo para o cliente', `${SU_SITE}/inscricoes-painel.html?t=${e.share_token}`, 'Números, idades, localidades e contactos com consentimento.'],
 ];
 async function suReload(){
@@ -5475,8 +5476,8 @@ function viewInscricoes(id){
         <td class="r" style="white-space:nowrap">${t.status === 'confirmado' ? `<button class="btn sm ghost" data-act="su-checkin" data-id="${t.id}">${t.checked_in_at ? 'Anular entrada' : 'Dar entrada'}</button>` : ''}
           ${t.status !== 'cancelado' ? `<button class="icon-btn" data-act="su-resend" data-id="${t.id}" title="Reenviar email do bilhete">${icon('send')}</button><button class="icon-btn" data-act="su-cancel" data-id="${t.id}" title="Cancelar inscrição">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sem inscrições.</div>'}</div>
     <div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><h2 style="margin:0">Perguntas do Quiz (${qs.filter(x => x.active).length})</h2><span class="sp" style="flex:1"></span><button class="btn sm" data-act="su-q" data-ev="${e.id}">${icon('plus')}Pergunta</button></div>
-      <p class="faint" style="margin:0 0 8px;font-size:13px">O Quiz abre no telemóvel de cada pessoa depois do check-in. Uma tentativa por pergunta; a classificação aparece no Ecrã do Quiz.</p>
-      <table class="minitbl"><tbody>${qs.map((x, i) => `<tr style="${x.active ? '' : 'opacity:.5'}"><td style="width:28px" class="faint">${i + 1}</td><td class="wrap">${esc(x.question)}<div class="faint" style="font-size:12px">${x.options.map((o, k) => k === x.correct ? `<b style="color:var(--ok,#3fb27f)">${esc(o)} ✓</b>` : esc(o)).join(' · ')}</div></td><td class="r"><button class="icon-btn" data-act="su-q" data-id="${x.id}" title="Editar">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>`;
+      <p class="faint" style="margin:0 0 8px;font-size:13px">Quiz ao vivo: o apresentador avança as perguntas no link dele, a TV mostra a pergunta, a resposta, quantos acertaram e a pontuação. Cada pessoa responde no telemóvel depois do check-in; quem acerta mais depressa ganha mais pontos (500 a 1000). Tempo por pergunta: ${e.quiz_seconds || 20} s.</p>
+      <table class="minitbl"><tbody>${qs.map((x, i) => `<tr style="${x.active ? '' : 'opacity:.5'}"><td style="width:28px" class="faint">${i + 1}</td><td class="wrap">${esc(x.question)}<div class="faint" style="font-size:12px">${x.options.map((o, k) => k === x.correct ? `<b style="color:var(--ok,#3fb27f)">${esc(o)} ✓</b>` : esc(o)).join(' · ')}${x.seconds ? ` · ${x.seconds} s` : ''}</div>${x.notes ? `<div class="faint" style="font-size:12px;margin-top:3px">Guia: ${esc(x.notes.length > 120 ? x.notes.slice(0, 120) + '…' : x.notes)}</div>` : '<div class="faint" style="font-size:12px;margin-top:3px">Sem guia para o apresentador.</div>'}</td><td class="r"><button class="icon-btn" data-act="su-q" data-id="${x.id}" title="Editar">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>`;
 }
 function suEventForm(e){
   const loc = iso => { if(!iso) return ''; const d = new Date(iso); const p = n => String(n).padStart(2, '0'); const l = new Date(d.toLocaleString('en-US', { timeZone:'Europe/Lisbon' })); return `${l.getFullYear()}-${p(l.getMonth() + 1)}-${p(l.getDate())}T${p(l.getHours())}:${p(l.getMinutes())}`; };
@@ -5491,13 +5492,14 @@ function suEventForm(e){
       { name:'address', label:'Morada', half:true },
       { name:'program', label:'Programa (uma linha por momento)', type:'textarea' },
       { name:'capacity', label:'Lotação (não aparece ao público)', type:'number', step:'1', min:'1', half:true, required:true },
+      { name:'quiz_seconds', label:'Tempo por pergunta no Quiz (segundos)', type:'number', step:'1', min:'5', half:true },
       { name:'waitlist', label:'Lista de espera quando esgotar', type:'checkbox' },
       { name:'open', label:'Inscrições abertas', type:'checkbox' },
     ],
-    values: e ? { ...e, starts_at: loc(e.starts_at), ends_at: loc(e.ends_at), program: (e.program || []).join('\n') } : { capacity: 50, waitlist: true, open: true, subtitle: 'Cookie Sessions' },
+    values: e ? { ...e, starts_at: loc(e.starts_at), ends_at: loc(e.ends_at), program: (e.program || []).join('\n') } : { capacity: 50, quiz_seconds: 20, waitlist: true, open: true, subtitle: 'Cookie Sessions' },
     intro: e && e.capacity ? 'Se subires a lotação, quem está na lista de espera passa a confirmado e recebe o bilhete por email.' : '',
     validate: v => /^[a-z0-9-]{3,60}$/.test(v.slug || '') ? null : 'O endereço só pode ter letras minúsculas, números e hífenes.',
-    onSubmit: async v => { const row = { ...v, capacity: Math.round(v.capacity), starts_at: toIso(v.starts_at), ends_at: toIso(v.ends_at), program: String(v.program || '').split('\n').map(s => s.trim()).filter(Boolean) };
+    onSubmit: async v => { const row = { ...v, capacity: Math.round(v.capacity), quiz_seconds: Math.min(120, Math.max(5, Math.round(v.quiz_seconds || 20))), starts_at: toIso(v.starts_at), ends_at: toIso(v.ends_at), program: String(v.program || '').split('\n').map(s => s.trim()).filter(Boolean) };
       const saved = await save('signup_events', row, e?.id); if(!e){ state.ui.suEv = saved.id; location.hash = '#/inscricoes/' + saved.id; } await suReload(); render(); },
     okMsg: 'Evento guardado.' });
 }
@@ -5507,11 +5509,13 @@ function suQForm(x, evId){
       { name:'options', label:'Respostas (uma por linha, 2 a 6)', type:'textarea', required:true },
       { name:'correct', label:'Número da resposta certa (1 = primeira linha)', type:'number', step:'1', min:'1', half:true, required:true },
       { name:'position', label:'Ordem', type:'number', step:'1', min:'0', half:true },
+      { name:'seconds', label:'Tempo para responder (segundos, vazio = o do evento)', type:'number', step:'1', min:'5', half:true },
+      { name:'notes', label:'Guia para o apresentador (curiosidades, piadas, o que dizer)', type:'textarea' },
       { name:'active', label:'Ativa', type:'checkbox' },
     ],
     values: x ? { ...x, options: x.options.join('\n'), correct: x.correct + 1 } : { active: true, position: (state.signup_quiz_questions || []).filter(q => q.event_id === evId).length + 1 },
     validate: v => { const o = String(v.options || '').split('\n').map(s => s.trim()).filter(Boolean); return o.length < 2 || o.length > 6 ? 'Escreve entre 2 e 6 respostas.' : (v.correct < 1 || v.correct > o.length) ? 'O número da resposta certa não corresponde a nenhuma linha.' : null; },
-    onSubmit: async v => { await save('signup_quiz_questions', { question: v.question, options: String(v.options).split('\n').map(s => s.trim()).filter(Boolean), correct: Math.round(v.correct) - 1, position: Math.round(v.position || 0), active: !!v.active, ...(x ? {} : { event_id: evId }) }, x?.id); },
+    onSubmit: async v => { await save('signup_quiz_questions', { question: v.question, options: String(v.options).split('\n').map(s => s.trim()).filter(Boolean), correct: Math.round(v.correct) - 1, position: Math.round(v.position || 0), active: !!v.active, notes: v.notes || null, seconds: v.seconds ? Math.min(120, Math.max(5, Math.round(v.seconds))) : null, ...(x ? {} : { event_id: evId }) }, x?.id); },
     okMsg: 'Pergunta guardada.' });
 }
 function suNewTicket(evId){

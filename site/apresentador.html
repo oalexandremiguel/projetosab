@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1E5A3C">
+<title>Apresentador · Quiz de Natal</title>
+<link rel="icon" type="image/png" href="img/cookie/mascote.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/tema-cookie.css">
+<style>
+/* Comando do Quiz para o apresentador: um botão grande para o passo seguinte, o guia da pergunta e o que se passa na TV */
+body{background:var(--cream)}
+.bar{background:var(--gk);color:#fff;padding:14px max(5vw,16px) 0}
+.bar .in{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar h1{font-size:clamp(28px,6vw,40px);margin:30px 0 0}
+.bar a{color:#fff;font-size:15px;margin-left:auto}
+.wrapx{max-width:760px;margin:0 auto;padding:0 16px 120px;display:grid;gap:14px}
+.status{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:6px 12px;font-weight:600;font-size:15px;background:#fff;border:1.5px solid var(--line)}
+.chip.on{background:var(--r);color:#fff;border-color:var(--r)}
+.qcard h2{font-size:24px;line-height:1.2;margin:4px 0 12px}
+.ops{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.ops li{display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:12px;background:var(--cream);font-weight:500}
+.ops li.ok{background:#DDF1E3;font-weight:700}.ops li b{font-family:var(--disp);font-size:20px;width:22px}
+.ops li .n{margin-left:auto;font-family:var(--disp);font-size:20px;color:var(--gk)}
+.guide{background:#FFF4D6;border-radius:14px;padding:12px 14px;margin-top:12px;white-space:pre-line}
+.guide.empty{background:#F2F2EE;color:var(--mut)}
+.next{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:rgba(255,248,239,.96);border-top:1px solid var(--line);z-index:30}
+.next .in{max-width:760px;margin:0 auto;display:grid;gap:6px}
+.next .btn{width:100%;min-height:64px;font-size:20px}
+.next small{text-align:center;color:var(--mut)}
+.tm{font-family:var(--disp);font-size:44px;line-height:1;color:var(--r)}
+.list{display:grid;gap:6px}
+.list button{display:flex;gap:10px;align-items:center;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;font-size:15px;cursor:pointer;min-height:48px}
+.list button.cur{border-color:var(--r);background:#FFF1EF}.list button .k{font-family:var(--disp);font-size:20px;width:26px;color:var(--gk)}.list button .d{margin-left:auto;font-size:13px;color:var(--mut);white-space:nowrap}
+.lb{margin:0;padding:0;list-style:none;display:grid;gap:4px}.lb li{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.lb li span:last-child{margin-left:auto;font-family:var(--disp);font-size:20px;color:var(--gk)}
+details summary{cursor:pointer;font-weight:700;padding:4px 0}
+</style>
+</head>
+<body>
+<div class="bar"><div class="in"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor" style="height:34px"><a id="tvLink" href="#" target="_blank" rel="noopener">Abrir o ecrã da TV</a></div>
+  <div class="in"><h1 class="t900"><span class="hatted"><img class="hat" src="img/cookie/hat.webp" alt="">Quiz</span> de Natal · apresentador</h1></div></div>
+<div style="background:var(--gk);line-height:0" id="wv"></div>
+<main class="wrapx" id="app"><p class="muted">A carregar…</p></main>
+<div class="next" id="next" hidden><div class="in"><button class="btn" id="go" type="button"></button><small id="goHint"></small></div></div>
+<script src="config.js"></script>
+<script src="js/cookie.js"></script>
+<script>
+{
+const { rpc, esc, toast, qs } = CK;
+const host = qs('t'), app = document.getElementById('app'), L = 'ABCDEF';
+let S = null, off = 0, busy = false, timerId = null;
+document.getElementById('wv').innerHTML = CK.WAVE;
+const PH = { espera:'Ecrã de espera', pergunta:'Pergunta no ar', resposta:'Resposta revelada', resultados:'Quantos acertaram', classificacao:'Pontuação', fim:'Vencedores' };
+// passo seguinte conforme a fase em que está a TV
+function step(){
+  const q = S.question, last = q && q.idx >= q.total;
+  return ({ espera: ['proxima', 'Abrir a pergunta 1', 'A TV mostra a pergunta e começa a contar o tempo.'],
+    pergunta: ['resposta', 'Revelar a resposta certa', 'Podes revelar antes de acabar o tempo; as respostas fecham.'],
+    resposta: ['resultados', 'Mostrar quantos acertaram', 'A TV mostra quantas pessoas acertaram e em que letra votaram.'],
+    resultados: ['classificacao', 'Mostrar a pontuação', 'A TV mostra a soma dos pontos (top 10).'],
+    classificacao: last ? ['fim', 'Terminar e mostrar os vencedores', 'Era a última pergunta.'] : ['proxima', `Abrir a pergunta ${q ? q.idx + 1 : 1}`, 'A próxima pergunta entra logo no ar.'],
+    fim: [null, 'Quiz terminado', 'Para jogar outra vez, usa "Recomeçar" no fim desta página.'] })[S.phase] || ['proxima', 'Abrir a pergunta 1', ''];
+}
+const left = () => { if(!S || !S.started_at || !S.question) return 0; return Math.max(0, (new Date(S.started_at).getTime() + S.question.seconds * 1000 - (Date.now() + off)) / 1000); };
+async function load(){
+  try{ const d = await rpc('signup_host', { p_host: host }); if(d){ off = new Date(d.now).getTime() - Date.now(); S = d; if(d.screen) document.getElementById('tvLink').href = 'quiz.html?ecra=' + encodeURIComponent(d.screen); const k = JSON.stringify([d.phase, d.question?.id, d.answered, d.hits, d.players, d.board, d.questions.length]); if(k !== load.k){ load.k = k; draw(); } } else app.innerHTML = '<div class="card">Link do apresentador inválido.</div>'; }
+  catch(e){}
+  setTimeout(load, S && S.phase === 'pergunta' ? 1200 : 2500);
+}
+async function act(a, qid){
+  if(busy) return; busy = true; document.getElementById('go').disabled = true;
+  try{ const d = await rpc('signup_host_action', { p_host: host, p_action: a, p_question: qid || null }); off = new Date(d.now).getTime() - Date.now(); S = d; draw(); if(navigator.vibrate) navigator.vibrate(30); }
+  catch(e){ toast(e.message); }
+  finally{ busy = false; document.getElementById('go').disabled = false; }
+}
+function draw(){
+  const openD = [...app.querySelectorAll('details')].map(d => d.open);
+  const q = S.question, cur = q ? S.questions.find(x => x.id === q.id) : null, nextQ = S.questions[(q ? q.idx : 0)] || null;
+  const showQ = S.phase === 'espera' || S.phase === 'classificacao' ? (nextQ || cur) : cur;
+  const [act_, label, hint] = step();
+  const qBlock = x => x ? `<div class="card qcard"><div class="status"><span class="chip">${x === cur ? 'No ar' : 'A seguir'} · pergunta ${x.idx} de ${S.questions.length}</span><span class="chip">${x.seconds} s</span>${x === cur && S.phase === 'pergunta' ? '<span class="tm" id="tm"></span>' : ''}</div>
+    <h2>${esc(x.text)}</h2><ul class="ops">${x.options.map((o, i) => `<li class="${i === x.correct ? 'ok' : ''}"><b>${L[i]}</b>${esc(o)}${i === x.correct ? ' ✓' : ''}${x === cur && S.dist ? `<span class="n">${S.dist[i]}</span>` : ''}</li>`).join('')}</ul>
+    <div class="guide ${x.notes ? '' : 'empty'}"><b>Guia para o Tiago</b>\n${x.notes ? esc(x.notes) : 'Sem notas para esta pergunta. Acrescenta-as na plataforma, no separador Cookie Sessions.'}</div></div>` : '';
+  app.innerHTML = `<div class="status" style="margin-top:6px"><span class="chip on">${PH[S.phase] || S.phase}</span><span class="chip">${S.players} a jogar</span>${q && S.phase !== 'espera' ? `<span class="chip">${S.answered} responderam</span><span class="chip">${S.hits ?? 0} acertaram</span>` : ''}</div>
+    ${qBlock(showQ)}
+    ${S.board && S.board.length ? `<div class="card"><h2 style="font-size:20px;margin-bottom:6px">Pontuação</h2><ol class="lb">${S.board.slice(0, 5).map((b, i) => `<li><span>${i + 1}º</span><span>${esc(b.name)}</span><span>${b.pts}</span></li>`).join('')}</ol></div>` : ''}
+    <details class="card"><summary>Todas as perguntas</summary><p class="muted" style="font-size:14px">Toca numa pergunta para a pôr no ar já (salta a ordem).</p><div class="list">${S.questions.map(x => `<button type="button" data-q="${x.id}" class="${cur && x.id === cur.id ? 'cur' : ''}"><span class="k">${x.idx}</span><span>${esc(x.text)}</span><span class="d">${x.done ? 'já foi' : ''}</span></button>`).join('')}</div></details>
+    <details class="card"><summary>Mais opções</summary><div style="display:grid;gap:8px;margin-top:8px"><button class="btn ghost" type="button" id="wait">Voltar ao ecrã de espera</button><button class="btn ghost" type="button" id="end">Terminar e mostrar vencedores</button><button class="btn ghost" type="button" id="reset" style="color:var(--r);border-color:var(--r)">Recomeçar o Quiz do zero</button><p class="muted" style="font-size:14px;margin:0">Recomeçar põe a pontuação a zero (as respostas antigas ficam guardadas, mas deixam de contar). Usa só depois de um ensaio.</p></div></details>`;
+  const go = document.getElementById('go'); document.getElementById('next').hidden = false;
+  go.textContent = label; go.disabled = !act_; go.onclick = () => act_ && act(act_); document.getElementById('goHint').textContent = hint;
+  app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => act('abrir', b.dataset.q));
+  document.getElementById('wait').onclick = () => act('espera');
+  document.getElementById('end').onclick = () => act('fim');
+  const r = document.getElementById('reset'); r.onclick = () => { if(r.dataset.c){ act('recomecar'); } else { r.dataset.c = '1'; r.textContent = 'Toca outra vez para confirmar'; } };
+  app.querySelectorAll('details').forEach((d, i) => { if(openD[i]) d.open = true; });
+  tick();
+}
+function tick(){ clearTimeout(timerId); const el = document.getElementById('tm'); if(!el || S.phase !== 'pergunta') return; const s = left(); el.textContent = s > 0 ? Math.ceil(s) + 's' : 'Tempo!'; timerId = setTimeout(tick, 250); }
+if(!host) app.innerHTML = '<div class="card">Link incompleto.</div>'; else { load(); }
+}
+</script>
+</body>
+</html>
