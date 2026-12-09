@@ -8527,7 +8527,9 @@ function viewEnvio(id){
   if(c.status === 'a_enviar') actions = `<button class="btn" data-act="oc-pause" data-id="${c.id}">Pausar</button>`;
   else if(can) actions = `${ready ? `<button class="btn" data-act="oc-test" data-id="${c.id}">${icon('mail')}Enviar teste para mim</button>` : ''}
     ${mine ? `<button class="btn primary" data-act="oc-start" data-id="${c.id}" ${ready && st.pending ? '' : 'disabled'}>${icon('send')}${c.status === 'pausado' ? 'Retomar' : 'Iniciar envio'} · ${st.pending}</button>` : ''}`;
-  const rowAct = r => {
+  const fwdBtn = r => r.status === 'enviado' && r.outcome !== 'saiu' && !['imprensa', 'recrutamento'].includes(c.kind) ? `<button class="btn sm ghost" data-act="oc-r-fwd" data-id="${r.id}" title="Indicou outra pessoa e já lhe escreveste à mão: regista o envio">Encaminhou</button>` : '';
+  const rowAct = r => ocRowAct(r) + fwdBtn(r);
+  const ocRowAct = r => {
     if(r.status === 'pendente') return `<button class="btn sm ghost" data-act="oc-r-excl" data-id="${r.id}">Excluir</button>`;
     if(['erro', 'excluido'].includes(r.status) && c.status !== 'concluido' && c.status !== 'cancelado') return `<button class="btn sm ghost" data-act="oc-r-back" data-id="${r.id}">Voltar a pendente</button>`;
     if(r.status === 'enviado' && !r.outcome) return `<button class="btn sm ghost" data-act="oc-r-replied" data-id="${r.id}" title="Respondeu por outro email ou por telefone">Respondeu</button><button class="btn sm ghost" data-act="oc-r-optout" data-id="${r.id}" title="Juntar à lista de exclusão">Pediu para sair</button>`;
@@ -8609,6 +8611,8 @@ function viewEnvio(id){
         ${isPr && r.status === 'enviado' ? `<div>${prStageSel(r)}</div>` : ''}
         ${r.deal_id && state.deals.some(d => d.id === r.deal_id) ? ` <a class="u" href="#/oportunidade/${r.deal_id}" style="font-size:12.5px">ver no CRM</a>` : ''}
         ${r.reply_snippet ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:340px">“${esc(r.reply_snippet.slice(0, 160))}${r.reply_snippet.length > 160 ? '…' : ''}”</div>` : ''}
+        ${r.forwarded_from ? (() => { const f = all.find(x => x.id === r.forwarded_from); return `<div style="font-size:11.5px;margin-top:3px;max-width:340px"><span class="chip" title="${esc(r.manual_subject ? 'Assunto: ' + r.manual_subject : 'Enviado à mão')}">envio manual</span> <span class="faint">encaminhado por ${esc(f ? (f.name || f.email) : 'outro contacto')}</span></div>`; })() : ''}
+        ${!isPr && c.kind !== 'recrutamento' && r.reply_snippet && !all.some(x => x.forwarded_from === r.id) ? ocReplyEmails(r).slice(0, 2).map(e => `<div style="font-size:11.5px;margin-top:3px;max-width:340px">Indicou outro contacto: <strong>${esc(e)}</strong> <button class="btn sm ghost" data-act="oc-r-fwd" data-id="${r.id}" data-email="${esc(e)}">Registar envio</button></div>`).join('') : ''}
         ${r.error ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:320px">${esc(r.error)}</div>` : ''}
         ${r.followup_skip && !r.followup_sent_at ? `<div class="faint" style="font-size:11.5px;margin-top:3px;max-width:340px" title="O follow-up automático não é enviado a este contacto">Sem follow-up: ${esc(r.followup_skip)}</div>` : ''}</td>
       <td data-label="Enviado em">${r.sent_at ? esc(new Date(r.sent_at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })) : '<span class="faint">—</span>'}${r.followup_sent_at ? `<div class="faint" style="font-size:11.5px">follow-up a ${esc(new Date(r.followup_sent_at).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }))}</div>` : fuP.at.has(r.id) ? `<div style="font-size:11.5px;color:var(--info)" title="Data prevista do follow-up automático (não sai se responder entretanto)">follow-up previsto: ${esc(ocDayLbl(ocLis(fuP.at.get(r.id)).ymd))}, ~${ocHm(fuP.at.get(r.id))}${c.status === 'pausado' ? ' (envio em pausa)' : ''}</div>` : ''}${r.replied_at ? `<div class="faint" style="font-size:11.5px">respondeu a ${esc(new Date(r.replied_at).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }))}</div>` : ''}</td>
@@ -9171,7 +9175,7 @@ function rcCandForm(c, pre = {}){
     title: c ? c.name : 'Novo candidato', submitLabel: c ? 'Guardar' : 'Acrescentar', intro, values: vals,
     fields: [
       { name: 'name', label: 'Nome', required: true },
-      { name: 'email', label: 'Email', type: 'email', required: true, half: true }, { name: 'phone', label: 'Telemóvel', half: true },
+      { name: 'email', label: 'Email', type: 'email', half: true }, { name: 'phone', label: 'Telemóvel', half: true },
       { name: 'distrito', label: 'Distrito', type: 'select', empty: '—', options: RC_DIST.map(d => [d, d]), half: true }, { name: 'city', label: 'Localidade', half: true },
       ...fnFields,
       { name: 'experience', label: 'Experiência', type: 'textarea', rows: 3 },
@@ -9887,6 +9891,65 @@ async function ocMarkReplied(r){
   await ocRecipPatch([r.id], { outcome: 'respondeu', replied_at: r.replied_at || new Date().toISOString(), deal_id: dealId, reply_kind: null });
   return dealId;
 }
+/* ---------- contacto encaminhado: "isto é com outra pessoa, escreva para x@y" e o email foi enviado à mão ---------- */
+const OC_FWD_SKIP = 'Envio manual (contacto encaminhado): o follow-up faz-se à mão.';
+// emails que aparecem na resposta e ainda não estão neste envio (os nossos e o de quem respondeu não contam)
+function ocReplyEmails(r){
+  const own = new Set((oc.recips[r.campaign_id] || []).map(x => String(x.email || '').toLowerCase().trim()));
+  const found = String(r.reply_snippet || '').toLowerCase().match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g) || [];
+  return [...new Set(found.map(e => e.replace(/\.+$/, '')))].filter(e => !own.has(e) && !e.endsWith('@areandbe.pt'));
+}
+function ocForwardForm(r, hint){
+  const c = ocById(r.campaign_id) || {};
+  const by = r.name || r.email;
+  openForm({ title: 'Contacto encaminhado', submitLabel: 'Registar envio',
+    intro: `${esc(by)}${r.company ? ' (' + esc(r.company) + ')' : ''} indicou outra pessoa e já lhe escreveste à mão. O contacto fica neste envio como enviado, na entidade e na oportunidade. A resposta é detetada sozinha se o assunto for o do envio; se usaste outro, carrega em «Respondeu» quando chegar. O follow-up faz-se à mão.`,
+    values: { email: hint || ocReplyEmails(r)[0] || '', name: '', role: '', sent_on: todayISO(), subject: c.subject || '' },
+    fields: [
+      { name: 'email', label: 'Email', type: 'email', half: true },
+      { name: 'name', label: 'Nome', half: true, hint: 'Se não souberes, deixa vazio.' },
+      { name: 'role', label: 'Cargo ou função', half: true, hint: 'Ex.: Presidente da Assembleia de Freguesia' },
+      { name: 'sent_on', label: 'Enviado em', type: 'date', half: true },
+      { name: 'subject', label: 'Assunto do email que enviaste', hint: 'Fica registado na oportunidade. Se for diferente do assunto do envio, a resposta não é detetada sozinha.' },
+    ],
+    validate: v => {
+      const em = String(v.email || '').trim().toLowerCase();
+      if(!EMAIL_RE.test(em)) return 'Escreve um email válido.';
+      if((oc.recips[r.campaign_id] || []).some(x => String(x.email || '').toLowerCase().trim() === em)) return 'Este email já está neste envio.';
+      if(!v.sent_on) return 'Indica o dia em que enviaste.';
+      if(v.sent_on > todayISO()) return 'A data de envio não pode ser no futuro.';
+      return null;
+    },
+    onSubmit: async v => {
+      const em = String(v.email).trim().toLowerCase(), name = String(v.name || '').trim(), role = String(v.role || '').trim();
+      const who = name || em;
+      // contacto: o que já existe com este email, senão um novo na mesma entidade (nunca duplica)
+      let ct = contactByEmail(em);
+      if(!ct && r.client_id) ct = await save('client_contacts', { client_id: r.client_id, name: name || role || '', role: role || null, email: em, icp: r.icp || null, lead_source: 'Encaminhado' });
+      else if(ct){ const upd = {}; if(name && !ct.name) upd.name = name; if(role && !ct.role) upd.role = role; if(Object.keys(upd).length) ct = await save('client_contacts', upd, ct.id); }
+      // oportunidade: a da entidade (sai de Recusado) ou uma nova em "Contactado"
+      const note = `${new Date().toLocaleDateString('pt-PT')}: ${by} encaminhou para ${who}${role ? ' (' + role + ')' : ''}. Email enviado à mão a ${new Date(v.sent_on + 'T12:00:00').toLocaleDateString('pt-PT')}${v.subject ? ' («' + String(v.subject).trim() + '»)' : ''}.`;
+      const step = { next_step: `Aguardar resposta de ${who} (encaminhado por ${by}); ligar se não responder`, next_step_date: addDays(v.sent_on, 5) };
+      let deal = (r.deal_id && state.deals.find(d => d.id === r.deal_id)) || (r.client_id && state.deals.find(d => d.client_id === r.client_id && DEAL_OPEN.includes(d.stage))) || null;
+      if(deal){
+        deal = await save('deals', { ...(['recusado', 'por_contactar'].includes(deal.stage) ? { stage: 'contactado' } : {}), ...step, notes: `${deal.notes ? deal.notes + '\n\n' : ''}${note}` }, deal.id);
+      } else {
+        deal = await save('deals', { name: `${c.deal_name || c.name || 'Envio comercial'}${r.company ? ' · ' + r.company : ''}`, client_id: r.client_id, client_name: r.company || '', contact_id: ct?.id || null, client_contact: name || role || '', client_email: em,
+          stage: 'contactado', owner_id: c.owner_id || me.id, created_by: me.id, source: 'Prospeção ativa (email)', icp: r.icp, ...step, notes: `Respondeu ao envio comercial "${c.name || ''}" e indicou outro contacto.\n\n${note}` });
+      }
+      const at = v.sent_on === todayISO() ? new Date() : new Date(`${v.sent_on}T10:00:00`);
+      const pos = Math.max(-1, ...(oc.recips[r.campaign_id] || []).map(x => x.position || 0)) + 1;
+      const { data: nr, error } = await sb.from('outreach_recipients').insert({ campaign_id: r.campaign_id, client_id: r.client_id || ct?.client_id || null, contact_id: ct?.id || null,
+        name: name || role || null, first_name: ocFirst(name), email: em, company: r.company, icp: r.icp, position: pos, status: 'enviado', sent_at: at.toISOString(),
+        manual_subject: String(v.subject || '').trim() || null, forwarded_from: r.id, followup_skip: OC_FWD_SKIP, followup_skip_at: new Date().toISOString() }).select().single();
+      if(error) throw error;
+      (oc.recips[r.campaign_id] = oc.recips[r.campaign_id] || []).push(nr);
+      // quem encaminhou: fica como respondeu e ligado à oportunidade (sai de "acusou receção")
+      await ocRecipPatch([r.id], { outcome: r.outcome === 'reuniao' ? 'reuniao' : 'respondeu', replied_at: r.replied_at || new Date().toISOString(), deal_id: deal.id, reply_kind: null });
+      toastLink(`${who} registado no envio. A oportunidade está em "${label(DEAL_STAGES, deal.stage)}".`, `#/oportunidade/${deal.id}`, 'Abrir');
+    },
+  });
+}
 async function ocRecipPatch(ids, patch){
   const { data, error } = await sb.from('outreach_recipients').update(patch).in('id', ids).select();
   if(error) throw error;
@@ -9966,6 +10029,7 @@ const OC_ACTIONS = {
     if(opt) throw new Error('Este contacto pediu para não receber emails (está na lista de exclusão).');
     await ocRecipPatch([d.id], { status: 'pendente', error: null, claimed_at: null });
   }, 'Voltou a pendente.'),
+  'oc-r-fwd': d => { const r = (oc.recips[state.ocOpen] || []).find(x => x.id === d.id); if(r) ocForwardForm(r, d.email || ''); },
   'oc-r-optout': (d, el) => {
     const r = (oc.recips[state.ocOpen] || []).find(x => x.id === d.id); if(!r) return;
     if(el.dataset.armed !== '1'){ el.dataset.armed = '1'; el.textContent = 'Confirmar'; return; }
