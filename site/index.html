@@ -1360,6 +1360,7 @@ async function loadAll(){
   await cmReload();
   await sheetsReload();
   try{ const r = await fetchAll(() => sb.from('project_ticket_sales').select('*').order('sale_date').order('id')); if(!r.error) state.project_ticket_sales = r.data || []; }catch(e){}
+  await suReload();
   state.venue_series = state.venue_series || [];
   try{ const r = await sb.from('venue_series').select('*').is('deleted_at', null).order('created_at'); if(!r.error) state.venue_series = r.data || []; }catch(e){}
   state.venue_bookings = [];
@@ -1652,7 +1653,7 @@ function render(){
   updateNav(page); updateBell();
   const views = { hoje:viewHoje, crm:viewCRM, projetos:viewProjetos, projeto:()=>viewProjeto(id), tarefas:viewTarefas, reunioes:viewReunioes, reuniao:()=>viewReuniao(id),
                   clientes:viewClientes, cliente:()=>viewCliente(id), newsletters:viewNewsletters, newsletter:()=>viewNewsletter(id), envios:viewEnvios, envio:()=>viewEnvio(id), imprensa:viewImprensa, recrutamento:viewRecrutamento, concursos:viewConcursos,
-                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), sala:()=>viewSala(id), catalogo:()=>viewCatalogo(id), 'outros-artistas':viewOutrosArtistas, oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:()=>viewDocumentacao(id) };
+                  marketing:viewMarketing, comercial:viewComercial, financeiro:viewFinanceiro, tour:()=>viewTour(id), sala:()=>viewSala(id), inscricoes:()=>viewInscricoes(id), catalogo:()=>viewCatalogo(id), 'outros-artistas':viewOutrosArtistas, oportunidade:()=>viewOportunidade(id), pagamentos:viewPagamentos, recebimentos:viewRecebimentos, fornecedores:viewFornecedores, equipa:viewEquipa, documentacao:()=>viewDocumentacao(id) };
   let fn = views[page] || viewHoje;
   if(!isAdmin() && ['comercial','financeiro','tour','pagamentos','recebimentos','fornecedores','outros-artistas'].includes(page)) fn = viewHoje;
   const kbKey = location.hash, kbPos = [...document.querySelectorAll('#view .kanban')].map(k => k.scrollLeft);
@@ -1708,6 +1709,7 @@ function shell(){
         ${navGroup('producao', 'Produção', `
         <a href="#/projetos" data-p="projetos">${icon('folder')}<span class="lbl">Projetos</span><span class="count" data-c="projetos"></span></a>
         ${vsList().map(v => `<a href="#/sala/${v.id}" data-p="sala-${v.id}">${icon('building')}<span class="lbl">${esc(v.name)}</span></a>`).join('')}
+        ${admin || suEvents().length ? `<a href="#/inscricoes" data-p="inscricoes">${icon('ticket')}<span class="lbl">Inscrições</span></a>` : ''}
         ${admin ? `<a href="#/tour" data-p="tour">${icon('ticket')}<span class="lbl">${state.tours.length === 1 ? esc(state.tours[0].name) : state.tours.length ? 'Tours' : 'Tour Vistoria'}</span></a>` : ''}`)}
         ${navGroup('comunicacao', 'Comunicação e Marketing', `
         <a href="#/marketing" data-p="marketing">${icon('star')}<span class="lbl">Marketing</span></a>
@@ -5409,6 +5411,136 @@ document.addEventListener('change', e => {
   const files = [...t.files], pid = t.dataset.sinv || null; t.value = '';
   act(() => siUpload(files, pid));
 });
+/* =====================================================================
+   INSCRIÇÕES EM EVENTOS (v82): eventos gratuitos com bilhete QR, check-in e Quiz
+   Tabelas signup_events / signup_tickets / signup_quiz_questions. Páginas públicas:
+   inscricao.html (link e iPad à porta), bilhete.html, quiz.html, checkin.html, inscricoes-painel.html
+   ===================================================================== */
+const SU_SITE = 'https://projetosab.areandbe.pt';
+const suEvents = () => (state.signup_events || []).filter(e => !e.deleted_at).sort((a, b) => String(b.starts_at).localeCompare(String(a.starts_at)));
+const suTickets = id => (state.signup_tickets || []).filter(t => t.event_id === id);
+const suLinks = e => [
+  ['Inscrição (partilhar)', `${SU_SITE}/inscricao.html?e=${e.slug}`, 'Landing pública para partilhar nas redes e por mensagem.'],
+  ['iPad à porta', `${SU_SITE}/inscricao.html?e=${e.slug}&porta=${e.door_token}`, 'Quem se inscreve aqui fica logo com entrada feita. Não partilhar.'],
+  ['Check-in (equipa)', `${SU_SITE}/checkin.html?t=${e.door_token}`, 'Leitor de QR com a câmara e contador de entradas. Não partilhar.'],
+  ['Ecrã do Quiz', `${SU_SITE}/quiz.html?ecra=${e.door_token}`, 'Classificação ao vivo para mostrar num ecrã.'],
+  ['Resumo para o cliente', `${SU_SITE}/inscricoes-painel.html?t=${e.share_token}`, 'Números, idades, localidades e contactos com consentimento.'],
+];
+async function suReload(){
+  try{
+    const [ev, tk, qq] = await Promise.all([
+      sb.from('signup_events').select('*').is('deleted_at', null).order('starts_at', { ascending: false }),
+      fetchAll(() => sb.from('signup_tickets').select('*').order('created_at').order('id')),
+      sb.from('signup_quiz_questions').select('*').order('position').order('created_at'),
+    ]);
+    if(!ev.error) state.signup_events = ev.data || [];
+    if(!tk.error) state.signup_tickets = tk.data || [];
+    if(!qq.error) state.signup_quiz_questions = qq.data || [];
+  }catch(e){ state.signup_events = state.signup_events || []; state.signup_tickets = state.signup_tickets || []; state.signup_quiz_questions = state.signup_quiz_questions || []; }
+}
+function viewInscricoes(id){
+  const evs = suEvents();
+  if(!evs.length) return `<div class="top"><div><h1>Inscrições</h1><div class="sub">Eventos gratuitos com inscrição e bilhete QR.</div></div><span class="sp"></span><button class="btn primary" data-act="su-edit">${icon('plus')}Novo evento</button></div><div class="card"><div class="empty">Ainda não há eventos com inscrição.</div></div>`;
+  const e = evs.find(x => x.id === id) || evs.find(x => x.id === state.ui.suEv) || evs[0];
+  const all = suTickets(e.id), conf = all.filter(t => t.status === 'confirmado'), wait = all.filter(t => t.status === 'espera');
+  const ins = conf.filter(t => t.checked_in_at).length, fails = all.filter(t => t.status !== 'cancelado' && t.email_error && !t.email_sent_at).length;
+  const ui = state.ui, q = norm(ui.suQ || ''), f = ui.suF || '';
+  const st = t => t.status === 'cancelado' ? 'cancelado' : t.status === 'espera' ? 'espera' : t.checked_in_at ? 'entrou' : 'confirmado';
+  const chip = t => ({ cancelado:'<span class="chip">Cancelado</span>', espera:'<span class="chip warn">Lista de espera</span>', entrou:'<span class="chip ok">Entrou</span>', confirmado:'<span class="chip info">Confirmado</span>' })[st(t)];
+  let list = all.slice().reverse();
+  if(f) list = list.filter(t => st(t) === f);
+  if(q) list = list.filter(t => norm(`${t.name} ${t.email} ${t.phone} ${t.city} ${t.code}`).includes(q));
+  const qs = (state.signup_quiz_questions || []).filter(x => x.event_id === e.id);
+  const when = new Date(e.starts_at).toLocaleString('pt-PT', { timeZone:'Europe/Lisbon', weekday:'long', day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' });
+  return `<div class="top"><div><div class="eyebrow">Inscrições · ${esc(e.subtitle || 'Evento')}</div><h1>${esc(e.title)}</h1><div class="sub">${esc(when)} · ${esc(e.place || '')}${e.open ? '' : ' · <b>inscrições fechadas</b>'}</div></div><span class="sp"></span>
+      ${evs.length > 1 ? `<select class="plain" aria-label="Evento" data-uisel="suEv">${evs.map(x => `<option value="${x.id}" ${x.id === e.id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select>` : ''}
+      <button class="btn" data-act="su-reload">${icon('refresh')}Atualizar</button><button class="btn" data-act="su-edit" data-id="${e.id}">${icon('edit')}Evento e lotação</button></div>
+    <div class="kpis">
+      <div class="kpi"><span>Confirmados</span><strong>${conf.length} <small class="faint">/ ${e.capacity}</small></strong></div>
+      <div class="kpi"><span>Lugares livres</span><strong>${Math.max(0, e.capacity - conf.length)}</strong></div>
+      <div class="kpi ${wait.length ? 'hl' : ''}"><span>Lista de espera</span><strong>${wait.length}</strong></div>
+      <div class="kpi"><span>Entradas</span><strong>${ins}</strong></div>
+      <div class="kpi"><span>Aceitam comunicações</span><strong>${conf.filter(t => t.marketing).length}</strong></div>
+      <div class="kpi ${fails ? 'hl' : ''}"><span>Emails por enviar</span><strong>${fails}</strong></div></div>
+    <div class="card" style="margin-bottom:16px"><h2 style="margin:0 0 8px">Links</h2><table class="minitbl"><tbody>${suLinks(e).map(([l, u, h]) => `<tr><td style="width:190px"><b>${esc(l)}</b><div class="faint" style="font-size:12px">${esc(h)}</div></td><td class="wrap"><a class="u" href="${esc(u)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(u)}</a></td><td class="r"><button class="btn sm ghost" data-act="su-copy" data-u="${esc(u)}">${icon('copy')}Copiar</button></td></tr>`).join('')}</tbody></table></div>
+    <div class="card" style="margin-bottom:16px"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px"><h2 style="margin:0">Inscritos (${all.filter(t => t.status !== 'cancelado').length})</h2><span class="sp" style="flex:1"></span>
+      <label class="search">${icon('search')}<input id="suQ" data-ui="suQ" placeholder="Procurar nome, email, código" value="${esc(ui.suQ || '')}"></label>
+      <select class="plain" aria-label="Estado" data-uisel="suF">${[['','Todos'],['confirmado','Confirmados'],['entrou','Entraram'],['espera','Lista de espera'],['cancelado','Cancelados']].map(([v, l]) => `<option value="${v}" ${f === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <button class="btn sm ghost" data-act="su-csv" data-id="${e.id}">${icon('download')}CSV</button><button class="btn sm" data-act="su-new-ticket" data-id="${e.id}">${icon('plus')}Inscrever pessoa</button></div>
+      ${list.length ? `<div style="overflow-x:auto"><table class="minitbl"><tbody>${list.map(t => `<tr>
+        <td><b>${esc(t.name)}</b><div class="faint" style="font-size:12px">${t.age ? t.age + ' anos · ' : ''}${esc(t.city || '')}${t.source === 'porta' ? ' · inscrito à porta' : ''}${t.no_film ? ' · <b>não filmar</b>' : ''}${t.marketing ? ' · aceita comunicações' : ''}</div></td>
+        <td class="wrap" style="font-size:13px">${esc(t.email)}<div class="faint">${esc(t.phone || '')}</div></td>
+        <td style="font-family:var(--mono,monospace);font-size:13px;white-space:nowrap">${esc(t.code)}</td>
+        <td>${chip(t)}${t.checked_in_at ? `<div class="faint" style="font-size:12px">${esc(new Date(t.checked_in_at).toLocaleTimeString('pt-PT', { hour:'2-digit', minute:'2-digit' }))}</div>` : ''}${t.status !== 'cancelado' && !t.email_sent_at && t.email_error ? `<div><span class="chip danger" title="${esc(t.email_error)}">email falhou</span></div>` : ''}</td>
+        <td class="r" style="white-space:nowrap">${t.status === 'confirmado' ? `<button class="btn sm ghost" data-act="su-checkin" data-id="${t.id}">${t.checked_in_at ? 'Anular entrada' : 'Dar entrada'}</button>` : ''}
+          ${t.status !== 'cancelado' ? `<button class="icon-btn" data-act="su-resend" data-id="${t.id}" title="Reenviar email do bilhete">${icon('send')}</button><button class="icon-btn" data-act="su-cancel" data-id="${t.id}" title="Cancelar inscrição">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sem inscrições.</div>'}</div>
+    <div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><h2 style="margin:0">Perguntas do Quiz (${qs.filter(x => x.active).length})</h2><span class="sp" style="flex:1"></span><button class="btn sm" data-act="su-q" data-ev="${e.id}">${icon('plus')}Pergunta</button></div>
+      <p class="faint" style="margin:0 0 8px;font-size:13px">O Quiz abre no telemóvel de cada pessoa depois do check-in. Uma tentativa por pergunta; a classificação aparece no Ecrã do Quiz.</p>
+      <table class="minitbl"><tbody>${qs.map((x, i) => `<tr style="${x.active ? '' : 'opacity:.5'}"><td style="width:28px" class="faint">${i + 1}</td><td class="wrap">${esc(x.question)}<div class="faint" style="font-size:12px">${x.options.map((o, k) => k === x.correct ? `<b style="color:var(--ok,#3fb27f)">${esc(o)} ✓</b>` : esc(o)).join(' · ')}</div></td><td class="r"><button class="icon-btn" data-act="su-q" data-id="${x.id}" title="Editar">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>`;
+}
+function suEventForm(e){
+  const loc = iso => { if(!iso) return ''; const d = new Date(iso); const p = n => String(n).padStart(2, '0'); const l = new Date(d.toLocaleString('en-US', { timeZone:'Europe/Lisbon' })); return `${l.getFullYear()}-${p(l.getMonth() + 1)}-${p(l.getDate())}T${p(l.getHours())}:${p(l.getMinutes())}`; };
+  const toIso = v => { if(!v) return null; const guess = new Date(v + ':00Z'); const off = new Date(guess.toLocaleString('en-US', { timeZone:'Europe/Lisbon' })) - new Date(guess.toLocaleString('en-US', { timeZone:'UTC' })); return new Date(guess.getTime() - off).toISOString(); };
+  openForm({ title: e ? 'Evento e lotação' : 'Novo evento com inscrição', fields: [
+      { name:'title', label:'Nome do evento', required:true },
+      { name:'subtitle', label:'Série / antetítulo', half:true, placeholder:'Cookie Sessions' },
+      { name:'slug', label:'Endereço (slug)', half:true, required:true, hint:'Aparece no link: inscricao.html?e=…' },
+      { name:'starts_at', label:'Início', type:'datetime-local', half:true, required:true },
+      { name:'ends_at', label:'Fim', type:'datetime-local', half:true },
+      { name:'place', label:'Local', half:true },
+      { name:'address', label:'Morada', half:true },
+      { name:'program', label:'Programa (uma linha por momento)', type:'textarea' },
+      { name:'capacity', label:'Lotação (não aparece ao público)', type:'number', step:'1', min:'1', half:true, required:true },
+      { name:'waitlist', label:'Lista de espera quando esgotar', type:'checkbox' },
+      { name:'open', label:'Inscrições abertas', type:'checkbox' },
+    ],
+    values: e ? { ...e, starts_at: loc(e.starts_at), ends_at: loc(e.ends_at), program: (e.program || []).join('\n') } : { capacity: 50, waitlist: true, open: true, subtitle: 'Cookie Sessions' },
+    intro: e && e.capacity ? 'Se subires a lotação, quem está na lista de espera passa a confirmado e recebe o bilhete por email.' : '',
+    validate: v => /^[a-z0-9-]{3,60}$/.test(v.slug || '') ? null : 'O endereço só pode ter letras minúsculas, números e hífenes.',
+    onSubmit: async v => { const row = { ...v, capacity: Math.round(v.capacity), starts_at: toIso(v.starts_at), ends_at: toIso(v.ends_at), program: String(v.program || '').split('\n').map(s => s.trim()).filter(Boolean) };
+      const saved = await save('signup_events', row, e?.id); if(!e){ state.ui.suEv = saved.id; location.hash = '#/inscricoes/' + saved.id; } await suReload(); render(); },
+    okMsg: 'Evento guardado.' });
+}
+function suQForm(x, evId){
+  openForm({ title: x ? 'Pergunta do Quiz' : 'Nova pergunta do Quiz', fields: [
+      { name:'question', label:'Pergunta', type:'textarea', required:true },
+      { name:'options', label:'Respostas (uma por linha, 2 a 6)', type:'textarea', required:true },
+      { name:'correct', label:'Número da resposta certa (1 = primeira linha)', type:'number', step:'1', min:'1', half:true, required:true },
+      { name:'position', label:'Ordem', type:'number', step:'1', min:'0', half:true },
+      { name:'active', label:'Ativa', type:'checkbox' },
+    ],
+    values: x ? { ...x, options: x.options.join('\n'), correct: x.correct + 1 } : { active: true, position: (state.signup_quiz_questions || []).filter(q => q.event_id === evId).length + 1 },
+    validate: v => { const o = String(v.options || '').split('\n').map(s => s.trim()).filter(Boolean); return o.length < 2 || o.length > 6 ? 'Escreve entre 2 e 6 respostas.' : (v.correct < 1 || v.correct > o.length) ? 'O número da resposta certa não corresponde a nenhuma linha.' : null; },
+    onSubmit: async v => { await save('signup_quiz_questions', { question: v.question, options: String(v.options).split('\n').map(s => s.trim()).filter(Boolean), correct: Math.round(v.correct) - 1, position: Math.round(v.position || 0), active: !!v.active, ...(x ? {} : { event_id: evId }) }, x?.id); },
+    okMsg: 'Pergunta guardada.' });
+}
+function suNewTicket(evId){
+  const e = suEvents().find(x => x.id === evId); if(!e) return;
+  openForm({ title: 'Inscrever pessoa', intro: 'Faz a inscrição em nome da pessoa (ela recebe o bilhete por email). Confirma que ela aceitou a Política de Privacidade.', fields: [
+      { name:'name', label:'Nome e apelido', required:true }, { name:'age', label:'Idade', type:'number', step:'1', min:'1', half:true, required:true },
+      { name:'city', label:'Localidade', half:true, required:true }, { name:'email', label:'Email', type:'email', half:true, required:true }, { name:'phone', label:'Telemóvel', half:true, required:true },
+      { name:'marketing', label:'Aceita comunicações da Latteria Vigor', type:'checkbox' }, { name:'no_film', label:'Prefere não ser filmado', type:'checkbox' },
+      { name:'privacy', label:'A pessoa aceitou a Política de Privacidade', type:'checkbox' } ],
+    values: {}, validate: v => v.privacy ? null : 'Falta confirmar a Política de Privacidade.',
+    onSubmit: async v => { const { error } = await sb.rpc('signup_register', { p_slug: e.slug, p_name: v.name, p_age: Math.round(v.age), p_city: v.city, p_email: v.email, p_phone: v.phone, p_marketing: !!v.marketing, p_no_film: !!v.no_film, p_privacy: true, p_door: null }); if(error) throw error; await suReload(); render(); },
+    okMsg: 'Inscrição feita. O bilhete segue por email.' });
+}
+const SU_ACTIONS = {
+  'su-edit': d => suEventForm(suEvents().find(x => x.id === d.id)),
+  'su-reload': () => act(async () => { await suReload(); render(); }, 'Atualizado.'),
+  'su-copy': d => copyText(d.u, 'Link copiado.'),
+  'su-q': d => suQForm((state.signup_quiz_questions || []).find(x => x.id === d.id), d.ev),
+  'su-new-ticket': d => suNewTicket(d.id),
+  'su-checkin': d => act(async () => { const t = state.signup_tickets.find(x => x.id === d.id); if(!t) return; await save('signup_tickets', { checked_in_at: t.checked_in_at ? null : new Date().toISOString() }, t.id); }),
+  'su-resend': d => act(async () => { const { error } = await sb.rpc('signup_resend', { p_ticket: d.id }); if(error) throw error; setTimeout(() => suReload().then(render), 4000); }, 'Email a caminho.'),
+  'su-cancel': d => { const t = state.signup_tickets.find(x => x.id === d.id); if(!t) return;
+    openForm({ title: 'Cancelar inscrição', intro: `Cancelar a inscrição de <b>${esc(t.name)}</b>? O lugar passa para a primeira pessoa da lista de espera, se houver.`, fields: [], submitLabel: 'Cancelar inscrição',
+      onSubmit: async () => { const { error } = await sb.rpc('signup_cancel', { p_token: t.token }); if(error) throw error; await suReload(); render(); }, okMsg: 'Inscrição cancelada.' }); },
+  'su-csv': d => { const e = suEvents().find(x => x.id === d.id);
+    downloadCSV(`inscricoes-${e.slug}.csv`, ['Nome','Idade','Localidade','Email','Telemóvel','Estado','Entrada','Origem','Aceita comunicações','Não filmar','Código','Inscrição'],
+      suTickets(d.id).map(t => [t.name, t.age, t.city, t.email, t.phone, t.status, t.checked_in_at ? new Date(t.checked_in_at).toLocaleString('pt-PT') : '', t.source, t.marketing ? 'sim' : 'não', t.no_film ? 'sim' : 'não', t.code, new Date(t.created_at).toLocaleString('pt-PT')])); },
+};
+
 const SI_ACTIONS = { 'si-review': d => siReview(d.id) };
 
 /* ---------- Financeiro › Contabilidade mensal (SAF-T e documentos para a contabilista + conferência com o e-Fatura) ---------- */
@@ -15779,7 +15911,7 @@ const ACTIONS = {
     }, 'Contactos eliminados.');
   },
 };
-Object.assign(ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, ACC_ACTIONS, SI_ACTIONS, TES_ACTIONS, PAY_ACTIONS, PLAN_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
+Object.assign(ACTIONS, SU_ACTIONS, OC_ACTIONS, PR_ACTIONS, RC_ACTIONS, TD_ACTIONS, ACC_ACTIONS, SI_ACTIONS, TES_ACTIONS, PAY_ACTIONS, PLAN_ACTIONS, { 'ag-refresh': () => { ag.day = null; ag.data = null; render(); } });
 document.addEventListener('click', e => {
   if(e.target.closest('[data-closedlg]')) document.querySelectorAll('dialog[open]').forEach(g => { g.close(); g.remove(); });
   const el = e.target.closest('[data-act]');

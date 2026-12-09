@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#65B587">
+<title>Quiz de Natal · Cookie Sessions</title>
+<link rel="icon" type="image/png" href="img/cookie/mascote.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/tema-cookie.css">
+<style>
+body{background:var(--g);min-height:100vh}
+.head{display:flex;justify-content:center;align-items:center;gap:14px;padding:22px 16px 6px}.head img{height:42px}.head span{color:#fff;font-size:22px}
+.title{text-align:center;color:#fff}.title .disp{font-size:clamp(48px,9vw,84px);line-height:.95}
+.prog{height:12px;background:rgba(255,255,255,.35);border-radius:6px;overflow:hidden;margin:6px 0 18px}.prog b{display:block;height:100%;background:var(--r)}
+.q{font-size:clamp(22px,4vw,28px);font-weight:600;line-height:1.25;margin:0 0 18px}
+.opts{display:grid;gap:10px}
+.opt{display:flex;align-items:center;gap:12px;text-align:left;border:2px solid var(--line);background:#fff;border-radius:16px;padding:14px 16px;min-height:60px;font-size:19px;font-weight:500;cursor:pointer}
+.opt i{font-style:normal;font-family:var(--disp);font-size:26px;width:36px;height:36px;border-radius:50%;background:var(--cream);color:var(--gk);display:grid;place-items:center;flex:none}
+.opt.right{border-color:var(--gk);background:#DDF1E3}.opt.wrong{border-color:var(--r);background:#FFE4DF}
+.opt:disabled{cursor:default;color:inherit}
+.lock{text-align:center}.lock img{width:200px}
+.board{display:grid;gap:10px;max-width:900px;margin:0 auto;list-style:none;padding:0;counter-reset:b}
+.board li{display:grid;grid-template-columns:70px minmax(0,1fr) auto;align-items:center;gap:14px;background:#fff;border-radius:18px;padding:12px 20px;font-size:clamp(22px,3vw,34px);font-weight:600}
+.board li .pos{font-family:var(--disp);font-size:1.4em;color:var(--r)}
+.board li .pts{font-family:var(--disp);font-size:1.3em;color:var(--gk);font-variant-numeric:tabular-nums}
+.board li:nth-child(1){background:var(--p)}
+</style>
+</head>
+<body>
+<div class="head"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><span aria-hidden="true">×</span><img src="img/cookie/logo-funky.png" alt="Funky Chunky"></div>
+<div class="title"><div class="kick">Cookie Sessions</div><div class="disp">Quiz de Natal</div></div>
+<main class="band" style="padding-top:14px"><div id="app" class="narrow" aria-live="polite"><p style="color:#fff;text-align:center">A carregar…</p></div></main>
+<script src="config.js"></script>
+<script src="js/cookie.js"></script>
+<script>
+{
+const { rpc, esc, toast, qs } = CK;
+const token = qs('t'), screen = qs('ecra'), app = document.getElementById('app');
+let Q = null, cur = 0, poll = null;
+const L = 'ABCDEF';
+async function loadBoard(){
+  let b; try{ b = await rpc('signup_quiz_board', { p_token: screen }); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  if(!b){ app.innerHTML = '<div class="card">Link inválido.</div>'; return; }
+  app.className = 'wrap';
+  app.innerHTML = `<p style="text-align:center;color:#fff;font-size:20px;margin:0 0 16px">${b.players} a jogar · ${b.total} perguntas</p>` + (b.board.length ? `<ol class="board">${b.board.map((x, i) => `<li><span class="pos">${i + 1}º</span><span>${esc(x.name)}</span><span class="pts">${x.pts} pts</span></li>`).join('')}</ol>` : `<div class="card" style="text-align:center;font-size:22px">Ainda ninguém respondeu. O Quiz abre no telemóvel de cada pessoa depois do check-in.</div>`);
+}
+async function load(){
+  if(!token){ app.innerHTML = '<div class="card">Abre o Quiz pelo link do teu email ou do teu bilhete.</div>'; return; }
+  try{ Q = await rpc('signup_quiz', { p_token: token }); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  if(!Q){ app.innerHTML = '<div class="card">Bilhete não encontrado.</div>'; return; }
+  if(!Q.unlocked){
+    app.innerHTML = `<div class="card lock"><img src="img/cookie/mascote.png" alt=""><h1 class="sec-t">Ainda não, ${esc(Q.name.split(' ')[0])}!</h1><p class="lead">${Q.status === 'espera' ? 'Estás na lista de espera. O Quiz abre quando tiveres lugar e fizeres check-in à porta.' : 'O Quiz de Natal abre depois do check-in à porta. Mostra o teu QR à entrada e esta página desbloqueia sozinha.'}</p><a class="btn ghost" href="bilhete.html?t=${encodeURIComponent(token)}">Ver o meu bilhete</a></div>`;
+    clearTimeout(poll); poll = setTimeout(load, 8000); return;
+  }
+  cur = Q.questions.findIndex(q => q.answered == null); if(cur < 0) cur = Q.questions.length;
+  show();
+}
+function show(fb){
+  const n = Q.questions.length, done = Q.questions.filter(q => q.answered != null).length;
+  if(!n){ app.innerHTML = '<div class="card">As perguntas ainda não estão disponíveis. Volta daqui a pouco.</div>'; clearTimeout(poll); poll = setTimeout(load, 15000); return; }
+  if(cur >= n){ const pts = Q.questions.filter(q => q.answered === q.correct).length;
+    app.innerHTML = `<div class="card lock"><img src="img/cookie/mascote.png" alt=""><h1 class="sec-t">${pts} de ${n} certas!</h1><p class="lead">Obrigado por jogares, ${esc(Q.name.split(' ')[0])}. A classificação aparece no ecrã do evento: fica atento ao Tiago!</p></div>`; return; }
+  const q = Q.questions[cur];
+  app.innerHTML = `<div class="prog" aria-hidden="true"><b style="width:${done / n * 100}%"></b></div>
+    <div class="card"><div class="kick" style="color:var(--r)">Pergunta ${cur + 1} de ${n}</div><p class="q">${esc(q.question)}</p>
+    <div class="opts">${q.options.map((o, i) => `<button class="opt ${fb ? (i === fb.correct ? 'right' : i === fb.choice ? 'wrong' : '') : ''}" data-i="${i}" ${fb ? 'disabled' : ''}><i>${L[i]}</i>${esc(o)}</button>`).join('')}</div>
+    ${fb ? `<p style="font-weight:600;font-size:19px;margin:16px 0 0;color:${fb.right ? 'var(--gk)' : 'var(--r)'}">${fb.right ? 'Certo!' : 'Ups, não era essa.'}</p><div style="margin-top:14px"><button class="btn alt" id="nx">${cur + 1 < n ? 'Próxima pergunta' : 'Ver resultado'}</button></div>` : ''}</div>`;
+  app.querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = async () => {
+    app.querySelectorAll('.opt').forEach(x => x.disabled = true);
+    try{ const r = await rpc('signup_quiz_answer', { p_token: token, p_question: q.id, p_choice: +b.dataset.i }); q.answered = r.choice; q.correct = r.correct; show(r); }
+    catch(err){ toast(err.message); show(); }
+  });
+  const nx = document.getElementById('nx'); if(nx){ nx.onclick = () => { cur++; show(); }; nx.focus(); }
+}
+if(screen){ loadBoard(); setInterval(loadBoard, 5000); } else load();
+}
+</script>
+</body>
+</html>

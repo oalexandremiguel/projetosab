@@ -31,6 +31,9 @@ http://contacto.areandbe.pt/*            https://contacto.areandbe.pt/:splat  30
 # Ligação curta de partilha do streaming (miniatura própria) → página de reuniões
 /streaming  /streaming.html  200
 
+# Cookie Sessions (Latteria Vigor): inscrição gratuita com bilhete QR (v82, inscricao.html usa o evento cookies-milk-xmas por omissão)
+/cookie  /inscricao.html  200
+
 # Página de marcação de reuniões
 /reuniao  /reuniao.html  200
 

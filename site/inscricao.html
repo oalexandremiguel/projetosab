@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#65B587">
+<title>Cookies &amp; Milk Xmas Party · Inscrição</title>
+<meta name="description" content="Cookie Sessions na Latteria Vigor × Funky Chunky, com o Tiago David. Entrada gratuita com inscrição.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Cookies &amp; Milk Xmas Party · Cookie Sessions">
+<meta property="og:description" content="21 de dezembro, 17h30, na Latteria Vigor do Porto. Quiz de Natal, talk e música. Entrada gratuita com inscrição.">
+<meta property="og:image" content="https://projetosab.areandbe.pt/img/cookie/tiago.webp">
+<link rel="icon" type="image/png" href="img/cookie/mascote.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/tema-cookie.css">
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.65fr);gap:22px;align-items:start}
+@media(max-width:860px){.two{grid-template-columns:1fr}}
+.quizbox{display:flex;gap:14px;align-items:center;background:#FFF4F6;border:1.5px solid var(--p);border-radius:16px;padding:14px 16px;margin-top:16px}
+.quizbox img{width:72px;flex:none}
+.ok{text-align:center}
+.ok h2{font-family:var(--disp);font-weight:400;font-size:clamp(48px,7vw,80px);color:var(--gk);line-height:1}
+body.kiosk .hero .logos{margin-bottom:12px}
+body.kiosk .foot,body.kiosk .how{display:none}
+body.kiosk .two{grid-template-columns:1fr;max-width:760px;margin:0 auto}
+body.kiosk input[type=text],body.kiosk input[type=email],body.kiosk input[type=tel],body.kiosk input[type=number]{min-height:60px;font-size:21px}
+dialog{border:0;border-radius:20px;max-width:min(720px,94vw);padding:0}
+dialog::backdrop{background:rgba(22,36,28,.55)}
+.pol{padding:24px 26px;max-height:80vh;overflow:auto}.pol h3{color:var(--gk);margin:16px 0 4px;font-size:19px}.pol p,.pol li{font-size:16px}
+</style>
+</head>
+<body>
+<header class="hero band" id="hero"><div class="wrap">
+  <div>
+    <div class="logos"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><span aria-hidden="true">×</span><img src="img/cookie/logo-funky.png" alt="Funky Chunky"></div>
+    <div class="kick" id="sub">Cookie Sessions</div>
+    <h1 id="title">COOKIES<br>&amp; MILK</h1>
+    <div class="xmas">XMAS PARTY</div>
+    <div class="when"><span id="day">21 DEZ</span><span id="hour">17H30</span></div>
+    <ul class="prog" id="prog"><li>Quiz de Natal</li><li>Talk: o Natal dos convidados</li><li>Momento musical com Diogo Videira</li></ul>
+  </div>
+  <div class="tiago"><img src="img/cookie/tiago.webp" alt="Tiago David, host do evento"><div class="host">Host · Tiago David</div></div>
+</div></header>
+<div class="addr" id="addr">R. de Santa Catarina Nº521, Porto · Entrada gratuita com inscrição</div>
+
+<main class="band"><div class="wrap">
+  <div class="two" id="formWrap">
+    <form class="card" id="frm" novalidate>
+      <h2 class="sec-t" id="ftitle">Garante o teu lugar</h2>
+      <p class="lead" id="flead">A entrada é gratuita, mas a inscrição é obrigatória. Recebes o bilhete com QR no teu email.</p>
+      <div class="note" id="waitNote" hidden style="background:#FBE3D8;color:#8C2F17;margin-bottom:14px">A lotação está completa. Podes inscrever-te na <b>lista de espera</b>: se se libertar um lugar, o bilhete chega-te por email.</div>
+      <div class="note" id="closedNote" hidden style="margin-bottom:14px">As inscrições estão fechadas.</div>
+      <div class="grid">
+        <label>Nome e apelido<input type="text" name="name" autocomplete="name" required></label>
+        <label>Idade<input type="number" name="age" min="1" max="110" inputmode="numeric" required></label>
+        <label>Localidade<input type="text" name="city" autocomplete="address-level2" required></label>
+        <label>Email<input type="email" name="email" autocomplete="email" inputmode="email" required></label>
+        <label>Telemóvel<input type="tel" name="phone" autocomplete="tel" inputmode="tel" placeholder="9XX XXX XXX" required></label>
+      </div>
+      <div class="quizbox"><img src="img/cookie/mascote.png" alt=""><div><b>Ficas inscrito no Quiz de Natal.</b><br><span class="muted">Depois do check-in à porta, o Quiz abre no teu telemóvel. Jogas se quiseres.</span></div></div>
+      <label class="chk"><input type="checkbox" name="privacy"><span>Li e aceito a <a href="#" id="polLink">Política de Privacidade</a> e o tratamento dos meus dados para gerir a inscrição e o acesso ao evento. <b>(obrigatório)</b></span></label>
+      <label class="chk" id="mkW"><input type="checkbox" name="marketing"><span>Quero receber novidades e convites da Latteria Vigor por email e SMS. (opcional)</span></label>
+      <label class="chk"><input type="checkbox" name="no_film"><span>O evento vai ser fotografado e filmado. Prefiro não aparecer (recebo uma pulseira à entrada).</span></label>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:22px"><button class="btn" type="submit" id="sub1">Inscrever-me</button><span class="err" id="ferr" role="alert"></span></div>
+    </form>
+    <aside class="card how" style="background:var(--gk);color:#fff;border:0">
+      <h2 class="sec-t" style="color:var(--p)">Como funciona</h2>
+      <ol style="padding-left:20px;margin:0;display:grid;gap:10px"><li>Preenches os teus dados.</li><li>Recebes o bilhete com QR por email.</li><li>À porta mostras o QR.</li><li>Depois do check-in, o Quiz de Natal abre no teu telemóvel.</li><li>Não podes ir? Cancela no link do bilhete para libertar o lugar.</li></ol>
+      <p style="margin:16px 0 0;color:#CFE3D6;font-size:15px">Dúvidas: hello@areandbe.pt</p>
+    </aside>
+  </div>
+  <section class="card ok" id="done" hidden aria-live="polite"></section>
+</div></main>
+
+<footer class="band foot"><div class="wrap"><span>Cookie Sessions · uma produção Are&amp;Be para a Latteria Vigor × Funky Chunky</span><span>Dúvidas: hello@areandbe.pt</span></div></footer>
+
+<dialog id="pol"><div class="pol">
+  <h2 class="sec-t">Política de Privacidade</h2>
+  <h3>Quem trata os teus dados</h3><p>A Are&amp;Be, LDA organiza as Cookie Sessions e é responsável pelos dados desta inscrição. A Latteria Vigor é a marca anfitriã. Contacto: hello@areandbe.pt.</p>
+  <h3>Que dados e para quê</h3><p>Nome, idade, localidade, email e telemóvel, para gerir a inscrição, enviar o bilhete, controlar a lotação e o acesso à porta, o Quiz de Natal e avisar-te de alterações ou de lugares na lista de espera. A idade e a localidade servem também para estatísticas anónimas do evento, partilhadas com a Latteria Vigor.</p>
+  <h3>Comunicações da Latteria Vigor (opcional)</h3><p>Só se assinalares a caixa própria, o teu nome, email, telemóvel e localidade são partilhados com a Latteria Vigor para te enviar novidades e convites. Podes retirar o consentimento quando quiseres. Não pedimos este consentimento a menores de 18 anos.</p>
+  <h3>Fotografia e vídeo</h3><p>O evento é fotografado e filmado para comunicação da Latteria Vigor, da Are&amp;Be e do host, nas redes sociais e em sites. Se preferires não aparecer, assinala a opção ou avisa à entrada: recebes uma pulseira e a equipa evita captar-te.</p>
+  <h3>Quanto tempo guardamos</h3><p>Os dados da inscrição são apagados até 90 dias depois do evento. Os de quem aceitou comunicações ficam com a Latteria Vigor enquanto o consentimento estiver ativo.</p>
+  <h3>Os teus direitos</h3><p>Podes pedir acesso, retificação, apagamento, limitação ou portabilidade, ou opor-te ao tratamento, escrevendo para hello@areandbe.pt. Podes também reclamar à CNPD.</p>
+  <div style="margin-top:18px"><button class="btn alt" type="button" id="polClose">Fechar</button></div>
+</div></dialog>
+
+<script src="config.js"></script>
+<script src="vendor/qrcode-generator.js"></script>
+<script src="js/cookie.js"></script>
+<script>
+{
+const { rpc, esc, fmtDay, fmtHour, toast, drawQR, qs } = CK;
+const slug = qs('e') || 'cookies-milk-xmas', door = qs('porta');
+if(door) document.body.classList.add('kiosk');
+const frm = document.getElementById('frm'), done = document.getElementById('done'), wrapF = document.getElementById('formWrap'), errEl = document.getElementById('ferr');
+let ev = null, resetT = null;
+async function load(){
+  try{ ev = await rpc('signup_event_public', { p_slug: slug }); }catch(e){ errEl.textContent = e.message; return; }
+  if(!ev){ document.getElementById('ftitle').textContent = 'Evento não encontrado'; frm.querySelectorAll('input,button').forEach(x => x.disabled = true); return; }
+  document.title = ev.title + ' · Inscrição';
+  document.getElementById('day').textContent = fmtDay(ev.starts_at);
+  document.getElementById('hour').textContent = fmtHour(ev.starts_at);
+  if(ev.program?.length) document.getElementById('prog').innerHTML = ev.program.map(p => `<li>${esc(p)}</li>`).join('');
+  document.getElementById('addr').textContent = `${ev.address || ev.place || ''} · Entrada gratuita com inscrição`;
+  document.getElementById('waitNote').hidden = !(ev.full && ev.waitlist);
+  document.getElementById('sub1').textContent = ev.full && ev.waitlist ? 'Entrar na lista de espera' : door ? 'Fazer inscrição e entrar' : 'Inscrever-me';
+  if(!ev.open && !door){ document.getElementById('closedNote').hidden = false; frm.querySelectorAll('input,button').forEach(x => x.disabled = true); }
+  if(ev.full && !ev.waitlist){ document.getElementById('closedNote').hidden = false; document.getElementById('closedNote').textContent = 'A lotação está completa.'; frm.querySelectorAll('input,button').forEach(x => x.disabled = true); }
+  if(door){ document.getElementById('ftitle').textContent = 'Inscrição à porta'; document.getElementById('flead').textContent = 'Preenche os teus dados. Ficas logo com entrada feita e recebes o bilhete e o Quiz no teu email.'; }
+}
+frm.age.addEventListener('input', () => { const a = +frm.age.value; const h = a > 0 && a < 18; document.getElementById('mkW').hidden = h; if(h) frm.marketing.checked = false; });
+document.getElementById('polLink').onclick = e => { e.preventDefault(); document.getElementById('pol').showModal(); };
+document.getElementById('polClose').onclick = () => document.getElementById('pol').close();
+function check(){
+  const v = { name: frm.name.value.trim(), age: parseInt(frm.age.value, 10), city: frm.city.value.trim(), email: frm.email.value.trim(), phone: frm.phone.value.replace(/[\s-]/g, '') };
+  const bad = {};
+  if(v.name.split(/\s+/).length < 2) bad.name = 1;
+  if(!(v.age >= 1 && v.age <= 110)) bad.age = 1;
+  if(v.city.length < 2) bad.city = 1;
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.email)) bad.email = 1;
+  if(!/^(\+351)?9\d{8}$/.test(v.phone)) bad.phone = 1;
+  ['name','age','city','email','phone'].forEach(k => frm[k].classList.toggle('bad', !!bad[k]));
+  return { v, bad };
+}
+frm.addEventListener('submit', async e => {
+  e.preventDefault(); errEl.textContent = '';
+  const { v, bad } = check();
+  if(Object.keys(bad).length){ errEl.textContent = bad.name ? 'Indica o nome e o apelido.' : bad.phone ? 'O telemóvel tem 9 dígitos.' : bad.email ? 'Confirma o email.' : 'Revê os campos assinalados.'; frm.querySelector('.bad')?.focus(); return; }
+  if(!frm.privacy.checked){ errEl.textContent = 'Para te inscreveres tens de aceitar a Política de Privacidade.'; return; }
+  const b = document.getElementById('sub1'); b.disabled = true;
+  try{
+    const r = await rpc('signup_register', { p_slug: slug, p_name: v.name, p_age: v.age, p_city: v.city, p_email: v.email, p_phone: v.phone, p_marketing: frm.marketing.checked, p_no_film: frm.no_film.checked, p_privacy: true, p_door: door || null });
+    showDone(r, v);
+  }catch(err){ errEl.textContent = err.message; }
+  finally{ b.disabled = false; }
+});
+function showDone(r, v){
+  wrapF.hidden = true; done.hidden = false; const first = esc(r.name.split(' ')[0]);
+  const link = `bilhete.html?t=${encodeURIComponent(r.token)}`;
+  if(r.status === 'espera') done.innerHTML = `<div class="kick" style="color:var(--r)">Lista de espera</div><h2>Obrigado, ${first}!</h2><p class="lead" style="margin:12px auto 20px;max-width:520px">A lotação está completa. Ficaste na lista de espera e, se se libertar um lugar, o bilhete chega a <b>${esc(v.email)}</b>.</p>`;
+  else if(door) done.innerHTML = `<img src="img/cookie/mascote.png" alt="" style="width:180px"><h2>Bem-vindo, ${first}!</h2><p class="lead" style="margin:12px auto 22px;max-width:560px;font-size:20px">Já tens entrada feita. Enviámos o bilhete e o acesso ao <b>Quiz de Natal</b> para <b>${esc(v.email)}</b>.</p><button class="btn alt" type="button" id="next" style="font-size:20px;min-height:60px">Próxima pessoa</button><p class="muted" style="font-size:14px;margin-top:12px">Volta ao formulário sozinho daqui a 20 segundos.</p>`;
+  else done.innerHTML = `<div class="kick" style="color:var(--r)">Inscrição confirmada</div><h2>Até dia 21, ${first}!</h2><p class="lead" style="margin:12px auto 20px;max-width:520px">Enviámos o bilhete para <b>${esc(v.email)}</b>. Também o tens aqui: mostra este QR à porta.</p>
+    <div class="tkt"><div class="top" style="text-align:left"><span class="kick">${esc(ev?.subtitle || '')}</span><div class="nm">${esc(r.name)}</div><div>${esc(ev?.title || '')} · ${esc(fmtDay(ev.starts_at))} · ${esc(fmtHour(ev.starts_at).toLowerCase())}</div></div><div class="qr"><canvas id="qr" role="img" aria-label="QR do bilhete ${esc(r.code)}"></canvas><span class="code">${esc(r.code)}</span></div></div>
+    <p style="margin-top:20px"><a class="btn alt" href="${link}">Abrir o bilhete</a></p>`;
+  const cv = document.getElementById('qr'); if(cv) drawQR(cv, r.code);
+  window.scrollTo({ top: document.querySelector('main').offsetTop - 10, behavior: 'smooth' });
+  if(door){ const reset = () => { clearTimeout(resetT); frm.reset(); document.getElementById('mkW').hidden = false; done.hidden = true; wrapF.hidden = false; window.scrollTo({ top: 0, behavior: 'smooth' }); load(); };
+    document.getElementById('next').onclick = reset; resetT = setTimeout(reset, 20000); }
+}
+load();
+}
+</script>
+</body>
+</html>
