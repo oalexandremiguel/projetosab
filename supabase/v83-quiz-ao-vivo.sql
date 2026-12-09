@@ -3,7 +3,7 @@
 -- cada pessoa joga no telemóvel em quiz.html?t=<token do bilhete> (só depois do check-in).
 -- Fases: espera → pergunta (conta o tempo) → resposta (revela a certa) → resultados (quantos acertaram)
 --        → classificacao (soma dos pontos) → próxima pergunta … → fim.
--- Pontos: resposta certa = 500 a 1000, conforme a rapidez (1000 no primeiro instante, 500 no último segundo); errada = 0.
+-- Pontos: resposta certa = 5 a 10, conforme a rapidez (10 no primeiro instante, 5 no último segundo); errada = 0.
 -- "Recomeçar" não apaga respostas: abre uma ronda nova (quiz_round) e as contas passam a usar só essa ronda.
 
 alter table public.signup_events add column if not exists quiz_phase text not null default 'espera';
@@ -151,7 +151,7 @@ begin
   ms := greatest(0, (extract(epoch from (clock_timestamp() - e.quiz_started_at)) * 1000)::int);
   if ms > lim * 1000 + 1500 then raise exception 'O tempo acabou.'; end if;
   if p_choice is null or p_choice < 0 or p_choice >= array_length(q.options, 1) then raise exception 'Resposta inválida.'; end if;
-  pts := case when p_choice = q.correct then greatest(500, round(1000 - 500.0 * least(ms, lim * 1000) / (lim * 1000)))::int else 0 end;
+  pts := case when p_choice = q.correct then greatest(5, round(10 - 5.0 * least(ms, lim * 1000) / (lim * 1000)))::int else 0 end;
   insert into signup_quiz_answers (ticket_id, question_id, round, choice, correct, ms, points) values (t.id, q.id, e.quiz_round, p_choice, p_choice = q.correct, ms, pts)
   on conflict (ticket_id, question_id, round) do nothing;
   return jsonb_build_object('ok', true, 'ms', ms);
