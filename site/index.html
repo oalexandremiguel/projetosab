@@ -13771,7 +13771,9 @@ const ytId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embe
 // "# Título {opcoes}" põe o bloco das opções nesse ponto da página (com esse título e texto);
 // no bloco {opcoes}: "- destaque — 2" pinta esse cartão a amarelo (número ou nome) e "- selo — texto" põe-lhe um selo
 const catYtId = u => (String(u || '').match(/(?:youtu[.]be[/]|[?&]v=|shorts[/]|embed[/]|live[/])([A-Za-z0-9_-]{11})/) || [])[1];
-const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas', 'opcoes', 'faq', 'testemunhos', 'destaque', 'formatos'];
+// portfólio: "# Som e Luz {area}" é uma área de serviço (numerada, com foto e botão) e "# Noite de Comédia {oferta}" um cartão (os {oferta} seguidos ficam lado a lado);
+// nesses blocos, "- etiqueta — …", "- link — Texto | https://…", "- valor — 4500", "- nota — …", "- selo — …" e "- criadores — todos" (resumo dos criadores; precisa de um bloco {board}) são definições e não entram na lista
+const SEC_TYPES = ['numeros', 'resultados', 'calculadora', 'board', 'fecho', 'marcas', 'opcoes', 'faq', 'testemunhos', 'destaque', 'formatos', 'area', 'oferta'];
 const catSocUrl = u => /instagram\.com\/(?:[^/?#]+\/)?(reels?|p|tv)\/[A-Za-z0-9_-]+|tiktok\.com\/@[^/?#]+\/video\/\d+/i.test(String(u || ''));
 const sectionsToText = list => (list || []).map(x => [`# ${x.title || ''}${x.type ? ` {${x.type}}` : ''}`, x.text || '', ...(x.items || []).map(i => `- ${i.t}${i.d ? ' — ' + i.d : ''}`), x.video ? `vídeo${x.video_side === 'esquerda' ? ' à esquerda' : ''}: ${x.video}` : '', ...(x.videos || []).map(v => `vídeo: ${v.url}${v.title ? ' — ' + v.title : ''}`)].filter((l, k) => k === 0 || l).join(NL)).join(NL + NL);
 function textToSections(t){
