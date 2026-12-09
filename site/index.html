@@ -1862,15 +1862,25 @@ function clLoad(force){
   (async () => {
     const sel = 'id,campaign_id,client_id,contact_id,name,email,company,sent_at,open_count,click_count,clicked_at,opened_at,call_owner_id,call_assigned_by,call_note,call_attempts,call_retry_at,call_retry_time';
     // só os envios de quem os assina (o remetente); sem remetente definido, os de quem os criou
-    const { data: camps } = await sb.from('outreach_campaigns').select('id,name,owner_id,created_by,kind,call_script_id'); cl.camps = camps || [];
-    const mineIds = (camps || []).filter(x => (x.kind || 'comercial') === 'comercial').filter(x => x.owner_id === me.id || (!x.owner_id && x.created_by === me.id)).map(x => x.id);
-    const [auto, passed, nlPassed, skipped] = await Promise.all([
+    const { data: camps } = await sb.from('outreach_campaigns').select('id,name,owner_id,created_by,kind,call_script_id,calls_off'); cl.camps = camps || [];
+    // envios com as chamadas em pausa (ex.: Catálogo de Artistas) não entram na lista automática
+    const mineIds = (camps || []).filter(x => (x.kind || 'comercial') === 'comercial' && !x.calls_off).filter(x => x.owner_id === me.id || (!x.owner_id && x.created_by === me.id)).map(x => x.id);
+    const [auto, passed, nlPassed, skipped, refused] = await Promise.all([
       mineIds.length ? sb.from('outreach_recipients').select(sel).in('campaign_id', mineIds).eq('status', 'enviado').is('outcome', null).is('called_at', null).is('call_skipped_at', null)
         .or('click_count.gt.0,open_count.gte.2').lt('sent_at', new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).limit(500) : { data: [] },
       sb.from('outreach_recipients').select(sel).eq('call_owner_id', me.id).is('outcome', null).is('called_at', null).is('call_skipped_at', null).limit(200),
       sb.from('newsletter_contacts').select('id,newsletter_id,name,email,company,phone,opened_at,call_owner_id,call_assigned_by,call_note,call_attempts,call_retry_at,call_retry_time').eq('call_owner_id', me.id).is('called_at', null).is('meeting_at', null).is('call_skipped_at', null).limit(200),
-      callSkippedEmails()]);
+      callSkippedEmails(),
+      // entidades que já recusaram ou pediram para sair (em qualquer envio): não adianta ligar a colegas da mesma entidade
+      sb.from('outreach_recipients').select('email,client_id').or('reply_kind.eq.recusa,outcome.eq.saiu').limit(2000)]);
     for(const r of [auto, passed, nlPassed]) if(r.error) throw r.error;
+    const GEN = /^(gmail|googlemail|hotmail|outlook|live|msn|sapo|yahoo|icloud|me|netcabo|clix|iol|gmx|protonmail|proton|aol)\./;
+    const domOf = e => String(e || '').toLowerCase().split('@')[1] || '';
+    const refDom = new Set(), refCli = new Set();
+    (refused.data || []).forEach(x => { const d = domOf(x.email); if(d && !GEN.test(d)) refDom.add(d); if(x.client_id) refCli.add(x.client_id); });
+    const refusedEnt = r => refDom.has(domOf(r.email)) || (r.client_id && refCli.has(r.client_id));
+    // prioridade: streaming e som e luz primeiro
+    const PRIO = /transmiss|streaming|som e luz/i;
     const cname = Object.fromEntries((camps || []).map(x => [x.id, x.name]));
     const ctOf = r => r.contact_id ? state.client_contacts.find(x => x.id === r.contact_id) : state.client_contacts.find(x => norm(x.email) === norm(r.email));
     const openDeal = c => c && state.deals.some(d => d.client_id === c.id && ['em_conversa','reuniao_agendada','proposta','negociacao'].includes(d.stage));
@@ -1884,8 +1894,8 @@ function clLoad(force){
     // 2.º as minhas (quem mostrou interesse e tem telefone), menos as que passei a outra pessoa
     const mine = (auto.data || []).filter(r => !r.call_owner_id || toMe(r)).map(r => {
       const ct = ctOf(r), c = client(r.client_id || ct?.client_id);
-      return { ...r, src: 'out', phone: ct?.phone || c?.phone || null, client: c, camp: cname[r.campaign_id], score: (r.call_attempts ? 5e5 : 0) + (r.click_count || 0) * 3 + (r.open_count || 0) };
-    }).filter(r => r.phone && clDigits(r.phone).length >= 9 && !openDeal(r.client)).filter(keep);
+      return { ...r, src: 'out', phone: ct?.phone || c?.phone || null, client: c, camp: cname[r.campaign_id], score: (r.call_attempts ? 5e5 : 0) + (PRIO.test(cname[r.campaign_id] || '') ? 1e5 : 0) + (r.click_count || 0) * 3 + (r.open_count || 0) };
+    }).filter(r => r.phone && clDigits(r.phone).length >= 9 && !openDeal(r.client) && !refusedEnt(r)).filter(keep);
     cl.list = [...given, ...mine].sort((a, b) => b.score - a.score);
   })().catch(() => { cl.list = []; }).finally(() => { cl.loading = false; if(route().page === 'hoje') render(); });
 }
