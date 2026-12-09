@@ -1709,7 +1709,7 @@ function shell(){
         ${navGroup('producao', 'Produção', `
         <a href="#/projetos" data-p="projetos">${icon('folder')}<span class="lbl">Projetos</span><span class="count" data-c="projetos"></span></a>
         ${vsList().map(v => `<a href="#/sala/${v.id}" data-p="sala-${v.id}">${icon('building')}<span class="lbl">${esc(v.name)}</span></a>`).join('')}
-        ${admin || suEvents().length ? `<a href="#/inscricoes" data-p="inscricoes">${icon('ticket')}<span class="lbl">Inscrições</span></a>` : ''}
+        ${admin || suEvents().length ? `<a href="#/inscricoes" data-p="inscricoes">${icon('ticket')}<span class="lbl">Cookie Sessions</span></a>` : ''}
         ${admin ? `<a href="#/tour" data-p="tour">${icon('ticket')}<span class="lbl">${state.tours.length === 1 ? esc(state.tours[0].name) : state.tours.length ? 'Tours' : 'Tour Vistoria'}</span></a>` : ''}`)}
         ${navGroup('comunicacao', 'Comunicação e Marketing', `
         <a href="#/marketing" data-p="marketing">${icon('star')}<span class="lbl">Marketing</span></a>
@@ -5440,7 +5440,7 @@ async function suReload(){
 }
 function viewInscricoes(id){
   const evs = suEvents();
-  if(!evs.length) return `<div class="top"><div><h1>Inscrições</h1><div class="sub">Eventos gratuitos com inscrição e bilhete QR.</div></div><span class="sp"></span><button class="btn primary" data-act="su-edit">${icon('plus')}Novo evento</button></div><div class="card"><div class="empty">Ainda não há eventos com inscrição.</div></div>`;
+  if(!evs.length) return `<div class="top"><div><h1>Cookie Sessions</h1><div class="sub">Eventos gratuitos com inscrição e bilhete QR.</div></div><span class="sp"></span><button class="btn primary" data-act="su-edit">${icon('plus')}Novo evento</button></div><div class="card"><div class="empty">Ainda não há eventos com inscrição.</div></div>`;
   const e = evs.find(x => x.id === id) || evs.find(x => x.id === state.ui.suEv) || evs[0];
   const all = suTickets(e.id), conf = all.filter(t => t.status === 'confirmado'), wait = all.filter(t => t.status === 'espera');
   const ins = conf.filter(t => t.checked_in_at).length, fails = all.filter(t => t.status !== 'cancelado' && t.email_error && !t.email_sent_at).length;
@@ -5452,7 +5452,7 @@ function viewInscricoes(id){
   if(q) list = list.filter(t => norm(`${t.name} ${t.email} ${t.phone} ${t.city} ${t.code}`).includes(q));
   const qs = (state.signup_quiz_questions || []).filter(x => x.event_id === e.id);
   const when = new Date(e.starts_at).toLocaleString('pt-PT', { timeZone:'Europe/Lisbon', weekday:'long', day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' });
-  return `<div class="top"><div><div class="eyebrow">Inscrições · ${esc(e.subtitle || 'Evento')}</div><h1>${esc(e.title)}</h1><div class="sub">${esc(when)} · ${esc(e.place || '')}${e.open ? '' : ' · <b>inscrições fechadas</b>'}</div></div><span class="sp"></span>
+  return `<div class="top"><div><div class="eyebrow">Cookie Sessions · inscrições</div><h1>${esc(e.title)}</h1><div class="sub">${esc(when)} · ${esc(e.place || '')}${e.open ? '' : ' · <b>inscrições fechadas</b>'}</div></div><span class="sp"></span>
       ${evs.length > 1 ? `<select class="plain" aria-label="Evento" data-uisel="suEv">${evs.map(x => `<option value="${x.id}" ${x.id === e.id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select>` : ''}
       <button class="btn" data-act="su-reload">${icon('refresh')}Atualizar</button><button class="btn" data-act="su-edit" data-id="${e.id}">${icon('edit')}Evento e lotação</button></div>
     <div class="kpis">
