@@ -243,6 +243,8 @@ function secInicio(){
   const t = todos(), up = upcoming(), tl = D.talent;
   const share = tl.share ? `${location.origin}${location.pathname.replace(/[^/]*$/, '')}kit.html?t=${tl.share}` : '';
   return `${t.length ? `<h2>Para tratar</h2>${t.map(([k, n, l, s]) => `<a class="todo" href="#${k}"><b class="n">${n}</b><span>${esc(l)}<small>${esc(s)}</small></span>→</a>`).join('')}` : '<div class="card"><div class="empty">Está tudo em dia. Obrigado! 🙌</div></div>'}
+    <h2>Os teus projetos</h2>
+    <div class="card">${D.projects.length ? `<div class="rows" style="margin-top:0">${D.projects.slice(0, 12).map(p => { const done = p.project_status === 'concluido'; return `<a class="row" href="#${p.role === 'conteudo' ? 'conteudos' : 'agenda'}" style="text-decoration:none;color:inherit"><div class="t"><b>${esc(p.project)}</b><div class="s">${esc([p.client, p.role === 'conteudo' ? (p.items.length ? `${p.items.length} conteúdo${p.items.length === 1 ? '' : 's'}` : 'Conteúdos') : 'Atuação', p.event_date ? fmtD(p.event_date, { day:'numeric', month:'short', year:'numeric' }) : ''].filter(Boolean).join(' · '))}</div></div>${done ? '<span class="chip">Concluído</span>' : stChip(p)}</a>`; }).join('')}</div>` : '<div class="empty">Ainda não tens projetos associados.</div>'}</div>
     <h2>Próximas datas</h2>
     <div class="card">${up.length ? `<div class="rows" style="margin-top:0">${up.map(x => `<a class="row" href="#${x.tab}" style="text-decoration:none;color:inherit">${dayBox(x.d)}<div class="t"><b>${esc(x.title)}</b>${x.time ? ` <span class="faint">· ${esc(x.time)}</span>` : ''}<div class="s">${esc(x.sub)}</div></div>${x.chip}</a>`).join('')}</div>` : '<div class="empty">Ainda sem datas marcadas.</div>'}</div>
     <h2>A tua apresentação</h2>
@@ -335,7 +337,7 @@ function secConteudos(){
   const ps = D.projects.filter(p => p.role === 'conteudo' && active(p));
   if(!ps.length) return '<div class="card"><div class="empty">Sem conteúdos por agora.</div></div>';
   return ps.map(p => `<h2>${esc(p.project)}${p.client ? ` <span class="meta" style="font-family:var(--font);font-weight:400">· ${esc(p.client)}</span>` : ''}</h2>${p.note ? `<div class="note" style="margin:0 0 12px">${esc(p.note)}</div>` : ''}
-    ${p.items.length ? p.items.map(itemCard).join('') : '<div class="card"><div class="empty">As peças deste projeto ainda estão a ser definidas.</div></div>'}`).join('');
+    ${p.items.length ? p.items.map(itemCard).join('') : '<div class="card"><div class="empty">A Are&amp;Be ainda não registou as peças deste projeto. Quando registar, podes enviar aqui os rascunhos e as estatísticas de cada uma.</div></div>'}`).join('');
 }
 
 /* ---------- Faturas ---------- */

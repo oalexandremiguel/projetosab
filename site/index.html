@@ -12818,11 +12818,13 @@ function talentsCard(p){
     const conf = x.role === 'atuacao' && !['recusada', 'cancelada'].includes(x.status) ? talentConflicts(it.id, dates, p.id) : [];
     const pays = admin ? (state.supplier_payments || []).filter(s => s.project_talent_id === x.id) : [];
     const items = x.role === 'conteudo' ? campItems(p.id).filter(c => c.kind === 'conteudo' && c.creator_id === it.id && c.status !== 'cancelado') : [];
+    const piecesHtml = x.role === 'conteudo' && !isCampaign(p) ? `<div style="margin-top:6px">${items.map(c => `<div class="tsm" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px"><button class="link" data-act="ci-edit" data-id="${c.id}">${esc(c.title)}</button><span class="faint">${esc([c.item_date ? fmtShort(c.item_date) : 'por datar', c.platform, c.format].filter(Boolean).join(' · '))}</span><span class="chip ${ciStatus(c)[2] || ''}">${esc(ciStatus(c)[1])}</span>${ciTalentChips(c)}</div>`).join('')}
+        <button class="chip" style="margin-top:4px" data-act="ci-new" data-project="${p.id}" data-kind="conteudo" data-creator="${it.id}">${icon('plus')}Peça para ${esc(it.name.split(' ')[0])}</button></div>` : '';
     const sub = [x.role === 'conteudo' ? `${items.length} peça${items.length === 1 ? '' : 's'}` : '', x.responded_at ? `respondeu no portal ${relTime(x.responded_at)}` : '',
       !it.upload_enabled ? 'portal desligado' : it.portal_seen_at ? `abriu o portal ${relTime(it.portal_seen_at)}` : 'ainda não abriu o portal'].filter(Boolean);
     return `<div class="row"><div class="t"><a class="u" href="#/catalogo/${it.id}"><b>${esc(it.name)}</b></a> <span class="chip">${PT_ROLE[x.role]}</span>${x.status === 'opcao' && x.option_until ? ` <span class="chip ${x.option_until < todayISO() ? 'danger' : 'warn'}">Opção até ${esc(fmtShort(x.option_until))}</span>` : ''}
         <div class="s">${sub.map(esc).join(' · ')}</div>
-        ${x.response_note ? `<div class="tsm">“${esc(x.response_note)}”</div>` : ''}${x.note_for_talent ? `<div class="tsm faint">Nota para o talento: ${esc(x.note_for_talent)}</div>` : ''}
+        ${piecesHtml}${x.response_note ? `<div class="tsm">“${esc(x.response_note)}”</div>` : ''}${x.note_for_talent ? `<div class="tsm faint">Nota para o talento: ${esc(x.note_for_talent)}</div>` : ''}
         ${conf.length ? `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${conf.map(c => `<span class="chip danger" title="${esc(c.t)}">${icon('bell')}${esc(fmtShort(c.d))} · ${esc(c.k)}${c.k === 'Outra data Are&Be' ? ': ' + esc(c.t) : ''}</span>`).join('')}</div>` : ''}
         ${admin ? `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${pays.map(s => { const f = s.invoice_file_id && byId('project_files', s.invoice_file_id);
             return `<button class="chip ${s.status === 'pago' ? 'ok' : s.invoice_file_id ? 'info' : 'warn'}" data-act="edit-spay" data-id="${s.id}">${eur(s.total)} · ${esc((SPAY.find(z => z[0] === s.status) || [, s.status])[1])}</button>${f ? `<button class="chip info" data-act="file-open" data-id="${f.id}">${icon('doc')}Fatura do talento</button>` : ''}`; }).join('')}
@@ -12970,12 +12972,14 @@ function talentPortalCard(it){
   const docs = (state.talent_documents || []).filter(d => d.talent_id === it.id && !d.deleted_at);
   const sup = it.supplier_id && supplier(it.supplier_id);
   const projRow = x => { const p = project(x.project_id); if(!p) return ''; const ds = projDatesOf(p); return `<div class="row"><div class="t"><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a> <span class="chip">${PT_ROLE[x.role]}</span><div class="s">${esc([p.client_name, ds.length ? ds.map(fmtShort).join(', ') : ''].filter(Boolean).join(' · '))}</div></div>${ptChip(x)}</div>`; };
-  const upcoming = parts.filter(x => { const p = project(x.project_id); return p && !['concluido', 'arquivado', 'cancelado'].includes(p.status) && x.status !== 'cancelada'; });
+  const isOpen = x => { const p = project(x.project_id); return p && !['concluido', 'arquivado', 'cancelado'].includes(p.status) && x.status !== 'cancelada'; };
+  const upcoming = parts.filter(isOpen), past = parts.filter(x => project(x.project_id) && !isOpen(x)).sort((a, b) => String(project(b.project_id).event_date || '').localeCompare(String(project(a.project_id).event_date || '')));
   return `<div class="card" style="margin-bottom:16px"><h3>${icon('users')}Portal do talento <span class="chip ${it.upload_enabled ? 'ok' : ''}" style="margin-left:6px">${it.upload_enabled ? 'ativo' : 'desligado'}</span>
       <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${isAdmin() ? `<button class="btn sm ghost" data-act="tal-supplier" data-id="${it.id}">${icon('building')}${sup ? esc(sup.name) : 'Ligar a fornecedor'}</button>` : ''}<button class="btn sm" data-act="cat-uplink" data-id="${it.id}">${icon('send')}Link do portal</button></span></h3>
     <div class="faint" style="font-size:13px;margin-bottom:8px">${it.upload_enabled ? (it.portal_seen_at ? `Abriu o portal ${esc(relTime(it.portal_seen_at))}.` : 'Ainda não abriu o portal.') : 'Ativem o link para o talento ver os projetos, responder às datas e enviar faturas.'}${isAdmin() && !sup ? ' Sem fornecedor ligado: ao criar o primeiro valor a pagar, liga-se pelo nome.' : ''}</div>
     <div class="grid g2">
-      <div><div class="sec-title" style="margin-top:0">Projetos em curso <span class="faint">${upcoming.length}</span></div>${upcoming.length ? `<div class="rows">${upcoming.map(projRow).join('')}</div>` : '<p class="faint" style="margin:0">Sem projetos em curso. Associem-no em cada projeto (cartão “Talentos”).</p>'}</div>
+      <div><div class="sec-title" style="margin-top:0">Projetos em curso <span class="faint">${upcoming.length}</span></div>${upcoming.length ? `<div class="rows">${upcoming.map(projRow).join('')}</div>` : '<p class="faint" style="margin:0">Sem projetos em curso. Associem-no em cada projeto (cartão “Talentos”).</p>'}
+        ${past.length ? `<div class="sec-title">Anteriores <span class="faint">${past.length}</span></div><div class="rows">${past.slice(0, 8).map(projRow).join('')}</div>` : ''}</div>
       <div><div class="sec-title" style="margin-top:0">Indisponível${it.ical_url ? ` <span class="chip ${it.ical_error ? 'danger' : 'info'}" title="${esc(it.ical_error || '')}">${icon('cal')}calendário ligado${it.ical_error ? ' · erro' : ''}</span>` : ''}</div>
         ${unv.length || busy.length ? `<div class="rows">${unv.slice(0, 8).map(u => `<div class="row"><div class="t"><b>${esc(fmtShort(u.day_from))}${u.day_to !== u.day_from ? ' → ' + esc(fmtShort(u.day_to)) : ''}</b><div class="s">${esc([UNV_PART[u.part], u.note].filter(Boolean).join(' · '))}</div></div></div>`).join('')}
           ${busy.length ? `<div class="row"><div class="t"><b>${busy.length} bloco${busy.length === 1 ? '' : 's'} ocupado${busy.length === 1 ? '' : 's'} no calendário dele</b><div class="s">${esc(busy.slice(0, 6).map(b => fmtShort(b.d) + (b.t ? ' ' + b.t : '')).join(' · '))}${busy.length > 6 ? '…' : ''}</div></div></div>` : ''}</div>` : '<p class="faint" style="margin:0">Nada marcado.</p>'}</div>
@@ -13023,10 +13027,11 @@ function ciForm(x, d = {}){
   const kind = x?.kind || d.kind || 'conteudo', pid = x?.project_id || d.project;
   const prev = campItems(pid).filter(y => y.kind === 'conteudo').slice(-1)[0];
   const cr0 = x ? ciCreator(x) : (prev ? ciCreator(prev) : '');
+  const crD = !x && d.creator ? byId('catalog_items', d.creator) : null; // vindo do cartão Talentos: já com o criador escolhido
   const opts = kind === 'marco' ? CI_MARCO_STATUS : CI_STATUS;
   openForm({
     title: x ? (kind === 'marco' ? 'Editar marco' : 'Editar conteúdo') : (kind === 'marco' ? 'Novo marco' : 'Novo conteúdo'), submitLabel: x ? 'Guardar' : 'Acrescentar',
-    values: x ? { ...x, creator_name: cr0, item_time: x.item_time ? String(x.item_time).slice(0, 5) : '' } : { status: 'por_produzir', creator_name: kind === 'conteudo' ? cr0 : '', creator_id: kind === 'conteudo' && prev?.creator_id || '', platform: prev?.platform || '', format: '', item_date: '' },
+    values: crD ? { status: 'por_produzir', creator_id: crD.id, creator_name: crD.name } : x ? { ...x, creator_name: cr0, item_time: x.item_time ? String(x.item_time).slice(0, 5) : '' } : { status: 'por_produzir', creator_name: kind === 'conteudo' ? cr0 : '', creator_id: kind === 'conteudo' && prev?.creator_id || '', platform: prev?.platform || '', format: '', item_date: '' },
     fields: kind === 'marco' ? [
       { name: 'title', label: 'Marco', required: true, list: 'dl-cimarcos', placeholder: 'Ex.: Aprovação final do cliente' },
       { name: 'item_date', label: 'Data', type: 'date', half: true }, { name: 'status', label: 'Estado', type: 'select', options: opts.map(s => [s[0], s[1]]), half: true },
@@ -15935,7 +15940,7 @@ const ACTIONS = {
   'tdoc-new': d => { const it = byId('catalog_items', d.id); if(it) tdocForm(it, null); },
   'tdoc-edit': d => { const x = byId('talent_documents', d.id); const it = x && byId('catalog_items', x.talent_id); if(it) tdocForm(it, x); },
   'tal-supplier': d => { const it = byId('catalog_items', d.id); if(it) talSupplierForm(it); },
-  'ci-new': d => ciForm(null, { project: d.project, kind: d.kind }),
+  'ci-new': d => ciForm(null, { project: d.project, kind: d.kind, creator: d.creator }),
   'ci-edit': d => { const x = byId('campaign_items', d.id); if(x) ciForm(x); },
   'ci-export': d => openCampaign(d.id),
   'ci-marcos': d => act(() => ciMarcos(d.id), 'Marcos criados. Dá uma data a cada um.'),
