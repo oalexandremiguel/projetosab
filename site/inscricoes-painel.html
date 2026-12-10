@@ -53,6 +53,7 @@ const bars = (rows, color) => { const mx = Math.max(1, ...rows.map(r => r[1])); 
 async function load(){
   let d, q; try{ [d, q] = await Promise.all([rpc('signup_client_panel', { p_share: tok }), rpc('signup_quiz_board', { p_token: tok })]); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   if(!d){ app.innerHTML = '<div class="card">Link inválido.</div>'; return; }
+  if(!logged){ logged = true; logView(); }
   const tt = String(d.title).split(' '); document.getElementById('t').innerHTML = `<span class="hatted"><img class=\"hat\" src=\"img/cookie/hat.webp\" alt=\"\">${esc(tt[0])}</span> ${esc(tt.slice(1).join(' '))}`;
   document.getElementById('sub').textContent = `${fmtLong(d.starts_at)} · ${fmtHour(d.starts_at).toLowerCase()} · ${d.place || ''}`;
   const ages = ['Menos de 18','18–24','25–34','35–44','45 ou mais'].map(k => [k, (d.ages || {})[k] || 0]);
@@ -75,6 +76,20 @@ async function load(){
   ${d.optins.length ? `<div class="scroll"><table><thead><tr><th>Nome</th><th>Email</th><th>Telemóvel</th><th>Localidade</th></tr></thead><tbody>${d.optins.map(o => `<tr><td>${esc(o.name)}</td><td>${esc(o.email)}</td><td style="white-space:nowrap">${esc(o.phone)}</td><td>${esc(o.city)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Ainda ninguém.</p>'}</div>`;
 }
 document.getElementById('wv').innerHTML = CK.WAVE; CK.snow(30);
+/* registo de aberturas (Quem abriu, na plataforma): não conta a equipa com sessão iniciada */
+function logView(){
+  try{
+    if(window.__CONTA_MOCK) return;
+    let team = false; try{ team = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)); }catch(e){}
+    if(team) return;
+    let vid = ''; try{ vid = localStorage.getItem('arebe_vid') || ''; if(!vid){ vid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('arebe_vid', vid); } }catch(e){}
+    const C = window.ARE_BE_CONFIG || {};
+    fetch((C.SUPABASE_URL || '').replace(/[/]$/, '') + '/rest/v1/rpc/log_client_link_view', { method: 'POST', keepalive: true,
+      headers: { apikey: C.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + C.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_kind: 'inscricoes', p_token: tok, p_ua: navigator.userAgent, p_vid: vid || null }) }).catch(() => {});
+  }catch(e){}
+}
+let logged = false;
 load(); setInterval(load, 60000);
 }
 </script>

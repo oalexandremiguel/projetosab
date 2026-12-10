@@ -5473,7 +5473,7 @@ function viewInscricoes(id){
       <div class="kpi"><span>Entradas</span><strong>${ins}</strong></div>
       <div class="kpi"><span>Aceitam comunicações</span><strong>${conf.filter(t => t.marketing).length}</strong></div>
       <div class="kpi ${fails ? 'hl' : ''}"><span>Emails por enviar</span><strong>${fails}</strong></div></div>
-    <div class="card" style="margin-bottom:16px"><h2 style="margin:0 0 8px">Links</h2><table class="minitbl"><tbody>${suLinks(e).map(([l, u, h]) => `<tr><td style="width:190px"><b>${esc(l)}</b><div class="faint" style="font-size:12px">${esc(h)}</div></td><td class="wrap"><a class="u" href="${esc(u)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(u)}</a></td><td class="r"><button class="btn sm ghost" data-act="su-copy" data-u="${esc(u)}">${icon('copy')}Copiar</button></td></tr>`).join('')}</tbody></table></div>
+    <div class="card" style="margin-bottom:16px"><h2 style="margin:0 0 8px;display:flex;align-items:center;gap:8px">Links${isAdmin() ? `<span style="margin-left:auto"></span>${viewsBtn('signup', e.id, e.title, 'Quem abriu o resumo' + (+e.view_count ? ' (' + e.view_count + ')' : ''))}` : ''}</h2><table class="minitbl"><tbody>${suLinks(e).map(([l, u, h]) => `<tr><td style="width:190px"><b>${esc(l)}</b><div class="faint" style="font-size:12px">${esc(h)}</div></td><td class="wrap"><a class="u" href="${esc(u)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(u)}</a></td><td class="r"><button class="btn sm ghost" data-act="su-copy" data-u="${esc(u)}">${icon('copy')}Copiar</button></td></tr>`).join('')}</tbody></table></div>
     ${suMediaCard(e)}
     <div class="card" style="margin-bottom:16px"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px"><h2 style="margin:0">Inscritos (${all.filter(t => t.status !== 'cancelado').length})</h2><span class="sp" style="flex:1"></span>
       <label class="search">${icon('search')}<input id="suQ" data-ui="suQ" placeholder="Procurar nome, email, código" value="${esc(ui.suQ || '')}"></label>
@@ -7094,7 +7094,7 @@ function viewTour(id){
   return `<div class="top"><div><div class="eyebrow">Conta corrente · ${esc(t.artist_name || 'Artista')}</div><h1>${esc(t.name)}</h1>
       <div class="sub">${t.start_date ? esc(fmtDate(t.start_date)) : ''}${t.end_date ? ` → ${esc(fmtDate(t.end_date))}` : ''}${daysLeft != null ? (daysLeft >= 0 ? ` · faltam ${daysLeft} dia${daysLeft === 1 ? '' : 's'}` : ' · terminada') : ''}</div></div><span class="sp"></span>
       <button class="btn" data-act="lp-edit" data-slug="areandbe">${icon('ticket')}Página de bilhetes</button>
-      <button class="btn" data-act="tour-share" data-id="${t.id}">${icon('users')}${t.share_enabled ? 'Link do artista' : 'Partilhar com o artista'}</button>
+      <button class="btn" data-act="tour-share" data-id="${t.id}">${icon('users')}${t.share_enabled ? 'Link do artista' : 'Partilhar com o artista'}</button>${isAdmin() && t.share_enabled ? `<button class="btn" data-act="views" data-k="tour" data-id="${t.id}" data-title="${esc(t.name)}" title="Quem abriu o link do artista${+t.view_count ? ' (' + t.view_count + ')' : ''}">${icon('eye')}Quem abriu</button>` : ''}
       <button class="btn" data-act="edit-tour" data-id="${t.id}">${icon('edit')}Editar</button>
       <button class="btn primary" data-act="new-tour-entry" data-id="${t.id}">${icon('plus')}Movimento</button></div>
     ${tours.length > 1 ? `<div class="bar">${tours.map(x => `<a class="btn sm ${x.id === t.id ? 'primary' : ''}" href="#/tour/${x.id}">${esc(x.name)}</a>`).join('')}<span class="sp"></span><button class="btn sm ghost" data-act="new-tour">${icon('plus')}Nova conta corrente</button></div>` : ''}
@@ -12901,6 +12901,8 @@ function viewsQuery(k, id){
   if(k === 'item') return fin(q('catalog_views').eq('item_id', id));
   if(k === 'collection') return fin(q('catalog_views').eq('collection_id', id));
   if(k === 'project') return fin(q('client_link_views', ',kind,project_id').eq('ignored', false).eq('project_id', id));
+  if(k === 'tour') return fin(q('client_link_views').eq('ignored', false).eq('tour_id', id));
+  if(k === 'signup') return fin(q('client_link_views').eq('ignored', false).eq('signup_event_id', id));
   if(k === 'venue'){ const ids = state.projects.filter(p => p.venue_series_id === id).map(p => p.id);
     return fin(q('client_link_views', ',kind,project_id').eq('ignored', false).or(`venue_series_id.eq.${id}${ids.length ? `,project_id.in.(${ids.join(',')})` : ''}`)); }
   return Promise.resolve({ data: [] });

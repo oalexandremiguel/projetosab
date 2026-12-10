@@ -256,10 +256,23 @@ function render(t){
     <p style="color:var(--muted);font-size:13px">Valores em euros, tal como recebidos e pagos. Movimentos com data futura são previstos. Dúvidas? Fala connosco.</p>`;
   addBudget(t);
 }
+/* registo de aberturas (Quem abriu, na plataforma): não conta a equipa com sessão iniciada */
+function logView(){
+  try{
+    if(window.__CONTA_MOCK) return;
+    let team = false; try{ team = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)); }catch(e){}
+    if(team) return;
+    let vid = ''; try{ vid = localStorage.getItem('arebe_vid') || ''; if(!vid){ vid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('arebe_vid', vid); } }catch(e){}
+    const C = window.ARE_BE_CONFIG || {};
+    fetch((C.SUPABASE_URL || '').replace(/[/]$/, '') + '/rest/v1/rpc/log_client_link_view', { method: 'POST', keepalive: true,
+      headers: { apikey: C.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + C.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_kind: 'tour', p_token: token, p_ua: navigator.userAgent, p_vid: vid || null }) }).catch(() => {});
+  }catch(e){}
+}
 (async () => {
   if(!CFG.SUPABASE_URL && !window.__CONTA_MOCK) return state('⚙︎', 'Página por configurar', 'Falta preencher o ficheiro config.js.');
   if(!/^[0-9a-f-]{36}$/i.test(token)) return state('✕', 'Link inválido', 'Confirma o link que recebeste da Are&Be.');
-  try{ const t = await load(); if(!t) return state('✕', 'Link sem acesso', 'Este link já não está ativo. Pede um novo à Are&Be.'); render(t); }
+  try{ const t = await load(); if(!t) return state('✕', 'Link sem acesso', 'Este link já não está ativo. Pede um novo à Are&Be.'); render(t); logView(); }
   catch(e){ state('!', 'Não foi possível carregar', 'Tenta de novo daqui a pouco.'); }
 })();
 </script>
