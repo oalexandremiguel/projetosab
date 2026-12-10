@@ -12885,6 +12885,42 @@ function ciDraftDialog(d){
 }
 
 /* ---- ficha do talento: portal, fornecedor, disponibilidade, documentos ---- */
+/* ---------- proteção dos links do catálogo (v86): links pessoais com marca de água e registo detalhado das aberturas ---------- */
+// listas carregadas só quando a ficha abre (cache por ficha; "cat-prot-reload" volta a pedir)
+function catLazy(key, id, query){
+  const c = (state._catLazy ||= {}), k = key + ':' + id;
+  if(c[k] === undefined){ c[k] = null; query().then(r => { c[k] = r.error ? [] : (r.data || []); render(); }, () => { c[k] = []; render(); }); }
+  return c[k];
+}
+const catRecLink = r => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}kit.html?t=${r.token}`;
+function catProtectCard(it){
+  if(!isAdmin() || !it.share_enabled) return '';
+  const recs = it.watermark ? catLazy('rec', it.id, () => sb.from('catalog_share_recipients').select('*').eq('item_id', it.id).order('created_at', { ascending: false })) : [];
+  const views = it.view_detail ? catLazy('views', it.id, () => sb.from('catalog_views').select('id,viewed_at,device,browser,visitor_id,city,region,country,network,recipient_id,suspect').eq('item_id', it.id).eq('suspect', false).order('viewed_at', { ascending: false }).limit(100)) : [];
+  const recName = id => (catLazy('rec', it.id, () => sb.from('catalog_share_recipients').select('*').eq('item_id', it.id)) || []).find(r => r.id === id)?.name;
+  const chip = (k, on, lbl, tip) => `<button class="chip ${on ? 'ok' : ''}" data-act="cat-prot-toggle" data-id="${it.id}" data-k="${k}" title="${esc(tip)}">${on ? icon('check') : ''}${lbl}: ${on ? 'ligado' : 'desligado'}</button>`;
+  const dt = ts => new Date(ts).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  let recHTML = '';
+  if(it.watermark){
+    recHTML = `<div class="sec-title" style="margin-top:14px;display:flex;align-items:center">Links pessoais <span class="faint" style="font-weight:400;text-transform:none;margin-left:6px">cada link escreve o nome de quem o recebeu por cima da página</span><button class="btn sm" data-act="cat-rec-new" data-id="${it.id}" style="margin-left:auto">${icon('plus')}Novo link pessoal</button></div>
+      ${recs == null ? '<div class="faint">A carregar…</div>' : recs.length ? `<div class="rows">${recs.map(r => `<div class="row"><div class="t"><b>${esc(r.name)}</b>${r.enabled ? '' : ' <span class="chip">desligado</span>'}<div class="s">${esc(r.email || 'sem email')} · ${+r.view_count ? `aberto ${r.view_count}× · última ${esc(dt(r.last_viewed_at))}` : 'ainda não aberto'}</div></div>
+        ${r.enabled ? `<button class="icon-btn" data-act="copy" data-text="${esc(catRecLink(r))}" title="Copiar o link pessoal">${icon('copy')}</button><a class="icon-btn" href="${esc(catRecLink(r))}" target="_blank" rel="noopener" title="Abrir">${icon('ext')}</a>` : ''}
+        <button class="btn sm ghost" data-act="cat-rec-toggle" data-id="${it.id}" data-r="${r.id}">${r.enabled ? 'Desligar' : 'Religar'}</button></div>`).join('')}</div>`
+        : '<div class="empty">Ainda sem links pessoais. O link geral continua a funcionar, com a marca “Documento confidencial”.</div>'}`;
+  }
+  let viewHTML = '';
+  if(it.view_detail){
+    const V = views || [], dev = {}; [...V].reverse().forEach(v => { if(v.visitor_id && !dev[v.visitor_id]) dev[v.visitor_id] = Object.keys(dev).length + 1; });
+    const places = new Set(V.map(v => [v.city, v.country].filter(Boolean).join(', ')).filter(Boolean));
+    viewHTML = `<div class="sec-title" style="margin-top:14px;display:flex;align-items:center">Quem abriu <span class="faint" style="font-weight:400;text-transform:none;margin-left:6px">${V.length} abertura${V.length === 1 ? '' : 's'} · ${Object.keys(dev).length} aparelho${Object.keys(dev).length === 1 ? '' : 's'} · ${places.size} local${places.size === 1 ? '' : 'is'}</span><button class="btn sm ghost" data-act="cat-prot-reload" data-id="${it.id}" style="margin-left:auto">Atualizar</button></div>
+      ${views == null ? '<div class="faint">A carregar…</div>' : V.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Quando</th>${it.watermark ? '<th>Link</th>' : ''}<th>Aparelho</th><th>Local aproximado</th><th>Rede</th></tr></thead><tbody>
+        ${V.map(v => `<tr><td style="white-space:nowrap">${esc(dt(v.viewed_at))}</td>${it.watermark ? `<td>${esc(recName(v.recipient_id) || 'link geral')}</td>` : ''}<td>${esc([v.device, v.browser].filter(Boolean).join(' · ') || '—')}${v.visitor_id ? ` <span class="chip" title="O mesmo número quer dizer o mesmo aparelho/browser">n.º ${dev[v.visitor_id]}</span>` : ''}</td><td>${esc([v.city, v.region !== v.city ? v.region : '', v.country].filter(Boolean).join(', ') || '—')}</td><td class="tsm">${esc(v.network || '—')}</td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="empty">Ainda ninguém abriu desde que o registo detalhado foi ligado.</div>'}
+      <div class="faint" style="font-size:12px;margin-top:8px">A localização vem do endereço de internet (aproximada, à cidade; com dados móveis ou VPN pode indicar outra cidade). O endereço em si não é guardado. Não conta a equipa com sessão iniciada nem recarregar a página em menos de 30 min.</div>`;
+  }
+  return `<div class="card" style="margin-bottom:16px"><h3>${icon('eye')}Proteção do link <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${chip('watermark', it.watermark, 'Marca de água', 'Links pessoais com o nome de quem recebeu escrito por cima da página')}${chip('view_detail', it.view_detail, 'Registo detalhado', 'Guarda aparelho, browser e localização aproximada de cada abertura')}</span></h3>${recHTML}${viewHTML}${!it.watermark && !it.view_detail ? '<div class="faint" style="font-size:13px">Liguem a marca de água para criar links pessoais, ou o registo detalhado para ver onde e em que aparelhos a ficha é aberta.</div>' : ''}</div>`;
+}
+
 function talentPortalCard(it){
   if(!['criador', 'artista'].includes(it.kind)) return '';
   const t = todayISO(), parts = projTalentsOf(it.id);
@@ -14490,6 +14526,7 @@ function viewCatItem(id){
     ${pend.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('bell')}Por aprovar <span class="chip warn">${pend.length}</span>${pend.filter(x => x.kind === 'foto').length > 1 ? `<button class="btn sm" data-act="cat-ok-photos" data-id="${it.id}" style="margin-left:auto">${icon('check')}Aprovar todas as fotografias</button>` : ''}</h3><div class="rows">${pend.map(pendRow).join('')}</div></div>` : ''}
     ${['criador', 'artista'].includes(it.kind) ? goalsCard(it) : ''}
     ${talentPortalCard(it)}
+    ${catProtectCard(it)}
     <div class="grid g2" style="margin-bottom:16px">
       <div class="card"><h3>${icon('user')}Perfil <span style="margin-left:auto"></span><button class="btn sm ghost" data-act="cat-edit-f" data-id="${it.id}" data-g="id">${icon('edit')}Nome, frase e temas</button></h3>
         <div class="sec-title" style="margin-top:0">Apresentação${catEditBtn(it, 'bio')}</div>
@@ -15754,6 +15791,22 @@ const ACTIONS = {
   'film-feat': d => { const f = byId('catalog_films', d.id); if(f) act(() => save('catalog_films', { featured: !f.featured, updated_at: new Date().toISOString() }, f.id), f.featured ? 'Saiu de “Os mais pedidos”.' : 'Está em “Os mais pedidos”.'); },
   'film-active': d => { const f = byId('catalog_films', d.id); if(f) act(() => save('catalog_films', { active: !f.active, updated_at: new Date().toISOString() }, f.id), f.active ? 'Filme escondido do catálogo.' : 'Filme visível no catálogo.'); },
   'film-all': () => { state.ui.filmAll = 1; render(); },
+  'cat-prot-toggle': d => { const it = byId('catalog_items', d.id); if(!it || !['watermark', 'view_detail'].includes(d.k)) return; const on = !it[d.k];
+    if(state._catLazy){ delete state._catLazy['rec:' + it.id]; delete state._catLazy['views:' + it.id]; }
+    act(() => save('catalog_items', { [d.k]: on }, it.id), d.k === 'watermark' ? (on ? 'Marca de água ligada. Criem links pessoais para cada pessoa.' : 'Marca de água desligada.') : (on ? 'Registo detalhado ligado.' : 'Registo detalhado desligado.')); },
+  'cat-prot-reload': d => { if(state._catLazy){ delete state._catLazy['rec:' + d.id]; delete state._catLazy['views:' + d.id]; } render(); },
+  'cat-rec-new': d => { const it = byId('catalog_items', d.id); if(!it) return;
+    openForm({ title: 'Novo link pessoal · ' + it.name, submitLabel: 'Criar e copiar o link', intro: 'O nome e o email aparecem escritos por cima da página, para quem abrir este link.', fields: [
+        { name: 'name', label: 'Nome de quem recebe', required: true, placeholder: 'Ex.: Susana Gonçalves (CM Palmela)' },
+        { name: 'email', label: 'Email', type: 'email' } ],
+      onSubmit: async v => {
+        const { data, error } = await sb.from('catalog_share_recipients').insert({ item_id: it.id, name: v.name, email: v.email ? v.email.toLowerCase() : null }).select().single();
+        if(error) throw error;
+        if(state._catLazy) delete state._catLazy['rec:' + it.id];
+        copyText(catRecLink(data), 'Link pessoal criado e copiado.'); render();
+      } }); },
+  'cat-rec-toggle': d => { const r = (state._catLazy?.['rec:' + d.id] || []).find(x => x.id === d.r); if(!r) return;
+    act(async () => { const { error } = await sb.from('catalog_share_recipients').update({ enabled: !r.enabled }).eq('id', r.id); if(error) throw error; r.enabled = !r.enabled; render(); }, r.enabled ? 'Link religado.' : 'Link desligado: já não abre.'); },
   'cat-status': d => { const it = byId('catalog_items', d.id); if(it) act(() => save('catalog_items', { status: it.status === 'ativo' ? 'inativo' : 'ativo' }, it.id), it.status === 'ativo' ? 'Passou a inativo.' : 'Reativado.'); },
   'cat-uplink': d => { const it = byId('catalog_items', d.id); if(it) catLinkDialog(it, 'upload'); },
   'cat-share': d => { const it = byId('catalog_items', d.id); if(it) catLinkDialog(it, 'share'); },
