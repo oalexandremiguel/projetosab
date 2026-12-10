@@ -692,11 +692,6 @@ mark.hl{background:none;color:var(--accent);font-weight:inherit}
 .cp-clients b{font-weight:800}.cp-clients span:has(b){border-color:var(--text)}.cp-clients span:has(mark.hl){border-color:var(--accent)}
 .pk-chips b{font-weight:800}
 .cp-end mark.hl{color:inherit;font-weight:700;background:none;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
-/* marca de água invisível: código do link pessoal quase transparente (aparece numa captura ao aumentar o contraste); imprime também */
-.wm{position:fixed;inset:0;pointer-events:none;z-index:2147483000;overflow:hidden;mix-blend-mode:difference}
-.wm-in{position:absolute;left:-50%;top:-50%;width:200%;height:200%;transform:rotate(-24deg);display:flex;flex-wrap:wrap;gap:70px 90px;align-content:center;justify-content:center}
-.wm-in span{font:800 34px/1 Arial,Helvetica,sans-serif;letter-spacing:.06em;color:rgb(2,2,2);white-space:nowrap;user-select:none;-webkit-user-select:none}
-@media print{.wm{mix-blend-mode:normal}.wm-in span{color:rgba(0,0,0,.035)}}
 </style>
 </head>
 <body>
@@ -1636,22 +1631,6 @@ function afterRender(){
       .then(() => (document.fonts?.ready || Promise.resolve())).then(() => setTimeout(() => window.print(), 300));
   }
 }
-/* marca de água invisível (links pessoais com proteção ligada): o código do link (AB-XXXXXX)
-   1) repetido por cima da página, a ~1% de diferença de cor: não se vê, mas numa captura de ecrã aparece ao subir o contraste;
-   2) escondido no texto com caracteres invisíveis: segue no copiar/colar e a plataforma descodifica-o (Proteção do link → Identificar) */
-function watermark(d){
-  const code = d && d.wm; if(!code || !/^AB-[0-9A-F]{6}$/.test(code)) return;
-  const el = document.createElement('div'); el.className = 'wm'; el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = `<div class="wm-in">${Array.from({ length: 120 }, () => `<span>${code}</span>`).join('')}</div>`;
-  document.body.append(el);
-  const bits = [...code.slice(3)].map(h => parseInt(h, 16).toString(2).padStart(4, '0')).join('');
-  const zw = '⁠' + [...bits].map(b => b === '1' ? '‌' : '​').join('') + '⁠';
-  const mark = root => root && root.querySelectorAll('p, li, h1, h2, h3, td, figcaption, summary').forEach(n => {
-    const t = [...n.childNodes].find(x => x.nodeType === 3 && /\S\s\S/.test(x.nodeValue));
-    if(!t || t.nodeValue.includes('⁠')) return;
-    const i = t.nodeValue.search(/\S\s/) + 1; t.nodeValue = t.nodeValue.slice(0, i) + zw + t.nodeValue.slice(i); });
-  mark(document.getElementById('app')); mark(document.getElementById('print'));
-}
 /* registo de aberturas: conta quem abre o link (não conta a equipa com sessão iniciada na plataforma, nem a geração de PDF) */
 function logView(){
   try{
@@ -1670,7 +1649,7 @@ function logView(){
 (async () => {
   if(!CFG.SUPABASE_URL && !window.__KIT_MOCK) return state('Página por configurar', 'Falta o ficheiro config.js.');
   if(!/^[0-9a-f-]{36}$/i.test(token)) return state('Link inválido', 'Confirme o link que recebeu da Are&Be.');
-  try{ const d = await load(); if(!d) return state('Media kit indisponível', 'Este link já não está ativo. Fale com a Are&Be.'); render(d); watermark(d); logView(); }
+  try{ const d = await load(); if(!d) return state('Media kit indisponível', 'Este link já não está ativo. Fale com a Are&Be.'); render(d); logView(); }
   catch(e){ state('Não foi possível carregar', 'Tente de novo daqui a pouco.'); }
 })();
 </script>
