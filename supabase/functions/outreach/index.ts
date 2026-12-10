@@ -60,6 +60,8 @@ const filesMd = (c: any) => (Array.isArray(c?.press_files) ? c.press_files : [])
 function render(c: any, r: any, senderName: string, sig?: string | null, track?: string | null) {
   const vars = { nome: firstOf(r), empresa: r?.company || "", ficheiros: filesMd(c), link: r?.link_url || "", assinatura: sig ? SIG : `${senderName || ""}${NL}Are&Be` };
   let body = fill(c.body || "", vars);
+  // sem nome (endereço geral ou de gabinete): fala-se para a equipa, no plural
+  if (!vars.nome) body = body.replace(/Olá, como está\?/g, "Olá, como estão?");
   let html = htmlOfMd(body);
   // só os links do texto (a assinatura entra depois e fica como está)
   if (track) html = html.replace(/href="(https?:\/\/[^"]+)"/g, (_m, u) => `href="${TRACK}/c/${track}/${b64u(decAmp(u))}"`);
@@ -199,10 +201,15 @@ async function markInactive(email: string, reason: "devolvido" | "inativo", deta
   await admin.from("mail_inactive").upsert({ email: e, reason, detail: detail.slice(0, 300), source }, { onConflict: "email", ignoreDuplicates: true });
 }
 // primeiro nome a partir de "Apelido, Nome", "Nome Apelido | Empresa", "NOME" (a base de dados também corrige ao gravar)
+// - endereços de gabinete (gap@, gab.presidencia@, gabinete@…): nunca levam nome, a saudação é "Olá, como estão?"
+// - sem primeiro nome registado: fica sem nome (não se tira do nome completo, que muitas vezes é "Geral" ou o nome da entidade)
+const GAB_RE = /^(gap|gab(?!r)|gabinete)/i;
 const firstOf = (r: any) => {
+  if (GAB_RE.test(String(r?.email || "").trim().split("@")[0])) return "";
   let f = String(r?.first_name || "").trim();
+  if (!f) return "";
   const n = String(r?.name || "").trim();
-  if (!f || /[,|;_]/.test(f) || (/^[^ ,]+,\s/.test(n) && f === n.split(",")[0].trim())) {
+  if (/[,|;_]/.test(f) || (/^[^ ,]+,\s/.test(n) && f === n.split(",")[0].trim())) {
     let s = n.split(/\s[|·–-]\s|_|\(|\s-\s?/)[0].trim();
     if (s.includes(",")) { const [a, b] = s.split(","); s = `${(b || "").trim()} ${a.trim()}`.trim(); }
     f = s.split(/\s+/).filter(Boolean)[0] || (f.replace(/[,|;_].*$/, "").trim());
