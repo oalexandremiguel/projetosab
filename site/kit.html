@@ -208,6 +208,7 @@ body.is-cp{background:#08080a}
 .cp-steps::before{content:"";position:absolute;left:28px;right:28px;top:28px;border-top:2px dashed rgba(252,203,0,.5)}
 .cp-steps li{counter-increment:st;position:relative}
 .cp-steps li::before{content:counter(st);display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:var(--y);color:var(--ink);font-family:var(--display);font-weight:800;font-size:22px;margin-bottom:18px;position:relative;box-shadow:0 0 0 8px #08080a}
+.cp-steps.plain li::before{content:"";width:16px;height:16px;margin:20px 0 26px 20px;box-shadow:0 0 0 7px #08080a}
 .cp-steps b{display:block;font-family:var(--display);font-size:21px;font-weight:700;margin-bottom:6px}
 .cp-steps p{margin:0;color:var(--body);font-size:16px;max-width:30ch}
 .cp-dark{background:#121215;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
@@ -327,6 +328,7 @@ body.is-cp{background:#08080a}
   .cp-split,.cp-person{grid-template-columns:1fr;gap:30px}.cp-person figure{max-width:380px}
   .cp-steps{grid-template-columns:1fr;gap:26px}.cp-steps::before{left:27px;right:auto;top:28px;bottom:28px;border-top:0;border-left:2px dashed rgba(252,203,0,.5)}
   .cp-steps li{padding-left:76px}.cp-steps li::before{position:absolute;left:0;top:0}
+  .cp-steps.plain li::before{left:20px;top:4px;margin:0}
   .cp-sec{padding:44px 0}.cp-strip img{height:260px}.cp-bar img{height:34px}.cp-bar .cp-btn.y.sm{display:none}
   .cp-in{padding:0 18px}.cp-bar{padding:12px 18px}
 }
@@ -833,10 +835,13 @@ const SVC_ICONS = {
 const SERVICES = [['streaming', 'Streaming', 'O vosso evento em direto, para todo o lado'], ['som', 'Som', 'Qualidade de som de alta fidelidade'], ['luz', 'Luz', 'Iluminação que transforma o palco'],
   ['drone', 'Drone', 'Imagens aéreas que mostram a dimensão do momento'], ['video', 'Vídeo', 'Do aftermovie à cobertura completa'], ['foto', 'Fotografia', 'Cada momento registado do início ao fim'],
   ['digital', 'Comunicação e marketing digital', 'Campanhas, redes sociais e divulgação que enchem a sala']];
-function servicesHTML(kind){
-  const list = SERVICES.filter(([k]) => k !== 'digital' || kind === 'campanha' || kind === 'projeto' || kind === 'servico');
-  const t = kind === 'artista' ? 'Do palco à produção, tratamos de tudo' : 'Tudo o que o vosso evento precisa';
-  const sub = kind === 'artista' ? 'Além do artista, a Are&Be leva a produção técnica e a cobertura do espetáculo.' : 'Juntem à campanha a produção técnica, a cobertura e a comunicação, com uma só equipa.';
+function servicesHTML(kind, pageName = ''){
+  // não repete o serviço da própria página (ex.: na página Som & Luz não aparecem "Som" e "Luz")
+  const own = String(pageName || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const list = SERVICES.filter(([k]) => (k !== 'digital' || kind === 'campanha' || kind === 'projeto' || kind === 'servico') && !(kind !== 'artista' && new RegExp(`\\b${k}\\b`).test(own)));
+  const trimmed = list.length < SERVICES.length - (kind === 'campanha' || kind === 'projeto' || kind === 'servico' ? 0 : 1);
+  const t = kind === 'artista' ? 'Do palco à produção, tratamos de tudo' : trimmed ? 'O que mais podemos juntar ao vosso evento' : 'Tudo o que o vosso evento precisa';
+  const sub = kind === 'artista' ? 'Além do artista, a Are&Be leva a produção técnica e a cobertura do espetáculo.' : 'Juntem ao vosso evento a produção técnica, a cobertura e a comunicação, com uma só equipa.';
   return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${t}</h2><div class="cp-sub"><p>${sub}</p></div>
     <div class="cp-svc n${list.length}">${list.map(([k, nm, d]) => `<div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVC_ICONS[k]}</svg><b>${nm}</b><span>${d}</span></div>`).join('')}</div></div></section>`;
 }
@@ -975,7 +980,7 @@ function campaignHTML(d){
     const wide = PP.manual ? (steps && venue ? own[0] : null) : steps && venue && !wideUsed ? rest[photoIx] : null; if(wide && !PP.manual){ wideUsed = true; photoIx++; }
     const more = stripHTML(own.slice(wide && PP.manual ? 1 : 0));
     if(steps) return `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${fx(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}
-      <ol class="cp-steps" style="--n:${its.length}">${its.map(i => `<li><b>${fx(i.t)}</b><p>${fx(i.d)}</p></li>`).join('')}</ol>
+      <ol class="cp-steps${x.plain ? ' plain' : ''}" style="--n:${its.length}">${its.map(i => `<li><b>${fx(i.t)}</b><p>${fx(i.d)}</p></li>`).join('')}</ol>
       ${wide ? `<figure class="cp-wide"><img src="${esc(img(wide))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}</div></section>${more}`;
     if(its.length){ listsSeen++;
       if(listsSeen === 1) return `<section class="cp-sec"><div class="cp-in cp-split"><div><h2 class="cp-h big">${fx(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}</div>
@@ -1038,7 +1043,7 @@ function campaignHTML(d){
     ${secs.includes('<!--OPCOES-->') ? secs.replace('<!--OPCOES-->', () => opts + stripHTML(by('opcoes'))) : secs + opts + stripHTML(by('opcoes'))}
     ${clients.length ? `<section class="cp-sec"><div class="cp-in"><h2 class="cp-h">${marcas && marcas.title ? esc(marcas.title) : venue ? 'Já passou por' : 'Já trabalhámos com'}</h2>${marcas && marcas.text ? `<div class="cp-sub"><p>${esc(marcas.text)}</p></div>` : ''}<div class="cp-clients">${clients.map(c => `<span>${fx(c)}</span>`).join('')}</div></div></section>` : ''}${stripHTML(by('clientes'))}
     ${stripHTML(PP.manual ? PP.loose : rest.slice(photoIx), galVids(d))}
-    ${servicesHTML(venue ? 'artista' : d.kind)}
+    ${servicesHTML(venue ? 'artista' : d.kind, d.name)}
     <section class="cp-end"><div class="cp-in"><h2>${fecho && fecho.title ? esc(fecho.title) : venue ? `Vamos levar ${esc(d.name)} à vossa sala?` : d.kind === 'servico' ? 'Vamos pôr isto no vosso evento?' : 'Vamos falar do vosso evento?'}</h2>
       <p>${fecho && fecho.text ? fx(fecho.text) : venue ? 'Digam-nos a sala, a lotação e o mês que preferem. Respondemos com uma proposta à medida.' : 'Contem-nos como é a equipa e o que têm em mente. Tratamos do resto.'}</p>
       <div class="cp-acts">${cta.replace('cp-btn y', 'cp-btn ink')}${venue ? cta2.replace('cp-btn ghost', 'cp-btn line') : mail && d.cta_url ? `<a class="cp-btn line" href="${esc(mail)}">Enviar email</a>` : ''}</div>
