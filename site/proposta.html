@@ -138,9 +138,10 @@ function logView(){
     if(window.__PROP_MOCK || /[?&](pdf|print|preview)=/i.test(location.search)) return;
     let team = false; try{ team = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)); }catch(e){}
     if(team) return;
+    let vid = ''; try{ vid = localStorage.getItem('arebe_vid') || ''; if(!vid){ vid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('arebe_vid', vid); } }catch(e){} 
     fetch(CFG.SUPABASE_URL.replace(/[/]$/, '') + '/rest/v1/rpc/log_proposal_view', { method: 'POST', keepalive: true,
       headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_token: token, p_ua: navigator.userAgent }) }).catch(() => {});
+      body: JSON.stringify({ p_token: token, p_ua: navigator.userAgent, p_vid: vid || null }) }).catch(() => {});
   }catch(e){}
 }
 async function rpc(fn, args){

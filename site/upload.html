@@ -172,9 +172,10 @@ function logView(kind){
     try{ if(new URLSearchParams(location.search).get('equipa') === '1') localStorage.setItem('ab_equipa', '1'); if(localStorage.getItem('ab_equipa') === '1') return; }catch(e){}
     let team = false; try{ team = Object.keys(localStorage).some(k => /^sb-.+-auth-token$/.test(k)); }catch(e){}
     if(team) return;
+    let vid = ''; try{ vid = localStorage.getItem('arebe_vid') || ''; if(!vid){ vid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('arebe_vid', vid); } }catch(e){} 
     fetch((CFG.SUPABASE_URL || '').replace(/[/]$/, '') + '/rest/v1/rpc/log_client_link_view', { method: 'POST', keepalive: true,
       headers: { apikey: CFG.SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_kind: kind, p_token: token, p_ua: navigator.userAgent }) }).catch(() => {});
+      body: JSON.stringify({ p_kind: kind, p_token: token, p_ua: navigator.userAgent, p_vid: vid || null }) }).catch(() => {});
   }catch(e){}
 }
 function render(p){

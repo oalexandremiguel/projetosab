@@ -2302,7 +2302,7 @@ function budgetCard(p, f, mode){
       <div class="bc-res ${tkSum(p).arebe - (f.bCost - tkSum(p).clientCosts) < 0 ? 'bad' : ''}"><div class="cr"><span>Resultado da Are&amp;Be até agora</span><strong>${eur(tkSum(p).arebe - (f.bCost - tkSum(p).clientCosts))}</strong></div></div>
       <div class="faint" style="font-size:12px;margin-top:6px">Espetáculo com bilheteira: a receita vem das vendas de bilhetes (em cima), não de faturação ao cliente.</div></div>` : calcBox}
     ${tkd ? '' : clientLinesBox(p, T, lines)}
-    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row prow"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button> ${approvalChip(x)}<div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <button type="button" class="chip ok" data-act="prop-accepted" data-id="${x.id}" title="Ver o que o cliente preencheu">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}${x.chosen_name ? ` · pacote ${esc(x.chosen_name)}` : ''}</button>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : +x.view_count ? ` · <span class="chip">${esc(propViews(x))}</span>` : x.viewed_at ? ` · <span class="chip">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</span>` : ''}</div></div><span class="money">${propNetTxt(x)}</span><span class="faint tsm">${propOpts(x) && !x.accepted_at ? `${propOpts(x).length} pacotes` : `${eur(x.total)} c/ IVA`}</span>${x.accept_token && propOk(x) ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}${x.draft && (!canApprove() || mineProp(x)) ? `<button class="btn sm primary" data-act="prop-submit" data-id="${x.id}">${icon('send')}Enviar para validação</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
+    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row prow"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button> ${approvalChip(x)}<div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <button type="button" class="chip ok" data-act="prop-accepted" data-id="${x.id}" title="Ver o que o cliente preencheu">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}${x.chosen_name ? ` · pacote ${esc(x.chosen_name)}` : ''}</button>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : +x.view_count ? ` · <button type="button" class="chip" data-act="views-proposal" data-id="${x.id}" title="Ver quem abriu: aparelho, local e rede">${icon('eye')}${esc(propViews(x))}</button>` : x.viewed_at ? ` · <button type="button" class="chip" data-act="views-proposal" data-id="${x.id}" title="Ver quem abriu">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</button>` : ''}</div></div><span class="money">${propNetTxt(x)}</span><span class="faint tsm">${propOpts(x) && !x.accepted_at ? `${propOpts(x).length} pacotes` : `${eur(x.total)} c/ IVA`}</span>${x.accept_token && propOk(x) ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}${x.draft && (!canApprove() || mineProp(x)) ? `<button class="btn sm primary" data-act="prop-submit" data-id="${x.id}">${icon('send')}Enviar para validação</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
     ${isDeal ? '' : `    <div class="subhead">Fornecedores a pagar <span class="faint">${f.sp.length?eur(f.payable)+' por pagar':''}</span><button class="btn sm" data-act="new-spay" data-project="${p.id}">${icon('plus')}Pagamento</button></div>
     ${f.sp.length?`<div style="overflow-x:auto"><table class="minitbl">${spRows}</table></div>`:'<div class="empty">Sem pagamentos. Cria-os a partir das linhas do orçamento ou com "+ Pagamento".</div>'}
     ${tkd ? '' : `<div class="subhead">Faturação ao cliente <span class="faint">${f.bPrice?`${eur(f.rev)} de ${eur(f.bPrice)} orçamentado`:''}</span><button class="btn sm" data-act="bill-client" data-project="${p.id}" data-amount="${toBill}">${icon('plus')}Faturar ao cliente</button></div>
@@ -4082,7 +4082,7 @@ function filesCard(p){
     ${link ? `<div class="linkbox"><input readonly value="${esc(link)}" aria-label="Link de envio"><button class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button></div>
       <div style="display:flex;gap:6px;flex-wrap:wrap"><a class="btn sm ghost" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}Pré-visualizar</a>
       <button class="btn sm ghost" data-act="upload-link-new" data-id="${p.id}">Gerar novo link</button><button class="btn sm ghost danger" data-act="upload-link-off" data-id="${p.id}">Desativar link</button></div>
-      ${p.project_type === 'bilheteira' && isAdmin() ? `<div class="tsm" style="margin-top:8px" title="Não conta a equipa com sessão iniciada, filtros automáticos nem recarregar a página em menos de 30 min">${icon('eye')}${clvTxt(p.link_view_count, p.link_last_viewed_at, p.link_last_view_device)}${(() => { const L = (state.client_link_views || []).filter(x => x.project_id === p.id).slice(0, 6); return L.length > 1 ? ` · antes: ${L.slice(1).map(x => esc(clvWhen(x.viewed_at))).join(' · ')}` : ''; })()}</div>` : ''}
+      ${p.project_type === 'bilheteira' && isAdmin() ? `<div class="tsm" style="margin-top:8px" title="Não conta a equipa com sessão iniciada, filtros automáticos nem voltar a abrir no mesmo browser em menos de 5 min">${icon('eye')}${clvTxt(p.link_view_count, p.link_last_viewed_at, p.link_last_view_device)}${(() => { const L = (state.client_link_views || []).filter(x => x.project_id === p.id).slice(0, 6); return L.length > 1 ? ` · antes: ${L.slice(1).map(x => esc(clvWhen(x.viewed_at))).join(' · ')}` : ''; })()} ${viewsBtn('project', p.id, p.name)}</div>` : ''}
       <div class="faint" style="font-size:12px;margin-top:8px">${p.project_type === 'bilheteira' ? 'Quem tiver o link vê o resumo de vendas por dia e por tipo de venda e, se a bilheteira for dividida, o valor com que fica neste momento (com os custos a cargo dele). Também pode enviar documentos, mas não vê comissões nem a parte da Are&amp;Be.' : 'Quem tiver o link pode enviar ficheiros para este projeto, sem ver os outros documentos.'} Desativa-o quando já não precisares.</div>`
     : `<div class="muted" style="font-size:13px;margin-bottom:8px">Útil para artistas, fornecedores ou o cliente enviarem riders, logótipos ou faturas.</div>
        <button class="btn sm" data-act="upload-link-new" data-id="${p.id}">${icon('ext')}Criar link de envio</button>`}
@@ -7425,7 +7425,7 @@ function propAcceptedDialog(id){
         <dt>Quando</dt><dd>${dt(x.accepted_at)}</dd>
         <dt>Comentário do cliente</dt><dd style="white-space:pre-wrap">${x.accepted_note ? esc(x.accepted_note) : '<span class="faint">Não escreveu nenhum comentário</span>'}</dd>
         <dt>Vista pela primeira vez</dt><dd>${dt(x.viewed_at)}</dd>
-        <dt>Aberturas do cliente</dt><dd>${+x.view_count ? `<b>${x.view_count}</b> · última a ${dt(x.last_viewed_at)}${x.last_view_device ? ' (' + esc(x.last_view_device) + ')' : ''}` : '<span class="faint">Ainda nenhuma registada</span>'}</dd>
+        <dt>Aberturas do cliente</dt><dd>${+x.view_count ? `<b>${x.view_count}</b> · última a ${dt(x.last_viewed_at)}${x.last_view_device ? ' (' + esc(x.last_view_device) + ')' : ''} <button type="button" class="btn sm ghost" data-a="views-proposal" data-id="${x.id}">${icon('eye')}Quem abriu</button>` : '<span class="faint">Ainda nenhuma registada</span>'}</dd>
         <dt>Validada</dt><dd>${x.approved_at ? dt(x.approved_at) + (x.approved_by ? ' · ' + esc(firstName(pname(x.approved_by))) : '') : '—'}</dd>
         ${d ? `<dt>Oportunidade</dt><dd>${esc(d.name)} · <b>${esc(STAGE_LBL(d.stage))}</b></dd>` : ''}
       </dl>
@@ -12416,8 +12416,8 @@ function viewSala(id){
       <button class="btn" data-act="vs-edit" data-id="${v.id}">${icon('edit')}Definições</button>
       <button class="btn primary" data-act="vs-new" data-id="${v.id}">${icon('plus')}Nova data</button>` : ''}</div>
     ${adm && v.share_enabled ? `<div class="note" style="margin-bottom:14px">${icon('eye')}O link do cliente está ativo: ${party} vê cada data e o resumo da parte dele (sem os custos nem o resultado da Are&amp;Be). <a class="link" href="${esc(vsLink(v))}&equipa=1" target="_blank" rel="noopener" title="Abre o painel como o cliente o vê, sem contar como entrada dele">Ver o painel (sem contar)</a> · <button class="link" data-act="vs-link-off" data-id="${v.id}">Desativar</button>
-      <div class="tsm" style="margin-top:4px" title="Não conta a equipa com sessão iniciada, filtros automáticos nem recarregar a página em menos de 30 min">${icon('eye')}Resumo: ${clvTxt(v.view_count, v.last_viewed_at, v.last_view_device)}${(() => { const L = (state.client_link_views || []).filter(x => x.venue_series_id === v.id || D.some(p => p.id === x.project_id)).slice(0, 8);
-        return L.length ? `<div style="margin-top:4px">Últimas entradas: ${L.map(x => `${esc(clvWhen(x.viewed_at))} · ${x.kind === 'resumo' ? 'resumo' : esc(project(x.project_id)?.name || 'data')}${x.device ? ' (' + esc(x.device) + ')' : ''}`).join(' · ')}</div>` : ''; })()}</div></div>` : ''}
+      <div class="tsm" style="margin-top:4px" title="Não conta a equipa com sessão iniciada, filtros automáticos nem voltar a abrir no mesmo browser em menos de 5 min">${icon('eye')}Resumo: ${clvTxt(v.view_count, v.last_viewed_at, v.last_view_device)}${(() => { const L = (state.client_link_views || []).filter(x => x.venue_series_id === v.id || D.some(p => p.id === x.project_id)).slice(0, 8);
+        return L.length ? `<div style="margin-top:4px">Últimas entradas: ${L.map(x => `${esc(clvWhen(x.viewed_at))} · ${x.kind === 'resumo' ? 'resumo' : esc(project(x.project_id)?.name || 'data')}${x.device ? ' (' + esc(x.device) + ')' : ''}`).join(' · ')}</div>` : ''; })()}<div style="margin-top:6px">${viewsBtn('venue', v.id, v.name)}</div></div></div>` : ''}
     ${adm ? `<div class="kpis" style="margin-bottom:16px">
       ${kpi('Faturado no total · com IVA', eur(gross), `${eur(net)} sem IVA · ${qty.toLocaleString('pt-PT')} bilhetes`, true)}
       ${kpi(`Para ${party}`, eur(toCli), `parte ${eur(cp)}${cliCost ? ` − ${eur(cliCost)} de custos a cargo dele` : ''}${reserve ? ` · reserva ${eur(reserve)}` : ''}`)}
@@ -12885,48 +12885,55 @@ function ciDraftDialog(d){
 }
 
 /* ---- ficha do talento: portal, fornecedor, disponibilidade, documentos ---- */
-/* ---------- proteção dos links do catálogo (v86): links pessoais com marca de água e registo detalhado das aberturas ---------- */
-// listas carregadas só quando a ficha abre (cache por ficha; "cat-prot-reload" volta a pedir)
+/* ---------- Quem abriu: registo detalhado das aberturas dos links para clientes (v92) ----------
+   propostas, fichas do catálogo, catálogos partilháveis, resumo do espaço parceiro e links das datas de bilheteira.
+   Cada abertura: aparelho, browser, n.º do aparelho, cidade/código postal, rede e zona no mapa (as antigas só têm aparelho e browser). */
 function catLazy(key, id, query){
   const c = (state._catLazy ||= {}), k = key + ':' + id;
   if(c[k] === undefined){ c[k] = null; query().then(r => { c[k] = r.error ? [] : (r.data || []); render(); }, () => { c[k] = []; render(); }); }
   return c[k];
 }
-const catRecLink = r => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}kit.html?t=${r.token}`;
-const catRecCode = r => 'AB-' + String(r.id).replace(/-/g, '').slice(0, 6).toUpperCase();
-// lê o código escondido num texto copiado da página (caracteres invisíveis entre dois \u2060) ou escrito à mão (AB-XXXXXX)
-function catWmDecode(txt){
-  const s = String(txt || ''), codes = new Set();
-  for(const m of s.matchAll(/\u2060([\u200B\u200C]{24})\u2060/g)){ const b = m[1].replace(/\u200C/g, '1').replace(/\u200B/g, '0'); codes.add('AB-' + b.match(/.{4}/g).map(x => parseInt(x, 2).toString(16)).join('').toUpperCase()); }
-  for(const m of s.toUpperCase().matchAll(/AB-?\s*([0-9A-F]{6})/g)) codes.add('AB-' + m[1]);
-  return [...codes];
+const VIEW_COLS = 'id,viewed_at,device,browser,visitor_id,city,region,country,network,postal,lat,lon';
+function viewsQuery(k, id){
+  const q = (t, extra = '') => sb.from(t).select(VIEW_COLS + extra).eq('suspect', false);
+  const fin = x => x.order('viewed_at', { ascending: false }).limit(300);
+  if(k === 'proposal') return fin(q('proposal_views').eq('proposal_id', id));
+  if(k === 'item') return fin(q('catalog_views').eq('item_id', id));
+  if(k === 'collection') return fin(q('catalog_views').eq('collection_id', id));
+  if(k === 'project') return fin(q('client_link_views', ',kind,project_id').eq('ignored', false).eq('project_id', id));
+  if(k === 'venue'){ const ids = state.projects.filter(p => p.venue_series_id === id).map(p => p.id);
+    return fin(q('client_link_views', ',kind,project_id').eq('ignored', false).or(`venue_series_id.eq.${id}${ids.length ? `,project_id.in.(${ids.join(',')})` : ''}`)); }
+  return Promise.resolve({ data: [] });
 }
+function viewsTableHTML(V, opts = {}){
+  if(V == null) return '<div class="faint">A carregar…</div>';
+  if(!V.length) return '<div class="empty">Ainda ninguém abriu este link.</div>';
+  const dev = {}; [...V].reverse().forEach(v => { if(v.visitor_id && !dev[v.visitor_id]) dev[v.visitor_id] = Object.keys(dev).length + 1; });
+  const places = new Set(V.map(v => [v.city, v.country].filter(Boolean).join(', ')).filter(Boolean));
+  const nDev = Object.keys(dev).length;
+  const dt = ts => new Date(ts).toLocaleString('pt-PT', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const where = v => [v.city ? v.city + (v.postal ? ' (' + v.postal + ')' : '') : '', v.region && v.region !== v.city ? v.region : '', v.country].filter(Boolean).join(', ');
+  return `<div class="tsm" style="margin-bottom:8px"><b>${V.length}</b> abertura${V.length === 1 ? '' : 's'}${nDev ? ` · <b>${nDev}</b> aparelho${nDev === 1 ? '' : 's'} identificado${nDev === 1 ? '' : 's'}` : ''}${places.size ? ` · <b>${places.size}</b> local${places.size === 1 ? '' : 'is'}` : ''}</div>
+    <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Quando</th>${opts.linkCol ? '<th>Link</th>' : ''}<th>Aparelho</th><th>Local aproximado</th><th>Rede</th></tr></thead><tbody>
+    ${V.map(v => `<tr><td style="white-space:nowrap">${esc(dt(v.viewed_at))}</td>${opts.linkCol ? `<td class="tsm">${esc(opts.linkCol(v))}</td>` : ''}<td>${esc([v.device, v.browser].filter(Boolean).join(' · ') || '—')}${v.visitor_id ? ` <span class="chip" title="O mesmo número quer dizer o mesmo aparelho/browser">n.º ${dev[v.visitor_id]}</span>` : ''}</td>
+      <td>${where(v) ? esc(where(v)) : '<span class="faint">—</span>'}${v.lat != null && v.lon != null ? ` <a class="u faint" href="https://www.google.com/maps/search/?api=1&query=${v.lat},${v.lon}" target="_blank" rel="noopener" title="Zona aproximada (raio de alguns km)">mapa</a>` : ''}</td><td class="tsm">${esc(v.network || '—')}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="faint" style="font-size:12px;margin-top:8px">Localização pelo endereço de internet: em fibra/ADSL costuma acertar no concelho ou no código postal; com dados móveis pode indicar a central do operador; com iCloud Private Relay/VPN fica escondida. Aberturas anteriores a 10/12/2026 só têm aparelho e browser. Não conta a equipa com sessão iniciada nem voltar a abrir no mesmo browser em menos de 5 min.</div>`;
+}
+function viewsDialog(k, id, title){
+  const dlg = document.createElement('dialog'); dlg.className = 'modal wide';
+  dlg.innerHTML = `<form method="dialog" novalidate><header><h2>${esc(title || 'Quem abriu')}</h2><button type="button" class="icon-btn" data-x aria-label="Fechar">✕</button></header><div class="body" data-b>${viewsTableHTML(null)}</div><footer><span class="sp"></span><button type="button" class="btn" data-x>Fechar</button></footer></form>`;
+  document.body.append(dlg); dlg.showModal();
+  const close = () => { dlg.close(); dlg.remove(); };
+  dlg.addEventListener('click', e => { if(e.target === dlg || e.target.closest('[data-x]')) close(); });
+  const linkCol = k === 'venue' ? v => v.kind === 'resumo' ? 'Resumo' : (project(v.project_id)?.name || 'Data') : null;
+  viewsQuery(k, id).then(r => { dlg.querySelector('[data-b]').innerHTML = viewsTableHTML(r.error ? [] : (r.data || []), { linkCol }); }, () => { dlg.querySelector('[data-b]').innerHTML = viewsTableHTML([]); });
+}
+const viewsBtn = (k, id, title, lbl = 'Quem abriu') => `<button type="button" class="btn sm ghost" data-act="views" data-k="${k}" data-id="${id}" data-title="${esc(title || '')}">${icon('eye')}${lbl}</button>`;
 function catProtectCard(it){
   if(!isAdmin() || !it.share_enabled) return '';
-  const recs = it.watermark ? catLazy('rec', it.id, () => sb.from('catalog_share_recipients').select('*').eq('item_id', it.id).order('created_at', { ascending: false })) : [];
-  const views = it.view_detail ? catLazy('views', it.id, () => sb.from('catalog_views').select('id,viewed_at,device,browser,visitor_id,city,region,country,network,postal,lat,lon,recipient_id,suspect').eq('item_id', it.id).eq('suspect', false).order('viewed_at', { ascending: false }).limit(100)) : [];
-  const recName = id => (catLazy('rec', it.id, () => sb.from('catalog_share_recipients').select('*').eq('item_id', it.id)) || []).find(r => r.id === id)?.name;
-  const chip = (k, on, lbl, tip) => `<button class="chip ${on ? 'ok' : ''}" data-act="cat-prot-toggle" data-id="${it.id}" data-k="${k}" title="${esc(tip)}">${on ? icon('check') : ''}${lbl}: ${on ? 'ligado' : 'desligado'}</button>`;
-  const dt = ts => new Date(ts).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  let recHTML = '';
-  if(it.watermark){
-    recHTML = `<div class="sec-title" style="margin-top:14px;display:flex;align-items:center">Links pessoais <span class="faint" style="font-weight:400;text-transform:none;margin-left:6px">cada link leva um código invisível de quem o recebeu</span><button class="btn sm ghost" data-act="cat-rec-find" data-id="${it.id}" style="margin-left:auto" title="Descobrir de que link saiu um texto copiado ou uma captura de ecrã">Identificar</button><button class="btn sm" data-act="cat-rec-new" data-id="${it.id}">${icon('plus')}Novo link pessoal</button></div>
-      ${recs == null ? '<div class="faint">A carregar…</div>' : recs.length ? `<div class="rows">${recs.map(r => `<div class="row"><div class="t"><b>${esc(r.name)}</b>${r.enabled ? '' : ' <span class="chip">desligado</span>'}<div class="s"><span class="chip" style="font-size:10.5px">${catRecCode(r)}</span> ${esc(r.email || 'sem email')} · ${+r.view_count ? `aberto ${r.view_count}× · última ${esc(dt(r.last_viewed_at))}` : 'ainda não aberto'}</div></div>
-        ${r.enabled ? `<button class="icon-btn" data-act="copy" data-text="${esc(catRecLink(r))}" title="Copiar o link pessoal">${icon('copy')}</button><a class="icon-btn" href="${esc(catRecLink(r))}" target="_blank" rel="noopener" title="Abrir">${icon('ext')}</a>` : ''}
-        <button class="btn sm ghost" data-act="cat-rec-toggle" data-id="${it.id}" data-r="${r.id}">${r.enabled ? 'Desligar' : 'Religar'}</button></div>`).join('')}</div>`
-        : '<div class="empty">Ainda sem links pessoais. O link geral continua a funcionar, sem marca.</div>'}`;
-  }
-  let viewHTML = '';
-  if(it.view_detail){
-    const V = views || [], dev = {}; [...V].reverse().forEach(v => { if(v.visitor_id && !dev[v.visitor_id]) dev[v.visitor_id] = Object.keys(dev).length + 1; });
-    const places = new Set(V.map(v => [v.city, v.country].filter(Boolean).join(', ')).filter(Boolean));
-    viewHTML = `<div class="sec-title" style="margin-top:14px;display:flex;align-items:center">Quem abriu <span class="faint" style="font-weight:400;text-transform:none;margin-left:6px">${V.length} abertura${V.length === 1 ? '' : 's'} · ${Object.keys(dev).length} aparelho${Object.keys(dev).length === 1 ? '' : 's'} · ${places.size} local${places.size === 1 ? '' : 'is'}</span><button class="btn sm ghost" data-act="cat-prot-reload" data-id="${it.id}" style="margin-left:auto">Atualizar</button></div>
-      ${views == null ? '<div class="faint">A carregar…</div>' : V.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Quando</th>${it.watermark ? '<th>Link</th>' : ''}<th>Aparelho</th><th>Local aproximado</th><th>Rede</th></tr></thead><tbody>
-        ${V.map(v => `<tr><td style="white-space:nowrap">${esc(dt(v.viewed_at))}</td>${it.watermark ? `<td>${esc(recName(v.recipient_id) || 'link geral')}</td>` : ''}<td>${esc([v.device, v.browser].filter(Boolean).join(' · ') || '—')}${v.visitor_id ? ` <span class="chip" title="O mesmo número quer dizer o mesmo aparelho/browser">n.º ${dev[v.visitor_id]}</span>` : ''}</td><td>${esc([v.city ? v.city + (v.postal ? ' (' + v.postal + ')' : '') : '', v.region !== v.city ? v.region : '', v.country].filter(Boolean).join(', ') || '—')}${v.lat != null && v.lon != null ? ` <a class="u faint" href="https://www.google.com/maps/search/?api=1&query=${v.lat},${v.lon}" target="_blank" rel="noopener" title="Zona aproximada no mapa (raio de alguns km)">mapa</a>` : ''}</td><td class="tsm">${esc(v.network || '—')}</td></tr>`).join('')}
-        </tbody></table></div>` : '<div class="empty">Ainda ninguém abriu desde que o registo detalhado foi ligado.</div>'}
-      <div class="faint" style="font-size:12px;margin-top:8px">A localização vem do endereço de internet: em fibra/ADSL costuma acertar no concelho ou na zona do código postal; com dados móveis ou VPN pode indicar a central do operador (muitas vezes Lisboa ou Porto). A coluna Rede ajuda: se for uma empresa ou uma câmara com rede própria, aparece o nome dela. O endereço em si não é guardado. Não conta a equipa com sessão iniciada nem voltar a abrir no mesmo browser em menos de 5 min.</div>`;
-  }
-  return `<div class="card" style="margin-bottom:16px"><h3>${icon('eye')}Proteção do link <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${chip('view_detail', it.view_detail, 'Registo detalhado', 'Guarda aparelho, browser e localização aproximada de cada abertura')}</span></h3>${recHTML}${viewHTML}${!it.view_detail ? '<div class="faint" style="font-size:13px">Liguem o registo detalhado para ver onde e em que aparelhos a ficha é aberta.</div>' : ''}</div>`;
+  const V = catLazy('views', it.id, () => viewsQuery('item', it.id));
+  return `<div class="card" style="margin-bottom:16px"><h3>${icon('eye')}Quem abriu <button class="btn sm ghost" data-act="cat-prot-reload" data-id="${it.id}" style="margin-left:auto">Atualizar</button></h3>${viewsTableHTML(V)}</div>`;
 }
 
 function talentPortalCard(it){
@@ -14278,14 +14285,14 @@ function collectionsCard(){
   const pageRow = it => { const nf = filmsOf(it.id).filter(f => f.active).length, nc = state.catalog_items.filter(x => x.kind === 'criador' && x.status === 'ativo').length;
     return `<div class="row"><div class="t"><a class="link" href="#/catalogo/${it.id}"><b>${esc(it.name)}</b></a><div class="s">${isFilmCat(it) ? `${nf} filme${nf === 1 ? '' : 's'}` : `${nc} criador${nc === 1 ? '' : 'es'}`} · com seleção e pedido de proposta${it.share_enabled ? '' : ' · <span class="faint">link desativado</span>'}</div></div>
       ${it.share_enabled ? `<button class="btn sm" data-act="copy" data-text="${esc(catLink(it))}">${icon('copy')}Link</button><a class="btn sm ghost" href="${esc(catLink(it))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a>` : ''}
-      <a class="icon-btn" href="#/catalogo/${it.id}" title="Gerir">${icon('edit')}</a></div>`; };
+      ${isAdmin() && it.share_enabled ? `<button class="icon-btn" data-act="views" data-k="item" data-id="${it.id}" data-title="${esc(it.name)}" title="Quem abriu${+it.view_count ? ' (' + it.view_count + ')' : ''}">${icon('eye')}</button>` : ''}<a class="icon-btn" href="#/catalogo/${it.id}" title="Gerir">${icon('edit')}</a></div>`; };
   return `<div class="card" style="margin-top:22px"><h3>${icon('send')}Catálogos para partilhar <button class="btn sm" data-act="col-new" style="margin-left:auto">${icon('plus')}Catálogo</button></h3>
     <p class="muted" style="font-size:13.5px;margin:0 0 10px">Páginas geradas a partir das fichas ativas, com o design da Are&amp;Be. Cada catálogo tem o seu link e PDF; escolhem se mostra valores e condições. Quando atualizam uma ficha, o catálogo atualiza-se sozinho.</p>
     ${pages.length ? `<div class="rows" style="margin-bottom:${cols.length ? '8px' : '0'}">${pages.map(pageRow).join('')}</div>` : ''}
     ${cols.length ? `<div class="rows">${cols.map(c => { const n = colItems(c).length;
       return `<div class="row"><div class="t"><b>${esc(c.name)}</b><div class="s">${n} ${n === 1 ? 'ficha' : 'fichas'} · ${c.partner_cat ? `<b>outros artistas</b> · ${esc(paCatLbl(c.partner_cat))}` : (c.item_ids || []).length ? 'seleção' : (c.kinds || []).map(k => (CAT_KINDS.find(x => x[0] === k) || [])[1] || k).join(', ').toLowerCase()} · ${c.show_prices ? '<b>com valores</b>' : 'sem valores'}${c.show_conditions ? ' · com condições' : ''}${c.share_enabled ? '' : ' · <span class="faint">link desativado</span>'}</div></div>
         ${c.share_enabled ? `<button class="btn sm" data-act="copy" data-text="${esc(colLink(c))}">${icon('copy')}Link</button><a class="btn sm ghost" href="${esc(colLink(c))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a><a class="btn sm ghost" href="${esc(colLink(c))}&pdf=1" target="_blank" rel="noopener">${icon('download')}PDF</a>` : ''}
-        <button class="icon-btn" data-act="col-dup" data-id="${c.id}" title="Duplicar">${icon('copy')}</button><button class="icon-btn" data-act="col-edit" data-id="${c.id}" title="Editar">${icon('edit')}</button></div>`; }).join('')}</div>` : '<div class="empty">Ainda sem catálogos. Criem por exemplo “Catálogo de Artistas 2027”, com e sem valores.</div>'}</div>`;
+        ${isAdmin() && c.share_enabled ? `<button class="icon-btn" data-act="views" data-k="collection" data-id="${c.id}" data-title="${esc(c.name)}" title="Quem abriu${+c.view_count ? ' (' + c.view_count + ')' : ''}">${icon('eye')}</button>` : ''}<button class="icon-btn" data-act="col-dup" data-id="${c.id}" title="Duplicar">${icon('copy')}</button><button class="icon-btn" data-act="col-edit" data-id="${c.id}" title="Editar">${icon('edit')}</button></div>`; }).join('')}</div>` : '<div class="empty">Ainda sem catálogos. Criem por exemplo “Catálogo de Artistas 2027”, com e sem valores.</div>'}</div>`;
 }
 function collectionForm(c){
   const items = state.catalog_items.filter(x => x.status === 'ativo').sort((a, b) => a.kind.localeCompare(b.kind) || (a.position - b.position) || a.name.localeCompare(b.name, 'pt'));
@@ -15799,30 +15806,9 @@ const ACTIONS = {
   'film-feat': d => { const f = byId('catalog_films', d.id); if(f) act(() => save('catalog_films', { featured: !f.featured, updated_at: new Date().toISOString() }, f.id), f.featured ? 'Saiu de “Os mais pedidos”.' : 'Está em “Os mais pedidos”.'); },
   'film-active': d => { const f = byId('catalog_films', d.id); if(f) act(() => save('catalog_films', { active: !f.active, updated_at: new Date().toISOString() }, f.id), f.active ? 'Filme escondido do catálogo.' : 'Filme visível no catálogo.'); },
   'film-all': () => { state.ui.filmAll = 1; render(); },
-  'cat-prot-toggle': d => { const it = byId('catalog_items', d.id); if(!it || !['watermark', 'view_detail'].includes(d.k)) return; const on = !it[d.k];
-    if(state._catLazy){ delete state._catLazy['rec:' + it.id]; delete state._catLazy['views:' + it.id]; }
-    act(() => save('catalog_items', { [d.k]: on }, it.id), d.k === 'watermark' ? (on ? 'Marca de água ligada. Criem links pessoais para cada pessoa.' : 'Marca de água desligada.') : (on ? 'Registo detalhado ligado.' : 'Registo detalhado desligado.')); },
+  views: d => viewsDialog(d.k, d.id, d.title ? 'Quem abriu · ' + d.title : 'Quem abriu'),
+  'views-proposal': d => { const x = state.proposals.find(y => y.id === d.id); viewsDialog('proposal', d.id, 'Quem abriu · ' + (x?.number || 'proposta')); },
   'cat-prot-reload': d => { if(state._catLazy){ delete state._catLazy['rec:' + d.id]; delete state._catLazy['views:' + d.id]; } render(); },
-  'cat-rec-new': d => { const it = byId('catalog_items', d.id); if(!it) return;
-    openForm({ title: 'Novo link pessoal · ' + it.name, submitLabel: 'Criar e copiar o link', intro: 'O cliente não vê nada de diferente. A página leva um código invisível deste link, para se saber de onde saiu uma captura ou um texto copiado.', fields: [
-        { name: 'name', label: 'Nome de quem recebe', required: true, placeholder: 'Ex.: Susana Gonçalves (CM Palmela)' },
-        { name: 'email', label: 'Email', type: 'email' } ],
-      onSubmit: async v => {
-        const { data, error } = await sb.from('catalog_share_recipients').insert({ item_id: it.id, name: v.name, email: v.email ? v.email.toLowerCase() : null }).select().single();
-        if(error) throw error;
-        if(state._catLazy) delete state._catLazy['rec:' + it.id];
-        copyText(catRecLink(data), 'Link pessoal criado e copiado.'); render();
-      } }); },
-  'cat-rec-find': d => { const it = byId('catalog_items', d.id); if(!it) return; const recs = state._catLazy?.['rec:' + it.id] || [];
-    openForm({ title: 'Identificar de onde saiu', submitLabel: 'Identificar', wide: true,
-      intro: 'Colem aqui um texto copiado da página (mensagem, email, documento) ou escrevam o código que aparece numa captura de ecrã. Para ver o código numa captura: abram-na num editor de imagem e subam muito o contraste/exposição (ou baixem o brilho): surge “AB-” e 6 letras/números em diagonal.',
-      fields: [{ name: 'txt', label: 'Texto copiado ou código', type: 'textarea', required: true }],
-      onSubmit: async v => { const codes = catWmDecode(v.txt);
-        if(!codes.length){ toast('Não encontrei nenhum código neste texto.', 'error'); throw new Error('Sem código'); }
-        const hit = codes.map(c => { const r = recs.find(x => catRecCode(x) === c); return r ? `${c}: ${r.name}${r.email ? ' (' + r.email + ')' : ''}` : `${c}: não é de um link desta ficha`; });
-        setTimeout(() => openForm({ title: 'Resultado', submitLabel: 'Fechar', intro: hit.map(esc).join('<br>'), fields: [], onSubmit: async () => {} }), 50); } }); },
-  'cat-rec-toggle': d => { const r = (state._catLazy?.['rec:' + d.id] || []).find(x => x.id === d.r); if(!r) return;
-    act(async () => { const { error } = await sb.from('catalog_share_recipients').update({ enabled: !r.enabled }).eq('id', r.id); if(error) throw error; r.enabled = !r.enabled; render(); }, r.enabled ? 'Link religado.' : 'Link desligado: já não abre.'); },
   'cat-status': d => { const it = byId('catalog_items', d.id); if(it) act(() => save('catalog_items', { status: it.status === 'ativo' ? 'inativo' : 'ativo' }, it.id), it.status === 'ativo' ? 'Passou a inativo.' : 'Reativado.'); },
   'cat-uplink': d => { const it = byId('catalog_items', d.id); if(it) catLinkDialog(it, 'upload'); },
   'cat-share': d => { const it = byId('catalog_items', d.id); if(it) catLinkDialog(it, 'share'); },
