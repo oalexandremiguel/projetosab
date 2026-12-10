@@ -12972,7 +12972,7 @@ function talentPortalCard(it){
   const docs = (state.talent_documents || []).filter(d => d.talent_id === it.id && !d.deleted_at);
   const sup = it.supplier_id && supplier(it.supplier_id);
   const projRow = x => { const p = project(x.project_id); if(!p) return ''; const ds = projDatesOf(p); return `<div class="row"><div class="t"><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a> <span class="chip">${PT_ROLE[x.role]}</span><div class="s">${esc([p.client_name, ds.length ? ds.map(fmtShort).join(', ') : ''].filter(Boolean).join(' · '))}</div></div>${ptChip(x)}</div>`; };
-  const isOpen = x => { const p = project(x.project_id); return p && !['concluido', 'arquivado', 'cancelado'].includes(p.status) && x.status !== 'cancelada'; };
+  const isOpen = x => { const p = project(x.project_id); return p && !['concluido', 'fechado', 'cancelado'].includes(p.status) && x.status !== 'cancelada'; };
   const upcoming = parts.filter(isOpen), past = parts.filter(x => project(x.project_id) && !isOpen(x)).sort((a, b) => String(project(b.project_id).event_date || '').localeCompare(String(project(a.project_id).event_date || '')));
   return `<div class="card" style="margin-bottom:16px"><h3>${icon('users')}Portal do talento <span class="chip ${it.upload_enabled ? 'ok' : ''}" style="margin-left:6px">${it.upload_enabled ? 'ativo' : 'desligado'}</span>
       <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${isAdmin() ? `<button class="btn sm ghost" data-act="tal-supplier" data-id="${it.id}">${icon('building')}${sup ? esc(sup.name) : 'Ligar a fornecedor'}</button>` : ''}<button class="btn sm" data-act="cat-uplink" data-id="${it.id}">${icon('send')}Link do portal</button></span></h3>
