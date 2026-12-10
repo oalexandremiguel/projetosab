@@ -456,5 +456,6 @@ window.addEventListener('hashchange', () => { if(D){ render(); window.scrollTo({
 if(!/^[0-9a-f-]{36}$/i.test(token)) stateMsg('?', 'Link incompleto', 'Confirma que abriste o link completo que a Are&amp;Be te enviou.');
 else reload().catch(e => stateMsg('!', 'Não foi possível abrir', esc(e.message)));
 </script>
+<script src="/js/views.js" data-page="talento" defer></script>
 </body>
 </html>

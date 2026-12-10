@@ -10595,11 +10595,35 @@ const metMin = (c, t) => MKT_CH.every(([k]) => c[k] >= num(t.min?.[k]));
 
 function viewMarketing(){
   const tab = state.ui.mktTab || 'calendario';
-  const body = tab === 'ideias' ? mktIdeas() : tab === 'estrategia' ? mktStrategy() : tab === 'campanhas' ? mktCampaigns() : tab === 'resultados' ? mktResults() : tab === 'medicao' ? mktTracking() : mktCalendar();
+  const body = tab === 'ideias' ? mktIdeas() : tab === 'estrategia' ? mktStrategy() : tab === 'campanhas' ? mktCampaigns() : tab === 'resultados' ? mktResults() : tab === 'medicao' ? mktTracking() : tab === 'visitas' ? mktVisits() : mktCalendar();
   return `<div class="top"><div><h1>Marketing</h1><div class="sub">Redes sociais, campanhas e resultados · o que publicamos e o que isso traz para o CRM</div></div><span class="sp"></span>
-      ${tab === 'campanhas' ? `<button class="btn primary" data-act="new-camp">${icon('plus')}Campanha</button>` : tab === 'estrategia' || tab === 'resultados' || tab === 'medicao' ? '' : `<button class="btn primary" data-act="new-post" data-status="${tab === 'ideias' ? 'ideia' : ''}">${icon('plus')}${tab === 'ideias' ? 'Ideia' : 'Publicação'}</button>`}</div>
-    <div class="bar">${seg('mktTab', [['calendario','Calendário'],['ideias',`Ideias ${state.mkt_posts.filter(p => p.status === 'ideia').length || ''}`],['estrategia','Estratégia'],['campanhas','Campanhas'],['resultados','Resultados'],['medicao','Links e medição']])}</div>
+      ${tab === 'campanhas' ? `<button class="btn primary" data-act="new-camp">${icon('plus')}Campanha</button>` : tab === 'estrategia' || tab === 'resultados' || tab === 'medicao' || tab === 'visitas' ? '' : `<button class="btn primary" data-act="new-post" data-status="${tab === 'ideias' ? 'ideia' : ''}">${icon('plus')}${tab === 'ideias' ? 'Ideia' : 'Publicação'}</button>`}</div>
+    <div class="bar">${seg('mktTab', [['calendario','Calendário'],['ideias',`Ideias ${state.mkt_posts.filter(p => p.status === 'ideia').length || ''}`],['estrategia','Estratégia'],['campanhas','Campanhas'],['resultados','Resultados'],['medicao','Links e medição'], ...(isAdmin() ? [['visitas','Visitas às páginas']] : [])])}</div>
     ${body}`;
+}
+
+/* Visitas às páginas públicas (v94): inscrição, bilhetes, check-in, quiz, landing do Auditório, contacto, reunião, etc. Sem notificações. */
+const PV_PAGES = { 'inscricao': 'Inscrição (Cookie Sessions)', 'bilhete': 'Bilhete (QR)', 'checkin': 'Check-in', 'quiz': 'Quiz (ecrã/jogo)', 'apresentador': 'Apresentador do Quiz',
+  'bilhetes': 'Página de bilhetes', 'bilhetes-auditorio': 'Bilhetes do Auditório', 'auditorio-bombeiros': 'Landing do Auditório', 'aprovar': 'Aprovar data (Auditório)', 'espaco': 'Espaço (redireciona)',
+  'contacto': 'Pedido de contacto', 'reuniao': 'Marcar reunião', 'streaming': 'Streaming (LinkedIn)', 'recrutamento': 'Recrutamento', 'trabalho': 'Trabalho / candidatura', 'talento': 'Portal do talento',
+  'criador': 'Portal do criador', 'faturas': 'Faturas', 'dados-faturacao': 'Dados de faturação', 'feedback': 'Avaliação', 'retorno': 'Inquérito de perda', 'sala': 'Inquérito de salas',
+  'privacidade': 'Privacidade', 'privacidade-auditorio': 'Privacidade (Auditório)' };
+function mktVisits(){
+  if(!isAdmin()) return '<div class="empty">Só para administradores.</div>';
+  const since = new Date(Date.now() - 30 * 864e5).toISOString();
+  const all = catLazy('pv', 'all', () => sb.from('page_views').select(VIEW_COLS + ',page,params,referrer').eq('suspect', false).gte('viewed_at', since).order('viewed_at', { ascending: false }).limit(2000));
+  if(all == null) return '<div class="card"><div class="faint">A carregar…</div></div>';
+  const by = {}; all.forEach(v => { (by[v.page] ||= []).push(v); });
+  const pages = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
+  const cur = state.ui.pvPage && by[state.ui.pvPage] ? state.ui.pvPage : pages[0];
+  const lbl = k => PV_PAGES[k] || k;
+  const devs = L => new Set(L.map(v => v.visitor_id).filter(Boolean)).size;
+  const par = v => { const o = v.params || {}; const ev = o.e && (state.signup_events || []).find(x => x.slug === o.e);
+    return [ev ? ev.title : o.e, o.p, o.vaga, o.pedido, o.campanha || o.utm_campaign, o.origem || o.utm_source, o.t ? 'link ' + String(o.t).slice(0, 6) + '…' : ''].filter(Boolean).join(' · ') || (v.referrer ? 'veio de ' + v.referrer.replace(/^https?:[/][/](www[.])?/, '').split('/')[0] : '—'); };
+  return `<div class="card" style="margin-bottom:16px"><h3>${icon('eye')}Visitas às páginas <span class="faint" style="font-weight:500">últimos 30 dias · ${all.length} visitas</span><button class="btn sm ghost" data-act="pv-reload" style="margin-left:auto">Atualizar</button></h3>
+      ${pages.length ? `<div class="rows">${pages.map(k => `<div class="row${k === cur ? ' sel' : ''}"><div class="t"><button class="link" data-act="ui" data-k="pvPage" data-v="${esc(k)}"><b>${esc(lbl(k))}</b></button><div class="s">${by[k].length} visita${by[k].length === 1 ? '' : 's'} · ${devs(by[k])} aparelho${devs(by[k]) === 1 ? '' : 's'} · última ${esc(relTime(by[k][0].viewed_at))}</div></div></div>`).join('')}</div>`
+        : '<div class="empty">Ainda sem visitas registadas. O registo começou a 10/12/2026.</div>'}</div>
+    ${cur ? `<div class="card"><h3>${esc(lbl(cur))}</h3>${viewsTableHTML(by[cur], { linkCol: par })}</div>` : ''}`;
 }
 
 function mktCalendar(){
@@ -15808,6 +15832,7 @@ const ACTIONS = {
   'film-feat': d => { const f = byId('catalog_films', d.id); if(f) act(() => save('catalog_films', { featured: !f.featured, updated_at: new Date().toISOString() }, f.id), f.featured ? 'Saiu de “Os mais pedidos”.' : 'Está em “Os mais pedidos”.'); },
   'film-active': d => { const f = byId('catalog_films', d.id); if(f) act(() => save('catalog_films', { active: !f.active, updated_at: new Date().toISOString() }, f.id), f.active ? 'Filme escondido do catálogo.' : 'Filme visível no catálogo.'); },
   'film-all': () => { state.ui.filmAll = 1; render(); },
+  'pv-reload': () => { if(state._catLazy) delete state._catLazy['pv:all']; render(); },
   views: d => viewsDialog(d.k, d.id, d.title ? 'Quem abriu · ' + d.title : 'Quem abriu'),
   'views-proposal': d => { const x = state.proposals.find(y => y.id === d.id); viewsDialog('proposal', d.id, 'Quem abriu · ' + (x?.number || 'proposta')); },
   'cat-prot-reload': d => { if(state._catLazy){ delete state._catLazy['rec:' + d.id]; delete state._catLazy['views:' + d.id]; } render(); },
