@@ -392,6 +392,220 @@ async function saftExport(month: string, force = false) {
   return { ok: true, month, doc, period: `${f.start} a ${f.end}`, summary: meta.summary };
 }
 
+// ── Fase 2: faturas a partir dos recebimentos ───────────────────────────────────────────────────────────────────────
+// Fluxo: invoice_draft (rascunho no Moloni, status 0) → a equipa revê na plataforma → invoice_issue (status 1: número,
+// AT, PDF guardado na Contabilidade, recebimentos e Financeiro atualizados) · invoice_discard · receipt_create (recibo emitido).
+// A série e o artigo vêm da área de negócio do projeto (moloni_lines). Clientes: procura pelo NIF antes de criar.
+const PT_COUNTRY = Number(Deno.env.get("MOLONI_COUNTRY_PT") || 1), PT_LANG = Number(Deno.env.get("MOLONI_LANG_PT") || 1);
+const DOC_FIELDS = "documentId number date expirationDate totalValue grossValue taxesValue status";
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const todayLx = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date());
+const addDaysISO = (d: string, n: number) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const cleanNif = (v: unknown) => String(v || "").replace(/\D/g, "").slice(-9);
+const errs = (e: any) => (e || []).map((x: any) => x.msg || x.field).join(" · ");
+
+async function companyId() {
+  const { data: cfg } = await admin.from("moloni_config").select("company_id,default_due_days,default_product_id").eq("id", 1).maybeSingle();
+  if (!cfg?.company_id) throw new Error("Moloni ainda não ligado (corre o check).");
+  return cfg as { company_id: number; default_due_days: number; default_product_id: number | null };
+}
+let taxCache: any[] | null = null;
+async function taxIdFor(c: number, rate: number) {
+  if (!taxCache) { const d = await gql(`query($c:Int!){ taxes(companyId:$c){ errors { field msg } data { taxId name value type } } }`, { c }); taxCache = d?.taxes?.data || []; }
+  const t = taxCache!.find((x: any) => Number(x.value) === Number(rate) && Number(x.type) === 1);
+  if (!t) throw new Error(`Não há no Moloni um imposto de IVA a ${rate}%.`);
+  return t.taxId as number;
+}
+// Cliente no Moloni pelo NIF: filtro exato; se a API não o aceitar, pesquisa geral e confirma o NIF aqui
+async function findCustomer(c: number, nif: string) {
+  const q = `query($c:Int!,$o:CustomerOptions){ customers(companyId:$c, options:$o){ errors { field msg } data { customerId name vat number } } }`;
+  const tries = [{ filter: [{ field: "vat", comparison: "eq", value: nif }] }, { search: { field: "vat", value: nif } }, { search: { field: "ALL", value: nif } }];
+  for (const o of tries) {
+    const r = await tryGql(q, { c, o });
+    const list: any[] = (r as any).data?.customers?.data || [];
+    const hit = list.find((x) => cleanNif(x.vat) === nif);
+    if (hit) return hit;
+    if ((r as any).ok && !(r as any).data?.customers?.errors?.length) return null; // a pesquisa funcionou e não há cliente
+  }
+  return null;
+}
+async function ensureCustomer(c: number, client: any, bill: any) {
+  if (client.moloni_customer_id) return client.moloni_customer_id as number;
+  const nif = cleanNif(bill?.nif || client.nif);
+  if (nif.length !== 9) throw new Error(`O cliente "${client.name}" não tem NIF válido. Preenche o NIF na ficha do cliente (ou pede os dados de faturação).`);
+  let cust = await findCustomer(c, nif);
+  if (!cust) {
+    const pc = String(bill?.postal_city || "").match(/(\d{4}-\d{3})\s*(.*)/) || String(client.address || "").match(/(\d{4}-\d{3})\s*([^,\n]*)/);
+    const addr = String(bill?.address || client.address || "").replace(/,?\s*\d{4}-\d{3}.*$/s, "").trim();
+    const data: any = { number: nif, vat: nif, name: bill?.entity_name || client.name, countryId: PT_COUNTRY, languageId: PT_LANG,
+      address: addr || null, zipCode: pc ? pc[1] : null, city: pc ? (pc[2] || "").trim() || null : null, email: bill?.email || client.billing_email || client.email || null };
+    const d = await gql(`mutation($c:Int!,$d:CustomerInsert!){ customerCreate(companyId:$c, data:$d){ errors { field msg } data { customerId name vat } } }`, { c, d: data });
+    if (d?.customerCreate?.errors?.length) throw new Error("Moloni (cliente): " + errs(d.customerCreate.errors));
+    cust = d?.customerCreate?.data;
+    if (!cust?.customerId) throw new Error("O Moloni não devolveu o cliente criado.");
+  }
+  await admin.from("clients").update({ moloni_customer_id: cust.customerId, moloni_synced_at: new Date().toISOString() }).eq("id", client.id);
+  return cust.customerId as number;
+}
+const fullNo = (setName: string | null, n: unknown) => { const s = String(n ?? ""); return s.includes("/") ? s : `${setName || ""}/${s}`; };
+
+async function invoiceDraft(body: any, uid: string | null) {
+  const cfg = await companyId(), c = cfg.company_id;
+  const ids: string[] = (body.client_payment_ids || [body.client_payment_id]).filter(Boolean);
+  if (!ids.length) throw new Error("Escolhe o recebimento a faturar.");
+  const { data: pays } = await admin.from("client_payments").select("*").in("id", ids);
+  if (!pays?.length) throw new Error("Recebimento não encontrado.");
+  if (pays.some((p: any) => p.status !== "por_faturar")) throw new Error("Só se faturam recebimentos que estão por faturar.");
+  if (new Set(pays.map((p: any) => p.project_id)).size > 1) throw new Error("Os recebimentos têm de ser do mesmo projeto.");
+  const { data: lk } = await admin.from("moloni_document_links").select("document_id").in("client_payment_id", ids);
+  const { data: open } = lk?.length ? await admin.from("moloni_documents").select("id").in("id", lk.map((l: any) => l.document_id)).eq("kind", "fatura").in("status", ["por_criar", "rascunho", "validado"]) : { data: [] as any[] };
+  if (open?.length) throw new Error("Já há um rascunho no Moloni para este recebimento. Abre-o para validar ou descartar.");
+  const { data: prj } = await admin.from("projects").select("id,name,business_line,client_id,event_date").eq("id", pays[0].project_id).single();
+  if (!prj.business_line) throw new Error("O projeto não tem área de negócio: escolhe-a na ficha do projeto (define a série do Moloni).");
+  const { data: line } = await admin.from("moloni_lines").select("*").eq("business_line", prj.business_line).maybeSingle();
+  if (!line) throw new Error(`Não há série do Moloni para a área "${prj.business_line}".`);
+  const productId = body.product_id || line.moloni_product_id || cfg.default_product_id;
+  if (!productId) throw new Error(`Falta escolher o artigo do Moloni para a área "${line.label}" (Definições › Moloni).`);
+  if (!prj.client_id) throw new Error("O projeto não tem cliente associado.");
+  const { data: client } = await admin.from("clients").select("*").eq("id", prj.client_id).single();
+  const { data: bills } = await admin.from("billing_requests").select("*").or(`project_id.eq.${prj.id},client_id.eq.${client.id}`).not("received_at", "is", null).order("received_at", { ascending: false }).limit(1);
+  const bill = bills?.[0] || null;
+  const customerId = await ensureCustomer(c, client, bill);
+
+  const products: any[] = [];
+  const lines: any[] = [];
+  let i = 0;
+  for (const p of pays) {
+    const rate = Number(p.vat_rate ?? line.vat_rate ?? 23);
+    const name = String((body.descriptions && body.descriptions[p.id]) || p.description || prj.name).slice(0, 250);
+    const prod: any = { productId, ordering: ++i, qty: 1, price: Number(p.amount_net), name, summary: prj.name };
+    if (rate > 0) prod.taxes = [{ taxId: await taxIdFor(c, rate), value: rate, ordering: 1, cumulative: false }];
+    else { prod.taxes = []; prod.exemptionReason = line.exemption_reason || body.exemption_reason; if (!prod.exemptionReason) throw new Error("IVA a 0%: falta o motivo de isenção."); }
+    products.push(prod);
+    lines.push({ client_payment_id: p.id, description: name, net: Number(p.amount_net), vat_rate: rate, total: Number(p.total) });
+  }
+  const date = todayLx();
+  const due = body.due_date || pays.map((p: any) => p.due_date).filter(Boolean).sort()[0] || addDaysISO(date, cfg.default_due_days || 8);
+  const data: any = { documentSetId: line.document_set_id, customerId, date: new Date().toISOString(), expirationDate: due < date ? date : due, status: 0, products,
+    ourReference: prj.name.slice(0, 60), ...(bill?.po_number ? { yourReference: String(bill.po_number).slice(0, 60) } : {}), ...(body.notes ? { notes: String(body.notes) } : {}) };
+  const d = await gql(`mutation($c:Int!,$d:InvoiceInsert!){ invoiceCreate(companyId:$c, data:$d){ errors { field msg } data { ${DOC_FIELDS} } } }`, { c, d: data });
+  if (d?.invoiceCreate?.errors?.length) throw new Error("Moloni (fatura): " + errs(d.invoiceCreate.errors));
+  const inv = d?.invoiceCreate?.data; if (!inv?.documentId) throw new Error("O Moloni não devolveu o rascunho.");
+  const { data: doc, error } = await admin.from("moloni_documents").insert({
+    kind: "fatura", status: "rascunho", source: "recebimento", moloni_document_id: inv.documentId, doc_date: date, due_date: data.expirationDate,
+    client_id: client.id, project_id: prj.id, business_line: prj.business_line, document_set_id: line.document_set_id,
+    net: r2(Number(inv.grossValue ?? 0) || lines.reduce((s, l) => s + l.net, 0)), vat: r2(Number(inv.taxesValue ?? 0)), total: r2(Number(inv.totalValue ?? 0)),
+    lines, payload: { customer_id: customerId, product_id: productId, set_name: line.document_set_name, client_name: bill?.entity_name || client.name, nif: cleanNif(bill?.nif || client.nif), po: bill?.po_number || null },
+    created_by: uid,
+  }).select("*").single();
+  if (error) throw new Error(error.message);
+  await admin.from("moloni_document_links").insert(lines.map((l) => ({ document_id: doc.id, client_payment_id: l.client_payment_id, amount: l.total })));
+  return { ok: true, document: doc };
+}
+
+async function savePdf(c: number, doc: any, kindApi: "invoice" | "receipt") {
+  try {
+    await gql(`mutation($c:Int!,$id:Int!){ ${kindApi}GetPDF(companyId:$c, documentId:$id) }`, { c, id: doc.moloni_document_id });
+    let tk: any = null;
+    for (let i = 0; i < 8 && !tk; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const t = await tryGql(`query($id:Int!){ ${kindApi}GetPDFToken(documentId:$id){ errors { field msg } data { token path filename } } }`, { id: doc.moloni_document_id });
+      const x = (t as any).data?.[`${kindApi}GetPDFToken`]; if (x?.data?.token && !x?.errors?.length) tk = x.data;
+    }
+    if (!tk) return null;
+    const r = await fetch(`https://mediaapi.moloni.org${tk.path}?jwt=${encodeURIComponent(tk.token)}`);
+    if (!r.ok) return null;
+    const bin = new Uint8Array(await r.arrayBuffer());
+    const month = String(doc.doc_date).slice(0, 7), name = tk.filename || `${doc.number.replace(/\//g, "-")}.pdf`;
+    const path = `${month}/faturas/${Date.now()}-${name}`;
+    const up = await admin.storage.from("contabilidade").upload(path, bin, { contentType: "application/pdf" });
+    if (up.error) return null;
+    await admin.from("moloni_documents").update({ pdf_path: path }).eq("id", doc.id);
+    await admin.from("accounting_months").upsert({ month }, { onConflict: "month", ignoreDuplicates: true });
+    await admin.from("accounting_docs").insert({ month, kind: kindApi === "invoice" ? "fatura_emitida" : "recibo", name: `${doc.number} - ${doc.payload?.client_name || ""}.pdf`, path, size: bin.length, source: "moloni", attach: false, moloni_document_id: doc.id });
+    return path;
+  } catch { return null; }
+}
+
+async function invoiceIssue(body: any, uid: string | null) {
+  const { company_id: c } = await companyId();
+  const { data: doc } = await admin.from("moloni_documents").select("*").eq("id", body.document_id).single();
+  if (!doc || doc.kind !== "fatura" || doc.status !== "rascunho") throw new Error("Este documento não é um rascunho por emitir.");
+  const d = await gql(`mutation($c:Int!,$d:InvoiceUpdate!){ invoiceUpdate(companyId:$c, data:$d){ errors { field msg } data { ${DOC_FIELDS} } } }`,
+    { c, d: { documentId: doc.moloni_document_id, status: 1 } });
+  const res = d?.invoiceUpdate; const inv = Array.isArray(res?.data) ? res.data[0] : res?.data;
+  if (res?.errors?.length) throw new Error("Moloni (emitir): " + errs(res.errors));
+  if (!inv || Number(inv.status) !== 1) throw new Error("O Moloni não confirmou a emissão. Confirma no Moloni antes de tentar outra vez.");
+  const number = fullNo(doc.payload?.set_name, inv.number);
+  const upd = { status: "emitido", number, doc_date: String(inv.date || doc.doc_date).slice(0, 10), due_date: String(inv.expirationDate || doc.due_date).slice(0, 10),
+    total: r2(Number(inv.totalValue ?? doc.total)), vat: r2(Number(inv.taxesValue ?? doc.vat)), net: r2(Number(inv.grossValue ?? doc.net)),
+    validated_by: uid, validated_at: new Date().toISOString(), issued_at: new Date().toISOString(), error: null };
+  await admin.from("moloni_documents").update(upd).eq("id", doc.id);
+  const { error: e2 } = await admin.rpc("moloni_apply_issued", { p_doc: doc.id });
+  if (e2) throw new Error("Fatura emitida no Moloni (" + number + "), mas falhou a atualização da plataforma: " + e2.message);
+  const pdf = await savePdf(c, { ...doc, ...upd }, "invoice");
+  return { ok: true, number, pdf_path: pdf };
+}
+
+async function invoiceDiscard(body: any) {
+  const { company_id: c } = await companyId();
+  const { data: doc } = await admin.from("moloni_documents").select("*").eq("id", body.document_id).single();
+  if (!doc || doc.status !== "rascunho") throw new Error("Só se descartam rascunhos.");
+  const d = await tryGql(`mutation($c:Int!,$id:[Int!]!){ invoiceDelete(companyId:$c, documentId:$id){ errors { field msg } } }`, { c, id: [doc.moloni_document_id] });
+  const removed = (d as any).ok && !(d as any).data?.invoiceDelete?.errors?.length;
+  await admin.from("moloni_documents").update({ status: "descartado", error: removed ? null : "Rascunho descartado na plataforma; apagar à mão no Moloni." }).eq("id", doc.id);
+  return { ok: true, removed_in_moloni: removed };
+}
+
+async function receiptCreate(body: any, uid: string | null) {
+  const { company_id: c } = await companyId();
+  const { data: inv } = await admin.from("moloni_documents").select("*").eq("id", body.document_id).single();
+  if (!inv || inv.kind !== "fatura" || inv.status !== "emitido") throw new Error("O recibo tem de ser de uma fatura emitida no Moloni.");
+  const open = r2(Number(inv.total) - Number(inv.paid_amount || 0));
+  const value = r2(Number(body.amount ?? open));
+  if (!(value > 0) || value > open + 0.01) throw new Error(`O valor do recibo tem de estar entre 0 e ${open.toFixed(2)} €.`);
+  const pm = Number(body.payment_method_id); if (!pm) throw new Error("Escolhe a forma de pagamento.");
+  const date = String(body.date || todayLx());
+  const dateTime = lisbonUTC(date, 12, 0, 0);
+  const data = { documentSetId: inv.document_set_id, customerId: inv.payload?.customer_id, date: dateTime, totalValue: value, status: 1,
+    relatedWith: [{ relatedDocumentId: inv.moloni_document_id, value }], payments: [{ paymentMethodId: pm, value, date: dateTime }] };
+  const d = await gql(`mutation($c:Int!,$d:ReceiptInsert!){ receiptCreate(companyId:$c, data:$d){ errors { field msg } data { documentId number date totalValue status } } }`, { c, d: data });
+  if (d?.receiptCreate?.errors?.length) throw new Error("Moloni (recibo): " + errs(d.receiptCreate.errors));
+  const rc = d?.receiptCreate?.data; if (!rc?.documentId) throw new Error("O Moloni não devolveu o recibo.");
+  const { data: links } = await admin.from("moloni_document_links").select("client_payment_id,amount").eq("document_id", inv.id);
+  const number = fullNo(inv.payload?.set_name, rc.number);
+  const { data: doc, error } = await admin.from("moloni_documents").insert({ kind: "recibo", status: "emitido", source: "recebimento", moloni_document_id: rc.documentId, number,
+    doc_date: date, payment_date: date, payment_method_id: pm, client_id: inv.client_id, project_id: inv.project_id, business_line: inv.business_line,
+    document_set_id: inv.document_set_id, related_document_id: inv.id, total: value, payload: { customer_id: inv.payload?.customer_id, set_name: inv.payload?.set_name, client_name: inv.payload?.client_name },
+    issued_at: new Date().toISOString(), created_by: uid }).select("*").single();
+  if (error) throw new Error(error.message);
+  // reparte o valor pelos recebimentos da fatura, pela ordem, até esgotar
+  let left = value; const rows: any[] = [];
+  const { data: cps } = await admin.from("client_payments").select("id,total,received_amount").in("id", (links || []).map((l: any) => l.client_payment_id).filter(Boolean));
+  for (const cp of cps || []) { const want = r2(Number(cp.total) - Number(cp.received_amount || 0)); const a = r2(Math.min(want, left)); if (a > 0) { rows.push({ document_id: doc.id, client_payment_id: cp.id, related_document_id: inv.id, amount: a }); left = r2(left - a); } }
+  if (left > 0 || !rows.length) rows.push({ document_id: doc.id, client_payment_id: null, related_document_id: inv.id, amount: left > 0 ? left : value });
+  await admin.from("moloni_document_links").insert(rows);
+  const { error: e2 } = await admin.rpc("moloni_apply_issued", { p_doc: doc.id });
+  if (e2) throw new Error("Recibo emitido no Moloni (" + number + "), mas falhou a atualização da plataforma: " + e2.message);
+  await savePdf(c, doc, "receipt");
+  return { ok: true, number };
+}
+
+async function lookup(body: any) { // diagnóstico só de leitura: país/língua dos clientes existentes e procura por NIF
+  const { company_id: c } = await companyId();
+  const sample = await tryGql(`query($c:Int!){ customers(companyId:$c, options:{ pagination:{ page:1, qty:3 } }){ errors { field msg } data { customerId name vat number countryId languageId } } }`, { c });
+  const nif = cleanNif(body.nif || "");
+  const tries: any = {};
+  if (nif) for (const [k, o] of Object.entries({ filter: { filter: [{ field: "vat", comparison: "eq", value: nif }] }, search_vat: { search: { field: "vat", value: nif } }, search_all: { search: { field: "ALL", value: nif } } }))
+    tries[k] = await tryGql(`query($c:Int!,$o:CustomerOptions){ customers(companyId:$c, options:$o){ errors { field msg } data { customerId name vat } } }`, { c, o });
+  return { sample, tries };
+}
+
+async function callerId(req: Request) {
+  const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!jwt) return null; const { data } = await admin.auth.getUser(jwt); return data?.user?.id || null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   let body: any = {};
@@ -446,6 +660,11 @@ Deno.serve(async (req) => {
         for (const m of months) out.push({ month: m, vendas: body.what === "despesas" ? null : await finFromSaft(m), despesas: body.what === "vendas" ? null : await finFromEfatura(m) });
         return json({ ok: true, results: out });
       }
+      case "invoice_draft": return json(await invoiceDraft(body, await callerId(req)));
+      case "invoice_issue": return json(await invoiceIssue(body, await callerId(req)));
+      case "invoice_discard": return json(await invoiceDiscard(body));
+      case "receipt_create": return json(await receiptCreate(body, await callerId(req)));
+      case "lookup": return json(await lookup(body));
       case "process_queue":
         // Fase 2: ainda não implementado. Fica registado para não falhar em silêncio quando o cron correr.
         await admin.from("moloni_config").update({ last_error: `Ação '${body.action}' ainda não implementada (fase 2).`, last_check: new Date().toISOString() }).eq("id", 1);

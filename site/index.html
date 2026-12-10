@@ -2210,8 +2210,9 @@ function spAction(x){
 }
 function cpAction(x){
   if(x.status === 'por_faturar') return `<button class="btn sm primary" data-act="cpay-invoice" data-id="${x.id}">${icon('doc')}Emitir fatura</button>`;
-  if(x.status === 'faturado') return `<button class="btn sm primary" data-act="cpay-received" data-id="${x.id}">Marcar recebido</button>`;
-  return x.received_at ? `<span class="chip ok">Recebido ${esc(fmtShort(x.received_at))}</span>` : '';
+  const pdf = x.moloni_invoice_id ? `<button class="btn sm ghost" data-act="cpay-pdf" data-id="${x.id}" title="Fatura do Moloni (PDF)">${icon('doc')}PDF</button>` : '';
+  if(x.status === 'faturado') return `${pdf}<button class="btn sm primary" data-act="cpay-received" data-id="${x.id}">Marcar recebido</button>`;
+  return pdf + (x.received_at ? `<span class="chip ok">Recebido ${esc(fmtShort(x.received_at))}</span>` : '');
 }
 const statusChip = (list, s) => `<span class="chip" style="color:${list.find(x=>x[0]===s)?.[2]}">${esc(label(list,s))}</span>`;
 
@@ -3787,8 +3788,124 @@ function cpayReceivedForm(x){
   });
 }
 
+/* ---------- Moloni ON: faturas e recibos a partir dos recebimentos ---------- */
+// Fluxo: Emitir fatura → rascunho no Moloni (série e artigo da área do projeto; cliente procurado pelo NIF) → validar e
+// emitir aqui (número, AT, PDF na Contabilidade, recebimento passa a "faturado"). Marcar recebido → recibo no Moloni.
+async function molCall(body){
+  const { data, error } = await sb.functions.invoke('moloni', { body });
+  if(error){ let m = error.message; try{ m = (await error.context.json()).error || m; }catch(_){ } throw new Error(m); }
+  if(data?.error) throw new Error(data.error);
+  return data;
+}
+async function molDocsOf(cpId){
+  const { data: lk } = await sb.from('moloni_document_links').select('document_id').eq('client_payment_id', cpId);
+  if(!lk?.length) return [];
+  const { data } = await sb.from('moloni_documents').select('*').in('id', lk.map(l => l.document_id)).order('created_at', { ascending:false });
+  return data || [];
+}
+async function cpayInvoiceStart(x){
+  if(!x) return;
+  let docs = [], lines = [];
+  try{ [docs, lines] = await Promise.all([molDocsOf(x.id), sb.from('moloni_lines').select('*').then(r => r.data || [])]); }catch(e){ console.warn(e); }
+  const draft = docs.find(d => d.kind === 'fatura' && d.status === 'rascunho');
+  if(draft) return moloniDraftForm(x, draft);
+  const p = project(x.project_id), cl = p?.client_id ? byId('clients', p.client_id) : null, ln = lines.find(l => l.business_line === p?.business_line);
+  const warn = [!p?.business_line ? 'O projeto não tem <b>área de negócio</b> (define a série do Moloni): escolhe-a na ficha do projeto.' : (!ln ? `Não há série do Moloni para a área "${esc(p.business_line)}".` : ''),
+    !cl ? 'O projeto não tem <b>cliente</b> associado.' : (!(String(cl.nif || '').replace(/\D/g, '').length >= 9) && !cl.moloni_customer_id ? `O cliente <b>${esc(cl.name)}</b> não tem NIF: preenche-o na ficha do cliente ou pede os dados de faturação.` : ''),
+    ln && !ln.moloni_product_id ? `Falta escolher o artigo do Moloni para a área "${esc(ln.label)}".` : ''].filter(Boolean);
+  openForm({
+    title: 'Emitir fatura', submitLabel: 'Continuar',
+    intro: `${esc(p?.client_name || '')} · ${esc(p?.name || '')} · <strong>${eur(x.total)}</strong>`
+      + (ln ? `<br><span class="faint">Série ${esc(ln.document_set_name)} (${esc(ln.label)}) · IVA ${num(x.vat_rate ?? 23)}%</span>` : '')
+      + (warn.length ? `<div class="ferr" style="margin-top:8px">${warn.join('<br>')}</div>` : ''),
+    values: { mode: warn.length ? 'manual' : 'moloni', description: x.description || p?.name || '', due_date: x.due_date || addDays(todayISO(), 30) },
+    fields: [
+      { name:'mode', label:'Como', type:'select', options:[['moloni', 'Preparar a fatura no Moloni (rascunho para validar)'], ['manual', 'Já foi emitida no Moloni: registar o n.º']] },
+      { name:'description', label:'Descrição na fatura', required:true, showIf: v => v.mode === 'moloni' },
+      { name:'due_date', label:'Vencimento', type:'date', half:true, showIf: v => v.mode === 'moloni' },
+      { name:'notes', label:'Observações na fatura (opcional)', type:'textarea', showIf: v => v.mode === 'moloni' },
+    ],
+    validate: v => v.mode === 'moloni' && warn.length ? 'Resolve primeiro o que está assinalado acima.' : null,
+    onSubmit: async v => {
+      if(v.mode === 'manual'){ setTimeout(() => cpayInvoiceForm(x), 30); return; }
+      const r = await molCall({ action:'invoice_draft', client_payment_id: x.id, descriptions: { [x.id]: v.description }, due_date: v.due_date, notes: v.notes || undefined });
+      toast('Rascunho criado no Moloni. Revê e emite.');
+      setTimeout(() => moloniDraftForm(x, r.document), 30);
+    },
+  });
+}
+function moloniDraftForm(x, d){
+  const pl = d.payload || {}, ls = d.lines || [];
+  const rows = ls.map(l => `<tr><td>${esc(l.description)}</td><td style="text-align:right">${eur(l.net)}</td><td style="text-align:right">${num(l.vat_rate)}%</td><td style="text-align:right">${eur(l.total)}</td></tr>`).join('');
+  openForm({
+    title: 'Validar fatura (rascunho no Moloni)', wide: true, submitLabel: 'Confirmar',
+    intro: `<table class="tbl" style="width:100%;margin-bottom:8px">
+        <tr><th style="text-align:left">Cliente</th><td>${esc(pl.client_name || '')}${pl.nif ? ` · NIF ${esc(pl.nif)}` : ''}</td></tr>
+        <tr><th style="text-align:left">Série</th><td>${esc(pl.set_name || '')}${d.business_line ? ` · ${esc(d.business_line)}` : ''}</td></tr>
+        <tr><th style="text-align:left">Data · vencimento</th><td>${esc(fmtShort(d.doc_date))} · ${esc(fmtShort(d.due_date))}</td></tr>
+        ${pl.po ? `<tr><th style="text-align:left">Ref. do cliente (PO)</th><td>${esc(pl.po)}</td></tr>` : ''}
+      </table>
+      <table class="tbl" style="width:100%"><tr><th style="text-align:left">Descrição</th><th style="text-align:right">Base</th><th style="text-align:right">IVA</th><th style="text-align:right">Total</th></tr>${rows}
+        <tr><td><b>Total da fatura</b></td><td style="text-align:right">${eur(d.net)}</td><td style="text-align:right">${eur(d.vat)}</td><td style="text-align:right"><b>${eur(d.total)}</b></td></tr></table>
+      <div class="faint" style="margin-top:8px">Ao emitir, a fatura recebe número, é comunicada à AT e deixa de poder ser alterada ou apagada (só corrigida com nota de crédito).
+        Para mudar alguma coisa, descarta o rascunho e cria outro, ou corrige-o no Moloni antes de emitir.</div>`,
+    values: { action: 'emitir', ok: false },
+    fields: [
+      { name:'action', label:'O que fazer', type:'select', options:[['emitir', 'Emitir a fatura'], ['descartar', 'Descartar este rascunho']] },
+      { name:'ok', label:'Revi o cliente, o NIF, as linhas e os valores', type:'checkbox', showIf: v => v.action === 'emitir' },
+    ],
+    validate: v => v.action === 'emitir' && !v.ok ? 'Confirma que reviste os dados da fatura.' : null,
+    onSubmit: async v => {
+      if(v.action === 'descartar'){
+        const r = await molCall({ action:'invoice_discard', document_id: d.id });
+        toast(r.removed_in_moloni ? 'Rascunho descartado.' : 'Rascunho descartado na plataforma. Apaga-o também no Moloni.');
+        return;
+      }
+      const r = await molCall({ action:'invoice_issue', document_id: d.id });
+      await loadAll(); render();
+      toast(`Fatura ${r.number} emitida${r.pdf_path ? '' : ' (o PDF fica disponível daqui a pouco)'}.`);
+    },
+  });
+}
+async function cpayReceivedStart(x){
+  if(!x) return;
+  if(!x.moloni_invoice_id) return cpayReceivedForm(x);
+  let inv = null, pms = [];
+  try{ [inv, pms] = await Promise.all([sb.from('moloni_documents').select('*').eq('id', x.moloni_invoice_id).maybeSingle().then(r => r.data), sb.from('moloni_payment_methods').select('*').eq('active', true).order('name').then(r => r.data || [])]); }catch(e){ console.warn(e); }
+  if(!inv || inv.status !== 'emitido') return cpayReceivedForm(x);
+  const left = Math.round((num(x.total) - num(x.received_amount)) * 100) / 100;
+  const tr = pms.find(p => /transfer/i.test(p.name));
+  openForm({
+    title: 'Registar recebimento', submitLabel: 'Confirmar',
+    intro: `${esc(project(x.project_id)?.client_name || '')} · Fatura ${esc(inv.number || x.invoice_number || '')} · <strong>${eur(x.total)}</strong>${num(x.received_amount) > 0 ? ` · já recebido ${eur(x.received_amount)}` : ''}`,
+    values: { mode: 'recibo', received_at: todayISO(), amount: left, pm: tr ? String(tr.moloni_payment_method_id) : '' },
+    fields: [
+      { name:'mode', label:'Como', type:'select', options:[['recibo', 'Emitir o recibo no Moloni'], ['manual', 'Só marcar como recebido (sem recibo)']] },
+      { name:'received_at', label:'Data em que o valor entrou', type:'date', required:true, half:true, showIf: v => v.mode === 'recibo' },
+      { name:'amount', label:'Valor recebido, com IVA (€)', type:'number', required:true, half:true, showIf: v => v.mode === 'recibo' },
+      { name:'pm', label:'Forma de pagamento', type:'select', empty:'—', options: pms.map(p => [String(p.moloni_payment_method_id), p.name]), showIf: v => v.mode === 'recibo' },
+    ],
+    validate: v => v.mode !== 'recibo' ? null : (!(num(v.amount) > 0 && num(v.amount) <= left + 0.01) ? `O valor tem de estar entre 0 e ${eur(left)}.` : (!v.pm ? 'Escolhe a forma de pagamento.' : null)),
+    onSubmit: async v => {
+      if(v.mode === 'manual'){ setTimeout(() => cpayReceivedForm(x), 30); return; }
+      const r = await molCall({ action:'receipt_create', document_id: inv.id, amount: num(v.amount), date: v.received_at, payment_method_id: Number(v.pm) });
+      await loadAll(); render();
+      toast(`Recibo ${r.number} emitido.`);
+    },
+  });
+}
+async function cpayPdf(x){
+  await act(async () => {
+    const { data: d } = await sb.from('moloni_documents').select('pdf_path,number').eq('id', x.moloni_invoice_id).maybeSingle();
+    if(!d?.pdf_path) throw new Error('O PDF desta fatura ainda não foi guardado. Abre-a no Moloni.');
+    const { data, error } = await sb.storage.from('contabilidade').createSignedUrl(d.pdf_path, 300);
+    if(error) throw error;
+    window.open(data.signedUrl, '_blank', 'noopener');
+  });
+}
+
 /* ---------- orçamento ---------- */
-const lineUnitCost = v => v.cost_mode === 'comissao' ? Math.round(num(v.gross_unit) * (1 - num(v.commission_pct) / 100) * 100) / 100 : num(v.unit_cost);
+const lineUnitCost =v => v.cost_mode === 'comissao' ? Math.round(num(v.gross_unit) * (1 - num(v.commission_pct) / 100) * 100) / 100 : num(v.unit_cost);
 const calcBudget = v => { const q = v.quantity ?? 1, uc = lineUnitCost(v);
   if(v.cost_mode === 'comissao'){ const g = num(v.gross_unit) * q; return `Cobrado ao cliente: <strong>${eur(g)}</strong> · comissão Are&amp;Be (${num(v.commission_pct)}%): <strong>${eur(g - uc * q)}</strong><br>Custo desta linha (o que pagamos): <strong>${eur(uc * q)}</strong> = ${q} × ${eur(uc)} (sem IVA)`; }
   return `Custo desta linha: <strong>${eur(q*uc)}</strong> (sem IVA)`; };
@@ -16109,8 +16226,9 @@ const ACTIONS = {
   'bill-client': d => cpayForm(null, { project_id:d.project, amount_net: num(d.amount) || null, description: num(d.amount) ? 'Orçamento' : null }),
   'edit-cpay': d => cpayForm(byId('client_payments', d.id)),
   'cpay-exp': d => { const x = byId('client_payments', d.id); if(x) cpayExpForm(x); },
-  'cpay-invoice': d => cpayInvoiceForm(byId('client_payments', d.id)),
-  'cpay-received': d => cpayReceivedForm(byId('client_payments', d.id)),
+  'cpay-invoice': d => cpayInvoiceStart(byId('client_payments', d.id)),
+  'cpay-pdf': d => cpayPdf(byId('client_payments', d.id)),
+  'cpay-received': d => cpayReceivedStart(byId('client_payments', d.id)),
   'new-budget': d => budgetForm(null, d.project, d.deal),
   'edit-budget': d => budgetForm(byId('budget_items', d.id)),
   'budget-pay': d => act(() => budgetPay(byId('budget_items', d.id)), 'Pagamento criado em "Pedir fatura".'),
