@@ -663,6 +663,8 @@ body.is-cp{background:#08080a}
 .cp-vgrid figcaption{font-family:var(--display);font-weight:600;font-size:15px;line-height:1.3;color:var(--text)}
 .cp-vgrid a{font-size:12.5px;color:inherit;opacity:.65}
 .cp-vgrid .cp-play{width:54px;height:54px;margin:-27px 0 0 -27px;font-size:18px}
+.cp-sgrid{grid-template-columns:repeat(auto-fit,minmax(280px,1fr));max-width:900px;margin-left:auto;margin-right:auto}.cp-sgrid .cp-video.soc{max-width:100%}.cp-sgrid .cp-video.soc.ig{height:640px;border-radius:18px;overflow:hidden}
+@media (max-width:700px){.cp-sgrid .cp-video.soc.ig{height:580px}}
 .cp-intro2{display:grid;grid-template-columns:1.1fr 1fr;gap:56px;align-items:start}
 .cp-intro2 .cp-quote{max-width:none;margin:0;font-size:clamp(22px,2.4vw,30px)}
 .cp-intro2 .cp-intro{max-width:none;padding-top:6px;border-left:2px solid var(--accent);padding-left:26px}
@@ -958,11 +960,16 @@ function campaignHTML(d){
   const ytAll = vids.filter(v => ytId(v.url));
   // 2 ou mais vídeos do YouTube: lado a lado, mais pequenos, cada um com a sua legenda (título comum antes de "|" vira o título do bloco)
   const vgrid = !soc && ytAll.length >= 2 && ytAll.length === vids.length;
+  // 2 ou mais vídeos do Instagram/TikTok (e nenhum outro): lado a lado, todos prontos a reproduzir na página
+  const socAll = vids.filter(v => !ytId(v.url) && socEmbed(v.url));
+  const sgrid = !vid0 && socAll.length >= 2 && socAll.length === vids.length;
+  const sgridHTML = sgrid ? `<section class="cp-sec cp-dark" id="video"><div class="cp-in"><h2 class="cp-h">Vejam em ação</h2>
+      <div class="cp-vgrid cp-sgrid">${socAll.map(v => { const so = socEmbed(v.url); return `<figure><div class="cp-video soc ${so.net === 'TikTok' ? 'tt' : 'ig'}"><iframe src="${esc(so.src)}" referrerpolicy="strict-origin-when-cross-origin" title="${esc(vtitle(v) || 'Vídeo')}" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen scrolling="no"></iframe></div>${vtitle(v) ? `<figcaption>${fx(vtitle(v))}</figcaption>` : ''}<a class="noprint" href="${esc(v.url)}" target="_blank" rel="noopener">Não abre? Ver no ${so.net} ↗</a></figure>`; }).join('')}</div></div></section>` : '';
   const vparts = ytAll.map(v => String(vtitle(v) || '').split('|').map(t => t.trim()));
   const vhead = vgrid && vparts.every(p => p.length > 1 && p[0] === vparts[0][0]) ? vparts[0][0] : '';
   const vgridHTML = vgrid ? `<section class="cp-sec cp-dark" id="video"><div class="cp-in"><h2 class="cp-h">${fx(vhead || 'Vejam em ação')}</h2>
       <div class="cp-vgrid">${ytAll.map((v, k) => { const id = ytId(v.url), cap = vhead ? vparts[k].slice(1).join(' | ') : vtitle(v); return `<figure><button type="button" class="cp-video${/[/]shorts[/]/.test(v.url) ? ' vert' : ''}" data-yt="${esc(id)}" aria-label="Ver o vídeo${cap ? ': ' + esc(cap) : ''}"><img src="https://i.ytimg.com/vi/${esc(id)}/hqdefault.jpg" alt="" loading="lazy"><span class="cp-play">▶</span></button>${cap ? `<figcaption>${fx(cap)}</figcaption>` : ''}<a class="noprint" href="${esc(v.url)}" target="_blank" rel="noopener">Não abre? Ver no YouTube ↗</a></figure>`; }).join('')}</div></div></section>` : '';
-  const vidsHTML = vgrid ? vgridHTML : vids.length ? `<section class="cp-sec cp-dark" id="video"><div class="cp-in"><h2 class="cp-h">${esc((vid0 && vtitle(vid0)) || (soc0 && vtitle(soc0)) || 'Vejam em ação')}</h2>
+  const vidsHTML = vgrid ? vgridHTML : sgrid ? sgridHTML : vids.length ? `<section class="cp-sec cp-dark" id="video"><div class="cp-in"><h2 class="cp-h">${esc((vid0 && vtitle(vid0)) || (soc0 && vtitle(soc0)) || 'Vejam em ação')}</h2>
        ${soc ? `<div class="cp-video soc ${soc.net === 'TikTok' ? 'tt' : 'ig'}"><iframe src="${esc(soc.src)}" referrerpolicy="strict-origin-when-cross-origin" title="${esc(vtitle(soc0) || 'Vídeo')}" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen scrolling="no"></iframe></div>
        <p style="text-align:center;margin:12px 0 0;font-size:14px"><a href="${esc(soc0.url)}" target="_blank" rel="noopener" style="color:inherit;opacity:.8">Não abre? Ver no ${soc.net} ↗</a></p>` : ''}
       ${ytAll.map((v, k) => `${k ? `<h3 class="cp-vh">${esc(vtitle(v) || 'Mais um vídeo')}</h3>` : ''}<button type="button" class="cp-video${/[/]shorts[/]/.test(v.url) ? ' vert' : ''}" data-yt="${esc(ytId(v.url))}" aria-label="Ver o vídeo${vtitle(v) ? ': ' + esc(vtitle(v)) : ''}"><img src="https://i.ytimg.com/vi/${esc(ytId(v.url))}/maxresdefault.jpg" onerror="this.src='https://i.ytimg.com/vi/${esc(ytId(v.url))}/hqdefault.jpg'" alt="" loading="${k ? 'lazy' : 'eager'}"><span class="cp-play">▶</span><span class="cp-vt">Carreguem para ver</span></button>
