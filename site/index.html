@@ -2211,7 +2211,8 @@ function spAction(x){
 function cpAction(x){
   if(x.status === 'por_faturar') return `<button class="btn sm primary" data-act="cpay-invoice" data-id="${x.id}">${icon('doc')}Emitir fatura</button>`;
   const pdf = x.moloni_invoice_id ? `<button class="btn sm ghost" data-act="cpay-pdf" data-id="${x.id}" title="Fatura do Moloni (PDF)">${icon('doc')}PDF</button>` : '';
-  if(x.status === 'faturado') return `${pdf}<button class="btn sm primary" data-act="cpay-received" data-id="${x.id}">Marcar recebido</button>`;
+  const nc = x.moloni_invoice_id && x.status === 'faturado' && !(num(x.received_amount) > 0) ? `<button class="btn sm ghost" data-act="cpay-nc" data-id="${x.id}">Emitir Nota de Crédito</button>` : '';
+  if(x.status === 'faturado') return `${pdf}${nc}<button class="btn sm primary" data-act="cpay-received" data-id="${x.id}">Marcar recebido</button>`;
   return pdf + (x.received_at ? `<span class="chip ok">Recebido ${esc(fmtShort(x.received_at))}</span>` : '');
 }
 const statusChip = (list, s) => `<span class="chip" style="color:${list.find(x=>x[0]===s)?.[2]}">${esc(label(list,s))}</span>`;
@@ -3823,12 +3824,13 @@ async function cpayInvoiceStart(x){
       { name:'mode', label:'Como', type:'select', options:[['moloni', 'Preparar a fatura no Moloni (rascunho para validar)'], ['manual', 'Já foi emitida no Moloni: registar o n.º']] },
       { name:'description', label:'Descrição na fatura', required:true, showIf: v => v.mode === 'moloni' },
       { name:'due_date', label:'Vencimento', type:'date', half:true, showIf: v => v.mode === 'moloni' },
+      { name:'your_reference', label:'Ref. do cliente (PO, requisição, compromisso)', half:true, showIf: v => v.mode === 'moloni', hint:'Vazio = usa a PO dos dados de faturação, se houver.' },
       { name:'notes', label:'Observações na fatura (opcional)', type:'textarea', showIf: v => v.mode === 'moloni' },
     ],
     validate: v => v.mode === 'moloni' && warn.length ? 'Resolve primeiro o que está assinalado acima.' : null,
     onSubmit: async v => {
       if(v.mode === 'manual'){ setTimeout(() => cpayInvoiceForm(x), 30); return; }
-      const r = await molCall({ action:'invoice_draft', client_payment_id: x.id, descriptions: { [x.id]: v.description }, due_date: v.due_date, notes: v.notes || undefined });
+      const r = await molCall({ action:'invoice_draft', client_payment_id: x.id, descriptions: { [x.id]: v.description }, due_date: v.due_date, your_reference: v.your_reference || undefined, notes: v.notes || undefined });
       toast('Rascunho criado no Moloni. Revê e emite.');
       setTimeout(() => moloniDraftForm(x, r.document), 30);
     },
@@ -3894,9 +3896,10 @@ async function cpayReceivedStart(x){
     },
   });
 }
-async function cpayPdf(x){
+async function cpayPdf(x){ return molDocPdf(x.moloni_invoice_id); }
+async function molDocPdf(docId){
   await act(async () => {
-    const { data: d } = await sb.from('moloni_documents').select('pdf_path,number').eq('id', x.moloni_invoice_id).maybeSingle();
+    const { data: d } = await sb.from('moloni_documents').select('pdf_path,number').eq('id', docId).maybeSingle();
     if(!d?.pdf_path) throw new Error('O PDF desta fatura ainda não foi guardado. Abre-a no Moloni.');
     const { data, error } = await sb.storage.from('contabilidade').createSignedUrl(d.pdf_path, 300);
     if(error) throw error;
@@ -3904,8 +3907,70 @@ async function cpayPdf(x){
   });
 }
 
+async function molDocNc(docId){
+  let d = null; try{ ({ data: d } = await sb.from('moloni_documents').select('*').eq('id', docId).single()); }catch(e){ }
+  if(!d || d.kind !== 'fatura' || d.status !== 'emitido') return toast('Só se faz nota de crédito de uma fatura emitida.', 'error');
+  openForm({
+    title: 'Emitir Nota de Crédito', submitLabel: 'Emitir Nota de Crédito',
+    intro: `Fatura <b>${esc(d.number || '')}</b> · ${esc(d.payload?.client_name || '')} · <strong>${eur(d.total)}</strong>
+      <div class="faint" style="margin-top:6px">Anula a fatura toda. Os recebimentos voltam a "por faturar", para emitires a fatura certa. A nota de crédito é comunicada à AT e não se pode desfazer.</div>`,
+    values: { ok: false },
+    fields: [
+      { name:'reason', label:'Motivo (aparece na nota de crédito)', type:'textarea', required:true },
+      { name:'ok', label:'Confirmo que quero anular esta fatura', type:'checkbox' },
+    ],
+    validate: v => !v.ok ? 'Confirma a anulação.' : (String(v.reason || '').length < 5 ? 'Escreve o motivo.' : null),
+    onSubmit: async v => {
+      const r = await molCall({ action:'credit_note', document_id: d.id, reason: v.reason });
+      await loadAll(); render();
+      toast(`Nota de crédito ${r.number} emitida (anula a ${r.invoice}).`);
+    },
+  });
+}
+const MOL_KIND = { fatura: 'Fatura', fatura_recibo: 'Fatura-recibo', recibo: 'Recibo', nota_credito: 'Nota de crédito' };
+async function molDocsList(){
+  let docs = [];
+  try{ const { data, error } = await sb.from('moloni_documents').select('*').neq('status', 'descartado').order('created_at', { ascending:false }).limit(300); if(error) throw error; docs = data || []; }
+  catch(e){ return toast(errMsg(e), 'error'); }
+  const today = todayISO(), pn = id => project(id)?.name || '';
+  const open = docs.filter(d => ['por_criar', 'rascunho', 'erro'].includes(d.status));
+  const unpaid = docs.filter(d => d.kind === 'fatura' && d.status === 'emitido' && num(d.paid_amount) < num(d.total) - 0.01);
+  const done = docs.filter(d => !open.includes(d) && !unpaid.includes(d)).slice(0, 30);
+  const who = d => `${esc(d.payload?.client_name || '')}${d.project_id ? ` <span class="faint">· ${esc(pn(d.project_id))}</span>` : d.source === 'comissao_espaco' ? ` <span class="faint">· comissão ${esc(d.period_month || '')}</span>` : ''}`;
+  const row = (d, btns) => `<tr><td>${esc(MOL_KIND[d.kind] || d.kind)} ${esc(d.number || '')}${d.status === 'anulado' ? ' <span class="chip">anulada</span>' : ''}</td><td>${who(d)}${d.error ? `<div class="ferr">${esc(d.error)}</div>` : ''}</td>
+    <td>${esc(fmtShort(d.doc_date))}${d.due_date && d.kind === 'fatura' ? `<div class="tsm">vence ${esc(fmtShort(d.due_date))}</div>` : ''}</td><td class="r">${eur(d.total)}</td><td class="r" style="white-space:nowrap">${btns}</td></tr>`;
+  const tbl = (title, list, btns, empty) => `<div class="sec-title">${title} (${list.length})</div>${list.length ? `<div style="overflow-x:auto"><table class="minitbl" style="width:100%"><tbody>${list.map(d => row(d, btns(d))).join('')}</tbody></table></div>` : `<div class="faint" style="margin-bottom:10px">${empty}</div>`}`;
+  const pdfB = d => d.pdf_path ? `<button class="btn sm ghost" data-act="mol-doc-pdf" data-id="${d.id}">${icon('doc')}PDF</button>` : '';
+  openForm({
+    title: 'Faturas do Moloni', wide: true, submitLabel: 'Fechar', fields: [],
+    intro: tbl('Por validar', open, d => d.status === 'rascunho' ? `<button class="btn sm primary" data-act="mol-doc-open" data-id="${d.id}">Validar</button>` : '', 'Nada por validar.')
+      + tbl('Emitidas por receber', unpaid, d => `${d.due_date && d.due_date < today ? '<span class="chip" style="color:var(--danger)">vencida</span> ' : ''}${pdfB(d)}${num(d.paid_amount) > 0 ? '' : `<button class="btn sm ghost" data-act="mol-doc-nc" data-id="${d.id}">Emitir Nota de Crédito</button>`}`, 'Nada por receber.')
+      + tbl('Últimos documentos', done, d => pdfB(d), 'Ainda não há documentos.'),
+    onSubmit: () => {},
+  });
+}
+function vsCommissionForm(v){
+  if(!v) return;
+  const months = [...Array(6)].map((_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return d.toISOString().slice(0, 7); });
+  const MES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  openForm({
+    title: 'Fatura da comissão', submitLabel: 'Preparar rascunho no Moloni',
+    intro: `${esc(v.name)} · ${esc(v.client_name || '')}<div class="faint" style="margin-top:6px">A comissão (${num(v.default_share_pct ?? 20)}% das vendas com IVA dos espetáculos do mês) é o total da fatura, já com IVA. Fica em rascunho para validares aqui ou em Financeiro › Faturas do Moloni.</div>`,
+    values: { month: months[1] },
+    fields: [{ name:'month', label:'Mês dos espetáculos', type:'select', options: months.map(m => [m, `${MES[+m.slice(5) - 1]} ${m.slice(0, 4)}`]) }],
+    onSubmit: async val => {
+      const r = await molCall({ action:'commission_draft', month: val.month, venue_series_id: v.id });
+      const c = (r.created || [])[0];
+      if(!c) return toast(r.note || 'Nada para faturar nesse mês.');
+      if(c.error) throw new Error(c.error);
+      toast(`Rascunho criado: ${eur(c.total)}.`);
+      setTimeout(() => act(async () => { const { data: doc } = await sb.from('moloni_documents').select('*').eq('id', c.id).single(); moloniDraftForm(null, doc); }), 30);
+    },
+  });
+}
+
 /* ---------- orçamento ---------- */
-const lineUnitCost =v => v.cost_mode === 'comissao' ? Math.round(num(v.gross_unit) * (1 - num(v.commission_pct) / 100) * 100) / 100 : num(v.unit_cost);
+const lineUnitCost = v => v.cost_mode === 'comissao' ? Math.round(num(v.gross_unit) * (1 - num(v.commission_pct) / 100) * 100) / 100 : num(v.unit_cost);
 const calcBudget = v => { const q = v.quantity ?? 1, uc = lineUnitCost(v);
   if(v.cost_mode === 'comissao'){ const g = num(v.gross_unit) * q; return `Cobrado ao cliente: <strong>${eur(g)}</strong> · comissão Are&amp;Be (${num(v.commission_pct)}%): <strong>${eur(g - uc * q)}</strong><br>Custo desta linha (o que pagamos): <strong>${eur(uc * q)}</strong> = ${q} × ${eur(uc)} (sem IVA)`; }
   return `Custo desta linha: <strong>${eur(q*uc)}</strong> (sem IVA)`; };
@@ -6185,7 +6250,8 @@ function tesCard(year){
   return `<div class="card" style="margin-bottom:20px">
     <h3>${icon('calc')}Tesouraria <span class="faint" style="font-weight:400;font-size:12px">· com IVA · dados: ${esc(fresh)}</span>
       <button class="btn sm ghost" data-act="tes-balance" style="margin-left:auto">${icon('edit')}Atualizar saldos</button>
-      <button class="btn sm ghost" data-act="tes-sync">${icon('refresh')}Vendas do Moloni</button></h3>
+      <button class="btn sm ghost" data-act="tes-sync">${icon('refresh')}Vendas do Moloni</button>
+      <button class="btn sm ghost" data-act="mol-docs">${icon('doc')}Faturas do Moloni</button></h3>
     <div class="kpis">
       ${box('Saldo nas contas', t.cash, t.accts.map(a => `${esc(a.name.replace('Conta ', ''))}: ${a.bal == null ? '—' : eur(a.bal)}`).join(' · '), 'hl')}
       ${box('A receber', t.recT, `${t.overdue.length ? `<b class="badc">${eur(t.overdueT)} vencido</b> · ` : ''}${eur(t.toInvoiceT)} ainda por faturar`)}
@@ -12490,7 +12556,7 @@ function vsBalance(v, F){
 function vsPayCard(v, F){
   const b = vsBalance(v, F), party = esc(v.client_name || 'parceiro'), pn = id => (state.projects.find(p => p.id === id) || {}).name || 'Sem projeto';
   const neg = x => `<span class="${x < 0 ? 'neg' : ''}">${eur(x)}</span>`;
-  return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('out')}Acertos com ${party}<button class="btn sm ghost" style="margin-left:auto" data-act="vs-pay-new" data-id="${v.id}">${icon('plus')}Registar pagamento</button></h3>
+  return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('out')}Acertos com ${party}<button class="btn sm ghost" style="margin-left:auto" data-act="vs-commission" data-id="${v.id}">${icon('doc')}Fatura da comissão</button><button class="btn sm ghost" data-act="vs-pay-new" data-id="${v.id}">${icon('plus')}Registar pagamento</button></h3>
     <div class="kpis" style="margin-bottom:12px">
       <div class="kpi"><span>Para ${party}</span><strong>${eur(b.owed)}</strong><small class="fk">das vendas, com o fundo de reserva</small></div>
       <div class="kpi"><span>Já com eles</span><strong>${eur(vsR(b.held + b.paid))}</strong><small class="fk">bilhetes físicos ${eur(b.held)} · pagamentos ${eur(b.paid)}</small></div>
@@ -16228,6 +16294,12 @@ const ACTIONS = {
   'cpay-exp': d => { const x = byId('client_payments', d.id); if(x) cpayExpForm(x); },
   'cpay-invoice': d => cpayInvoiceStart(byId('client_payments', d.id)),
   'cpay-pdf': d => cpayPdf(byId('client_payments', d.id)),
+  'cpay-nc': d => { const x = byId('client_payments', d.id); if(x?.moloni_invoice_id) molDocNc(x.moloni_invoice_id); },
+  'mol-docs': () => molDocsList(),
+  'mol-doc-open': d => act(async () => { const { data: doc, error } = await sb.from('moloni_documents').select('*').eq('id', d.id).single(); if(error) throw error; moloniDraftForm(null, doc); }),
+  'mol-doc-pdf': d => molDocPdf(d.id),
+  'mol-doc-nc': d => molDocNc(d.id),
+  'vs-commission': d => vsCommissionForm(byId('venue_series', d.id)),
   'cpay-received': d => cpayReceivedStart(byId('client_payments', d.id)),
   'new-budget': d => budgetForm(null, d.project, d.deal),
   'edit-budget': d => budgetForm(byId('budget_items', d.id)),

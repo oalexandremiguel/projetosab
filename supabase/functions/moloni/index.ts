@@ -484,10 +484,11 @@ async function invoiceDraft(body: any, uid: string | null) {
     products.push(prod);
     lines.push({ client_payment_id: p.id, description: name, net: Number(p.amount_net), vat_rate: rate, total: Number(p.total) });
   }
+  const yourRef = String(body.your_reference ?? bill?.po_number ?? "").trim().slice(0, 60) || null; // Ref. do cliente: PO, requisição, compromisso
   const date = todayLx();
   const due = body.due_date || pays.map((p: any) => p.due_date).filter(Boolean).sort()[0] || addDaysISO(date, cfg.default_due_days || 8);
   const data: any = { documentSetId: line.document_set_id, customerId, date: new Date().toISOString(), expirationDate: due < date ? date : due, status: 0, products,
-    ourReference: prj.name.slice(0, 60), ...(bill?.po_number ? { yourReference: String(bill.po_number).slice(0, 60) } : {}), ...(body.notes ? { notes: String(body.notes) } : {}) };
+    ourReference: prj.name.slice(0, 60), ...(yourRef ? { yourReference: yourRef } : {}), ...(body.notes ? { notes: String(body.notes) } : {}) };
   const d = await gql(`mutation($c:Int!,$d:InvoiceInsert!){ invoiceCreate(companyId:$c, data:$d){ errors { field msg } data { ${DOC_FIELDS} } } }`, { c, d: data });
   if (d?.invoiceCreate?.errors?.length) throw new Error("Moloni (fatura): " + errs(d.invoiceCreate.errors));
   const inv = d?.invoiceCreate?.data; if (!inv?.documentId) throw new Error("O Moloni não devolveu o rascunho.");
@@ -495,7 +496,7 @@ async function invoiceDraft(body: any, uid: string | null) {
     kind: "fatura", status: "rascunho", source: "recebimento", moloni_document_id: inv.documentId, doc_date: date, due_date: data.expirationDate,
     client_id: client.id, project_id: prj.id, business_line: prj.business_line, document_set_id: line.document_set_id,
     net: r2(Number(inv.grossValue ?? 0) || lines.reduce((s, l) => s + l.net, 0)), vat: r2(Number(inv.taxesValue ?? 0)), total: r2(Number(inv.totalValue ?? 0)),
-    lines, payload: { customer_id: customerId, product_id: productId, set_name: line.document_set_name, client_name: bill?.entity_name || client.name, nif: cleanNif(bill?.nif || client.nif), po: bill?.po_number || null },
+    lines, payload: { customer_id: customerId, product_id: productId, set_name: line.document_set_name, client_name: bill?.entity_name || client.name, nif: cleanNif(bill?.nif || client.nif), po: yourRef },
     created_by: uid,
   }).select("*").single();
   if (error) throw new Error(error.message);
@@ -503,7 +504,7 @@ async function invoiceDraft(body: any, uid: string | null) {
   return { ok: true, document: doc };
 }
 
-async function savePdf(c: number, doc: any, kindApi: "invoice" | "receipt") {
+async function savePdf(c: number, doc: any, kindApi: "invoice" | "receipt" | "creditNote") {
   try {
     await gql(`mutation($c:Int!,$id:Int!){ ${kindApi}GetPDF(companyId:$c, documentId:$id) }`, { c, id: doc.moloni_document_id });
     let tk: any = null;
@@ -522,7 +523,7 @@ async function savePdf(c: number, doc: any, kindApi: "invoice" | "receipt") {
     if (up.error) return null;
     await admin.from("moloni_documents").update({ pdf_path: path }).eq("id", doc.id);
     await admin.from("accounting_months").upsert({ month }, { onConflict: "month", ignoreDuplicates: true });
-    await admin.from("accounting_docs").insert({ month, kind: kindApi === "invoice" ? "fatura_emitida" : "recibo", name: `${doc.number} - ${doc.payload?.client_name || ""}.pdf`, path, size: bin.length, source: "moloni", attach: false, moloni_document_id: doc.id });
+    await admin.from("accounting_docs").insert({ month, kind: kindApi === "receipt" ? "recibo" : "fatura_emitida", name: `${doc.number} - ${doc.payload?.client_name || ""}.pdf`, path, size: bin.length, source: "moloni", attach: false, moloni_document_id: doc.id });
     return path;
   } catch { return null; }
 }
@@ -601,6 +602,76 @@ async function lookup(body: any) { // diagnóstico só de leitura: país/língua
   return { sample, tries };
 }
 
+// Comissão dos espaços parceiros, só quando a equipa manda: prepara (SQL) e cria o rascunho no Moloni.
+// A comissão é o TOTAL com IVA: base = total / (1 + IVA). Série e artigo da área "Eventos".
+async function commissionDraft(body: any, uid: string | null) {
+  const { company_id: c } = await companyId();
+  const month = String(body.month || "");
+  const { data: ids, error } = await admin.rpc("moloni_commission_prepare", { p_month: month, p_series: body.venue_series_id || null });
+  if (error) throw new Error(error.message);
+  const { data: docs } = await admin.from("moloni_documents").select("*").eq("source", "comissao_espaco").eq("status", "por_criar").eq("period_month", month);
+  if (!docs?.length) return { ok: true, created: [], note: (ids || []).length ? "" : "Não há vendas de bilheteira nesse mês (ou a comissão já foi preparada)." };
+  const { data: line } = await admin.from("moloni_lines").select("*").eq("business_line", "Eventos").single();
+  if (!line?.moloni_product_id) throw new Error("Falta o artigo do Moloni da área Eventos.");
+  const out: any[] = [];
+  for (const d of docs) {
+    try {
+      const { data: client } = await admin.from("clients").select("*").eq("id", d.client_id).single();
+      const customerId = await ensureCustomer(c, client, null);
+      const rate = 23, total = Number(d.total), net = r2(total / (1 + rate / 100));
+      const desc = `Comissão sobre bilheteira · ${MESES_PT[+month.slice(5, 7) - 1]} ${month.slice(0, 4)}`;
+      const shows = (d.payload?.shows || []).map((s: any) => `${s.name}${s.date ? " (" + String(s.date).split("-").reverse().join("/") + ")" : ""}`).join("; ");
+      const date = todayLx();
+      const data: any = { documentSetId: line.document_set_id, customerId, date: new Date().toISOString(), expirationDate: addDaysISO(date, 8), status: 0,
+        products: [{ productId: line.moloni_product_id, ordering: 1, qty: 1, price: net, name: desc, summary: shows.slice(0, 250),
+          taxes: [{ taxId: await taxIdFor(c, rate), value: rate, ordering: 1, cumulative: false }] }],
+        ourReference: `Comissão ${month}`, notes: `${Number(d.payload?.share_pct || 20)}% sobre ${Number(d.payload?.gross_sales || 0).toFixed(2)} € de vendas com IVA.` };
+      const r = await gql(`mutation($c:Int!,$d:InvoiceInsert!){ invoiceCreate(companyId:$c, data:$d){ errors { field msg } data { ${DOC_FIELDS} } } }`, { c, d: data });
+      if (r?.invoiceCreate?.errors?.length) throw new Error("Moloni (fatura): " + errs(r.invoiceCreate.errors));
+      const inv = r?.invoiceCreate?.data;
+      await admin.from("moloni_documents").update({ status: "rascunho", moloni_document_id: inv.documentId, doc_date: date, due_date: data.expirationDate,
+        net: r2(Number(inv.grossValue ?? net)), vat: r2(Number(inv.taxesValue ?? total - net)), total: r2(Number(inv.totalValue ?? total)),
+        lines: [{ description: desc, net, vat_rate: rate, total }], payload: { ...d.payload, customer_id: customerId, product_id: line.moloni_product_id, set_name: line.document_set_name, client_name: client.name, nif: cleanNif(client.nif) },
+        created_by: d.created_by || uid, error: null }).eq("id", d.id);
+      out.push({ id: d.id, total: inv.totalValue, client: client.name });
+    } catch (e) {
+      await admin.from("moloni_documents").update({ status: "erro", error: (e as Error).message.slice(0, 500) }).eq("id", d.id);
+      out.push({ id: d.id, error: (e as Error).message });
+    }
+  }
+  return { ok: true, created: out };
+}
+
+// Emitir Nota de Crédito (total) de uma fatura emitida: anula o valor da fatura; os recebimentos voltam a "por faturar".
+async function creditNote(body: any, uid: string | null) {
+  const { company_id: c } = await companyId();
+  const reason = String(body.reason || "").trim();
+  if (reason.length < 5) throw new Error("Escreve o motivo da nota de crédito.");
+  const { data: inv } = await admin.from("moloni_documents").select("*").eq("id", body.document_id).single();
+  if (!inv || inv.kind !== "fatura" || inv.status !== "emitido") throw new Error("A nota de crédito tem de ser de uma fatura emitida.");
+  if (Number(inv.paid_amount) > 0.01) throw new Error("Esta fatura já tem recibos. Faz a nota de crédito no Moloni (é preciso tratar primeiro o recibo).");
+  const q = await gql(`query($c:Int!,$id:Int!){ invoice(companyId:$c, documentId:$id){ errors { field msg } data { documentId totalValue products { documentProductId productId qty price } } } }`, { c, id: inv.moloni_document_id });
+  const src = q?.invoice?.data; if (!src?.products?.length) throw new Error("Não consegui ler as linhas da fatura no Moloni.");
+  const date = new Date().toISOString();
+  const data = { documentSetId: inv.document_set_id, customerId: inv.payload?.customer_id, date, status: 1, notes: reason.slice(0, 500),
+    relatedWith: [{ relatedDocumentId: inv.moloni_document_id, value: Number(src.totalValue) }],
+    products: src.products.map((p: any, i: number) => ({ productId: p.productId, qty: Number(p.qty), ordering: i + 1, price: Number(p.price),
+      relatedDocumentId: inv.moloni_document_id, relatedDocumentProductId: p.documentProductId })) };
+  const r = await gql(`mutation($c:Int!,$d:CreditNoteInsert!){ creditNoteCreate(companyId:$c, data:$d){ errors { field msg } data { ${DOC_FIELDS} } } }`, { c, d: data });
+  if (r?.creditNoteCreate?.errors?.length) throw new Error("Moloni (nota de crédito): " + errs(r.creditNoteCreate.errors));
+  const nc = r?.creditNoteCreate?.data; if (!nc?.documentId) throw new Error("O Moloni não devolveu a nota de crédito.");
+  const number = fullNo(inv.payload?.set_name, nc.number);
+  const { data: doc, error } = await admin.from("moloni_documents").insert({ kind: "nota_credito", status: "emitido", source: "correcao", moloni_document_id: nc.documentId, number,
+    doc_date: todayLx(), client_id: inv.client_id, project_id: inv.project_id, business_line: inv.business_line, document_set_id: inv.document_set_id, related_document_id: inv.id,
+    net: r2(Number(nc.grossValue ?? inv.net)), vat: r2(Number(nc.taxesValue ?? inv.vat)), total: r2(Number(nc.totalValue ?? inv.total)),
+    payload: { customer_id: inv.payload?.customer_id, set_name: inv.payload?.set_name, client_name: inv.payload?.client_name, reason }, issued_at: new Date().toISOString(), created_by: uid }).select("*").single();
+  if (error) throw new Error(error.message);
+  const { error: e2 } = await admin.rpc("moloni_apply_issued", { p_doc: doc.id });
+  if (e2) throw new Error("Nota de crédito emitida no Moloni (" + number + "), mas falhou a atualização da plataforma: " + e2.message);
+  await savePdf(c, doc, "creditNote");
+  return { ok: true, number, invoice: inv.number };
+}
+
 async function callerId(req: Request) {
   const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!jwt) return null; const { data } = await admin.auth.getUser(jwt); return data?.user?.id || null;
@@ -666,6 +737,8 @@ Deno.serve(async (req) => {
       case "invoice_discard": return json(await invoiceDiscard(body));
       case "receipt_create": return json(await receiptCreate(body, await callerId(req)));
       case "lookup": return json(await lookup(body));
+      case "commission_draft": return json(await commissionDraft(body, await callerId(req)));
+      case "credit_note": return json(await creditNote(body, await callerId(req)));
       case "process_queue":
         // Fase 2: ainda não implementado. Fica registado para não falhar em silêncio quando o cron correr.
         await admin.from("moloni_config").update({ last_error: `Ação '${body.action}' ainda não implementada (fase 2).`, last_check: new Date().toISOString() }).eq("id", 1);
