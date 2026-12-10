@@ -618,7 +618,8 @@ Deno.serve(async (req) => {
       case "products": {
         const { data: cfg } = await admin.from("moloni_config").select("company_id").eq("id", 1).maybeSingle();
         if (!cfg?.company_id) return json({ error: "Corre primeiro o check." }, 400);
-        return json(await gql(`query($c:Int!){ products(companyId:$c){ errors { field msg } data { productId name reference type price } } }`, { c: cfg.company_id }));
+        const o = body.reference ? { filter: [{ field: "reference", comparison: "eq", value: String(body.reference) }] } : { pagination: { page: Number(body.page || 1), qty: 50 } };
+        return json(await gql(`query($c:Int!,$o:ProductOptions){ products(companyId:$c, options:$o){ errors { field msg } data { productId name reference type price } } }`, { c: cfg.company_id, o }));
       }
       case "saft_export": {
         const months: string[] = Array.isArray(body.months) ? body.months : [body.month || (() => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })()];
