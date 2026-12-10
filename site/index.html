@@ -12893,20 +12893,28 @@ function catLazy(key, id, query){
   return c[k];
 }
 const catRecLink = r => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}kit.html?t=${r.token}`;
+const catRecCode = r => 'AB-' + String(r.id).replace(/-/g, '').slice(0, 6).toUpperCase();
+// lê o código escondido num texto copiado da página (caracteres invisíveis entre dois \u2060) ou escrito à mão (AB-XXXXXX)
+function catWmDecode(txt){
+  const s = String(txt || ''), codes = new Set();
+  for(const m of s.matchAll(/\u2060([\u200B\u200C]{24})\u2060/g)){ const b = m[1].replace(/\u200C/g, '1').replace(/\u200B/g, '0'); codes.add('AB-' + b.match(/.{4}/g).map(x => parseInt(x, 2).toString(16)).join('').toUpperCase()); }
+  for(const m of s.toUpperCase().matchAll(/AB-?\s*([0-9A-F]{6})/g)) codes.add('AB-' + m[1]);
+  return [...codes];
+}
 function catProtectCard(it){
   if(!isAdmin() || !it.share_enabled) return '';
   const recs = it.watermark ? catLazy('rec', it.id, () => sb.from('catalog_share_recipients').select('*').eq('item_id', it.id).order('created_at', { ascending: false })) : [];
-  const views = it.view_detail ? catLazy('views', it.id, () => sb.from('catalog_views').select('id,viewed_at,device,browser,visitor_id,city,region,country,network,recipient_id,suspect').eq('item_id', it.id).eq('suspect', false).order('viewed_at', { ascending: false }).limit(100)) : [];
+  const views = it.view_detail ? catLazy('views', it.id, () => sb.from('catalog_views').select('id,viewed_at,device,browser,visitor_id,city,region,country,network,postal,lat,lon,recipient_id,suspect').eq('item_id', it.id).eq('suspect', false).order('viewed_at', { ascending: false }).limit(100)) : [];
   const recName = id => (catLazy('rec', it.id, () => sb.from('catalog_share_recipients').select('*').eq('item_id', it.id)) || []).find(r => r.id === id)?.name;
   const chip = (k, on, lbl, tip) => `<button class="chip ${on ? 'ok' : ''}" data-act="cat-prot-toggle" data-id="${it.id}" data-k="${k}" title="${esc(tip)}">${on ? icon('check') : ''}${lbl}: ${on ? 'ligado' : 'desligado'}</button>`;
   const dt = ts => new Date(ts).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   let recHTML = '';
   if(it.watermark){
-    recHTML = `<div class="sec-title" style="margin-top:14px;display:flex;align-items:center">Links pessoais <span class="faint" style="font-weight:400;text-transform:none;margin-left:6px">cada link escreve o nome de quem o recebeu por cima da página</span><button class="btn sm" data-act="cat-rec-new" data-id="${it.id}" style="margin-left:auto">${icon('plus')}Novo link pessoal</button></div>
-      ${recs == null ? '<div class="faint">A carregar…</div>' : recs.length ? `<div class="rows">${recs.map(r => `<div class="row"><div class="t"><b>${esc(r.name)}</b>${r.enabled ? '' : ' <span class="chip">desligado</span>'}<div class="s">${esc(r.email || 'sem email')} · ${+r.view_count ? `aberto ${r.view_count}× · última ${esc(dt(r.last_viewed_at))}` : 'ainda não aberto'}</div></div>
+    recHTML = `<div class="sec-title" style="margin-top:14px;display:flex;align-items:center">Links pessoais <span class="faint" style="font-weight:400;text-transform:none;margin-left:6px">cada link leva um código invisível de quem o recebeu</span><button class="btn sm ghost" data-act="cat-rec-find" data-id="${it.id}" style="margin-left:auto" title="Descobrir de que link saiu um texto copiado ou uma captura de ecrã">Identificar</button><button class="btn sm" data-act="cat-rec-new" data-id="${it.id}">${icon('plus')}Novo link pessoal</button></div>
+      ${recs == null ? '<div class="faint">A carregar…</div>' : recs.length ? `<div class="rows">${recs.map(r => `<div class="row"><div class="t"><b>${esc(r.name)}</b>${r.enabled ? '' : ' <span class="chip">desligado</span>'}<div class="s"><span class="chip" style="font-size:10.5px">${catRecCode(r)}</span> ${esc(r.email || 'sem email')} · ${+r.view_count ? `aberto ${r.view_count}× · última ${esc(dt(r.last_viewed_at))}` : 'ainda não aberto'}</div></div>
         ${r.enabled ? `<button class="icon-btn" data-act="copy" data-text="${esc(catRecLink(r))}" title="Copiar o link pessoal">${icon('copy')}</button><a class="icon-btn" href="${esc(catRecLink(r))}" target="_blank" rel="noopener" title="Abrir">${icon('ext')}</a>` : ''}
         <button class="btn sm ghost" data-act="cat-rec-toggle" data-id="${it.id}" data-r="${r.id}">${r.enabled ? 'Desligar' : 'Religar'}</button></div>`).join('')}</div>`
-        : '<div class="empty">Ainda sem links pessoais. O link geral continua a funcionar, com a marca “Documento confidencial”.</div>'}`;
+        : '<div class="empty">Ainda sem links pessoais. O link geral continua a funcionar, sem marca.</div>'}`;
   }
   let viewHTML = '';
   if(it.view_detail){
@@ -12914,11 +12922,11 @@ function catProtectCard(it){
     const places = new Set(V.map(v => [v.city, v.country].filter(Boolean).join(', ')).filter(Boolean));
     viewHTML = `<div class="sec-title" style="margin-top:14px;display:flex;align-items:center">Quem abriu <span class="faint" style="font-weight:400;text-transform:none;margin-left:6px">${V.length} abertura${V.length === 1 ? '' : 's'} · ${Object.keys(dev).length} aparelho${Object.keys(dev).length === 1 ? '' : 's'} · ${places.size} local${places.size === 1 ? '' : 'is'}</span><button class="btn sm ghost" data-act="cat-prot-reload" data-id="${it.id}" style="margin-left:auto">Atualizar</button></div>
       ${views == null ? '<div class="faint">A carregar…</div>' : V.length ? `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Quando</th>${it.watermark ? '<th>Link</th>' : ''}<th>Aparelho</th><th>Local aproximado</th><th>Rede</th></tr></thead><tbody>
-        ${V.map(v => `<tr><td style="white-space:nowrap">${esc(dt(v.viewed_at))}</td>${it.watermark ? `<td>${esc(recName(v.recipient_id) || 'link geral')}</td>` : ''}<td>${esc([v.device, v.browser].filter(Boolean).join(' · ') || '—')}${v.visitor_id ? ` <span class="chip" title="O mesmo número quer dizer o mesmo aparelho/browser">n.º ${dev[v.visitor_id]}</span>` : ''}</td><td>${esc([v.city, v.region !== v.city ? v.region : '', v.country].filter(Boolean).join(', ') || '—')}</td><td class="tsm">${esc(v.network || '—')}</td></tr>`).join('')}
+        ${V.map(v => `<tr><td style="white-space:nowrap">${esc(dt(v.viewed_at))}</td>${it.watermark ? `<td>${esc(recName(v.recipient_id) || 'link geral')}</td>` : ''}<td>${esc([v.device, v.browser].filter(Boolean).join(' · ') || '—')}${v.visitor_id ? ` <span class="chip" title="O mesmo número quer dizer o mesmo aparelho/browser">n.º ${dev[v.visitor_id]}</span>` : ''}</td><td>${esc([v.city ? v.city + (v.postal ? ' (' + v.postal + ')' : '') : '', v.region !== v.city ? v.region : '', v.country].filter(Boolean).join(', ') || '—')}${v.lat != null && v.lon != null ? ` <a class="u faint" href="https://www.google.com/maps/search/?api=1&query=${v.lat},${v.lon}" target="_blank" rel="noopener" title="Zona aproximada no mapa (raio de alguns km)">mapa</a>` : ''}</td><td class="tsm">${esc(v.network || '—')}</td></tr>`).join('')}
         </tbody></table></div>` : '<div class="empty">Ainda ninguém abriu desde que o registo detalhado foi ligado.</div>'}
-      <div class="faint" style="font-size:12px;margin-top:8px">A localização vem do endereço de internet (aproximada, à cidade; com dados móveis ou VPN pode indicar outra cidade). O endereço em si não é guardado. Não conta a equipa com sessão iniciada nem recarregar a página em menos de 30 min.</div>`;
+      <div class="faint" style="font-size:12px;margin-top:8px">A localização vem do endereço de internet: em fibra/ADSL costuma acertar no concelho ou na zona do código postal; com dados móveis ou VPN pode indicar a central do operador (muitas vezes Lisboa ou Porto). A coluna Rede ajuda: se for uma empresa ou uma câmara com rede própria, aparece o nome dela. O endereço em si não é guardado. Não conta a equipa com sessão iniciada nem recarregar a página em menos de 30 min.</div>`;
   }
-  return `<div class="card" style="margin-bottom:16px"><h3>${icon('eye')}Proteção do link <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${chip('watermark', it.watermark, 'Marca de água', 'Links pessoais com o nome de quem recebeu escrito por cima da página')}${chip('view_detail', it.view_detail, 'Registo detalhado', 'Guarda aparelho, browser e localização aproximada de cada abertura')}</span></h3>${recHTML}${viewHTML}${!it.watermark && !it.view_detail ? '<div class="faint" style="font-size:13px">Liguem a marca de água para criar links pessoais, ou o registo detalhado para ver onde e em que aparelhos a ficha é aberta.</div>' : ''}</div>`;
+  return `<div class="card" style="margin-bottom:16px"><h3>${icon('eye')}Proteção do link <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${chip('watermark', it.watermark, 'Marca de água', 'Links pessoais com um código invisível de quem recebeu')}${chip('view_detail', it.view_detail, 'Registo detalhado', 'Guarda aparelho, browser e localização aproximada de cada abertura')}</span></h3>${recHTML}${viewHTML}${!it.watermark && !it.view_detail ? '<div class="faint" style="font-size:13px">Liguem a marca de água para criar links pessoais, ou o registo detalhado para ver onde e em que aparelhos a ficha é aberta.</div>' : ''}</div>`;
 }
 
 function talentPortalCard(it){
@@ -15796,7 +15804,7 @@ const ACTIONS = {
     act(() => save('catalog_items', { [d.k]: on }, it.id), d.k === 'watermark' ? (on ? 'Marca de água ligada. Criem links pessoais para cada pessoa.' : 'Marca de água desligada.') : (on ? 'Registo detalhado ligado.' : 'Registo detalhado desligado.')); },
   'cat-prot-reload': d => { if(state._catLazy){ delete state._catLazy['rec:' + d.id]; delete state._catLazy['views:' + d.id]; } render(); },
   'cat-rec-new': d => { const it = byId('catalog_items', d.id); if(!it) return;
-    openForm({ title: 'Novo link pessoal · ' + it.name, submitLabel: 'Criar e copiar o link', intro: 'O nome e o email aparecem escritos por cima da página, para quem abrir este link.', fields: [
+    openForm({ title: 'Novo link pessoal · ' + it.name, submitLabel: 'Criar e copiar o link', intro: 'O cliente não vê nada de diferente. A página leva um código invisível deste link, para se saber de onde saiu uma captura ou um texto copiado.', fields: [
         { name: 'name', label: 'Nome de quem recebe', required: true, placeholder: 'Ex.: Susana Gonçalves (CM Palmela)' },
         { name: 'email', label: 'Email', type: 'email' } ],
       onSubmit: async v => {
@@ -15805,6 +15813,14 @@ const ACTIONS = {
         if(state._catLazy) delete state._catLazy['rec:' + it.id];
         copyText(catRecLink(data), 'Link pessoal criado e copiado.'); render();
       } }); },
+  'cat-rec-find': d => { const it = byId('catalog_items', d.id); if(!it) return; const recs = state._catLazy?.['rec:' + it.id] || [];
+    openForm({ title: 'Identificar de onde saiu', submitLabel: 'Identificar', wide: true,
+      intro: 'Colem aqui um texto copiado da página (mensagem, email, documento) ou escrevam o código que aparece numa captura de ecrã. Para ver o código numa captura: abram-na num editor de imagem e subam muito o contraste/exposição (ou baixem o brilho): surge “AB-” e 6 letras/números em diagonal.',
+      fields: [{ name: 'txt', label: 'Texto copiado ou código', type: 'textarea', required: true }],
+      onSubmit: async v => { const codes = catWmDecode(v.txt);
+        if(!codes.length){ toast('Não encontrei nenhum código neste texto.', 'error'); throw new Error('Sem código'); }
+        const hit = codes.map(c => { const r = recs.find(x => catRecCode(x) === c); return r ? `${c}: ${r.name}${r.email ? ' (' + r.email + ')' : ''}` : `${c}: não é de um link desta ficha`; });
+        setTimeout(() => openForm({ title: 'Resultado', submitLabel: 'Fechar', intro: hit.map(esc).join('<br>'), fields: [], onSubmit: async () => {} }), 50); } }); },
   'cat-rec-toggle': d => { const r = (state._catLazy?.['rec:' + d.id] || []).find(x => x.id === d.r); if(!r) return;
     act(async () => { const { error } = await sb.from('catalog_share_recipients').update({ enabled: !r.enabled }).eq('id', r.id); if(error) throw error; r.enabled = !r.enabled; render(); }, r.enabled ? 'Link religado.' : 'Link desligado: já não abre.'); },
   'cat-status': d => { const it = byId('catalog_items', d.id); if(it) act(() => save('catalog_items', { status: it.status === 'ativo' ? 'inativo' : 'ativo' }, it.id), it.status === 'ativo' ? 'Passou a inativo.' : 'Reativado.'); },
