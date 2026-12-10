@@ -58,7 +58,7 @@ const b64u = (s: string) => { let b = ""; for (const x of new TextEncoder().enco
 // ficheiros para a imprensa (links públicos), um por linha
 const filesMd = (c: any) => (Array.isArray(c?.press_files) ? c.press_files : []).filter((f: any) => f && f.url).map((f: any) => `- [${String(f.label || f.name || "Ficheiro").replace(/[\[\]]/g, "")}](${f.url})`).join(NL);
 function render(c: any, r: any, senderName: string, sig?: string | null, track?: string | null) {
-  const vars = { nome: r?.first_name || "", empresa: r?.company || "", ficheiros: filesMd(c), link: r?.link_url || "", assinatura: sig ? SIG : `${senderName || ""}${NL}Are&Be` };
+  const vars = { nome: firstOf(r), empresa: r?.company || "", ficheiros: filesMd(c), link: r?.link_url || "", assinatura: sig ? SIG : `${senderName || ""}${NL}Are&Be` };
   let body = fill(c.body || "", vars);
   let html = htmlOfMd(body);
   // só os links do texto (a assinatura entra depois e fica como está)
@@ -183,6 +183,33 @@ function aboutCampaign(subj: string, c: any) {
 }
 const BOUNCE_FROM = /(mailer-daemon|postmaster|mail delivery)/i;
 const BOUNCE_SUBJ = /(undeliver|n[aã]o (foi )?entregue|delivery (status|failure)|failure notice|returned mail|falha na entrega|mail delivery failed)/i;
+// resposta automática a dizer que o endereço já não está ativo ("já não trabalho aqui", "este email deixou de estar ativo")
+const INACTIVE_RE = /(j[aá] n[aã]o (fa[cç]o parte|faz parte|trabalho|trabalha|me encontro|se encontra (a trabalhar|ao servi|na empresa|em fun[cç][oõ]es|ativ|activ)|estou (na|no) (empresa|equipa|ag[eê]ncia)|est[aá] (na|no|em) |pertence|colaboro|colabora|exer[cç]o|exerce)|deixou de (colaborar|trabalhar|fazer parte|estar ativ|estar activ|exercer|pertencer|ser utilizad|ser usad)|deixei de (colaborar|trabalhar|fazer parte)|no longer (with|work|part|monitor|active|in use|employed|at )|left the company|ya no (trabajo|trabaja|formo|forma|estoy|est[aá])|(endere[cç]o|conta|caixa|e-?mail)[^.]{0,40}(desativad|desactivad|inativ|inactiv|n[aã]o (est[aá]|se encontra) (ativ|activ|em uso)|n[aã]o (é|e) monitoriz|ser[aá] desativad|encerrad)|no longer monitored|(mailbox|address) is (no longer|not) (monitored|active|in use))/i;
+// devolução definitiva (o endereço não existe / domínio não existe / grupo que só aceita emails internos)
+const BOUNCE_DEAD = /(5\.1\.1|5\.1\.10|5\.4\.1|5\.4\.4|nxdomain|does ?n[o']t exist|n[aã]o existe|unknown (user|recipient)|user unknown|no such (user|mailbox)|mailbox (unavailable|not found)|address (not found|rejected)|recipient (address )?rejected|account (is )?(disabled|inactive)|only accepts messages from people in its organization|email account that you tried to reach does not exist)/i;
+// o endereço está na lista dos inativos? devolve o motivo (ou null)
+async function inactiveReason(email: string): Promise<string | null> {
+  const e = String(email || "").trim().toLowerCase(); if (!e) return null;
+  const { data, error } = await admin.from("mail_inactive").select("reason,detail").eq("email", e).maybeSingle();
+  if (error || !data) return null;
+  return data.reason === "devolvido" ? `Endereço devolvido noutro email${data.detail ? " (" + String(data.detail).slice(0, 90) + ")" : ""}.` : `Endereço inativo${data.detail ? ": " + String(data.detail).slice(0, 110) : ""}.`;
+}
+async function markInactive(email: string, reason: "devolvido" | "inativo", detail: string, source: string) {
+  const e = String(email || "").trim().toLowerCase(); if (!e || e.endsWith("@areandbe.pt")) return;
+  await admin.from("mail_inactive").upsert({ email: e, reason, detail: detail.slice(0, 300), source }, { onConflict: "email", ignoreDuplicates: true });
+}
+// primeiro nome a partir de "Apelido, Nome", "Nome Apelido | Empresa", "NOME" (a base de dados também corrige ao gravar)
+const firstOf = (r: any) => {
+  let f = String(r?.first_name || "").trim();
+  const n = String(r?.name || "").trim();
+  if (!f || /[,|;_]/.test(f) || (/^[^ ,]+,\s/.test(n) && f === n.split(",")[0].trim())) {
+    let s = n.split(/\s[|·–-]\s|_|\(|\s-\s?/)[0].trim();
+    if (s.includes(",")) { const [a, b] = s.split(","); s = `${(b || "").trim()} ${a.trim()}`.trim(); }
+    f = s.split(/\s+/).filter(Boolean)[0] || (f.replace(/[,|;_].*$/, "").trim());
+  }
+  if (f.length > 1 && f === f.toUpperCase()) f = f[0] + f.slice(1).toLowerCase();
+  return f;
+};
 const OPTOUT_RE = /\bremov(er|a|am)\b|unsubscribe|n[aã]o (quero|pretendo|desejo) (voltar a )?receber/i;
 // recusas ("não temos interesse", "a festa de Natal já está organizada"): ficam registadas como resposta,
 // mas NÃO abrem oportunidade no CRM (senão contam como recusadas sem nunca terem sido oportunidades)
@@ -317,8 +344,11 @@ async function checkReplies(owner: string, force = false) {
     const from = String(m.fromAddress || "").toLowerCase().trim(), subj = String(m.subject || ""), sum = String(m.summary || "");
     if (BOUNCE_FROM.test(from) || BOUNCE_SUBJ.test(subj)) {
       const full = /(cheia|mailbox (is )?full|quota)/i.test(sum) ? "Email devolvido: a caixa de correio do destinatário está cheia." : "Email devolvido: o endereço não existe ou recusou a mensagem.";
+      const dead = !/(cheia|mailbox (is )?full|quota)/i.test(sum) && (BOUNCE_DEAD.test(sum) || /permanent/i.test(sum));
       for (const e of emailsIn(sum + " " + subj)) {
         const r = byEmail.get(e);
+        // devolução definitiva de um endereço dos envios: fica na lista dos inativos (não se volta a enviar, em nenhum envio)
+        if (dead && (r || (watch || []).some((x: any) => String(x.email).toLowerCase().trim() === e))) await markInactive(e, "devolvido", sum.slice(0, 200), "caixa");
         if (r && !r.outcome && t > new Date(r.sent_at).getTime()) {
           await admin.from("outreach_recipients").update({ status: "erro", error: full }).eq("id", r.id);
           byEmail.delete(e); r.status = "erro"; r.outcome = r.outcome || null; log.push(`devolvido: ${e}`);
@@ -340,6 +370,14 @@ async function checkReplies(owner: string, force = false) {
         own.outcome = "saiu"; log.push(`saiu: ${from}`); return;
       }
       // respostas automáticas (ausente, férias, "o seu email foi rececionado"): contam à parte e não param o follow-up
+      // "já não trabalho aqui" / "este email deixou de estar ativo": endereço inativo, sem follow-up nem envios futuros
+      if (INACTIVE_RE.test(sum.slice(0, 600)) || INACTIVE_RE.test(subj)) {
+        await markInactive(String(own.email), "inativo", sum.slice(0, 200), "caixa");
+        await admin.from("outreach_recipients").update({ auto_reply_at: own.auto_reply_at || new Date(t).toISOString(), auto_reply_subject: own.auto_reply_subject || subj.slice(0, 300),
+          ...(own.followup_sent_at ? {} : { followup_skip: `Endereço inativo (resposta automática de ${ddmm(new Date(t).toISOString())}): ${sum.slice(0, 120)}`, followup_skip_at: new Date().toISOString() }) }).eq("id", own.id);
+        own.followup_skip = own.followup_skip || "inativo"; log.push(`inativo: ${from}`);
+        return;
+      }
       if (AUTO_RE.test(subj) || AUTO_SUBJ.test(subj) || AUTO_BODY.test(sum.slice(0, 400))) {
         if (!own.auto_reply_at) { await admin.from("outreach_recipients").update({ auto_reply_at: new Date(t).toISOString(), auto_reply_subject: subj.slice(0, 300) }).eq("id", own.id); own.auto_reply_at = new Date(t).toISOString(); log.push(`automática: ${from}`); }
         return;
@@ -603,7 +641,7 @@ async function tick() {
         if (!f || f.outcome || f.status !== "enviado" || f.followup_sent_at || f.followup_skip) continue;
         const { data: opt } = await admin.from("mail_optouts").select("email").eq("email", String(f.email).toLowerCase()).maybeSingle();
         if (opt) { await admin.from("outreach_recipients").update({ outcome: "saiu" }).eq("id", f.id); continue; }
-        const why = await followupBlock(f, c);
+        const why = (await inactiveReason(f.email)) || await followupBlock(f, c);
         if (why) { await admin.from("outreach_recipients").update({ followup_skip: why, followup_skip_at: new Date().toISOString() }).eq("id", f.id); log.push(`${c.name}: sem follow-up para ${f.email} — ${why}`); continue; }
         fresh = f; break;
       }
@@ -654,6 +692,8 @@ async function tick() {
         const email = String(row.email || "").trim().toLowerCase();
         const { data: opt } = await admin.from("mail_optouts").select("email").eq("email", email).maybeSingle();
         if (opt) { await admin.from("outreach_recipients").update({ status: "excluido", error: "Pediu para não receber emails." }).eq("id", row.id); continue; }
+        const dead = await inactiveReason(email);
+        if (dead) { await admin.from("outreach_recipients").update({ status: "excluido", error: `${dead} Não enviado.`.slice(0, 300), claimed_at: null }).eq("id", row.id); continue; }
         if (!validEmail(email)) { await admin.from("outreach_recipients").update({ status: "erro", error: "Email inválido." }).eq("id", row.id); continue; }
         r = row;
       }

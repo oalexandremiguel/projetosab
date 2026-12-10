@@ -9513,7 +9513,7 @@ async function rcReqForm(){
         subject: `Proposta de trabalho · ${v.title}`, body: rcReqBody(v), followup_enabled: false, include_optout: false, filters: { summary: `Pedido de proposta · ${m.list.length} pessoas` } }).select().single();
       if(e2) throw e2;
       const tok = new Map(rs.map(r => [r.candidate_id, r.token]));
-      const { error: e3 } = await sb.from('outreach_recipients').insert(m.list.map((x, i) => ({ campaign_id: c.id, name: x.name, first_name: String(x.name || '').split(/\s+/)[0], email: String(x.email).trim(), company: (x.functions || []).join(', '),
+      const { error: e3 } = await sb.from('outreach_recipients').insert(m.list.map((x, i) => ({ campaign_id: c.id, name: x.name, first_name: ocFirst(x.name), email: String(x.email).trim(), company: (x.functions || []).join(', '),
         recruit_candidate_id: x.id, link_url: `${RC_SITE}/trabalho?t=${tok.get(x.id)}`, position: i })));
       if(e3) throw e3;
       const { data: q2 } = await sb.from('recruit_requests').update({ campaign_id: c.id }).eq('id', q.id).select().single();
@@ -9535,7 +9535,7 @@ async function rcRenewSend(){
     body: 'Olá {nome}, tudo bem?\n\nHá algum tempo deixaste os teus dados na bolsa de colaboradores da Are&Be. A autorização para os guardarmos está a terminar.\n\nSe quiseres continuar a receber propostas de trabalho (som, luz, vídeo, produção…), basta confirmar aqui: [Renovar por mais 2 anos]({link})\n\nSe preferires, na mesma página podes pedir que apaguemos os teus dados.\n\nObrigado!\n\n{assinatura}',
     followup_enabled: false, include_optout: false, filters: { summary: `Renovação RGPD · ${list.length} pessoas` } }).select().single();
   if(error) throw error;
-  const { error: e2 } = await sb.from('outreach_recipients').insert(list.map((x, i) => ({ campaign_id: c.id, name: x.name, first_name: String(x.name || '').split(/\s+/)[0], email: String(x.email).trim(), company: (x.functions || []).join(', '),
+  const { error: e2 } = await sb.from('outreach_recipients').insert(list.map((x, i) => ({ campaign_id: c.id, name: x.name, first_name: ocFirst(x.name), email: String(x.email).trim(), company: (x.functions || []).join(', '),
     recruit_candidate_id: x.id, link_url: `${RC_SITE}/recrutamento?rgpd=${x.renew_token}`, position: i })));
   if(e2) throw e2;
   const at = new Date().toISOString();
