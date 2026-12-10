@@ -12789,7 +12789,9 @@ const talentLink = it => `${location.origin}${location.pathname.replace(/[^/]*$/
 const projTalents = pid => (state.project_talents || []).filter(x => x.project_id === pid && !x.deleted_at);
 const projTalentsOf = tid => (state.project_talents || []).filter(x => x.talent_id === tid && !x.deleted_at);
 const talentSource = () => state.catalog_items.filter(c => ['criador', 'artista'].includes(c.kind)).map(c => ({ id: c.id, label: c.name, sub: c.kind === 'criador' ? 'Criador de conteúdo' : 'Artista' }));
-const projDatesOf = p => { const ds = (state.project_days || []).filter(d => d.project_id === p.id && d.day_date && d.status !== 'cancelada').map(d => d.day_date); return ds.length ? [...new Set(ds)].sort() : (p.event_date ? [p.event_date] : []); };
+// datas que o talento vê (igual a talent_dates na base de dados): pack → todas as datas; projeto normal → a data do projeto; sem data → os dias da planificação
+const projDatesOf = p => { const days = () => [...new Set((state.project_days || []).filter(d => d.project_id === p.id && d.day_date && d.status !== 'cancelada').map(d => d.day_date))].sort();
+  return p.multi_date ? days() : p.event_date ? [p.event_date] : days(); };
 function talentConflicts(tid, dates, exceptPid){
   const it = byId('catalog_items', tid), out = [];
   dates.forEach(d => {
