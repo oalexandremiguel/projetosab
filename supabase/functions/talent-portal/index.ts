@@ -176,7 +176,7 @@ async function feed(admin: any, token: string) {
   for (const pt of pts || []) {
     const p = pt.projects; if (!p || p.deleted_at || p.status === "cancelado") continue;
     const pre = pt.status === "confirmada" ? "" : pt.status === "opcao" ? "Opção · " : "Proposta · ";
-    if (pt.role === "atuacao") {
+    { // datas do projeto (atuação e conteúdos)
       const { data: days } = await admin.rpc("talent_dates", { p_project: pt.project_id });
       for (const d of days || []) {
         if (["cancelada", "adiada"].includes(d.status)) continue;
@@ -197,7 +197,8 @@ async function feed(admin: any, token: string) {
         if (where) L.push(fold(`LOCATION:${esc2(where)}`));
         L.push(fold(`DESCRIPTION:${esc2("Datas Are&Be. Detalhes no teu portal.")}`), `STATUS:${pt.status === "confirmada" ? "CONFIRMED" : "TENTATIVE"}`, "END:VEVENT");
       }
-    } else {
+    }
+    if (pt.role === "conteudo") {
       const { data: items } = await admin.from("campaign_items").select("id,title,item_date,platform,format,status").eq("project_id", pt.project_id).eq("creator_id", c.id).eq("kind", "conteudo").neq("status", "cancelado").not("item_date", "is", null);
       for (const it of items || []) {
         const nx = new Date(new Date(it.item_date + "T00:00:00Z").getTime() + 86400000).toISOString().slice(0, 10);

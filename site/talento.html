@@ -217,7 +217,7 @@ function todos(){
 
 function tabsList(){
   const t = todos(), n = k => t.filter(x => x[0] === k).reduce((a, x) => a + x[1], 0);
-  return [['inicio', 'Início', 0], ...(isArt() ? [['agenda', 'Agenda', n('agenda')]] : []), ...(isCre() ? [['conteudos', 'Conteúdos', n('conteudos')]] : []),
+  return [['inicio', 'Início', 0], ['agenda', 'Agenda', n('agenda')], ...(isCre() ? [['conteudos', 'Conteúdos', n('conteudos')]] : []),
     ['faturas', 'Faturas', n('faturas')], ['documentos', 'Documentos', n('documentos')], ['historico', 'Histórico', 0]];
 }
 const curTab = () => { const h = (location.hash || '').slice(1); return tabsList().some(t => t[0] === h) ? h : 'inicio'; };
@@ -234,7 +234,7 @@ function render(){
 /* ---------- Início ---------- */
 function upcoming(){
   const t = todayISO(), L = [];
-  D.projects.filter(p => p.role === 'atuacao' && active(p)).forEach(p => p.dates.filter(d => d.d >= t && !['cancelada'].includes(d.status)).forEach(d => L.push({ d: d.d, time: hm(d.start_time), title: p.project, sub: [d.label, d.venue || p.location].filter(Boolean).join(' · '), chip: stChip(p), tab: 'agenda' })));
+  D.projects.filter(active).forEach(p => p.dates.filter(d => d.d >= t && !['cancelada'].includes(d.status)).forEach(d => L.push({ d: d.d, time: hm(d.start_time), title: p.project, sub: [p.role === 'conteudo' ? 'Conteúdos' : 'Atuação', d.label, d.venue || p.location].filter(Boolean).join(' · '), chip: stChip(p), tab: 'agenda' })));
   allItems().filter(i => i.date && i.date >= t && i.status !== 'publicado').forEach(i => L.push({ d: i.date, time: hm(i.time), title: 'Publicar · ' + i.title, sub: [i._p.project, i.platform, i.format].filter(Boolean).join(' · '), chip: ciChip(i), tab: 'conteudos' }));
   return L.sort((a, b) => (a.d + a.time).localeCompare(b.d + b.time)).slice(0, 8);
 }
@@ -265,9 +265,9 @@ function dateRow(d, p){
 }
 function perfCard(p){
   const open = ['proposta', 'opcao'].includes(p.status) && p.project_status !== 'cancelado';
-  return `<div class="card ${open ? 'hl' : ''}"><div class="head"><div><h3>${esc(p.project)}</h3><div class="meta">${esc([p.client, p.location].filter(Boolean).join(' · '))}</div></div>${stChip(p)}</div>
+  return `<div class="card ${open ? 'hl' : ''}"><div class="head"><div><h3>${esc(p.project)}</h3><div class="meta">${esc([p.role === 'conteudo' ? 'Conteúdos' : 'Atuação', p.client, p.location].filter(Boolean).join(' · '))}</div></div>${['concluido', 'fechado'].includes(p.project_status) ? '<span class="chip">Concluído</span>' : stChip(p)}</div>
     ${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}
-    <div class="rows">${p.dates.length ? p.dates.map(d => dateRow(d, p)).join('') : '<div class="empty">Data por marcar.</div>'}</div>
+    <div class="rows">${p.dates.length ? p.dates.map(d => dateRow(d, p)).join('') : `<div class="empty">${p.role === 'conteudo' ? 'Sem data de evento: vê as datas de publicação em Conteúdos.' : 'Data por marcar.'}</div>`}</div>
     ${open ? `${p.status === 'opcao' && p.option_until ? `<div class="help">Temos esta data em opção contigo até <b>${esc(fmtLong(p.option_until))}</b>.</div>` : ''}
       <div class="btns"><button class="btn" data-resp="${p.id}" data-d="confirmar">Confirmar</button><button class="btn danger" data-resp="${p.id}" data-d="recusar">Não posso</button></div>`
       : p.response_note ? `<div class="note okb">A tua resposta: ${esc(p.response_note)}</div>` : ''}</div>`;
@@ -279,7 +279,7 @@ function calendar(){
   const un = new Map(), ab = new Map(), busy = new Map();
   D.unavailable.forEach(u => { for(let d = u.from; d <= u.to; d = addDays(d, 1)) un.set(d, u); });
   D.busy.forEach(b => busy.set(b.d, (busy.get(b.d) || []).concat(b.t || 'dia inteiro')));
-  D.projects.filter(p => p.role === 'atuacao' && ['proposta', 'opcao', 'confirmada'].includes(p.status) && p.project_status !== 'cancelado').forEach(p => p.dates.forEach(d => { if(d.status !== 'cancelada') ab.set(d.d, { p, conf: p.status === 'confirmada' }); }));
+  D.projects.filter(p => ['proposta', 'opcao', 'confirmada'].includes(p.status) && p.project_status !== 'cancelado').forEach(p => p.dates.forEach(d => { if(d.status !== 'cancelada') ab.set(d.d, { p, conf: p.status === 'confirmada' }); }));
   const cells = [];
   for(let i = 0; i < start; i++) cells.push('<div class="day out"></div>');
   for(let k = 1; k <= n; k++){
@@ -295,23 +295,27 @@ function calendar(){
     <div class="help">Toca num dia livre para o marcar como indisponível.</div></div>`;
 }
 function secAgenda(){
-  const t = todayISO(), ps = D.projects.filter(p => p.role === 'atuacao');
+  const t = todayISO(), ps = D.projects;
   const open = ps.filter(p => ['proposta', 'opcao'].includes(p.status) && p.project_status !== 'cancelado');
-  const next = ps.filter(p => p.status === 'confirmada' && p.project_status !== 'cancelado' && (p.dates.some(d => d.d >= t) || !p.dates.length));
+  const conf = ps.filter(p => p.status === 'confirmada' && p.project_status !== 'cancelado');
+  const isPast = p => ['concluido', 'fechado'].includes(p.project_status) || (p.dates.length && p.dates.every(d => d.d < t));
+  const next = conf.filter(p => !isPast(p)).sort((a, b) => String((a.dates[0] || {}).d || '9').localeCompare(String((b.dates[0] || {}).d || '9')));
+  const past = conf.filter(isPast).sort((a, b) => String((b.dates[b.dates.length - 1] || {}).d || b.event_date || '').localeCompare(String((a.dates[a.dates.length - 1] || {}).d || a.event_date || '')));
   const feed = `${FN}?feed=${D.talent.feed}`, webcal = feed.replace(/^https:/, 'webcal:');
   const tl = D.talent, unv = D.unavailable.filter(u => u.to >= t);
   return `${open.length ? `<h2>Para responder</h2>${open.map(perfCard).join('')}` : ''}
-    <h2>Datas confirmadas</h2>${next.length ? next.map(perfCard).join('') : '<div class="card"><div class="empty">Sem datas confirmadas por agora.</div></div>'}
+    <h2>Próximos projetos</h2>${next.length ? next.map(perfCard).join('') : '<div class="card"><div class="empty">Sem projetos marcados por agora.</div></div>'}
+    ${past.length ? `<details class="how" style="margin-top:4px"><summary>Projetos anteriores (${past.length})</summary><div style="margin-top:10px">${past.map(perfCard).join('')}</div></details>` : ''}
     <h2>Disponibilidade</h2>
     <div class="card"><p style="margin:0">Marca os dias em que <b>não</b> podes. Os outros contam como disponíveis.</p>${calendar()}
       <div class="btns"><button class="btn sm" data-unv="">Marcar indisponibilidade</button></div>
       ${unv.length ? `<div class="rows">${unv.map(u => `<div class="row"><div class="t"><b>${esc(fmtD(u.from))}${u.to !== u.from ? ' → ' + esc(fmtD(u.to)) : ''}</b><div class="s">${esc({ dia: 'Dia inteiro', manha: 'De manhã', tarde: 'À tarde', noite: 'À noite' }[u.part] || '')}${u.note ? ' · ' + esc(u.note) : ''}</div></div><button class="btn ghost sm" data-unrm="${u.id}">Retirar</button></div>`).join('')}</div>` : ''}</div>
-    ${tl.kind === 'artista' ? `<h2>O teu calendário</h2>
+    ${`<h2>O teu calendário</h2>
     <div class="card">${tl.ical ? `<p style="margin:0">O teu calendário está ligado. Vemos só se estás <b>ocupado ou livre</b>; nunca os títulos nem os detalhes dos teus eventos.</p>
         <div class="help">${tl.ical_error ? `<span style="color:var(--danger)">Problema na última leitura: ${esc(tl.ical_error)}</span>` : tl.ical_synced_at ? `Última leitura: ${esc(new Date(tl.ical_synced_at).toLocaleString('pt-PT', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }))} · ${D.busy.length} bloco${D.busy.length === 1 ? '' : 's'} ocupado${D.busy.length === 1 ? '' : 's'}` : 'A ler o calendário… atualiza a página daqui a um minuto.'}</div>
         <div class="btns"><button class="btn ghost sm" data-ical="">Trocar o endereço</button><button class="btn danger sm" data-icaloff="">Desligar</button></div>`
       : `<p style="margin:0">Liga o teu calendário (Google, Apple ou Outlook) para não teres de marcar tudo à mão. Vemos só se estás ocupado ou livre, de hora a hora.</p>
-        <div class="btns"><button class="btn sm" data-ical="">Ligar o meu calendário</button></div>`}</div>` : ''}
+        <div class="btns"><button class="btn sm" data-ical="">Ligar o meu calendário</button></div>`}</div>`}
     <h2>As datas Are&amp;Be no teu calendário</h2>
     <div class="card"><p style="margin:0">Subscreve este calendário e as datas que marcamos contigo aparecem sozinhas no teu telemóvel. Quando mudamos alguma coisa, atualiza também.</p>
       <div class="copyrow"><input readonly value="${esc(webcal)}"><button class="btn sm" data-copy="${esc(webcal)}">Copiar</button></div>
