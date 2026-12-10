@@ -271,6 +271,18 @@ body.is-cp{background:#08080a}
 .cp-area .cp-acts{margin-top:26px}
 .cp-ofs{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:20px;align-items:stretch}
 .cp-ofs.two{grid-template-columns:repeat(2,1fr)}
+.cp-faces{align-self:center}.cp-faces .cp-crs-t{margin:0 0 16px}
+.cp-faces-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:18px 12px}
+.cp-faces-g>*{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;color:var(--text);text-decoration:none}
+.cp-faces-g img,.cp-faces-g i{width:72px;height:72px;border-radius:50%;object-fit:cover;background:var(--card2);display:block;border:2px solid var(--line);transition:border-color .2s,transform .2s}
+.cp-faces-g a:hover img{border-color:var(--y);transform:translateY(-2px)}
+.cp-faces-g b{font-family:var(--display);font-weight:600;font-size:13px;line-height:1.2}
+.cp-avids{display:flex;gap:14px;margin-top:26px;flex-wrap:wrap}
+.cp-area .cp-avids figure{margin:0;display:flex;flex-direction:column;gap:6px;aspect-ratio:auto;transform:none;box-shadow:none;border-radius:0;overflow:visible}
+.cp-avid{width:240px;height:428px;overflow:hidden;border-radius:16px;background:#fff;position:relative}
+.cp-avid iframe{position:absolute;left:0;top:0;width:326px;height:580px;border:0;transform:scale(.7362);transform-origin:0 0}
+.cp-avids a{font-size:12.5px;color:inherit;opacity:.65}
+@media (max-width:900px){.cp-faces{order:3}.cp-avid{width:200px;height:357px}.cp-avid iframe{transform:scale(.6135)}}
 .cp-area .cp-in.cp-crs-w{display:block;max-width:1180px}
 .cp-crs-t{margin:44px 0 18px;font-family:var(--mono);font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}.cp-crs-t b{color:var(--y);font-weight:600}
 .cp-crs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
@@ -884,13 +896,32 @@ function campaignHTML(d){
     const { c, rest: pts } = pfSplit(x), n0 = areas.indexOf(x) + 1, ln = pfLink(c.link);
     const ph = PP.manual ? own[0] : rest[photoIx++];
     const para = t => String(t || '').split(/\n{2,}/).map(p => pLink(p)).join('');
-    return `<section class="cp-sec cp-area${n0 % 2 === 0 ? ' rev' : ''}${n0 % 2 === 0 ? ' cp-dark' : ''}" id="area-${n0}"><div class="cp-in${ph ? '' : ' solo'}">
+    // sem foto e com {criadores}/{artistas}: as caras ficam à direita, pequenas, com o nome e link para o media kit
+    const fk = !ph ? ('criadores' in c ? 'criador' : 'artistas' in c ? 'artista' : '') : '', faces = fk ? facesHTML(fk) : '';
+    const avids = areaVidsHTML(x);
+    return `<section class="cp-sec cp-area${n0 % 2 === 0 ? ' rev' : ''}${n0 % 2 === 0 ? ' cp-dark' : ''}" id="area-${n0}"><div class="cp-in${ph || faces ? '' : ' solo'}">
       ${ph ? `<figure><img src="${esc(img(ph))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"></figure>` : ''}
       <div><span class="cp-area-k">${String(n0).padStart(2, '0')}${c.etiqueta ? ' · ' + esc(c.etiqueta) : ''}</span><h2 class="cp-h big">${fx(x.title)}</h2>${x.text ? `<div class="cp-sub">${para(x.text)}</div>` : ''}
         ${pts.length ? `<ul>${pts.map(i => `<li>${i.d ? `<b>${fx(i.t)}</b> · ${fx(i.d)}` : fx(i.t)}</li>`).join('')}</ul>` : ''}
         ${d.show_prices && c.valor ? `<div class="cp-of-pr" style="border:0;padding-top:22px"><b>${esc(pfPrice(c.valor))}</b><small>${esc(c.nota || '+ IVA')}</small></div>` : ''}
-        ${ln ? `<div class="cp-acts noprint"><a class="cp-btn y" href="${esc(ln.url)}" target="_blank" rel="noopener">${esc(ln.label)} →</a></div>` : ''}</div>
-    </div>${'criadores' in c ? creatorsHTML('criador') : ''}${'artistas' in c ? creatorsHTML('artista') : ''}</section>${stripHTML(PP.manual ? own.slice(1) : [])}`;
+        ${ln ? `<div class="cp-acts noprint"><a class="cp-btn y" href="${esc(ln.url)}" target="_blank" rel="noopener">${esc(ln.label)} →</a></div>` : ''}${avids}</div>${faces}
+    </div>${faces ? '' : ('criadores' in c ? creatorsHTML('criador') : '') + ('artistas' in c ? creatorsHTML('artista') : '')}</section>${stripHTML(PP.manual ? own.slice(1) : [])}`;
+  }
+  // caras pequenas (criadores ou artistas) para a coluna direita de uma área do portfólio
+  function facesHTML(kind){
+    const isCr = kind === 'criador', ord = ['tiago david', 'inês gens mendes', 'yara lacerda', 'rúben branco'];
+    const rank = c => { const i = ord.indexOf(String(c.name || '').toLowerCase()); return i < 0 ? 99 : i; };
+    const L = (d.board || []).filter(c => c && c.name && (c.kind || 'criador') === kind)
+      .sort((a, b) => isCr ? (rank(a) - rank(b) || n(b.followers) - n(a.followers)) : a.name.localeCompare(b.name, 'pt'));
+    if(!L.length) return '';
+    return `<div class="cp-faces"><p class="cp-crs-t"><b>${L.length}</b> ${isCr ? 'criadores' : 'artistas'}</p><div class="cp-faces-g">${L.map(c => { const ph = c.avatar || c.photo;
+      const inner = `${ph ? `<img src="${esc(img(ph))}" alt="" loading="${autoPdf ? 'eager' : 'lazy'}"${c.hero_pos && !c.avatar ? ` style="object-position:${esc(c.hero_pos)}"` : ''}>` : '<i></i>'}<b>${esc(c.name)}</b>`;
+      return c.kit ? `<a href="kit.html?t=${esc(c.kit)}" target="_blank" rel="noopener" title="Ver o media kit">${inner}</a>` : `<div>${inner}</div>`; }).join('')}</div></div>`;
+  }
+  // vídeos do Instagram/TikTok de uma área (campo videos do bloco): pequenos, lado a lado, prontos a reproduzir
+  function areaVidsHTML(x){
+    const vs = (x.videos || []).map(v => typeof v === 'string' ? { url: v } : v).filter(v => v && socEmbed(v.url)); if(!vs.length) return '';
+    return `<div class="cp-avids noprint">${vs.map(v => { const so = socEmbed(v.url); return `<figure><div class="cp-avid ${so.net === 'TikTok' ? 'tt' : 'ig'}"><iframe src="${esc(so.src)}" referrerpolicy="strict-origin-when-cross-origin" title="${esc(v.title || 'Vídeo')}" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture; clipboard-write" allowfullscreen scrolling="no"></iframe></div><a href="${esc(v.url)}" target="_blank" rel="noopener">Ver no ${so.net} ↗</a></figure>`; }).join('')}</div>`;
   }
   // resumo dos criadores de conteúdo (dados do bloco {board}): foto, nome, área, seguidores e link para o media kit
   // (artistas: por ordem alfabética, com o formato em vez dos seguidores)
