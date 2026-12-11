@@ -2631,6 +2631,7 @@ function viewCliente(id){
           <dt>Email</dt><dd>${c.email?`<a class="u" href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:'—'}</dd>
           <dt>Telefone</dt><dd>${esc(c.phone||'—')}</dd>
           <dt>Morada</dt><dd>${esc(c.address||'—')}</dd>
+          <dt>ICP</dt><dd>${c.icp ? esc([c.icp, c.icp_extra].filter(Boolean).map(icpShort).join(' e ')) + (c.icp_auto ? ' <span class="chip" title="Sugerido automaticamente pelo nome e pelo email">por confirmar</span>' : '') : '<span class="faint">sem ICP</span>'}</dd>
           <dt>Último projeto</dt><dd>${s.last?esc(fmtDate(s.last)):'—'}</dd>
           ${c.icp==='icp4'?`<dt>Zona</dt><dd>${c.geo_label?esc(c.geo_label.replace(' (sede do concelho)','')):'<span class="faint">por localizar</span>'}</dd>`:''}
           ${c.prog_month?`<dt>Programa em</dt><dd><strong>${esc(MONTHS[c.prog_month-1])}</strong>${c.prog_note?`<div class="faint" style="font-size:12.5px">${esc(c.prog_note)}</div>`:''}</dd>`:''}
@@ -2640,7 +2641,7 @@ function viewCliente(id){
       </div>
       <div class="card"><h3>${icon('user')}Pessoas de contacto<button class="btn sm" data-act="new-contact" data-client="${c.id}">${icon('plus')}Contacto</button></h3>
         ${rowsOrEmpty(cts, x => `<div class="row"><div class="t"><button class="link" data-act="edit-contact" data-id="${x.id}">${esc(x.name || x.email || 'Contacto')}</button>
-          <div class="s">${[x.role, x.name ? x.email : '', x.phone, x.icp ? icpShort(x.icp) : '', x.no_outreach ? 'Fora dos envios comerciais' : ''].filter(Boolean).map(esc).join(' · ') || '—'}</div></div></div>`, 'Sem contactos. Adiciona a pessoa com quem falam.')}
+          <div class="s">${[x.role, x.name ? x.email : '', x.phone, x.icp ? [x.icp, x.icp_extra].filter(Boolean).map(icpShort).join(' e ') : '', x.no_outreach ? 'Fora dos envios comerciais' : ''].filter(Boolean).map(esc).join(' · ') || '—'}</div></div></div>`, 'Sem contactos. Adiciona a pessoa com quem falam.')}
       </div>
       ${admin?`<button class="btn ghost danger" data-act="del-client" data-id="${c.id}" style="align-self:flex-start">Eliminar cliente</button>`:''}
     </div>
@@ -3473,7 +3474,8 @@ function clientForm(c){
     fields: [
       { name:'name', label:'Nome', required:true, placeholder:'Ex.: Câmara Municipal de Setúbal' },
       { name:'client_type', label:'Tipo', type:'select', empty:'—', options:CLIENT_TYPES.map(t=>[t,t]), half:true },
-      { name:'icp', label:'ICP', type:'select', empty:'—', options:ICPS, half:true },
+      { name:'icp', label:'ICP', type:'select', empty:'—', options:ICPS, half:true, hint: c?.icp_auto ? 'Sugerido automaticamente: confirma ou corrige.' : '' },
+      { name:'icp_extra', label:'Segundo ICP (opcional)', type:'select', empty:'—', options:ICPS, half:true, hint:'Para entidades que atuam em dois setores: entram nos envios dos dois ICP.' },
       { name:'nif', label:'NIF', half:true },
       { name:'email', label:'Email geral', type:'email', half:true },
       { name:'phone', label:'Telefone', half:true },
@@ -3493,6 +3495,7 @@ function clientForm(c){
       } else delete v.concelho;
       v.prog_month = v.prog_month ? Number(v.prog_month) : null;
       v.prog_note = (v.prog_note || '').trim() || null;
+      v.icp = v.icp || null; v.icp_extra = v.icp_extra && v.icp_extra !== v.icp ? v.icp_extra : null; v.icp_auto = false;
       if(v.prog_month !== (c?.prog_month ?? null)) v.prog_last_year = null;
       const r = await save('clients', v, c?.id);
       if(!c) location.hash = '#/cliente/'+r.id;
@@ -3513,11 +3516,12 @@ function contactForm(x, clientId){
       { name:'phone', label:'Telemóvel', type:'tel', half:true, placeholder:'Ex.: 912 345 678' },
       { name:'email', label:'Email', type:'email' },
       { name:'icp', label:'ICP', type:'select', empty:'— (o do cliente)', options:ICPS, half:true },
+      { name:'icp_extra', label:'Segundo ICP', type:'select', empty:'— (o do cliente)', options:ICPS, half:true },
       { name:'no_outreach', label:'Fora dos envios comerciais', type:'checkbox', half:true, hint:'Fornecedores, parceiros e particulares: nunca entram numa lista de envio.' },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     validate: v => { if(!v.name && !v.email) return 'Indica o nome ou o email.'; const d = v.email && contactByEmail(v.email, x?.id); return d ? `Este email já existe no contacto "${d.name || d.email}"${client(d.client_id) ? ` do cliente ${client(d.client_id).name}` : ''}. Não criamos contactos repetidos: edita esse contacto.` : null; },
-    onSubmit: v => { v = { ...v, name: v.name || '', no_outreach: !!v.no_outreach }; return save('client_contacts', x ? v : { ...v, client_id: clientId }, x?.id); },
+    onSubmit: v => { v = { ...v, name: v.name || '', no_outreach: !!v.no_outreach, icp: v.icp || null, icp_extra: v.icp_extra && v.icp_extra !== v.icp ? v.icp_extra : null, icp_auto: false }; return save('client_contacts', x ? v : { ...v, client_id: clientId }, x?.id); },
     onDelete: x ? () => remove('client_contacts', x.id) : null,
     okMsg: 'Contacto guardado.',
   });
@@ -10017,12 +10021,13 @@ function ocBuild(v, ctx){
   state.clients.filter(okClient).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt')).forEach(cl => {
     const cts = (byClient.get(cl.id) || []).filter(ct => EMAIL_RE.test(String(ct.email || '').trim()));
     cts.forEach(ct => {
-      const icp = ct.icp || cl.icp || 'none';
-      if(!icps.has(icp)) return;
+      const main = ct.icp || cl.icp || 'none', extra = ct.icp_extra || cl.icp_extra || null;
+      const icp = icps.has(main) ? main : extra && icps.has(extra) ? extra : null;
+      if(!icp) return;
       if(ct.no_outreach){ skip.noout++; return; }
       push(cl, ct, ct.email, icp);
     });
-    if(!cts.length && v.include_general && cl.email && icps.has(cl.icp || 'none')) push(cl, null, cl.email, cl.icp || 'none');
+    if(!cts.length && v.include_general && cl.email){ const gi = icps.has(cl.icp || 'none') ? (cl.icp || 'none') : cl.icp_extra && icps.has(cl.icp_extra) ? cl.icp_extra : null; if(gi) push(cl, null, cl.email, gi); }
   });
   return { list: out, skip };
 }
@@ -10043,7 +10048,7 @@ async function ocNewForm(prev){
   const curOf = v => { const k = norm(v.excl_kw || ''); if(k !== curKw){ curKw = k; cur = ocCurrentClients(v.excl_kw); } return cur; };
   const ctxOf = v => ({ optouts, recent: recentFor(Number(v.recent_days) || 0), excl: ocExclCtx(curOf(v), keep) });
   const clientById = new Map(state.clients.map(c => [c.id, c]));
-  const icpCount = k => state.client_contacts.filter(ct => !ct.no_outreach && EMAIL_RE.test(String(ct.email || '').trim()) && (ct.icp || clientById.get(ct.client_id)?.icp || 'none') === k).length;
+  const icpCount = k => state.client_contacts.filter(ct => !ct.no_outreach && EMAIL_RE.test(String(ct.email || '').trim()) && ((ct.icp || clientById.get(ct.client_id)?.icp || 'none') === k || (ct.icp_extra || clientById.get(ct.client_id)?.icp_extra) === k)).length;
   const types = [...new Set(state.clients.map(c => c.client_type).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
   const dists = [...new Set(state.clients.map(c => c.distrito).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
   const concs = [...new Set(state.clients.map(c => c.concelho).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
