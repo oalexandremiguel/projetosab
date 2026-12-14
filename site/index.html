@@ -3011,6 +3011,26 @@ function impGet(from, to){
   sb.rpc('team_metrics', { p_from: from, p_to: to < todayISO() ? to : todayISO() }).then(({ data, error }) => { IMP_CACHE[k] = { at: Date.now(), data: error ? {} : data || {}, err: error && errMsg(error) }; render(); });
   return c?.data || null;
 }
+// funil por canal (RPC funil_por_canal): contactos → respostas → oportunidades → reuniões → propostas → adjudicadas
+const FUN_CACHE = {};
+function funilGet(from){
+  const c = FUN_CACHE[from];
+  if(c && (c.data || c.busy) && Date.now() - c.at < 120000) return c.data || null;
+  FUN_CACHE[from] = { busy: true, at: Date.now(), data: c?.data || null };
+  sb.rpc('funil_por_canal', { p_from: from }).then(({ data, error }) => { FUN_CACHE[from] = { at: Date.now(), data: error ? [] : data || [], err: error && errMsg(error) }; render(); });
+  return c?.data || null;
+}
+function funilCanalCard(){
+  if(!state.ui.funPer) state.ui.funPer = '90';
+  const today = todayISO(), y = today.slice(0, 4), per = state.ui.funPer;
+  const from = per === 'ano' ? `${y}-01-01` : per === '30' ? addDays(today, -30) : addDays(today, -90);
+  const rows = funilGet(from), pc = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+  const nz = v => v == null ? '<span class="faint">—</span>' : v;
+  const body = !rows ? '<div class="empty">A calcular…</div>' : `<div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Canal</th><th class="r">Contactos</th><th class="r">Respostas c/ interesse</th><th class="r">Oportunidades</th><th class="r">Reuniões</th><th class="r">Propostas</th><th class="r">Adjudicadas</th><th class="r">Valor</th><th class="r">Oport. → adjud.</th></tr></thead><tbody>
+    ${rows.filter(x => x.oportunidades || x.contactos).map(x => `<tr><td>${esc(x.canal)}</td><td class="r">${nz(x.contactos)}</td><td class="r">${x.respostas == null ? nz(null) : `${x.respostas} <span class="faint">${pc(x.respostas, x.contactos)}</span>`}</td><td class="r"><b>${x.oportunidades}</b></td><td class="r">${x.reunioes}</td><td class="r">${x.propostas}</td><td class="r"><b>${x.adjudicadas}</b></td><td class="r money">${num(x.valor) ? eur(x.valor) : '—'}</td><td class="r">${pc(x.adjudicadas, x.oportunidades)}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="card" style="margin-top:16px"><h3>${icon('funnel')}Funil por canal <span class="sp"></span>${seg('funPer', [['30','30 dias'],['90','90 dias'],['ano','Este ano']])}</h3>${body}
+    <p class="faint" style="font-size:12.5px;margin:10px 0 0">Oportunidades criadas no período (sem o histórico importado). Uma oportunidade conta para os envios comerciais quando a entidade recebeu um envio antes, mesmo que a reunião tenha sido marcada pela página de marcação. Os contactos só existem para os envios e as chamadas: registem cada chamada no separador Envios comerciais para esta linha contar. As newsletters medem-se no Brevo.</p></div>`;
+}
 let impLoaded = false;
 async function impLoad(force){
   if(impLoaded && !force) return; impLoaded = true;
@@ -11141,6 +11161,7 @@ function viewComercial(){
           : '<div class="empty">Tudo em dia.</div>'}
         ${impStale ? `<p class="faint" style="font-size:12.5px;margin:10px 0 0">Há ainda ${impStale} oportunidades importadas do histórico em aberto sem próximo passo. Vale a pena uma revisão no CRM: avançar, marcar próximo passo ou fechar como recusado.</p>` : ''}</div>
     </div>
+    ${funilCanalCard()}
     <div style="margin-top:16px">${lostInsights()}</div>
     <div class="card" style="margin-top:16px"><h3>${icon('star')}De onde vêm as vendas</h3>
       <div style="overflow-x:auto"><table class="taxtbl"><thead><tr><th>Origem</th><th class="r">Oportunidades</th><th class="r">Em aberto</th><th class="r">Adjudicadas</th><th class="r">Valor adjudicado</th></tr></thead><tbody>
@@ -15169,7 +15190,7 @@ const quarterOf = d => Math.floor((+String(d).slice(5, 7) - 1) / 3) + 1;
 function cadWeek(ws){
   const row = (state.cadence_weeks || []).find(w => w.week_start === ws), wom = Math.floor((+ws.slice(8, 10) - 1) / 7) + 1;
   const rot = { 1: 'icp1', 2: 'icp3', 3: 'icp4', 4: 'icp2' }[wom] || null;
-  return { ws, row, wom, icp: row ? row.icp : rot, icp2: row?.icp_extra || null, channel: row?.channel || 'newsletter', theme: row?.theme || (rot ? CAD_OFFER[quarterOf(ws)] : 'Revisão do mês e caso de sucesso'), focus: row?.focus || '', fifth: !(row ? row.icp : rot) };
+  return { ws, row, wom, icp: row ? row.icp : rot, icp2: row?.icp_extra || null, channel: row?.channel || 'envios', theme: row?.theme || (rot ? CAD_OFFER[quarterOf(ws)] : 'Revisão do mês e caso de sucesso'), focus: row?.focus || '', fifth: !(row ? row.icp : rot) };
 }
 const cadIcps = w => [w.icp, w.icp2].filter(Boolean);
 const cadSendLbl = (w, short) => w.fifth ? (w.wom === 5 ? '5.ª semana · revisão' : 'Sem envio') : `${w.channel === 'envios' ? 'Envios comerciais' : 'Newsletter'} ${cadIcps(w).map(short ? icpShort : icpLbl).join(' + ')}`;
@@ -15226,14 +15247,14 @@ function cadWeekForm(ws){
     intro: w.row?.tasks_created_at ? 'As tarefas desta semana já foram criadas; as mudanças aparecem aqui e nas próximas.' : 'As tarefas são criadas na segunda-feira às 7h, com o que estiver aqui.',
     values: { channel: w.channel, icp: w.fifth ? '' : w.icp, icp_extra: w.icp2 || '', theme: w.row?.theme || w.theme, focus: w.focus },
     fields: [
-      { name:'channel', label:'Tipo de envio', type:'select', options: [['newsletter', 'Newsletter'], ['envios', 'Envios comerciais (proposta por ICP)']] },
+      { name:'channel', label:'Tipo de envio', type:'select', options: [['envios', 'Envios comerciais (proposta por ICP)'], ['newsletter', 'Newsletter']] },
       { name:'icp', label:'ICP da semana', type:'select', empty:'— (sem envio nesta semana)', options: ICPS, half:true },
       { name:'icp_extra', label:'Segundo ICP (opcional)', type:'select', empty:'—', options: ICPS, half:true, showIf: v => !!v.icp },
       { name:'theme', label:'Tema / oferta', placeholder:'Ex.: Galas de Natal e Vistoria Corporate' },
       { name:'focus', label:'Foco da prospeção', placeholder:'Ex.: empresas e agências de eventos' },
     ],
     onSubmit: async v => {
-      const row = { week_start: ws, icp: v.icp || null, icp_extra: v.icp && v.icp_extra && v.icp_extra !== v.icp ? v.icp_extra : null, channel: v.channel || 'newsletter', theme: v.theme || null, focus: v.focus || null, updated_at: new Date().toISOString() };
+      const row = { week_start: ws, icp: v.icp || null, icp_extra: v.icp && v.icp_extra && v.icp_extra !== v.icp ? v.icp_extra : null, channel: v.channel || 'envios', theme: v.theme || null, focus: v.focus || null, updated_at: new Date().toISOString() };
       const { data, error } = await sb.from('cadence_weeks').upsert(row, { onConflict: 'week_start' }).select().single();
       if(error) throw error;
       state.cadence_weeks = [...state.cadence_weeks.filter(x => x.week_start !== ws), data]; render();
