@@ -6,6 +6,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import QRCode from "npm:qrcode@1.5.4";
 import { PNG } from "npm:pngjs@7.0.0";
+import { Buffer } from "node:buffer";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const SITE = "https://projetosab.areandbe.pt";
@@ -21,7 +22,7 @@ const when = (iso: string) => {
 
 // QR com o logo Vigor ao centro (correção H; a zona do logo fica sem módulos, como em site/js/cookie.js)
 let LOGO: PNG | null = null;
-async function logo() { if (!LOGO) { const r = await fetch(`${SITE}/img/cookie/vigor.png`); LOGO = PNG.sync.read(new Uint8Array(await r.arrayBuffer())); } return LOGO; }
+async function logo() { if (!LOGO) { const r = await fetch(`${SITE}/img/cookie/vigor.png`); LOGO = PNG.sync.read(Buffer.from(await r.arrayBuffer())); } return LOGO; }
 async function qrPng(text: string): Promise<Uint8Array> {
   const q = QRCode.create(text, { errorCorrectionLevel: "H" }), n = q.modules.size, M = 3, C = 20, px = (n + M * 2) * C;
   const out = new PNG({ width: px, height: px }), d = out.data;
