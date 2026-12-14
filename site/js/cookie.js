@@ -21,7 +21,7 @@
   function drawQR(cv, text){
     const px = cv.width = cv.height = 600, g = cv.getContext('2d');
     const q = qrcode(0, 'H'); q.addData(text); q.make();
-    const n = q.getModuleCount(), m = 3, c = px / (n + m * 2), mid = n / 2, hw = n * 0.17, hh = n * 0.07;
+    const n = q.getModuleCount(), m = 3, c = px / (n + m * 2), mid = n / 2, hw = n * 0.21, hh = n * 0.085;
     const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
     const fin = (r, k) => (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7);
     g.fillStyle = '#FFF8EF'; g.fillRect(0, 0, px, px); g.fillStyle = '#1E5A3C';
@@ -33,7 +33,7 @@
     for(const [r, k] of [[0, 0], [0, n - 7], [n - 7, 0]]){ const x = (k + m) * c, y = (r + m) * c;
       g.fillStyle = '#1E5A3C'; rr(x, y, 7 * c, 7 * c, c * 1.6); g.fillStyle = '#FFF8EF'; rr(x + c, y + c, 5 * c, 5 * c, c * 1.1); g.fillStyle = '#E03E2D'; rr(x + 2 * c, y + 2 * c, 3 * c, 3 * c, c * .5); }
     const bw = hw * 2 * c, bh = hh * 2 * c; g.fillStyle = '#fff'; rr(px / 2 - bw / 2 - 4, px / 2 - bh / 2 - 4, bw + 8, bh + 8, bh * .3);
-    const put = () => { const w = bw * .86, h = w * masc.height / masc.width; g.drawImage(masc, px / 2 - w / 2, px / 2 - h / 2, w, h); };
+    const put = () => { const w = bw * .84, h = w * masc.height / masc.width; g.drawImage(masc, px / 2 - w / 2, px / 2 - h / 2, w, h); };
     if(masc.complete && masc.naturalWidth) put(); else masc.addEventListener('load', put, { once:true });
   }
   // neve: flocos pequenos a cair devagar; desliga com "reduzir movimento" e quando a página está escondida

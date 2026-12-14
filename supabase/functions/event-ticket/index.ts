@@ -1,10 +1,11 @@
 // Are&Be · Plataforma interna — email do bilhete das inscrições em eventos (v82, signup_events / signup_tickets)
 // Chamado apenas pelo servidor (zm_call, a partir de signup_send), com a chave interna de app_secrets ('mail_draft_key').
 // POST { key, ticket_id, kind: 'bilhete' | 'espera' | 'promovido' }
-// Gera o QR do bilhete (PNG), guarda-o no bucket público "catalog" (bilhetes/<token>.png) e envia o email pelo Brevo.
+// Gera o QR do bilhete (PNG, com o logo Vigor ao centro, igual ao da página do bilhete), guarda-o no bucket público "catalog" (bilhetes/<token>.png) e envia o email pelo Brevo.
 // Remetente hello@areandbe.pt; se o Brevo o recusar, usa alexandre.miguel@areandbe.pt. Regista email_sent_at / email_error no bilhete.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import QRCode from "npm:qrcode@1.5.4";
+import { PNG } from "npm:pngjs@7.0.0";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const SITE = "https://projetosab.areandbe.pt";
@@ -18,10 +19,45 @@ const when = (iso: string) => {
   return `${day} · ${h}`;
 };
 
+// QR com o logo Vigor ao centro (correção H; a zona do logo fica sem módulos, como em site/js/cookie.js)
+let LOGO: PNG | null = null;
+async function logo() { if (!LOGO) { const r = await fetch(`${SITE}/img/cookie/vigor.png`); LOGO = PNG.sync.read(new Uint8Array(await r.arrayBuffer())); } return LOGO; }
+async function qrPng(text: string): Promise<Uint8Array> {
+  const q = QRCode.create(text, { errorCorrectionLevel: "H" }), n = q.modules.size, M = 3, C = 20, px = (n + M * 2) * C;
+  const out = new PNG({ width: px, height: px }), d = out.data;
+  const set = (x: number, y: number, c: number[], a = 1) => { if (x < 0 || y < 0 || x >= px || y >= px) return; const i = (y * px + x) * 4; for (let k = 0; k < 3; k++) d[i + k] = Math.round(d[i + k] * (1 - a) + c[k] * a); d[i + 3] = 255; };
+  const BG = [255, 248, 239], GR = [30, 90, 60], RD = [224, 62, 45], WH = [255, 255, 255];
+  const rect = (x0: number, y0: number, w: number, h: number, c: number[], r = 0) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+    const dx = Math.max(x0 + r - x - .5, 0, x + .5 - (x0 + w - r)), dy = Math.max(y0 + r - y - .5, 0, y + .5 - (y0 + h - r));
+    const dist = r ? Math.hypot(dx, dy) : 0; const a = r ? Math.max(0, Math.min(1, r - dist + .5)) : 1; if (a > 0) set(x, y, c, a); } };
+  rect(0, 0, px, px, BG);
+  const mid = n / 2, hw = n * 0.21, hh = n * 0.085;
+  const fin = (r: number, k: number) => (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7);
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) {
+    if (!q.modules.get(r, k) || fin(r, k)) continue;
+    if (Math.abs(r + .5 - mid) < hh && Math.abs(k + .5 - mid) < hw) continue;
+    rect((k + M) * C + 1, (r + M) * C + 1, C - 1, C - 1, GR, 6);
+  }
+  for (const [r, k] of [[0, 0], [0, n - 7], [n - 7, 0]]) { const x = (k + M) * C, y = (r + M) * C;
+    rect(x, y, 7 * C, 7 * C, GR, 32); rect(x + C, y + C, 5 * C, 5 * C, BG, 22); rect(x + 2 * C, y + 2 * C, 3 * C, 3 * C, RD, 10); }
+  const bw = Math.round(hw * 2 * C), bh = Math.round(hh * 2 * C), bx = Math.round(px / 2 - bw / 2), by = Math.round(px / 2 - bh / 2);
+  rect(bx - 4, by - 4, bw + 8, bh + 8, WH, Math.round(bh * .3));
+  const L = await logo(), lw = Math.round(bw * .84), lh = Math.round(lw * L.height / L.width), lx = Math.round(px / 2 - lw / 2), ly = Math.round(px / 2 - lh / 2);
+  for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) { // reamostragem bilinear do logo
+    const sx = (x + .5) * L.width / lw - .5, sy = (y + .5) * L.height / lh - .5, x0 = Math.max(0, Math.floor(sx)), y0 = Math.max(0, Math.floor(sy)), x1 = Math.min(L.width - 1, x0 + 1), y1 = Math.min(L.height - 1, y0 + 1), fx = sx - x0, fy = sy - y0;
+    const px4 = (xx: number, yy: number) => (yy * L.width + xx) * 4; const c = [0, 0, 0, 0];
+    for (const [xx, yy, w] of [[x0, y0, (1 - fx) * (1 - fy)], [x1, y0, fx * (1 - fy)], [x0, y1, (1 - fx) * fy], [x1, y1, fx * fy]] as number[][]) { const i = px4(xx, yy), a = L.data[i + 3] / 255 * w; for (let k = 0; k < 3; k++) c[k] += L.data[i + k] * a; c[3] += a; }
+    if (c[3] > 0) set(lx + x, ly + y, [c[0] / c[3], c[1] / c[3], c[2] / c[3]], Math.min(1, c[3]));
+  }
+  return new Uint8Array(PNG.sync.write(out));
+}
+
 Deno.serve(async (req) => {
   let b: any = {}; try { b = await req.json(); } catch { /* vazio */ }
   const { data: k } = await admin.from("app_secrets").select("value").eq("name", "mail_draft_key").maybeSingle();
   if (!k?.value || b.key !== k.value) return json({ error: "no" }, 403);
+  // pré-visualização do QR (só com a chave interna): { preview: "texto" } → PNG em base64, sem enviar nada
+  if (b.preview) { const png = await qrPng(String(b.preview).slice(0, 200)); let bin = ""; for (const x of png) bin += String.fromCharCode(x); return json({ ok: true, png: btoa(bin) }); }
   const { data: t } = await admin.from("signup_tickets").select("*, ev:signup_events(*)").eq("id", b.ticket_id).maybeSingle();
   if (!t) return json({ error: "bilhete não encontrado" }, 404);
   const fail = async (m: string, s = 400) => { await admin.from("signup_tickets").update({ email_error: m.slice(0, 300) }).eq("id", t.id); return json({ error: m }, s); };
@@ -32,7 +68,7 @@ Deno.serve(async (req) => {
     const ticketUrl = `${SITE}/bilhete.html?t=${t.token}`, quizUrl = `${SITE}/quiz.html?t=${t.token}`;
     let qrUrl = "";
     if (kind !== "espera") {
-      const png: Uint8Array = await QRCode.toBuffer(t.code, { type: "png", errorCorrectionLevel: "M", margin: 2, width: 480, color: { dark: "#1E5A3CFF", light: "#FFF8EFFF" } });
+      const png = await qrPng(t.code);
       const path = `bilhetes/${t.token}.png`;
       const up = await admin.storage.from("catalog").upload(path, png, { contentType: "image/png", upsert: true });
       if (up.error) throw new Error("QR: " + up.error.message);
