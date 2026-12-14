@@ -73,7 +73,8 @@ Deno.serve(async (req) => {
       const path = `bilhetes/${t.token}.png`;
       const up = await admin.storage.from("catalog").upload(path, png, { contentType: "image/png", upsert: true });
       if (up.error) throw new Error("QR: " + up.error.message);
-      qrUrl = admin.storage.from("catalog").getPublicUrl(path).data.publicUrl;
+      // ?v= muda a cada envio: os clientes de email (Gmail, Outlook) guardam as imagens pelo endereço e mostrariam o QR antigo
+      qrUrl = admin.storage.from("catalog").getPublicUrl(path).data.publicUrl + `?v=${Date.now()}`;
     }
     const P = (s: string) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#16241C">${s}</p>`;
     const btn = (href: string, label: string, bg: string) => `<a href="${esc(href)}" style="display:inline-block;background:${bg};color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px;font-family:Arial,Helvetica,sans-serif;font-size:15px;margin:4px 6px 4px 0">${label}</a>`;
