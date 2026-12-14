@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#65B587">
-<title>Quiz de Natal · Cookie Sessions</title>
+<title>Quiz de Natal · Latte Sessions</title>
 <link rel="icon" type="image/png" href="img/cookie/mascote.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -101,7 +101,7 @@ function drawPlayer(){
         ${S.phase === 'classificacao' && S.rank ? `<div class="big" style="font-size:44px">${S.rank}º lugar</div>` : ''}<span class="pill">${S.pts} pontos no total</span></div>`;
     }
   }
-  app.innerHTML = head + `<div class="qttl"><span class="kick">Cookie Sessions</span><h1 class="t900"><span class="hatted">${HAT}Quiz</span> de Natal</h1></div><main class="band pl" style="padding-top:18px"><div class="narrow" aria-live="polite">${body}</div></main>`;
+  app.innerHTML = head + `<div class="qttl"><span class="kick">Latte Sessions</span><h1 class="t900"><span class="hatted">${HAT}Quiz</span> de Natal</h1></div><main class="band pl" style="padding-top:18px"><div class="narrow" aria-live="polite">${body}</div></main>`;
   app.querySelectorAll('.opt:not([disabled])').forEach(b => b.onclick = () => answer(+b.dataset.i));
   tick();
 }
@@ -141,7 +141,7 @@ function drawTV(){
   let mid = '', foot = '';
   if(S.phase === 'fim') { const b = S.board || [];
     mid = `<div class="hits"><div class="l" style="font-size:6vh">Vencedores do Quiz de Natal</div><div class="podium">${[[1,'s'],[0,'g'],[2,'t']].map(([i, c]) => b[i] ? `<div class="${c}">${esc(b[i].name)}<div style="font-weight:600;font-size:2.8vh">${b[i].pts} pontos</div><b>${i + 1}º</b></div>` : '').join('')}</div></div>`; }
-  else if(S.phase === 'espera' || !q) mid = `<div class="hero"><div><h1 class="t900"><span class="hatted">${HAT}Quiz</span><br>de Natal</h1><p>Abre o Quiz no telemóvel pelo link do teu bilhete. Quem acerta mais depressa ganha mais pontos.</p><p style="color:#fff;font-size:5vh;font-family:var(--disp)">${S.players} ${S.players === 1 ? 'jogador pronto' : 'jogadores prontos'}</p></div><img src="img/cookie/tiago-natal.webp" alt="Tiago David de Pai Natal"></div>`;
+  else if(S.phase === 'espera' || !q) mid = `<div class="hero"><div><h1 class="t900"><span class="hatted">${HAT}Quiz</span><br>de Natal</h1><p>Abre o Quiz no telemóvel pelo link do teu bilhete. Quem acerta mais depressa ganha mais pontos.</p><p style="color:#fff;font-size:5vh;font-family:var(--disp)">${S.players} ${S.players === 1 ? 'jogador pronto' : 'jogadores prontos'}</p></div><img src="img/cookie/tiago-natal-vigor.webp" alt="Tiago David de Pai Natal com um copo de leite Vigor"></div>`;
   else if(S.phase === 'pergunta') { mid = `<div class="row"><div class="qtext">${esc(q.text)}</div><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="8"/><circle id="arc" cx="50" cy="50" r="45" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="0"/></svg><b id="lr"></b></div></div>${tiles(q)}`; foot = `<div class="count" style="justify-self:center">${S.answered} de ${S.players} já responderam</div>`; }
   else if(S.phase === 'resposta') { mid = `<div class="qtext">${esc(q.text)}</div>${tiles(q, 'reveal')}`; foot = `<div class="count" style="justify-self:center">A resposta certa é ${L[S.correct]}</div>`; }
   else if(S.phase === 'resultados') { const mx = Math.max(1, ...S.dist);

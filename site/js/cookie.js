@@ -16,24 +16,24 @@
   const fmtHour = iso => new Date(iso).toLocaleTimeString('pt-PT', { ...tz, hour:'2-digit', minute:'2-digit' }).replace(':', 'H');
   const hm = iso => new Date(iso).toLocaleTimeString('pt-PT', { ...tz, hour:'2-digit', minute:'2-digit' });
   function toast(m){ const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role','status'); d.textContent = m; document.body.appendChild(d); setTimeout(() => d.remove(), 4200); }
-  // QR do bilhete com a mascote ao centro (testado com jsQR e câmaras de telemóvel)
-  const masc = new Image(); masc.src = 'img/cookie/mascote.png';
+  // QR do bilhete com o logo Vigor ao centro (testado com jsQR e câmaras de telemóvel)
+  const masc = new Image(); masc.src = 'img/cookie/vigor.png';
   function drawQR(cv, text){
     const px = cv.width = cv.height = 600, g = cv.getContext('2d');
     const q = qrcode(0, 'H'); q.addData(text); q.make();
-    const n = q.getModuleCount(), m = 3, c = px / (n + m * 2), mid = n / 2, hole = n * 0.11;
+    const n = q.getModuleCount(), m = 3, c = px / (n + m * 2), mid = n / 2, hw = n * 0.17, hh = n * 0.07;
     const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
     const fin = (r, k) => (r < 7 && k < 7) || (r < 7 && k >= n - 7) || (r >= n - 7 && k < 7);
     g.fillStyle = '#FFF8EF'; g.fillRect(0, 0, px, px); g.fillStyle = '#1E5A3C';
     for(let r = 0; r < n; r++) for(let k = 0; k < n; k++){
       if(!q.isDark(r, k) || fin(r, k)) continue;
-      if(Math.abs(r + .5 - mid) < hole && Math.abs(k + .5 - mid) < hole) continue;
+      if(Math.abs(r + .5 - mid) < hh && Math.abs(k + .5 - mid) < hw) continue;
       rr((k + m) * c + c * .04, (r + m) * c + c * .04, c * .92 + .5, c * .92 + .5, c * .3);
     }
     for(const [r, k] of [[0, 0], [0, n - 7], [n - 7, 0]]){ const x = (k + m) * c, y = (r + m) * c;
       g.fillStyle = '#1E5A3C'; rr(x, y, 7 * c, 7 * c, c * 1.6); g.fillStyle = '#FFF8EF'; rr(x + c, y + c, 5 * c, 5 * c, c * 1.1); g.fillStyle = '#E03E2D'; rr(x + 2 * c, y + 2 * c, 3 * c, 3 * c, c * .5); }
-    const s = hole * 2 * c, o = px / 2 - s / 2; g.fillStyle = '#fff'; rr(o - 4, o - 4, s + 8, s + 8, s * .28);
-    const put = () => { const w = s * .92, h = w * masc.height / masc.width; g.drawImage(masc, px / 2 - w / 2, px / 2 - h / 2, w, h); };
+    const bw = hw * 2 * c, bh = hh * 2 * c; g.fillStyle = '#fff'; rr(px / 2 - bw / 2 - 4, px / 2 - bh / 2 - 4, bw + 8, bh + 8, bh * .3);
+    const put = () => { const w = bw * .86, h = w * masc.height / masc.width; g.drawImage(masc, px / 2 - w / 2, px / 2 - h / 2, w, h); };
     if(masc.complete && masc.naturalWidth) put(); else masc.addEventListener('load', put, { once:true });
   }
   // neve: flocos pequenos a cair devagar; desliga com "reduzir movimento" e quando a página está escondida

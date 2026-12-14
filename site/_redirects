@@ -31,14 +31,21 @@ http://contacto.areandbe.pt/*            https://contacto.areandbe.pt/:splat  30
 # Ligação curta de partilha do streaming (miniatura própria) → página de reuniões
 /streaming  /streaming.html  200
 
-# Cookie Sessions (Latteria Vigor): inscrição gratuita com bilhete QR (v82, inscricao.html usa o evento cookies-milk-xmas por omissão)
-# Cookie Sessions em domínio próprio (cookiesessions.areandbe.pt, juntar no Netlify › Domain management › Add domain alias)
+# Latte Sessions (ex-Cookie Sessions, Latteria Vigor): inscrição gratuita com bilhete QR (v82, inscricao.html usa o evento cookies-milk-xmas por omissão)
+# Latte Sessions em domínio próprio (lattesessions.areandbe.pt; o antigo cookiesessions.areandbe.pt continua a funcionar; juntar no Netlify › Domain management › Add domain alias)
+https://lattesessions.areandbe.pt/            /inscricao.html  200!
+https://lattesessions.areandbe.pt/index.html  /inscricao.html  200!
+http://lattesessions.areandbe.pt/*            https://lattesessions.areandbe.pt/:splat  301!
 https://cookiesessions.areandbe.pt/            /inscricao.html  200!
 https://cookiesessions.areandbe.pt/index.html  /inscricao.html  200!
 http://cookiesessions.areandbe.pt/*            https://cookiesessions.areandbe.pt/:splat  301!
+/lattesessions  /inscricao.html  200
+/lattesessions/  /inscricao.html  200
+/latte  /inscricao.html  200
 /cookiesessions  /inscricao.html  200
 /cookiesessions/  /inscricao.html  200
 /cookie  /inscricao.html  200
+/material/cookie-sessions/*  /material/latte-sessions/:splat  301
 
 # Página de marcação de reuniões
 /reuniao  /reuniao.html  200

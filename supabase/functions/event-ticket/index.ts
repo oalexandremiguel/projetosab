@@ -65,14 +65,14 @@ Deno.serve(async (req) => {
     const html = `<div style="background:#FFF8EF;padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:20px;overflow:hidden">
       <div style="background:#65B587;padding:20px 24px;text-align:center"><img src="${SITE}/img/cookie/logo-vigor.png" alt="Latteria Vigor" height="44" style="height:44px;vertical-align:middle"><span style="color:#fff;font-size:22px;margin:0 14px;vertical-align:middle">×</span><img src="${SITE}/img/cookie/logo-funky.png" alt="Funky Chunky" height="48" style="height:48px;vertical-align:middle"></div>
       <div style="padding:24px">${intro}${core}${P('Dúvidas: <a href="mailto:hello@areandbe.pt" style="color:#1E5A3C">hello@areandbe.pt</a>')}</div>
-      <div style="background:#1E5A3C;color:#DDEBE1;font-size:12px;padding:14px 24px">Cookie Sessions · uma produção Are&amp;Be para a Latteria Vigor × Funky Chunky</div></div></div>`;
+      <div style="background:#1E5A3C;color:#DDEBE1;font-size:12px;padding:14px 24px">Latte Sessions · uma produção Are&amp;Be para a Latteria Vigor × Funky Chunky</div></div></div>`;
     const send = (sender: { email: string; name: string }) => fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST", headers: { "api-key": key, accept: "application/json", "content-type": "application/json" },
       body: JSON.stringify({ sender, replyTo: { email: "hello@areandbe.pt", name: "Are&Be" }, to: [{ email: t.email, name: String(t.name).slice(0, 120) }], subject, htmlContent: html, tags: ["inscricao-evento", e.slug] }),
     });
-    let r = await send({ email: "hello@areandbe.pt", name: "Cookie Sessions · Latteria Vigor" });
+    let r = await send({ email: "hello@areandbe.pt", name: "Latte Sessions · Latteria Vigor" });
     let txt = await r.text();
-    if (!r.ok && /sender/i.test(txt)) { r = await send({ email: "alexandre.miguel@areandbe.pt", name: "Cookie Sessions · Latteria Vigor" }); txt = await r.text(); }
+    if (!r.ok && /sender/i.test(txt)) { r = await send({ email: "alexandre.miguel@areandbe.pt", name: "Latte Sessions · Latteria Vigor" }); txt = await r.text(); }
     if (!r.ok) return fail(`Brevo ${r.status}: ${txt.slice(0, 250)}`);
     await admin.from("signup_tickets").update({ email_sent_at: new Date().toISOString(), email_error: null }).eq("id", t.id);
     return json({ ok: true });
