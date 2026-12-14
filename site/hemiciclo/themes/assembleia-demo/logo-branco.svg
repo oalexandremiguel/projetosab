@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 80" width="330" height="80">
+<g transform="translate(0,2) scale(1.0)" fill="none" stroke="#ffffff" stroke-linecap="round">
+  <path d="M8 52 A32 32 0 0 1 72 52" stroke-width="7"/>
+  <path d="M20 52 A20 20 0 0 1 60 52" stroke-width="7" opacity=".65"/>
+  <circle cx="40" cy="52" r="6" fill="#ffffff" stroke="none"/>
+  <line x1="4" y1="64" x2="76" y2="64" stroke-width="5"/>
+</g>
+<text x="92" y="36" font-family="Montserrat, 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" letter-spacing="2" fill="#ffffff">ASSEMBLEIA DE FREGUESIA</text>
+<text x="92" y="64" font-family="Montserrat, 'Helvetica Neue', Arial, sans-serif" font-size="28" font-weight="700" letter-spacing="1" fill="#ffffff">DEMO</text>
+</svg>

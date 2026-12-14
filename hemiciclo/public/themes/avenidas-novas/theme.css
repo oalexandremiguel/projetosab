@@ -1,0 +1,5 @@
+/* Afinações específicas de Avenidas Novas (opcional). As cores e letras vêm de assemblies.theme. */
+:root[data-theme="avenidas-novas"] {
+  --titulo-tracking: 0.02em;
+}
+:root[data-theme="avenidas-novas"] .theme-heading { text-transform: uppercase; letter-spacing: 0.04em; }

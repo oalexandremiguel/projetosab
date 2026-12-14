@@ -1,0 +1,53 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-primaria: var(--c-primaria);
+  --color-secundaria: var(--c-secundaria);
+  --color-destaque: var(--c-destaque);
+  --color-texto: var(--c-texto);
+  --color-escuro: var(--c-fundo-escuro);
+  --color-aviso: var(--c-aviso);
+  --color-excesso: var(--c-excesso);
+  --font-titulos: var(--f-titulos);
+  --font-texto: var(--f-texto);
+}
+
+:root {
+  --c-primaria: #2873b9;
+  --c-secundaria: #727271;
+  --c-destaque: #f39314;
+  --c-texto: #1d1d1b;
+  --c-fundo: #ffffff;
+  --c-fundo-escuro: #0e2a47;
+  --c-aviso: #f39314;
+  --c-excesso: #d7263d;
+  --f-titulos: 'Josefin Sans', system-ui, sans-serif;
+  --f-texto: 'Josefin Sans', system-ui, sans-serif;
+  font-family: var(--f-texto);
+  color: var(--c-texto);
+  -webkit-font-smoothing: antialiased;
+}
+
+body { margin: 0; background: #f4f6f9; }
+.tabular { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
+/* Josefin Sans tem algarismos estreitos e irregulares: o cronómetro usa uma fonte de algarismos fixos */
+.digits { font-family: 'Josefin Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: -0.01em; }
+
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.45; }
+
+@utility btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition active:scale-[0.98] select-none bg-primaria text-white hover:brightness-110; }
+@utility btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition active:scale-[0.98] select-none bg-white text-slate-800 ring-1 ring-slate-300 hover:bg-slate-50; }
+@utility btn-danger { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition active:scale-[0.98] select-none bg-excesso text-white hover:brightness-110; }
+@utility input { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-primaria focus:ring-2 focus:ring-primaria/20; }
+@utility card { @apply rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200; }
+@utility label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500; }
+
+/* Ecrãs públicos */
+.stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+.no-cursor, .no-cursor * { cursor: none !important; }
+
+@keyframes pulse-soft { 0%,100% { opacity: 1 } 50% { opacity: .55 } }
+.pulse-soft { animation: pulse-soft 1s ease-in-out infinite; }
+
+.lt-enter { transition: transform 550ms cubic-bezier(.2,.8,.2,1), opacity 450ms ease; }

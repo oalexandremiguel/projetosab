@@ -13,3 +13,7 @@
   Cache-Control: no-cache
 /build.json
   Cache-Control: no-cache
+/hemiciclo/sw.js
+  Cache-Control: no-cache
+/hemiciclo/index.html
+  Cache-Control: no-cache

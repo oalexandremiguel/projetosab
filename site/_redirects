@@ -66,3 +66,8 @@ http://cookiesessions.areandbe.pt/*            https://cookiesessions.areandbe.p
 /auditorio/bilhetes  /bilhetes-auditorio.html  200
 /bilhetes  /bilhetes.html  200
 /auditorio  /auditorio-bombeiros.html  200
+
+# Hemiciclo (cronómetro de assembleias): aplicação própria em /hemiciclo/, código em ../hemiciclo
+# Sala, overlay e operador são públicos (link com token); a Mesa usa o login da Plataforma
+/hemiciclo   /hemiciclo/            301
+/hemiciclo/* /hemiciclo/index.html  200
