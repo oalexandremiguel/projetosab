@@ -85,7 +85,7 @@ function draw(){
   const [act_, label, hint] = step();
   const qBlock = x => x ? `<div class="card qcard"><div class="status"><span class="chip">${x === cur ? 'No ar' : 'A seguir'} · pergunta ${x.idx} de ${S.questions.length}</span><span class="chip">${x.seconds} s</span>${x === cur && S.phase === 'pergunta' ? '<span class="tm" id="tm"></span>' : ''}</div>
     <h2>${esc(x.text)}</h2><ul class="ops">${x.options.map((o, i) => `<li class="${i === x.correct ? 'ok' : ''}"><b>${L[i]}</b>${esc(o)}${i === x.correct ? ' ✓' : ''}${x === cur && S.dist ? `<span class="n">${S.dist[i]}</span>` : ''}</li>`).join('')}</ul>
-    <div class="guide ${x.notes ? '' : 'empty'}"><b>Guia para o Tiago</b>\n${x.notes ? esc(x.notes) : 'Sem notas para esta pergunta. Acrescenta-as na plataforma, no separador Vigor Ep.1.'}</div></div>` : '';
+    <div class="guide ${x.notes ? '' : 'empty'}"><b>Guia para o Tiago</b>\n${x.notes ? esc(x.notes) : 'Sem notas para esta pergunta. Acrescenta-as na plataforma, no separador Eventos Vigor.'}</div></div>` : '';
   app.innerHTML = `<div class="status" style="margin-top:6px"><span class="chip on">${PH[S.phase] || S.phase}</span><span class="chip">${S.players} a jogar</span>${q && S.phase !== 'espera' ? `<span class="chip">${S.answered} responderam</span><span class="chip">${S.hits ?? 0} acertaram</span>` : ''}</div>
     ${qBlock(showQ)}
     ${S.board && S.board.length ? `<div class="card"><h2 style="font-size:20px;margin-bottom:6px">Pontuação</h2><ol class="lb">${S.board.slice(0, 5).map((b, i) => `<li><span>${i + 1}º</span><span>${esc(b.name)}</span><span>${b.pts}</span></li>`).join('')}</ol></div>` : ''}

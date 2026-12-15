@@ -1714,7 +1714,7 @@ function shell(){
         <a href="#/projetos" data-p="projetos">${icon('folder')}<span class="lbl">Projetos</span><span class="count" data-c="projetos"></span></a>
         ${admin ? `<a href="/hemiciclo/" data-p="hemiciclo" title="Hemiciclo: cronómetro de assembleias">${icon('timer')}<span class="lbl">Hemiciclo</span></a>` : ''}
         ${vsList().map(v => `<a href="#/sala/${v.id}" data-p="sala-${v.id}">${icon('building')}<span class="lbl">${esc(v.name)}</span></a>`).join('')}
-        ${admin || suEvents().length ? `<a href="#/inscricoes" data-p="inscricoes">${icon('ticket')}<span class="lbl">Vigor Ep.1</span></a>` : ''}
+        ${admin || suEvents().length ? `<a href="#/inscricoes" data-p="inscricoes">${icon('ticket')}<span class="lbl">Eventos Vigor</span></a>` : ''}
         ${admin ? `<a href="#/tour" data-p="tour">${icon('ticket')}<span class="lbl">${state.tours.length === 1 ? esc(state.tours[0].name) : state.tours.length ? 'Tours' : 'Tour Vistoria'}</span></a>` : ''}`)}
         ${navGroup('comunicacao', 'Comunicação e Marketing', `
         <a href="#/marketing" data-p="marketing">${icon('star')}<span class="lbl">Marketing</span></a>
@@ -5635,6 +5635,9 @@ document.addEventListener('change', e => {
    ===================================================================== */
 const SU_SITE = 'https://projetosab.areandbe.pt';
 const suEvents = () => (state.signup_events || []).filter(e => !e.deleted_at).sort((a, b) => String(b.starts_at).localeCompare(String(a.starts_at)));
+/* Número do episódio: o do antetítulo ("Vigor Ep.2"); sem número, a ordem por data (o 1.º evento é o 1) */
+const suEpNum = e => { const m = String(e.subtitle || '').match(/ep\.?\s*(\d+)/i); if(m) return +m[1]; const asc = suEvents().slice().reverse(); return asc.findIndex(x => x.id === e.id) + 1; };
+const suEpisodes = () => suEvents().slice().sort((a, b) => suEpNum(a) - suEpNum(b) || String(a.starts_at).localeCompare(String(b.starts_at)));
 const suTickets = id => (state.signup_tickets || []).filter(t => t.event_id === id);
 const suLinks = e => [
   ['Inscrição (partilhar)', `${SU_SITE}/inscricao.html?e=${e.slug}`, 'Landing pública para partilhar nas redes e por mensagem.'],
@@ -5660,7 +5663,7 @@ async function suReload(){
 }
 function viewInscricoes(id){
   const evs = suEvents();
-  if(!evs.length) return `<div class="top"><div><h1>Vigor Ep.1</h1><div class="sub">Eventos gratuitos com inscrição e bilhete QR.</div></div><span class="sp"></span><button class="btn primary" data-act="su-edit">${icon('plus')}Novo evento</button></div><div class="card"><div class="empty">Ainda não há eventos com inscrição.</div></div>`;
+  if(!evs.length) return `<div class="top"><div><h1>Eventos Vigor</h1><div class="sub">Eventos gratuitos com inscrição e bilhete QR.</div></div><span class="sp"></span><button class="btn primary" data-act="su-edit">${icon('plus')}Novo evento</button></div><div class="card"><div class="empty">Ainda não há eventos com inscrição.</div></div>`;
   const e = evs.find(x => x.id === id) || evs.find(x => x.id === state.ui.suEv) || evs[0];
   const all = suTickets(e.id), conf = all.filter(t => t.status === 'confirmado'), wait = all.filter(t => t.status === 'espera');
   const ins = conf.filter(t => t.checked_in_at).length, fails = all.filter(t => t.status !== 'cancelado' && t.email_error && !t.email_sent_at).length;
@@ -5672,8 +5675,9 @@ function viewInscricoes(id){
   if(q) list = list.filter(t => norm(`${t.name} ${t.email} ${t.phone} ${t.city} ${t.code}`).includes(q));
   const qs = (state.signup_quiz_questions || []).filter(x => x.event_id === e.id);
   const when = new Date(e.starts_at).toLocaleString('pt-PT', { timeZone:'Europe/Lisbon', weekday:'long', day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' });
-  return `<div class="top"><div><div class="eyebrow">Vigor Ep.1 · inscrições</div><h1>${esc(e.title)}</h1><div class="sub">${esc(when)} · ${esc(e.place || '')}${e.open ? '' : ' · <b>inscrições fechadas</b>'}</div></div><span class="sp"></span>
-      ${evs.length > 1 ? `<select class="plain" aria-label="Evento" data-uisel="suEv">${evs.map(x => `<option value="${x.id}" ${x.id === e.id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select>` : ''}
+  const eps = suEpisodes();
+  return `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px"><div class="seg" role="tablist" aria-label="Eventos Vigor">${eps.map(x => `<button role="tab" aria-selected="${x.id === e.id}" class="${x.id === e.id ? 'on' : ''}" data-act="su-pick" data-id="${x.id}">${suEpNum(x)} | ${esc(x.title)}</button>`).join('')}</div><button class="btn sm ghost" data-act="su-edit">${icon('plus')}Novo evento</button></div>
+    <div class="top"><div><div class="eyebrow">Eventos Vigor · ${esc(e.subtitle || 'Ep.' + suEpNum(e))}</div><h1>${esc(e.title)}</h1><div class="sub">${esc(when)} · ${esc(e.place || '')}${e.open ? '' : ' · <b>inscrições fechadas</b>'}</div></div><span class="sp"></span>
       <button class="btn" data-act="su-reload">${icon('refresh')}Atualizar</button><button class="btn" data-act="su-edit" data-id="${e.id}">${icon('edit')}Evento e lotação</button></div>
     <div class="kpis">
       <div class="kpi"><span>Confirmados</span><strong>${conf.length} <small class="faint">/ ${e.capacity}</small></strong></div>
@@ -5704,7 +5708,7 @@ function suEventForm(e){
   const toIso = v => { if(!v) return null; const guess = new Date(v + ':00Z'); const off = new Date(guess.toLocaleString('en-US', { timeZone:'Europe/Lisbon' })) - new Date(guess.toLocaleString('en-US', { timeZone:'UTC' })); return new Date(guess.getTime() - off).toISOString(); };
   openForm({ title: e ? 'Evento e lotação' : 'Novo evento com inscrição', fields: [
       { name:'title', label:'Nome do evento', required:true },
-      { name:'subtitle', label:'Série / antetítulo', half:true, placeholder:'Vigor Ep.1' },
+      { name:'subtitle', label:'Série / antetítulo', half:true, placeholder:'Vigor Ep.2', hint:'O número do episódio vem daqui e aparece no separador Eventos Vigor.' },
       { name:'slug', label:'Endereço (slug)', half:true, required:true, hint:'Aparece no link: inscricao.html?e=…' },
       { name:'starts_at', label:'Início', type:'datetime-local', half:true, required:true },
       { name:'ends_at', label:'Fim', type:'datetime-local', half:true },
@@ -5716,7 +5720,7 @@ function suEventForm(e){
       { name:'waitlist', label:'Lista de espera quando esgotar', type:'checkbox' },
       { name:'open', label:'Inscrições abertas', type:'checkbox' },
     ],
-    values: e ? { ...e, starts_at: loc(e.starts_at), ends_at: loc(e.ends_at), program: (e.program || []).join('\n') } : { capacity: 50, quiz_seconds: 20, waitlist: true, open: true, subtitle: 'Vigor Ep.1' },
+    values: e ? { ...e, starts_at: loc(e.starts_at), ends_at: loc(e.ends_at), program: (e.program || []).join('\n') } : { capacity: 50, quiz_seconds: 20, waitlist: true, open: true, subtitle: 'Vigor Ep.' + (Math.max(0, ...suEvents().map(suEpNum)) + 1) },
     intro: e && e.capacity ? 'Se subires a lotação, quem está na lista de espera passa a confirmado e recebe o bilhete por email.' : '',
     validate: v => /^[a-z0-9-]{3,60}$/.test(v.slug || '') ? null : 'O endereço só pode ter letras minúsculas, números e hífenes.',
     onSubmit: async v => { const row = { ...v, capacity: Math.round(v.capacity), quiz_seconds: Math.min(120, Math.max(5, Math.round(v.quiz_seconds || 20))), starts_at: toIso(v.starts_at), ends_at: toIso(v.ends_at), program: String(v.program || '').split('\n').map(s => s.trim()).filter(Boolean) };
@@ -5803,6 +5807,7 @@ const SU_ACTIONS = {
   'su-copy': d => copyText(d.u, 'Link copiado.'),
   'su-q': d => suQForm((state.signup_quiz_questions || []).find(x => x.id === d.id), d.ev),
   'su-new-ticket': d => suNewTicket(d.id),
+  'su-pick': d => { state.ui.suEv = d.id; if(location.hash !== '#/inscricoes/' + d.id) location.hash = '#/inscricoes/' + d.id; else render(); },
   'su-media': d => suMediaForm((state.signup_media || []).find(x => x.id === d.id), d.ev),
   'su-checkin': d => act(async () => { const t = state.signup_tickets.find(x => x.id === d.id); if(!t) return; await save('signup_tickets', { checked_in_at: t.checked_in_at ? null : new Date().toISOString() }, t.id); }),
   'su-resend': d => act(async () => { const { error } = await sb.rpc('signup_resend', { p_ticket: d.id }); if(error) throw error; setTimeout(() => suReload().then(render), 4000); }, 'Email a caminho.'),
@@ -10814,7 +10819,7 @@ function viewMarketing(){
 }
 
 /* Visitas às páginas públicas (v94): inscrição, bilhetes, check-in, quiz, landing do Auditório, contacto, reunião, etc. Sem notificações. */
-const PV_PAGES = { 'inscricao': 'Inscrição (Vigor Ep.1)', 'bilhete': 'Bilhete (QR)', 'checkin': 'Check-in', 'quiz': 'Quiz (ecrã/jogo)', 'apresentador': 'Apresentador do Quiz',
+const PV_PAGES = { 'inscricao': 'Inscrição (Eventos Vigor)', 'bilhete': 'Bilhete (QR)', 'checkin': 'Check-in', 'quiz': 'Quiz (ecrã/jogo)', 'apresentador': 'Apresentador do Quiz',
   'bilhetes': 'Página de bilhetes', 'bilhetes-auditorio': 'Bilhetes do Auditório', 'auditorio-bombeiros': 'Landing do Auditório', 'aprovar': 'Aprovar data (Auditório)', 'espaco': 'Espaço (redireciona)',
   'contacto': 'Pedido de contacto', 'reuniao': 'Marcar reunião', 'streaming': 'Streaming (LinkedIn)', 'recrutamento': 'Recrutamento', 'trabalho': 'Trabalho / candidatura', 'talento': 'Portal do talento',
   'criador': 'Portal do criador', 'faturas': 'Faturas', 'dados-faturacao': 'Dados de faturação', 'feedback': 'Avaliação', 'retorno': 'Inquérito de perda', 'sala': 'Inquérito de salas',
