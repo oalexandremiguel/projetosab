@@ -690,6 +690,7 @@ body.is-cp{background:#08080a}
 .cp-strip.auto:hover .cp-strack,.cp-strip.stop .cp-strack{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){.cp-strack{animation:none}}
 mark.hl{background:none;color:var(--accent);font-weight:inherit}
+a.cp-inl{color:var(--accent);font-weight:700;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px;white-space:nowrap}a.cp-inl:hover{text-decoration-thickness:2.5px}
 /* chips de marcas e trabalhos: os títulos já são a negrito, por isso o destaque também vai para o contorno */
 .cp-clients b{font-weight:800}.cp-clients span:has(b){border-color:var(--text)}.cp-clients span:has(mark.hl){border-color:var(--accent)}
 .pk-chips b{font-weight:800}
@@ -794,7 +795,8 @@ const LNK = /^\[([^\]\n]{1,80})\]\((https?:\/\/[^\s)]+)\)$/;
 // texto com formatação simples: **negrito** e ==amarelo== (o resto é escapado)
 // sem as marcas de formatação (para chaves, títulos e texto corrido)
 const plain = v => String(v ?? '').replace(/\*\*|==/g, '');
-const fx = v => esc(v).replace(/\*\*([^*\n]+?)\*\*/g, '<b>$1</b>').replace(/==([^=\n]+?)==/g, '<mark class="hl">$1</mark>');
+// links no meio do texto: [texto](https://…) vira uma ligação discreta sublinhada (um parágrafo só com o link continua a ser botão)
+const fx = v => esc(v).replace(/\[([^\]\n]{1,80})\]\((https?:\/\/[^\s)]+)\)/g, '<a class="cp-inl" href="$2" target="_blank" rel="noopener">$1 ↗</a>').replace(/\*\*([^*\n]+?)\*\*/g, '<b>$1</b>').replace(/==([^=\n]+?)==/g, '<mark class="hl">$1</mark>');
 const pLink = (p, cls = '') => { const m = String(p).trim().match(LNK); return m ? `<p class="cp-lnk"><a class="cp-btn y" href="${esc(m[2])}" target="_blank" rel="noopener">${esc(m[1])}</a></p>` : `<p${cls ? ` class="${cls}"` : ''}>${fx(p)}</p>`; };
 // portfólio: nos blocos {area} e {oferta}, alguns pontos são definições e não aparecem como lista:
 // "- etiqueta — texto" (etiqueta por cima do título), "- link — Texto do botão | https://…" (botão), "- valor — 4500" (preço, só com preços visíveis),
