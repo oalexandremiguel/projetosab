@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#65B587">
-<title>Quiz de Natal · Latte Sessions</title>
+<title>Quiz de Natal · Vigor Ep.1</title>
 <link rel="icon" type="image/png" href="img/cookie/mascote.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -101,7 +101,7 @@ function drawPlayer(){
         ${S.phase === 'classificacao' && S.rank ? `<div class="big" style="font-size:44px">${S.rank}º lugar</div>` : ''}<span class="pill">${S.pts} pontos no total</span></div>`;
     }
   }
-  app.innerHTML = head + `<div class="qttl"><span class="kick">Latte Sessions</span><h1 class="t900"><span class="hatted">${HAT}Quiz</span> de Natal</h1></div><main class="band pl" style="padding-top:18px"><div class="narrow" aria-live="polite">${body}</div></main>`;
+  app.innerHTML = head + `<div class="qttl"><span class="kick">Vigor Ep.1 | A Latte for Christmas</span><h1 class="t900"><span class="hatted">${HAT}Quiz</span> de Natal</h1></div><main class="band pl" style="padding-top:18px"><div class="narrow" aria-live="polite">${body}</div></main>`;
   app.querySelectorAll('.opt:not([disabled])').forEach(b => b.onclick = () => answer(+b.dataset.i));
   tick();
 }
