@@ -5649,13 +5649,14 @@ const suLinks = e => [
 ];
 async function suReload(){
   try{
-    const [ev, tk, qq, md, po, sc] = await Promise.all([
+    const [ev, tk, qq, md, po, sc, rf] = await Promise.all([
       sb.from('signup_events').select('*').is('deleted_at', null).order('starts_at', { ascending: false }),
       fetchAll(() => sb.from('signup_tickets').select('*').order('created_at').order('id')),
       sb.from('signup_quiz_questions').select('*').order('position').order('created_at'),
       sb.from('signup_media').select('*').order('position').order('created_at'),
       sb.from('signup_posts').select('*').order('scheduled_at'),
       sb.from('signup_schedule').select('*').order('starts_at'),
+      sb.from('signup_refs').select('*').order('created_at'),
     ]);
     if(!ev.error) state.signup_events = ev.data || [];
     if(!tk.error) state.signup_tickets = tk.data || [];
@@ -5663,6 +5664,7 @@ async function suReload(){
     if(!md.error) state.signup_media = md.data || [];
     if(!po.error) state.signup_posts = po.data || [];
     if(!sc.error) state.signup_schedule = sc.data || [];
+    if(!rf.error) state.signup_refs = rf.data || [];
   }catch(e){ state.signup_events = state.signup_events || []; state.signup_tickets = state.signup_tickets || []; state.signup_quiz_questions = state.signup_quiz_questions || []; }
 }
 function viewInscricoes(id){
@@ -5691,6 +5693,7 @@ function viewInscricoes(id){
       <div class="kpi"><span>Aceitam comunicações</span><strong>${conf.filter(t => t.marketing).length}</strong></div>
       <div class="kpi ${fails ? 'hl' : ''}"><span>Emails por enviar</span><strong>${fails}</strong></div></div>
     <div class="card" style="margin-bottom:16px"><h2 style="margin:0 0 8px;display:flex;align-items:center;gap:8px">Links${isAdmin() ? `<span style="margin-left:auto"></span>${viewsBtn('signup', e.id, e.title, 'Quem abriu o resumo' + (+e.view_count ? ' (' + e.view_count + ')' : ''))}` : ''}</h2><table class="minitbl"><tbody>${suLinks(e).map(([l, u, h]) => `<tr><td style="width:190px"><b>${esc(l)}</b><div class="faint" style="font-size:12px">${esc(h)}</div></td><td class="wrap"><a class="u" href="${esc(u)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(u)}</a></td><td class="r"><button class="btn sm ghost" data-act="su-copy" data-u="${esc(u)}">${icon('copy')}Copiar</button></td></tr>`).join('')}</tbody></table></div>
+    ${suRefsCard(e)}
     ${suMediaCard(e)}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-bottom:16px">${suScheduleCard(e)}${suPostsCard(e)}</div>
     <div class="card" style="margin-bottom:16px"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px"><h2 style="margin:0">Inscritos (${all.filter(t => t.status !== 'cancelado').length})</h2><span class="sp" style="flex:1"></span>
@@ -5698,7 +5701,7 @@ function viewInscricoes(id){
       <select class="plain" aria-label="Estado" data-uisel="suF">${[['','Todos'],['confirmado','Confirmados'],['entrou','Entraram'],['espera','Lista de espera'],['cancelado','Cancelados']].map(([v, l]) => `<option value="${v}" ${f === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <button class="btn sm ghost" data-act="su-csv" data-id="${e.id}">${icon('download')}CSV</button><button class="btn sm" data-act="su-new-ticket" data-id="${e.id}">${icon('plus')}Inscrever pessoa</button></div>
       ${list.length ? `<div style="overflow-x:auto"><table class="minitbl"><tbody>${list.map(t => `<tr>
-        <td><b>${esc(t.name)}</b><div class="faint" style="font-size:12px">${t.age ? t.age + ' anos · ' : ''}${esc(t.city || '')}${t.source === 'porta' ? ' · inscrito à porta' : ''}${t.no_film ? ' · <b>não filmar</b>' : ''}${t.marketing ? ' · aceita comunicações' : ''}</div></td>
+        <td><b>${esc(t.name)}</b><div class="faint" style="font-size:12px">${t.age ? t.age + ' anos · ' : ''}${esc(t.city || '')}${t.source === 'porta' ? ' · inscrito à porta' : ''}${t.ref_id && suRefName(t.ref_id) ? ' · veio por ' + esc(suRefName(t.ref_id)) : ''}${t.no_film ? ' · <b>não filmar</b>' : ''}${t.marketing ? ' · aceita comunicações' : ''}</div></td>
         <td class="wrap" style="font-size:13px">${esc(t.email)}<div class="faint">${esc(t.phone || '')}</div></td>
         <td style="font-family:var(--mono,monospace);font-size:13px;white-space:nowrap">${esc(t.code)}</td>
         <td>${chip(t)}${t.checked_in_at ? `<div class="faint" style="font-size:12px">${esc(new Date(t.checked_in_at).toLocaleTimeString('pt-PT', { hour:'2-digit', minute:'2-digit' }))}</div>` : ''}${t.status !== 'cancelado' && !t.email_sent_at && t.email_error ? `<div><span class="chip danger" title="${esc(t.email_error)}">email falhou</span></div>` : ''}</td>
@@ -5867,6 +5870,34 @@ function suSchedForm(x, evId){
     onDelete: x ? async () => { await remove('signup_schedule', x.id); await suReload(); } : null,
     okMsg: 'Horário guardado.' });
 }
+const suRefs = evId => (state.signup_refs || []).filter(r => r.event_id === evId);
+const suRefName = id => (state.signup_refs || []).find(r => r.id === id)?.name || '';
+const suRefUrl = (e, r) => e.slug === 'cookies-milk-xmas' ? `${SU_SITE}/latte?r=${r.code}` : `${SU_SITE}/inscricao.html?e=${e.slug}&r=${r.code}`;
+function suRefsCard(e){
+  const list = suRefs(e.id), tk = suTickets(e.id).filter(t => t.status !== 'cancelado' && t.source === 'link');
+  const direct = tk.filter(t => !t.ref_id).length;
+  return `<div class="card" style="margin-bottom:16px"><div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><h2 style="margin:0">Links dos criadores (${list.length})</h2><span style="flex:1"></span><button class="btn sm" data-act="su-ref" data-ev="${e.id}">${icon('plus')}Link de criador</button></div>
+    <p class="faint" style="margin:0 0 10px;font-size:13px">Cada criador partilha o seu link. Quem o abre fica associado a esse criador durante 14 dias, mesmo que se inscreva mais tarde. Aberturas contam uma vez por telemóvel.</p>
+    ${list.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>Criador</th><th>Link</th><th style="text-align:right">Aberturas</th><th style="text-align:right">Inscrições</th><th style="text-align:right">Conversão</th><th></th></tr></thead><tbody>${list.map(r => { const n = tk.filter(t => t.ref_id === r.id).length, u = suRefUrl(e, r);
+      return `<tr${r.client_visible ? '' : ' style="opacity:.6"'}><td><b>${esc(r.name)}</b>${r.client_visible ? '' : '<div class="faint" style="font-size:12px">só para a equipa</div>'}</td><td style="font-size:13px"><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https:\/\//, ''))}</a></td><td style="text-align:right">${r.clicks}</td><td style="text-align:right"><b>${n}</b></td><td style="text-align:right">${r.clicks ? Math.round(n / r.clicks * 100) + '%' : ''}</td><td style="white-space:nowrap;text-align:right"><button class="btn sm ghost" data-act="su-copy" data-u="${esc(u)}">${icon('copy')}Copiar</button><button class="icon-btn" data-act="su-ref" data-id="${r.id}" title="Editar">${icon('edit')}</button></td></tr>`; }).join('')}
+      <tr><td><b>Direto</b><div class="faint" style="font-size:12px">link geral, sem criador</div></td><td></td><td></td><td style="text-align:right"><b>${direct}</b></td><td></td><td></td></tr></tbody></table></div>`
+      : '<div class="empty">Ainda não há links de criadores.</div>'}</div>`;
+}
+function suRefForm(x, evId){
+  const ev = x ? x.event_id : evId;
+  openForm({ title: x ? 'Link de criador' : 'Novo link de criador', fields: [
+      { name:'name', label:'Criador', required:true, half:true, placeholder:'Ex.: Rita Medinas' },
+      { name:'code', label:'Código no link', required:true, half:true, placeholder:'rita', hint:'Fica no fim do link: …/latte?r=rita. Letras minúsculas, números e hífenes.' },
+      { name:'client_visible', label:'Mostrar no resumo do cliente', type:'checkbox' },
+    ],
+    values: x ? { ...x } : { client_visible:true },
+    intro: x && x.clicks ? 'Se mudarem o código, o link antigo deixa de contar para este criador.' : '',
+    validate: v => { const c = String(v.code || '').trim().toLowerCase(); if(!/^[a-z0-9-]{2,30}$/.test(c)) return 'O código só pode ter letras minúsculas, números e hífenes (2 a 30).'; if(suRefs(ev).some(r => r.code === c && r.id !== x?.id)) return 'Já existe um link com esse código.'; return null; },
+    onSubmit: async v => { const row = { name: v.name.trim(), code: String(v.code).trim().toLowerCase(), client_visible: !!v.client_visible };
+      await save('signup_refs', x ? row : { ...row, event_id: ev }, x?.id); await suReload(); render(); },
+    onDelete: x ? async () => { await remove('signup_refs', x.id); await suReload(); } : null,
+    okMsg: 'Link guardado.' });
+}
 const SU_ACTIONS = {
   'su-edit': d => suEventForm(suEvents().find(x => x.id === d.id)),
   'su-reload': () => act(async () => { await suReload(); render(); }, 'Atualizado.'),
@@ -5875,6 +5906,7 @@ const SU_ACTIONS = {
   'su-new-ticket': d => suNewTicket(d.id),
   'su-pick': d => { state.ui.suEv = d.id; if(location.hash !== '#/inscricoes/' + d.id) location.hash = '#/inscricoes/' + d.id; else render(); },
   'su-media': d => suMediaForm((state.signup_media || []).find(x => x.id === d.id), d.ev),
+  'su-ref': d => suRefForm((state.signup_refs || []).find(x => x.id === d.id), d.ev),
   'su-post': d => suPostForm((state.signup_posts || []).find(x => x.id === d.id), d.ev),
   'su-post-done': d => act(async () => { await save('signup_posts', { status:'publicado' }, d.id); await suReload(); render(); }, 'Marcada como publicada.'),
   'su-sched': d => suSchedForm((state.signup_schedule || []).find(x => x.id === d.id), d.ev),
@@ -5885,8 +5917,8 @@ const SU_ACTIONS = {
     openForm({ title: 'Cancelar inscrição', intro: `Cancelar a inscrição de <b>${esc(t.name)}</b>? O lugar passa para a primeira pessoa da lista de espera, se houver.`, fields: [], submitLabel: 'Cancelar inscrição',
       onSubmit: async () => { const { error } = await sb.rpc('signup_cancel', { p_token: t.token }); if(error) throw error; await suReload(); render(); }, okMsg: 'Inscrição cancelada.' }); },
   'su-csv': d => { const e = suEvents().find(x => x.id === d.id);
-    downloadCSV(`inscricoes-${e.slug}.csv`, ['Nome','Idade','Localidade','Email','Telemóvel','Estado','Entrada','Origem','Aceita comunicações','Não filmar','Código','Inscrição'],
-      suTickets(d.id).map(t => [t.name, t.age, t.city, t.email, t.phone, t.status, t.checked_in_at ? new Date(t.checked_in_at).toLocaleString('pt-PT') : '', t.source, t.marketing ? 'sim' : 'não', t.no_film ? 'sim' : 'não', t.code, new Date(t.created_at).toLocaleString('pt-PT')])); },
+    downloadCSV(`inscricoes-${e.slug}.csv`, ['Nome','Idade','Localidade','Email','Telemóvel','Estado','Entrada','Origem','Veio por','Aceita comunicações','Não filmar','Código','Inscrição'],
+      suTickets(d.id).map(t => [t.name, t.age, t.city, t.email, t.phone, t.status, t.checked_in_at ? new Date(t.checked_in_at).toLocaleString('pt-PT') : '', t.source, suRefName(t.ref_id) || (t.source === 'link' ? 'direto' : ''), t.marketing ? 'sim' : 'não', t.no_film ? 'sim' : 'não', t.code, new Date(t.created_at).toLocaleString('pt-PT')])); },
 };
 
 const SI_ACTIONS = { 'si-review': d => siReview(d.id) };

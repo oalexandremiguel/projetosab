@@ -199,6 +199,14 @@ body.kiosk input[type=text],body.kiosk input[type=email],body.kiosk input[type=t
 {
 const { rpc, esc, fmtDay, fmtHour, toast, drawQR, qs } = CK;
 const slug = qs('e') || 'cookies-milk-xmas', door = qs('porta');
+/* link de criador (?r=tiago): fica guardado 14 dias neste navegador e a abertura conta uma vez */
+const refKey = 'vigor_ref_' + slug;
+let ref = (qs('r') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30);
+try{
+  if(ref){ const old = JSON.parse(localStorage.getItem(refKey) || 'null'); localStorage.setItem(refKey, JSON.stringify({ r: ref, t: Date.now() }));
+    if(!old || old.r !== ref) CK.rpc('signup_ref_hit', { p_slug: slug, p_ref: ref }).catch(() => {}); }
+  else { const o = JSON.parse(localStorage.getItem(refKey) || 'null'); if(o && Date.now() - o.t < 14 * 864e5) ref = o.r; }
+}catch(e){}
 if(door) document.body.classList.add('kiosk');
 const frm = document.getElementById('frm'), done = document.getElementById('done'), wrapF = document.getElementById('formWrap'), errEl = document.getElementById('ferr');
 let ev = null, resetT = null;
@@ -238,7 +246,7 @@ frm.addEventListener('submit', async e => {
   if(!frm.privacy.checked){ errEl.textContent = 'Para te inscreveres tens de aceitar a Política de Privacidade.'; return; }
   const b = document.getElementById('sub1'); b.disabled = true;
   try{
-    const r = await rpc('signup_register', { p_slug: slug, p_name: v.name, p_age: v.age, p_city: v.city, p_email: v.email, p_phone: v.phone, p_marketing: frm.marketing.checked, p_no_film: frm.no_film.checked, p_privacy: true, p_door: door || null });
+    const r = await rpc('signup_register', { p_slug: slug, p_name: v.name, p_age: v.age, p_city: v.city, p_email: v.email, p_phone: v.phone, p_marketing: frm.marketing.checked, p_no_film: frm.no_film.checked, p_privacy: true, p_door: door || null, p_ref: door ? null : (ref || null) });
     showDone(r, v);
   }catch(err){ errEl.textContent = err.message; }
   finally{ b.disabled = false; }

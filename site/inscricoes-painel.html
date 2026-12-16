@@ -109,6 +109,7 @@ async function load(force){
   <div class="row">${sched(d.schedule || [])}${posts(d.posts || [])}</div>
   ${media(d.media || [])}
   <div class="row">
+    ${(d.refs || []).length ? `<div class="card"><h2 style="font-size:20px;margin-bottom:4px">Inscrições por criador</h2><p class="muted" style="margin:0 0 8px;font-size:14px">Quem se inscreveu pelo link de cada criador.</p>${bars([...d.refs.map(r => [r.name, r.n]), ['Link geral', d.ref_direct || 0]].sort((a, b) => b[1] - a[1]), 'var(--gk)')}</div>` : ''}
     <div class="card"><h2 style="font-size:20px;margin-bottom:8px">Idades</h2>${bars(ages)}</div>
     <div class="card"><h2 style="font-size:20px;margin-bottom:8px">Localidades</h2>${bars(d.cities.map(c => [c.city, c.n]), 'var(--r)')}</div>
     <div class="card"><h2 style="font-size:20px;margin-bottom:8px">Inscrições por dia</h2>${bars(d.by_day.map(x => [new Date(x.d + 'T12:00:00').toLocaleDateString('pt-PT', { day:'numeric', month:'short' }), x.n]), 'var(--p)')}</div>
