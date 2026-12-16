@@ -35,7 +35,24 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 .media .th img{width:100%;height:100%;object-fit:cover;object-position:top}
 .media figcaption b{display:block;font-size:17px}.media figcaption span{color:var(--mut);font-size:14px}
 .media .dl{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 14px;border-radius:999px;background:var(--g);color:#fff;font-weight:600;text-decoration:none;font-size:15px}
-.media .dl:hover{filter:brightness(.93)}.media .dl:focus-visible{outline:3px solid var(--r);outline-offset:2px}
+.media .dl:hover{filter:brightness(.93)}
+.sec-h{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}.sec-h h2{font-size:22px;margin:0}.sec-h p{margin:0;color:var(--mut);font-size:15px}
+.ap{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;padding:4px 10px;border-radius:999px;align-self:flex-start}
+.ap.pendente{background:#FDE7EE;color:#8A2B45}.ap.aprovado{background:#DDF1E4;color:var(--gk)}.ap.rejeitado{background:#FBE0DC;color:#A3261A}
+.apn{font-size:14px;color:var(--ink);background:#FFF8EF;border-left:3px solid var(--r);padding:6px 10px;border-radius:0 8px 8px 0;margin:0}
+.acts{display:flex;flex-wrap:wrap;gap:6px 8px}.acts button{font:inherit;font-weight:700;font-size:15px;border-radius:999px;padding:9px 14px;cursor:pointer;border:2px solid transparent}
+.b-ok{background:var(--gk);color:#fff}.b-no{background:#fff;color:#A3261A;border-color:#E9B4AC!important}.b-link{background:none;color:var(--gk);text-decoration:underline;padding:4px 0!important}
+.acts button:focus-visible,.rej textarea:focus-visible,#apname:focus-visible{outline:3px solid var(--r);outline-offset:2px}
+.rej{display:grid;gap:8px}.rej textarea{font:inherit;font-size:15px;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:84px;resize:vertical}
+.namef{display:flex;flex-direction:row;flex-wrap:wrap;align-self:flex-start;gap:8px;align-items:center;justify-content:flex-start;text-align:left;margin:12px 0 0;font-size:15px;font-weight:600}.namef input{font:inherit;font-size:15px;font-weight:500;border:1px solid var(--line);border-radius:10px;padding:8px 10px;width:min(100%,260px)}
+.tl{list-style:none;margin:14px 0 0;padding:0}.tl .day{font-weight:800;color:var(--gk);margin:18px 0 6px;font-size:17px}.tl .day:first-child{margin-top:0}
+.tl li.it{display:grid;grid-template-columns:64px 56px minmax(0,1fr);gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.tl .hr{font-weight:800;font-size:18px;font-variant-numeric:tabular-nums}.tl .mini{width:56px;height:70px;border-radius:8px;object-fit:cover;object-position:top;background:var(--line)}
+.tl .tx b{display:block;font-size:16px}.tl .tx span{color:var(--mut);font-size:14px}.tl .tx a{color:var(--gk);font-weight:700;font-size:14px}
+.st{font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:6px;white-space:nowrap}.st.agendado{background:#FDE7EE;color:#8A2B45}.st.publicado{background:#DDF1E4;color:var(--gk)}
+.run{list-style:none;margin:14px 0 0;padding:0;position:relative}.run li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:1px dashed var(--line)}.run li:last-child{border-bottom:0}
+.run .hr{white-space:nowrap;font-weight:800;font-size:18px;color:var(--gk);font-variant-numeric:tabular-nums}.run b{font-size:17px}.run .who{color:var(--ink);font-size:15px}.run .nt{color:var(--mut);font-size:14px}
+@media(max-width:560px){.run li{grid-template-columns:1fr;gap:2px}.tl li.it{grid-template-columns:52px 48px minmax(0,1fr)}.tl .mini{width:48px;height:60px}}.media .dl:focus-visible{outline:3px solid var(--r);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -52,12 +69,34 @@ const KIND = { cartaz:'Cartaz', story:'Story', reel:'Reel', video:'Vídeo', foto
 const mb = n => !n ? '' : n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.round(n / 1024) + ' KB';
 const dlUrl = m => /\/storage\/v1\/object\/public\//.test(m.url) ? m.url + (m.url.includes('?') ? '&' : '?') + 'download=' + encodeURIComponent(m.file || '') : m.url;
 const isFile = m => !/^https?:\/\/(www\.)?(instagram|tiktok|youtube|youtu)\./.test(m.url);
-const media = list => !list.length ? '' : `<div class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:4px">Conteúdos de promoção</h2><p class="muted" style="margin:0;font-size:15px">Cartazes, stories e reels para partilhar nas vossas redes e afixar na loja. Vamos juntando aqui os novos conteúdos.</p>
+const APL = { pendente:'Por aprovar', aprovado:'Aprovado', rejeitado:'Alterações pedidas' };
+const dshort = iso => new Date(iso).toLocaleDateString('pt-PT', { day:'numeric', month:'short' });
+let openRej = null, busy = false;
+const myName = () => { try{ return localStorage.getItem('vigor_ap_name') || ''; }catch(e){ return ''; } };
+const media = list => { if(!list.length) return '';
+  const ok = list.filter(m => m.approval === 'aprovado').length;
+  return `<section class="card" style="margin-top:16px" aria-labelledby="h-media"><div class="sec-h"><h2 id="h-media">Conteúdos de promoção</h2><p>${ok} de ${list.length} aprovados</p></div>
+  <p class="muted" style="margin:6px 0 0;font-size:15px">Vejam cada conteúdo e aprovem, ou digam-nos o que querem mudar. Depois de aprovado, podem descarregar e partilhar.</p>
+  <label class="namef">O vosso nome, para sabermos quem decidiu <input id="apname" autocomplete="name" value="${esc(myName())}" placeholder="Ex.: Liliana Reis"></label>
   <div class="media">${list.map(m => `<figure><a class="th" href="${esc(m.url)}" target="_blank" rel="noopener" aria-label="Abrir ${esc(m.title)}">${m.thumb ? `<img src="${esc(m.thumb)}" alt="" loading="lazy">` : esc(KIND[m.kind] || 'Ficheiro')}</a>
   <figcaption><b>${esc(m.title)}</b><span>${esc([m.format, mb(m.size)].filter(Boolean).join(', '))}</span></figcaption>
-  ${isFile(m) ? `<a class="dl" href="${esc(dlUrl(m))}" download="${esc(m.file || '')}">Descarregar</a>` : `<a class="dl" href="${esc(m.url)}" target="_blank" rel="noopener">Abrir</a>`}</figure>`).join('')}</div></div>`;
+  <span class="ap ${m.approval}">${APL[m.approval] || ''}</span>
+  ${m.approval !== 'pendente' && (m.by || m.at) ? `<span class="muted" style="font-size:13px">${esc([m.by, m.at ? dshort(m.at) : ''].filter(Boolean).join(', '))}</span>` : ''}
+  ${m.note ? `<p class="apn">${esc(m.note)}</p>` : ''}
+  ${openRej === m.id ? `<div class="rej"><label for="rj-${m.id}" style="font-size:14px;font-weight:600">O que querem mudar?</label><textarea id="rj-${m.id}" data-rej="${m.id}" maxlength="1000"></textarea><div class="acts"><button class="b-no" data-ap="rejeitado" data-id="${m.id}">Enviar pedido</button><button class="b-link" data-cancel="1">Cancelar</button></div></div>`
+    : m.approval === 'pendente' ? `<div class="acts"><button class="b-ok" data-ap="aprovado" data-id="${m.id}">Aprovar</button><button class="b-no" data-open="${m.id}">Pedir alterações</button></div>`
+    : `<div class="acts"><button class="b-link" data-ap="pendente" data-id="${m.id}">Mudar a decisão</button></div>`}
+  ${isFile(m) ? `<a class="dl" href="${esc(dlUrl(m))}" download="${esc(m.file || '')}">Descarregar</a>` : `<a class="dl" href="${esc(m.url)}" target="_blank" rel="noopener">Abrir</a>`}</figure>`).join('')}</div></section>`; };
+const posts = list => { const days = {}; list.forEach(p => { const k = new Date(p.at).toLocaleDateString('pt-PT', { weekday:'long', day:'numeric', month:'long', timeZone:'Europe/Lisbon' }); (days[k] = days[k] || []).push(p); });
+  return `<section class="card" aria-labelledby="h-posts"><div class="sec-h"><h2 id="h-posts">Cronologia das publicações</h2><p>${list.length ? list.filter(p => p.status === 'publicado').length + ' de ' + list.length + ' publicadas' : ''}</p></div>
+  ${list.length ? `<ul class="tl">${Object.entries(days).map(([k, ps]) => `<li class="day">${esc(k.charAt(0).toUpperCase() + k.slice(1))}</li>${ps.map(p => `<li class="it"><span class="hr">${esc(fmtHour(p.at).toLowerCase())}</span>${p.thumb ? `<img class="mini" src="${esc(p.thumb)}" alt="">` : '<span></span>'}<div class="tx"><b>${esc(p.title)}<span class="st ${p.status}">${p.status === 'publicado' ? 'Publicado' : 'Agendado'}</span></b><span>${esc(p.channel)}${p.notes ? '. ' + esc(p.notes) : ''}</span>${p.url ? `<br><a href="${esc(p.url)}" target="_blank" rel="noopener">Ver publicação</a>` : ''}</div></li>`).join('')}`).join('')}</ul>`
+  : '<p class="muted" style="margin:10px 0 0">O calendário das publicações aparece aqui assim que estiver fechado.</p>'}</section>`; };
+const sched = list => `<section class="card" aria-labelledby="h-run"><div class="sec-h"><h2 id="h-run">Horário do dia</h2><p>21 de dezembro</p></div>
+  ${list.length ? `<ol class="run">${list.map(x => `<li><span class="hr">${esc(x.start)}${x.end ? '–' + esc(x.end) : ''}</span><div><b>${esc(x.title)}</b>${x.who ? `<div class="who">${esc(x.who)}</div>` : ''}${x.notes ? `<div class="nt">${esc(x.notes)}</div>` : ''}</div></li>`).join('')}</ol>`
+  : '<p class="muted" style="margin:10px 0 0">O horário do dia aparece aqui assim que estiver fechado com a loja.</p>'}</section>`;
 const bars = (rows, color) => { const mx = Math.max(1, ...rows.map(r => r[1])); return rows.map(([l, v]) => `<div class="bar"><span>${esc(l)}</span><b style="width:${v / mx * 100}%;${color ? 'background:' + color : ''}"></b><span>${v}</span></div>`).join('') || '<p class="muted">Sem dados ainda.</p>'; };
-async function load(){
+async function load(force){
+  if(!force && (busy || openRej || (document.activeElement && app.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)))) return;
   let d, q; try{ [d, q] = await Promise.all([rpc('signup_client_panel', { p_share: tok }), rpc('signup_quiz_board', { p_token: tok })]); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   if(!d){ app.innerHTML = '<div class="card">Link inválido.</div>'; return; }
   if(!logged){ logged = true; logView(); }
@@ -67,6 +106,7 @@ async function load(){
   const free = Math.max(0, d.capacity - d.confirmed);
   app.innerHTML = `<section class="card sum" aria-label="Resumo"><div><div class="hl">${d.confirmed}<small>de ${d.capacity}</small></div><p class="hlt">${d.confirmed === 1 ? 'pessoa inscrita' : 'pessoas inscritas'}, ${free === 1 ? 'falta 1 lugar' : free ? 'faltam ' + free + ' lugares' : 'lotação esgotada'}</p><div class="meter" role="img" aria-label="${Math.round(d.confirmed / Math.max(1, d.capacity) * 100)}% da lotação"><b style="width:${Math.min(100, d.confirmed / Math.max(1, d.capacity) * 100)}%"></b></div></div>
     <ul class="nums"><li>Lista de espera<b>${d.waiting}</b></li><li>Entradas no dia do evento<b>${d.checked_in}</b></li><li>Inscritos à porta<b>${d.door}</b></li><li>Aceitam comunicações da Vigor<b>${d.marketing}</b></li></ul></section>
+  <div class="row">${sched(d.schedule || [])}${posts(d.posts || [])}</div>
   ${media(d.media || [])}
   <div class="row">
     <div class="card"><h2 style="font-size:20px;margin-bottom:8px">Idades</h2>${bars(ages)}</div>
@@ -92,6 +132,22 @@ function logView(){
   }catch(e){}
 }
 let logged = false;
+app.addEventListener('input', e => { if(e.target.id === 'apname'){ try{ localStorage.setItem('vigor_ap_name', e.target.value.trim()); }catch(_){} } });
+app.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if(!b || busy) return;
+  if(b.dataset.open){ openRej = b.dataset.open; await rerender(); const t = document.getElementById('rj-' + openRej); if(t) t.focus(); return; }
+  if(b.dataset.cancel){ openRej = null; await rerender(); return; }
+  if(!b.dataset.ap) return;
+  const id = b.dataset.id, st = b.dataset.ap, note = st === 'rejeitado' ? (document.getElementById('rj-' + id)?.value || '').trim() : null;
+  if(st === 'rejeitado' && !note){ CK.toast('Escrevam o que querem mudar antes de enviar.'); document.getElementById('rj-' + id)?.focus(); return; }
+  busy = true; b.disabled = true;
+  try{ await rpc('signup_media_review', { p_share: tok, p_media: id, p_status: st, p_note: note, p_name: myName() || null });
+    CK.toast(st === 'aprovado' ? 'Conteúdo aprovado. Obrigado!' : st === 'rejeitado' ? 'Pedido de alterações enviado à Are&Be.' : 'Decisão anulada. O conteúdo voltou a estar por aprovar.');
+    openRej = null; }
+  catch(err){ CK.toast(err.message || 'Não foi possível guardar. Tentem de novo.'); }
+  busy = false; await rerender();
+});
+async function rerender(){ const a = document.activeElement; if(a && a.blur && a.id !== 'apname') a.blur(); await load(true); }
 load(); setInterval(load, 60000);
 }
 </script>
