@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/tema-cookie.css?v=4">
+<link rel="stylesheet" href="css/tema-cookie.css?v=5">
 <style>
 body{background:var(--g)}
 .head{display:flex;justify-content:center;align-items:center;gap:14px;padding:26px 16px 10px}.head img{height:46px}.head span{color:#fff;font-size:24px}
@@ -20,7 +20,7 @@ body{background:var(--g)}
 .tw .c{width:88px;right:-14px;top:-40px;transform:rotate(18deg)}.tw .m{width:60px;left:-24px;top:300px;transform:rotate(-8deg)}
 .tw .h{width:120px;left:-26px;top:-46px;transform:rotate(-16deg)}
 .ttlw{display:flex;justify-content:center;padding:clamp(24px,5vw,40px) 16px clamp(18px,3vw,28px)}.ttlw .lockup{font-size:clamp(56px,15vw,92px)}
-@media(max-width:560px){.tw .m{display:none}.tw .c{width:68px;right:-6px;top:-30px}}
+@media(max-width:560px){.tw .m{width:44px;left:auto;right:-2px;top:-40px;transform:rotate(10deg)}}
 .status{display:inline-block;border-radius:999px;padding:4px 14px;font-weight:600;font-size:15px;background:#fff;color:var(--gk)}
 </style>
 </head>
@@ -44,7 +44,7 @@ async function load(){
   if(t.status === 'cancelado'){ app.innerHTML = `<div class="card" style="text-align:center"><h1 class="sec-t">Bilhete cancelado</h1><p class="lead">Obrigado por libertares o lugar. Se mudares de ideias, podes fazer nova inscrição.</p><a class="btn" href="inscricao.html?e=${encodeURIComponent(e.slug)}">Voltar a inscrever-me</a></div>`; return; }
   if(t.status === 'espera'){ app.innerHTML = `<div class="tkt"><div class="top"><span class="kick">Lista de espera</span><div class="nm">${esc(t.name)}</div><div>${esc(e.title)}<br>${info}</div></div><div class="qr"><div class="disp" style="font-size:64px;color:var(--gk);line-height:1">Nº ${t.position}</div><p style="text-align:center;color:var(--mut);margin:0">Posição na lista de espera. Se se libertar um lugar, o bilhete chega-te por email e aparece aqui.</p></div></div>
     <div class="acts"><span id="cx"><button class="btn ghost" id="cancel">Sair da lista de espera</button></span></div>`; bindCancel(); return; }
-  app.innerHTML = `<div class="tw"><img class="deco m" src="img/cookie/milk.webp" alt=""><img class="deco c" src="img/cookie/cookie1.webp" alt=""><div class="tkt"><div class="top"><span class="kick">O teu bilhete</span><div class="nm">${esc(t.name)}</div><div>${info}</div>
+  app.innerHTML = `<div class="tw"><img class="deco m" src="img/cookie/milk-vigor.webp" alt=""><div class="tkt"><div class="top"><span class="kick">O teu bilhete</span><div class="nm">${esc(t.name)}</div><div>${info}</div>
       ${t.checked_in_at ? `<div style="margin-top:8px"><span class="status">Entrada feita às ${esc(hm(t.checked_in_at))}</span></div>` : ''}</div>
     <div class="qr"><canvas id="qr" role="img" aria-label="QR do bilhete ${esc(t.code)}"></canvas><span class="code">${esc(t.code)}</span><span style="color:var(--mut);font-size:15px">Mostra este QR à porta</span></div></div></div>
     <div class="acts"><a class="btn alt" href="quiz.html?t=${encodeURIComponent(token)}">${t.checked_in_at ? 'Jogar o Quiz de Natal' : 'Quiz de Natal (abre depois do check-in)'}</a>

@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/tema-cookie.css?v=4">
+<link rel="stylesheet" href="css/tema-cookie.css?v=5">
 <style>
 /* Plano de design · "Leite e bolachas no poster da Vigor"
    Cor: verde Vigor #65B587 (campo), tinta #16241C (texto pequeno sobre verde, contraste 7:1), vermelho #E03E2D (carimbo, ação), rosa #F4B6C8 (apoio), leite #FFF8EF.
@@ -82,12 +82,12 @@ dialog::backdrop{background:rgba(22,36,28,.55)}
 .c1{width:clamp(80px,8vw,120px);top:2%;left:43%;transform:rotate(14deg)}
 .m1{width:clamp(60px,5.6vw,84px);bottom:44px;left:38%;transform:rotate(-6deg);z-index:3}
 .c2{width:clamp(70px,7vw,104px);bottom:26px;left:44%;transform:rotate(-18deg);z-index:3}
-.ticket .c3{width:96px;top:-38px;right:-14px;transform:rotate(22deg);z-index:2}
-@media(max-width:1000px){.m1,.c2{display:none}}
+.ticket .c3{width:60px;top:-58px;right:-6px;transform:rotate(10deg);z-index:2}
+@media(max-width:1000px){.m1{width:54px;bottom:40px;left:42%}}
 #snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
 @media(max-width:640px){
   .c1{width:66px;top:auto;bottom:calc(100% - 210px);left:auto;right:2%}
-  .m1,.c2{display:none}
+  .m1{width:48px;top:auto;bottom:calc(100% - 230px);left:auto;right:3%}
   .ticket .c3{display:none}
   .stage{grid-template-columns:minmax(0,1fr) 46%;grid-template-areas:'txt txt' 'date date' 'meta host'}
   .txt{display:contents}
@@ -127,9 +127,7 @@ body.kiosk input[type=text],body.kiosk input[type=email],body.kiosk input[type=t
         <ul class="lineup" id="prog"></ul>
       </div>
     </div>
-    <img class="deco c1" src="img/cookie/cookie1.webp" alt="">
-    <img class="deco m1" src="img/cookie/milk.webp" alt="">
-    <img class="deco c2" src="img/cookie/cookie2.webp" alt="">
+    <img class="deco m1" src="img/cookie/milk-vigor.webp" alt="">
     <figure class="hostfig">
       <div class="stamp" aria-hidden="true"><b>Entrada<br>grátis</b><span>com inscrição</span></div>
       <img src="img/cookie/tiago.webp" alt="Tiago David, host do evento">
@@ -143,7 +141,7 @@ body.kiosk input[type=text],body.kiosk input[type=email],body.kiosk input[type=t
 <main class="band"><div class="wrap">
   <div class="two" id="formWrap">
     <form class="ticket" id="frm" novalidate>
-      <img class="deco c3" src="img/cookie/cookie1.webp" alt="">
+      <img class="deco c3" src="img/cookie/milk-vigor.webp" alt="">
       <div class="head">
         <h2 id="ftitle">Garante o teu lugar</h2>
         <p id="flead">A entrada é gratuita e a inscrição é obrigatória. O bilhete com QR chega ao teu email.</p>
