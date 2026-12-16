@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1E5A3C">
-<title>Apresentador · Quiz de Natal</title>
+<title>Comando do Quiz de Natal</title>
 <link rel="icon" type="image/png" href="img/cookie/mascote.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/tema-cookie.css?v=3">
+<link rel="stylesheet" href="css/tema-cookie.css?v=4">
 <style>
 /* Comando do Quiz para o apresentador: um botão grande para o passo seguinte, o guia da pergunta e o que se passa na TV */
 body{background:var(--cream)}
 .bar{background:var(--gk);color:#fff;padding:14px max(5vw,16px) 0}
 .bar .in{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.bar h1{font-size:clamp(28px,6vw,40px);margin:30px 0 0}
+.bar h1{font-size:clamp(30px,6.4vw,44px);margin:30px 0 0}.bar h1 .role{display:block;font-weight:500;font-size:16px;letter-spacing:0;opacity:.85;margin-top:6px}
 .bar a{color:#fff;font-size:15px;margin-left:auto}
 .wrapx{max-width:760px;margin:0 auto;padding:0 16px 120px;display:grid;gap:14px}
 .status{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -43,7 +43,7 @@ details summary{cursor:pointer;font-weight:700;padding:4px 0}
 </head>
 <body>
 <div class="bar"><div class="in"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor" style="height:34px"><a id="tvLink" href="#" target="_blank" rel="noopener">Abrir o ecrã da TV</a></div>
-  <div class="in"><h1 class="t900"><span class="hatted"><img class="hat" src="img/cookie/hat.webp" alt="">Quiz</span> de Natal · apresentador</h1></div></div>
+  <div class="in"><h1 class="t900"><span class="hatted"><img class="hat" src="img/cookie/hat.webp" alt="">Quiz</span> de Natal<small class="role">Comando do apresentador</small></h1></div></div>
 <div style="background:var(--gk);line-height:0" id="wv"></div>
 <main class="wrapx" id="app"><p class="muted">A carregar…</p></main>
 <div class="next" id="next" hidden><div class="in"><button class="btn" id="go" type="button"></button><small id="goHint"></small></div></div>
@@ -83,7 +83,7 @@ function draw(){
   const q = S.question, cur = q ? S.questions.find(x => x.id === q.id) : null, nextQ = S.questions[(q ? q.idx : 0)] || null;
   const showQ = S.phase === 'espera' || S.phase === 'classificacao' ? (nextQ || cur) : cur;
   const [act_, label, hint] = step();
-  const qBlock = x => x ? `<div class="card qcard"><div class="status"><span class="chip">${x === cur ? 'No ar' : 'A seguir'} · pergunta ${x.idx} de ${S.questions.length}</span><span class="chip">${x.seconds} s</span>${x === cur && S.phase === 'pergunta' ? '<span class="tm" id="tm"></span>' : ''}</div>
+  const qBlock = x => x ? `<div class="card qcard"><div class="status"><span class="chip">${x === cur ? 'No ar' : 'A seguir'}: pergunta ${x.idx} de ${S.questions.length}</span><span class="chip">${x.seconds} s</span>${x === cur && S.phase === 'pergunta' ? '<span class="tm" id="tm"></span>' : ''}</div>
     <h2>${esc(x.text)}</h2><ul class="ops">${x.options.map((o, i) => `<li class="${i === x.correct ? 'ok' : ''}"><b>${L[i]}</b>${esc(o)}${i === x.correct ? ' ✓' : ''}${x === cur && S.dist ? `<span class="n">${S.dist[i]}</span>` : ''}</li>`).join('')}</ul>
     <div class="guide ${x.notes ? '' : 'empty'}"><b>Guia para o Tiago</b>\n${x.notes ? esc(x.notes) : 'Sem notas para esta pergunta. Acrescenta-as na plataforma, no separador Eventos Vigor.'}</div></div>` : '';
   app.innerHTML = `<div class="status" style="margin-top:6px"><span class="chip on">${PH[S.phase] || S.phase}</span><span class="chip">${S.players} a jogar</span>${q && S.phase !== 'espera' ? `<span class="chip">${S.answered} responderam</span><span class="chip">${S.hits ?? 0} acertaram</span>` : ''}</div>

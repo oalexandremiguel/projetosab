@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/tema-cookie.css?v=3">
+<link rel="stylesheet" href="css/tema-cookie.css?v=4">
 <style>
 /* Quiz ao vivo: o mesmo ficheiro serve o telemóvel de cada jogador (?t=) e a TV (?ecra=) */
 body{background:var(--g);min-height:100vh}
@@ -34,7 +34,7 @@ body{background:var(--g);min-height:100vh}
 body.tv{overflow:hidden;height:100vh}
 .tv .stage{height:100vh;display:grid;grid-template-rows:auto 1fr auto;padding:2.2vh 3vw 3vh;gap:2vh}
 .tv .top{display:flex;align-items:center;gap:2vw;color:#fff}
-.tv .top img{height:6vh}.tv .top .tt{font-weight:900;letter-spacing:-.02em;font-size:4.6vh;margin-left:auto}
+.tv .top img{height:6vh}.tv .top .tt{font-size:4.4vh;margin-left:auto}
 .tv .count{font-family:var(--disp);font-size:4vh;color:#fff;background:rgba(0,0,0,.14);border-radius:999px;padding:.6vh 1.6vw}
 .tv .qtext{color:#fff;font-weight:800;font-size:clamp(30px,7.4vh,84px);line-height:1.08;letter-spacing:-.01em;text-wrap:balance;max-width:24ch}
 .tv .grid4{display:grid;grid-template-columns:1fr 1fr;gap:2vh 1.6vw}
@@ -101,7 +101,7 @@ function drawPlayer(){
         ${S.phase === 'classificacao' && S.rank ? `<div class="big" style="font-size:44px">${S.rank}º lugar</div>` : ''}<span class="pill">${S.pts} pontos no total</span></div>`;
     }
   }
-  app.innerHTML = head + `<div class="qttl"><span class="kick">Vigor Ep.1 | A Latte for Christmas</span><h1 class="t900"><span class="hatted">${HAT}Quiz</span> de Natal</h1></div><main class="band pl" style="padding-top:18px"><div class="narrow" aria-live="polite">${body}</div></main>`;
+  app.innerHTML = head + `<div class="qttl"><span class="kick">A Latte for Christmas</span><h1 class="t900"><span class="hatted">${HAT}Quiz</span> de Natal</h1></div><main class="band pl" style="padding-top:18px"><div class="narrow" aria-live="polite">${body}</div></main>`;
   app.querySelectorAll('.opt:not([disabled])').forEach(b => b.onclick = () => answer(+b.dataset.i));
   tick();
 }
@@ -137,11 +137,11 @@ function tiles(q, mode){
 function drawTV(){
   document.body.classList.add('tv');
   if(!S){ app.innerHTML = `<div class="stage"><div></div><div class="hits"><div class="l">Link do ecrã inválido.</div></div><div></div></div>`; return; }
-  const q = S.question, top = `<div class="top"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><img src="img/cookie/logo-funky.png" alt="Funky Chunky">${q && S.phase !== 'espera' && S.phase !== 'fim' ? `<span class="count">Pergunta ${q.idx} de ${q.total}</span>` : ''}<span class="tt"><span class="hatted">${HAT}Quiz</span> de Natal</span></div>`;
+  const q = S.question, top = `<div class="top"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><img src="img/cookie/logo-funky.png" alt="Funky Chunky">${q && S.phase !== 'espera' && S.phase !== 'fim' ? `<span class="count">Pergunta ${q.idx} de ${q.total}</span>` : ''}<span class="tt lockup"><span class="a">A Latte</span><span class="b">for Christmas</span></span></div>`;
   let mid = '', foot = '';
   if(S.phase === 'fim') { const b = S.board || [];
     mid = `<div class="hits"><div class="l" style="font-size:6vh">Vencedores do Quiz de Natal</div><div class="podium">${[[1,'s'],[0,'g'],[2,'t']].map(([i, c]) => b[i] ? `<div class="${c}">${esc(b[i].name)}<div style="font-weight:600;font-size:2.8vh">${b[i].pts} pontos</div><b>${i + 1}º</b></div>` : '').join('')}</div></div>`; }
-  else if(S.phase === 'espera' || !q) mid = `<div class="hero"><div><h1 class="t900"><span class="hatted">${HAT}Quiz</span><br>de Natal</h1><p>Abre o Quiz no telemóvel pelo link do teu bilhete. Quem acerta mais depressa ganha mais pontos.</p><p style="color:#fff;font-size:5vh;font-family:var(--disp)">${S.players} ${S.players === 1 ? 'jogador pronto' : 'jogadores prontos'}</p></div><img src="img/cookie/tiago-natal-vigor.webp?v=3" alt="Tiago David de Pai Natal com um copo de leite Vigor"></div>`;
+  else if(S.phase === 'espera' || !q) mid = `<div class="hero"><div><h1 class="t900"><span class="hatted">${HAT}Quiz</span><br>de Natal</h1><p>Abre o Quiz no telemóvel pelo link do teu bilhete. Quem acerta mais depressa ganha mais pontos.</p><p style="color:#fff;font-size:4.2vh;font-weight:700">${S.players} ${S.players === 1 ? 'jogador pronto' : 'jogadores prontos'}</p></div><img src="img/cookie/tiago-natal-vigor.webp?v=3" alt="Tiago David de Pai Natal com um copo de leite Vigor"></div>`;
   else if(S.phase === 'pergunta') { mid = `<div class="row"><div class="qtext">${esc(q.text)}</div><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="8"/><circle id="arc" cx="50" cy="50" r="45" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="0"/></svg><b id="lr"></b></div></div>${tiles(q)}`; foot = `<div class="count" style="justify-self:center">${S.answered} de ${S.players} já responderam</div>`; }
   else if(S.phase === 'resposta') { mid = `<div class="qtext">${esc(q.text)}</div>${tiles(q, 'reveal')}`; foot = `<div class="count" style="justify-self:center">A resposta certa é ${L[S.correct]}</div>`; }
   else if(S.phase === 'resultados') { const mx = Math.max(1, ...S.dist);

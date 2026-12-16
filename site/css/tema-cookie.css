@@ -14,9 +14,9 @@ a{color:var(--gk)}
 .wrap{max-width:1120px;margin:0 auto}
 .narrow{max-width:640px;margin:0 auto}
 .disp{font-family:var(--disp);font-weight:400;letter-spacing:.5px}
-.kick{display:inline-block;justify-self:start;font-family:var(--disp);letter-spacing:.02em;background:var(--p);color:var(--gk);font-size:22px;line-height:1;padding:6px 12px 4px;border-radius:8px;transform:rotate(-2deg)}
+.kick{display:inline-block;justify-self:start;font-family:var(--font);font-weight:600;background:var(--p);color:var(--gk);font-size:15px;line-height:1.2;padding:6px 12px;border-radius:8px;transform:rotate(-2deg)}
 .card{background:#fff;border:1.5px solid var(--line);border-radius:20px;padding:clamp(18px,3vw,30px)}
-.sec-t{font-family:var(--disp);font-weight:400;font-size:clamp(34px,4vw,48px);color:var(--gk);margin-bottom:6px}
+.sec-t{font-weight:800;letter-spacing:-.02em;font-size:clamp(26px,3vw,34px);color:var(--gk);margin-bottom:8px}
 .lead{color:var(--mut);margin:0 0 18px}
 .muted{color:var(--mut)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px}
@@ -34,7 +34,7 @@ input.bad{border-color:var(--r);background:#FFF1EF}
 .foot .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
 .tkt{background:var(--g);color:#fff;border-radius:24px;overflow:hidden;max-width:520px;margin:0 auto;box-shadow:0 18px 40px rgba(30,90,60,.18)}
 .tkt .top{padding:22px 24px 18px;display:grid;gap:4px}
-.tkt .nm{font-family:var(--disp);font-size:44px;line-height:1}
+.tkt .nm{font-weight:800;letter-spacing:-.02em;font-size:clamp(30px,8vw,40px);line-height:1.05;margin:6px 0 4px}
 .tkt .qr{background:var(--cream);padding:22px;display:flex;flex-direction:column;align-items:center;gap:8px;border-top:3px dashed var(--g);position:relative}
 .tkt .qr canvas{width:min(78vw,300px);height:min(78vw,300px)}
 .tkt .code{font-family:ui-monospace,Menlo,monospace;color:var(--gk);font-weight:700;letter-spacing:3px;font-size:18px}
@@ -50,3 +50,15 @@ input.bad{border-color:var(--r);background:#FFF1EF}
 .deco{position:absolute;pointer-events:none;z-index:2}
 .snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:40}
 .brandhead{display:flex;justify-content:center;align-items:center;gap:14px;padding:22px 16px 6px}.brandhead img{height:44px}.brandhead span{color:#fff;font-size:22px}
+
+/* v3 · Plano de design "o cartaz é a marca"
+   Cor: verde Vigor #65B587 (campo), verde escuro #1E5A3C (texto e ações secundárias), vermelho #E03E2D (ação principal), rosa #F4B6C8 (apoio), leite #FFF8EF (papel), tinta #16241C.
+   Tipo: Jost em tudo; a única exceção é o título-cartaz (A LATTE em Jost 900 maiúsculas + FOR CHRISTMAS e VIGOR EP.1 em Bebas Neue rosa), igual aos cartazes.
+   Peça forte: o título-cartaz inclinado -3°, com o barrete no A, no topo de cada página. Tudo o resto em silêncio: rótulos em minúsculas, sem metadados com pontos, sem cartões iguais em fila. */
+.lockup{display:inline-flex;flex-direction:column;align-items:flex-start;color:#fff;transform:rotate(-3deg);transform-origin:left bottom;line-height:1;margin:0}
+.lockup .ep{font-family:var(--disp);font-weight:400;color:var(--p);font-size:.3em;letter-spacing:.14em;margin:0 0 .3em 2.9em}
+.lockup .a{position:relative;font-weight:900;text-transform:uppercase;letter-spacing:-.035em;line-height:.86}
+.lockup .a .hat{position:absolute;width:.95em;left:-.24em;top:-.44em;transform:rotate(-18deg);pointer-events:none}
+.lockup .b{font-family:var(--disp);font-weight:400;color:var(--p);font-size:.93em;line-height:.92;letter-spacing:.005em}
+.lockup.center{align-items:center;transform-origin:center}
+.facts{margin:0;display:grid;gap:2px}.facts dt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.facts dd{margin:0}

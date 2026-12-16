@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/tema-cookie.css?v=3">
+<link rel="stylesheet" href="css/tema-cookie.css?v=4">
 <style>
 /* Plano de design · "Leite e bolachas no poster da Vigor"
    Cor: verde Vigor #65B587 (campo), tinta #16241C (texto pequeno sobre verde, contraste 7:1), vermelho #E03E2D (carimbo, ação), rosa #F4B6C8 (apoio), leite #FFF8EF.
@@ -24,8 +24,8 @@
 .hwrap{max-width:1180px;margin:0 auto;position:relative}
 .brandrow{display:flex;align-items:center;gap:14px}.brandrow img{height:clamp(40px,5vw,56px)}.brandrow span{font-size:24px;opacity:.9}
 .stage{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);align-items:end;gap:0 24px;margin-top:clamp(18px,3vw,34px)}
-.series{position:relative;z-index:2;display:inline-block;background:var(--p);color:var(--gk);font-family:var(--disp);font-size:clamp(20px,2.2vw,26px);line-height:1;padding:7px 14px 5px;border-radius:8px;transform:rotate(-3deg)}
-.hero h1{font-weight:900;font-size:clamp(58px,9.6vw,132px);line-height:.86;letter-spacing:-.035em;margin:clamp(30px,3.4vw,44px) 0 0;transform:rotate(-3deg);transform-origin:left bottom}
+.series{position:relative;z-index:2;display:inline-block;color:var(--p);font-family:var(--disp);font-size:clamp(22px,2.6vw,32px);letter-spacing:.14em;line-height:1;margin-left:clamp(56px,7vw,110px);transform:rotate(-3deg)}
+.hero h1{text-transform:uppercase;font-weight:900;font-size:clamp(58px,9.6vw,132px);line-height:.86;letter-spacing:-.035em;margin:clamp(30px,3.4vw,44px) 0 0;transform:rotate(-3deg);transform-origin:left bottom}
 .hero h1 span{display:block}
 .xmas{font-family:var(--disp);color:var(--p);font-size:clamp(50px,7.4vw,104px);line-height:.9;margin:4px 0 0;transform:rotate(-3deg);transform-origin:left}
 .date{display:flex;gap:.45em;align-items:baseline;margin:clamp(22px,3vw,34px) 0 0;color:var(--ink);font-weight:500;font-size:clamp(38px,5vw,64px);line-height:.95;letter-spacing:-.01em}
@@ -251,7 +251,7 @@ function showDone(r, v){
   if(r.status === 'espera') done.innerHTML = `<span class="series">Lista de espera</span><h2>Obrigado, ${first}!</h2><p class="lead" style="margin:12px auto 20px;max-width:520px">A lotação está completa. Ficaste na lista de espera e, se se libertar um lugar, o bilhete chega a <b>${esc(v.email)}</b>.</p>`;
   else if(door) done.innerHTML = `<img src="img/cookie/mascote.png" alt="" style="width:180px"><h2>Bem-vindo, ${first}!</h2><p class="lead" style="margin:12px auto 22px;max-width:560px;font-size:20px">Já tens entrada feita. Enviámos o bilhete e o acesso ao <b>Quiz de Natal</b> para <b>${esc(v.email)}</b>.</p><button class="btn alt" type="button" id="next" style="font-size:20px;min-height:60px">Próxima pessoa</button><p class="muted" style="font-size:14px;margin-top:12px">Volta ao formulário sozinho daqui a 20 segundos.</p>`;
   else done.innerHTML = `<span class="series">Inscrição confirmada</span><h2>Até dia 21, ${first}!</h2><p class="lead" style="margin:12px auto 20px;max-width:520px">Enviámos o bilhete para <b>${esc(v.email)}</b>. Também o tens aqui: mostra este QR à porta.</p>
-    <div class="tkt"><div class="top" style="text-align:left"><span class="kick">${esc(ev?.subtitle || '')}</span><div class="nm">${esc(r.name)}</div><div>${esc(ev?.title || '')} · ${esc(fmtDay(ev.starts_at))} · ${esc(fmtHour(ev.starts_at).toLowerCase())}</div></div><div class="qr"><canvas id="qr" role="img" aria-label="QR do bilhete ${esc(r.code)}"></canvas><span class="code">${esc(r.code)}</span></div></div>
+    <div class="tkt"><div class="top" style="text-align:left"><span class="kick">O teu bilhete</span><div class="nm">${esc(r.name)}</div><div>${esc(ev?.title || '')}, ${esc(fmtDay(ev.starts_at))}, às ${esc(fmtHour(ev.starts_at).toLowerCase())}</div></div><div class="qr"><canvas id="qr" role="img" aria-label="QR do bilhete ${esc(r.code)}"></canvas><span class="code">${esc(r.code)}</span></div></div>
     <p style="margin-top:20px"><a class="btn alt" href="${link}">Abrir o bilhete</a></p>`;
   const cv = document.getElementById('qr'); if(cv) drawQR(cv, r.code);
   window.scrollTo({ top: document.querySelector('main').offsetTop - 10, behavior: 'smooth' });

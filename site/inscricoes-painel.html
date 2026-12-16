@@ -10,13 +10,20 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/tema-cookie.css?v=3">
+<link rel="stylesheet" href="css/tema-cookie.css?v=4">
 <style>
 .top{background:var(--g);color:#fff}.top .wrap{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
 .top{padding-bottom:10px}.top .wrap{position:relative}.top img.lg{height:48px}.top h1{font-weight:900;letter-spacing:-.03em;line-height:.95;font-size:clamp(40px,6vw,68px);margin:34px 0 8px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px}
-.kpis .card{padding:16px}.kpis span{color:var(--mut);font-size:15px;display:block}
-.stat{font-family:var(--disp);font-size:clamp(46px,6vw,64px);line-height:1;color:var(--gk)}
+.top .lockup{font-size:clamp(50px,9vw,84px);margin:22px 0 4px}
+.who{margin:0;font-weight:600;color:var(--ink)}.when{margin:14px 0 0;color:var(--ink);font-weight:500}
+.sum{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(18px,3vw,40px);align-items:center}
+@media(max-width:760px){.sum{grid-template-columns:1fr}}
+.hl{font-weight:900;font-size:clamp(72px,12vw,128px);line-height:.85;letter-spacing:-.04em;color:var(--gk)}
+.hl small{font-size:.3em;font-weight:600;letter-spacing:0;color:var(--mut);margin-left:.3em}
+.hlt{margin:10px 0 12px;font-size:19px;font-weight:600}
+.meter{height:16px;background:#E7EFE9;border-radius:8px;overflow:hidden}.meter b{display:block;height:100%;background:var(--g)}
+.nums{list-style:none;margin:0;padding:0}.nums li{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:17px}.nums li:last-child{border-bottom:0}
+.nums b{font-weight:800;font-size:22px;color:var(--gk);font-variant-numeric:tabular-nums}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:16px}
 .bar{display:grid;grid-template-columns:8em minmax(0,1fr) 2.5em;gap:10px;align-items:center;margin:7px 0;font-size:16px}
 .bar b{display:block;height:14px;border-radius:7px;background:var(--g)}.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
@@ -32,9 +39,9 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 </style>
 </head>
 <body>
-<header class="top band"><div class="wrap"><div><div class="kick">Resumo para a Latteria Vigor</div><h1 id="t">Inscrições</h1><div id="sub"></div></div><div style="display:flex;gap:12px;align-items:center"><img class="lg" src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><img class="lg" src="img/cookie/logo-funky.png" alt="Funky Chunky"></div><img class="deco" src="img/cookie/cookie1.webp" alt="" style="width:86px;right:1%;bottom:-62px;transform:rotate(14deg)"><img class="deco" src="img/cookie/milk.webp" alt="" style="width:56px;right:9%;bottom:-56px;transform:rotate(-8deg)"></div></header><div style="background:var(--g);line-height:0" id="wv"></div>
+<header class="top band"><div class="wrap"><div><p class="who">Resumo das inscrições para a Latteria Vigor</p><h1 class="lockup" id="t"><span class="ep">VIGOR EP.1</span><span class="a"><img class="hat" src="img/cookie/hat.webp" alt="">A Latte</span><span class="b">for Christmas</span></h1><p id="sub" class="when"></p></div><div style="display:flex;gap:12px;align-items:center"><img class="lg" src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><img class="lg" src="img/cookie/logo-funky.png" alt="Funky Chunky"></div><img class="deco" src="img/cookie/cookie1.webp" alt="" style="width:86px;right:1%;bottom:-62px;transform:rotate(14deg)"><img class="deco" src="img/cookie/milk.webp" alt="" style="width:56px;right:9%;bottom:-56px;transform:rotate(-8deg)"></div></header><div style="background:var(--g);line-height:0" id="wv"></div>
 <main class="band"><div class="wrap" id="app"><p class="muted">A carregar…</p></div></main>
-<footer class="band foot"><div class="wrap"><span>Atualiza sozinho a cada minuto · Are&amp;Be</span><span>hello@areandbe.pt</span></div></footer>
+<footer class="band foot"><div class="wrap"><span>Esta página atualiza-se sozinha a cada minuto. Uma produção Are&amp;Be.</span><span>hello@areandbe.pt</span></div></footer>
 <script src="config.js"></script>
 <script src="js/cookie.js?v=3"></script>
 <script>
@@ -47,24 +54,19 @@ const dlUrl = m => /\/storage\/v1\/object\/public\//.test(m.url) ? m.url + (m.ur
 const isFile = m => !/^https?:\/\/(www\.)?(instagram|tiktok|youtube|youtu)\./.test(m.url);
 const media = list => !list.length ? '' : `<div class="card" style="margin-top:16px"><h2 style="font-size:20px;margin-bottom:4px">Conteúdos de promoção</h2><p class="muted" style="margin:0;font-size:15px">Cartazes, stories e reels para partilhar nas vossas redes e afixar na loja. Vamos juntando aqui os novos conteúdos.</p>
   <div class="media">${list.map(m => `<figure><a class="th" href="${esc(m.url)}" target="_blank" rel="noopener" aria-label="Abrir ${esc(m.title)}">${m.thumb ? `<img src="${esc(m.thumb)}" alt="" loading="lazy">` : esc(KIND[m.kind] || 'Ficheiro')}</a>
-  <figcaption><b>${esc(m.title)}</b><span>${esc([m.format, mb(m.size)].filter(Boolean).join(' · '))}</span></figcaption>
+  <figcaption><b>${esc(m.title)}</b><span>${esc([m.format, mb(m.size)].filter(Boolean).join(', '))}</span></figcaption>
   ${isFile(m) ? `<a class="dl" href="${esc(dlUrl(m))}" download="${esc(m.file || '')}">Descarregar</a>` : `<a class="dl" href="${esc(m.url)}" target="_blank" rel="noopener">Abrir</a>`}</figure>`).join('')}</div></div>`;
 const bars = (rows, color) => { const mx = Math.max(1, ...rows.map(r => r[1])); return rows.map(([l, v]) => `<div class="bar"><span>${esc(l)}</span><b style="width:${v / mx * 100}%;${color ? 'background:' + color : ''}"></b><span>${v}</span></div>`).join('') || '<p class="muted">Sem dados ainda.</p>'; };
 async function load(){
   let d, q; try{ [d, q] = await Promise.all([rpc('signup_client_panel', { p_share: tok }), rpc('signup_quiz_board', { p_token: tok })]); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   if(!d){ app.innerHTML = '<div class="card">Link inválido.</div>'; return; }
   if(!logged){ logged = true; logView(); }
-  const tt = String(d.title).split(' '); document.getElementById('t').innerHTML = `<span class="hatted"><img class=\"hat\" src=\"img/cookie/hat.webp\" alt=\"\">${esc(tt[0])}</span> ${esc(tt.slice(1).join(' '))}`;
-  document.getElementById('sub').textContent = `${fmtLong(d.starts_at)} · ${fmtHour(d.starts_at).toLowerCase()} · ${d.place || ''}`;
+  
+  document.getElementById('sub').textContent = `${fmtLong(d.starts_at)}, às ${fmtHour(d.starts_at).toLowerCase()}, na ${d.place || ''}`;
   const ages = ['Menos de 18','18–24','25–34','35–44','45 ou mais'].map(k => [k, (d.ages || {})[k] || 0]);
   const free = Math.max(0, d.capacity - d.confirmed);
-  app.innerHTML = `<div class="kpis">
-    <div class="card"><span>Inscritos confirmados</span><div class="stat">${d.confirmed}</div></div>
-    <div class="card"><span>Lugares livres (de ${d.capacity})</span><div class="stat">${free}</div></div>
-    <div class="card"><span>Lista de espera</span><div class="stat">${d.waiting}</div></div>
-    <div class="card"><span>Entradas no evento</span><div class="stat">${d.checked_in}</div></div>
-    <div class="card"><span>Aceitam comunicações Vigor</span><div class="stat">${d.marketing}</div></div>
-    <div class="card"><span>Inscritos à porta</span><div class="stat">${d.door}</div></div></div>
+  app.innerHTML = `<section class="card sum" aria-label="Resumo"><div><div class="hl">${d.confirmed}<small>de ${d.capacity}</small></div><p class="hlt">${d.confirmed === 1 ? 'pessoa inscrita' : 'pessoas inscritas'}, ${free === 1 ? 'falta 1 lugar' : free ? 'faltam ' + free + ' lugares' : 'lotação esgotada'}</p><div class="meter" role="img" aria-label="${Math.round(d.confirmed / Math.max(1, d.capacity) * 100)}% da lotação"><b style="width:${Math.min(100, d.confirmed / Math.max(1, d.capacity) * 100)}%"></b></div></div>
+    <ul class="nums"><li>Lista de espera<b>${d.waiting}</b></li><li>Entradas no dia do evento<b>${d.checked_in}</b></li><li>Inscritos à porta<b>${d.door}</b></li><li>Aceitam comunicações da Vigor<b>${d.marketing}</b></li></ul></section>
   ${media(d.media || [])}
   <div class="row">
     <div class="card"><h2 style="font-size:20px;margin-bottom:8px">Idades</h2>${bars(ages)}</div>
