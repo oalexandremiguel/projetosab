@@ -3698,7 +3698,7 @@ async function spayRequest(x){
     `Entidade: ${EMPRESA.nome||'Are&Be, LDA'}`,
     EMPRESA.nif ? `NIF: ${EMPRESA.nif}` : null,
     EMPRESA.morada ? `Morada: ${EMPRESA.morada}` : null,
-    '', `Podes enviar a fatura para ${EMPRESA.email_faturas||'hello@areandbe.pt'}.`, '',
+    '', `Podes enviar a fatura para ${EMPRESA.email_faturas||'billing@areandbe.pt'}.`, '',
     ...(viaBilling ? ['Obrigado!'] : ['Obrigado!', me.full_name||'', 'Are&Be'])
   ].filter(l => l !== null);
   const dlg = document.createElement('dialog'); dlg.className = 'modal';
