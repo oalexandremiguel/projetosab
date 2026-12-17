@@ -120,6 +120,10 @@ function Mesa({ store, slug }: { store: MesaStore; slug: string }) {
                 <option value="superior-esquerdo">↖ Superior esquerdo</option><option value="superior-direito">↗ Superior direito</option>
               </select>
               <label className="flex items-center gap-1"><input type="checkbox" checked={!!store.overlay.banner} onChange={(e) => store.setOverlay({ banner: e.target.checked })} /> ticker do ponto (rodapé)</label>
+              <label className="flex items-center gap-1"><input type="checkbox" checked={!!store.overlay.relogio} onChange={(e) => store.setOverlay({ relogio: e.target.checked })} /> relógio</label>
+              {(d.assembly.theme.brasao || d.assembly.theme.logo_vertical) && (
+                <label className="flex items-center gap-1"><input type="checkbox" checked={!!store.overlay.brasao} onChange={(e) => store.setOverlay({ brasao: e.target.checked })} /> brasão</label>
+              )}
               <label className="flex items-center gap-1"><input type="checkbox" checked={d.session.config?.mostrar_saldos !== false} onChange={(e) => store.setShowBalances(e.target.checked)} /> saldos na sala</label>
               <div className="flex-1" />
               <button className={`rounded-lg px-3 py-1.5 ${preview === 'sala' ? 'bg-slate-800 text-white' : 'bg-slate-100'}`} onClick={() => setPreview(preview === 'sala' ? null : 'sala')}>Ver sala</button>
@@ -128,6 +132,7 @@ function Mesa({ store, slug }: { store: MesaStore; slug: string }) {
                 <a key={k} className="text-xs text-primaria underline" href={fullUrl(`/${k}/${token(k)}`)} target="_blank" rel="noreferrer">abrir {k}</a>
               ))}
             </div>
+            <IdentPanel store={store} />
             {preview && (
               <div className="mt-3 overflow-hidden rounded-lg" style={preview === 'overlay' ? { background: 'repeating-conic-gradient(#ddd 0% 25%, #fff 0% 50%) 50% / 20px 20px' } : undefined}>
                 <ResponsivePreview>
@@ -291,6 +296,45 @@ function TimerPanel({ store, now }: { store: MesaStore; now: number }) {
 const PRESETS = [1, 2, 3, 5, 10, 15]
 
 /** Contagem decrescente simples: escreve-se o tempo, inicia-se, e pode acertar-se a meio sem parar. Aparece na sala e no overlay. */
+/** Oráculo sem tempo: identifica quem está a falar (ex.: Presidente a conduzir os trabalhos) sem contar tempo. */
+function IdentPanel({ store }: { store: MesaStore }) {
+  const opts = store.identOptions()
+  const [sel, setSel] = useState(() => opts[0]?.id ?? '')
+  const base = opts.find((o) => o.id === sel)?.ident
+  const [qualidade, setQualidade] = useState(base?.qualidade ?? '')
+  const [legenda, setLegenda] = useState(base?.legenda ?? '')
+  const pick = (id: string) => {
+    setSel(id)
+    const b = opts.find((o) => o.id === id)?.ident
+    setQualidade(b?.qualidade ?? ''); setLegenda(b?.legenda ?? '')
+  }
+  const onAir = store.overlay.ident
+  const putOnAir = () => {
+    if (!base) return
+    store.setOverlay({ ident: { ...base, qualidade: qualidade.trim() || null, legenda: legenda.trim() || null } })
+  }
+  return (
+    <div className="mt-3 rounded-lg border border-slate-200 p-3">
+      <div className="mb-2 flex items-center gap-2">
+        <div className="flex-1 text-sm font-bold">Oráculo sem tempo <span className="font-normal text-slate-500">(ex.: condução dos trabalhos)</span></div>
+        {onAir && <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">NO AR · {onAir.nome}</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <select className="rounded-lg bg-slate-100 px-2 py-1.5" value={sel} onChange={(e) => pick(e.target.value)} aria-label="Quem está a falar">
+          {opts.map((o) => <option key={o.id} value={o.id}>{o.ident.nome}{o.ident.qualidade ? ` — ${o.ident.qualidade}` : ''}</option>)}
+        </select>
+        <input className="min-w-0 flex-1 rounded-lg bg-slate-100 px-2 py-1.5" placeholder="Qualidade (ex.: Presidente da Assembleia)" value={qualidade} onChange={(e) => setQualidade(e.target.value)} aria-label="Qualidade" />
+        <input className="w-56 rounded-lg bg-slate-100 px-2 py-1.5" placeholder="Legenda (opcional)" value={legenda} onChange={(e) => setLegenda(e.target.value)} aria-label="Legenda" />
+        <button className="rounded-lg bg-red-600 px-3 py-1.5 font-bold text-white disabled:opacity-40" disabled={!base} onClick={putOnAir}>
+          {onAir ? '↻ Atualizar no ar' : '▶ Pôr no ar'}
+        </button>
+        {onAir && <button className="rounded-lg bg-slate-200 px-3 py-1.5" onClick={() => store.setOverlay({ ident: null })}>■ Tirar do ar</button>}
+      </div>
+      <p className="mt-1 text-xs text-slate-500">Aparece no overlay sem cronómetro. Sai sozinho quando se inicia um orador com tempo.</p>
+    </div>
+  )
+}
+
 function CountdownPanel({ store, now }: { store: MesaStore; now: number }) {
   const d = store.data!
   const c = store.live!.countdown

@@ -7,7 +7,7 @@ import { IDLE_TIMER, elapsedMs, uuid } from './timer'
 import { allocFor, budgetUses, flattenAgenda, pickBudget, rootItem } from './budgets'
 import type {
   AgendaItem, Assembly, Budget, DisplayToken, Group, Guest, Intervention, InterventionType, LiveState, Marker,
-  Member, Overlay, PublicBalance, PublicSpeaker, PublicSpeakerView, PublicView, QueueEntry, Screen, Session, Sitting, TimerState,
+  Member, Overlay, PublicBalance, PublicSpeaker, PublicSpeakerView, PublicView, QueueEntry, Screen, Session, Sitting, TimerState, OverlayIdent,
 } from './types'
 import { PERIODO_NOME } from './types'
 
@@ -564,6 +564,37 @@ export class MesaStore {
     live.timer = { status: 'running', started_at: now, acc_ms: 0, alloc_ms, paused_at: null, pausas_ms: 0 }
     if (live.screen !== 'sessao') live.screen = 'sessao'
     this.push()
+    // um orador com tempo substitui o oráculo sem tempo
+    if (this.overlay.ident) this.setOverlay({ ident: null })
+  }
+
+  /** Pessoas que podem ser identificadas no oráculo sem tempo: Mesa primeiro, depois executivo e eleitos. */
+  identOptions(): { id: string; ident: OverlayIdent }[] {
+    const d = this.data!
+    const orgao = d.assembly.tipo === 'municipal' ? 'Assembleia Municipal' : 'Assembleia de Freguesia'
+    const exec = d.assembly.tipo === 'municipal' ? 'Câmara Municipal' : 'Junta de Freguesia'
+    const rank: Record<string, number> = { mesa_presidente: 0, mesa_secretario: 1, presidente_junta: 2, vogal_executivo: 3, deputado: 4 }
+    return d.members
+      .filter((m) => m.ativo)
+      .sort((a, b) => rank[a.papel] - rank[b.papel] || a.ordem - b.ordem)
+      .map((m) => {
+        const g = this.groupById(m.group_id)
+        const qualidade = {
+          mesa_presidente: `Presidente da ${orgao}`,
+          mesa_secretario: `Secretário/a da Mesa da ${orgao}`,
+          presidente_junta: `Presidente da ${exec}`,
+          vogal_executivo: `Vogal da ${exec}`,
+          deputado: g?.nome ?? null,
+        }[m.papel]
+        return {
+          id: m.id,
+          ident: {
+            nome: m.nome_ecra || m.nome, qualidade,
+            legenda: m.papel === 'mesa_presidente' ? 'Condução dos trabalhos' : null,
+            grupo: m.papel === 'deputado' && g ? { sigla: g.sigla, nome: g.nome, cor: g.cor } : null,
+          },
+        }
+      })
   }
 
   startFromQueue(q: QueueEntry) {

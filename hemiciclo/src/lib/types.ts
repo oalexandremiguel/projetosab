@@ -171,6 +171,17 @@ export interface Overlay {
   posicao: 'inferior-esquerdo' | 'inferior-direito' | 'superior-esquerdo' | 'superior-direito'
   escala: number
   banner?: boolean
+  /** Oráculo sem tempo (ex.: condução dos trabalhos): identifica quem fala, sem cronómetro. */
+  ident?: OverlayIdent | null
+  /** Relógio e brasão no canto superior esquerdo. */
+  relogio?: boolean
+  brasao?: boolean
+}
+export interface OverlayIdent {
+  nome: string
+  qualidade?: string | null
+  legenda?: string | null
+  grupo?: { sigla: string; nome: string; cor: string } | null
 }
 
 export interface LiveState {

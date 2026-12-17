@@ -17,6 +17,8 @@ const TICKER_H = 76
 const LT_BOTTOM = 80
 const LT_BOTTOM_COM_TICKER = TICKER_BOTTOM + TICKER_H + 24
 type Corner = 'inferior-esquerdo' | 'inferior-direito' | 'superior-esquerdo' | 'superior-direito'
+const BUG_TOP = 56
+const BUG_H = 96
 const CORNERS: Corner[] = ['inferior-esquerdo', 'inferior-direito', 'superior-esquerdo', 'superior-direito']
 
 /** Overlay da transmissão (fundo transparente, 1920×1080): lower third + ticker do ponto em rodapé. */
@@ -33,19 +35,27 @@ export function OverlayView({ view, overlay, theme, now }: { view: PublicView | 
   const emSessao = screen === 'sessao'
 
   // lower third: o que mostrar
-  let lt: 'orador' | 'intervalo' | 'contagem' | null = null
+  const ident = o.ident ?? null
+  let lt: 'orador' | 'intervalo' | 'contagem' | 'ident' | null = null
   if (screen === 'intervalo' || screen === 'suspensa') lt = 'intervalo'
+  else if (ident) lt = 'ident'
   else if (emSessao && o.modo === 'intervalo') lt = 'intervalo'
   else if (emSessao && o.modo === 'orador' && sp) lt = 'orador'
   else if (emSessao && cdOn) lt = 'contagem'
-  if (!o.visivel) lt = null
+  if (!o.visivel && lt !== 'ident') lt = null // o oráculo sem tempo é posto no ar à parte
 
   // ticker do ponto: com o ticker ligado ou no modo "Ponto atual"
   const tickerOn = o.visivel && emSessao && !!item && o.modo !== 'intervalo' && (!!o.banner || o.modo === 'ponto')
   // o lower third só desce depois de o ticker acabar de sair (nunca se sobrepõem)
   const raised = useHold(tickerOn, 650)
 
-  const ltKey = lt === 'orador' ? `orador:${sp!.nome}|${sp!.tipo}|${sp!.grupo?.sigla ?? ''}` : lt === 'intervalo' ? `intervalo:${screen}` : lt
+  const ltKey = lt === 'ident' ? `ident:${ident!.nome}|${ident!.qualidade ?? ''}|${ident!.legenda ?? ''}` : lt === 'orador' ? `orador:${sp!.nome}|${sp!.tipo}|${sp!.grupo?.sigla ?? ''}` : lt === 'intervalo' ? `intervalo:${screen}` : lt
+  // relógio e brasão (canto superior esquerdo)
+  const brasaoSrc = theme.brasao || theme.logo_vertical || null
+  const showBrasao = !!o.brasao && !!brasaoSrc
+  const showRelogio = !!o.relogio
+  const bugOn = showBrasao || showRelogio
+  const bugDown = useHold(bugOn, 650)
   const accent = PHASE_COLOR[paused ? 'normal' : tv.phase]
 
   const ltContent = (
@@ -68,6 +78,21 @@ export function OverlayView({ view, overlay, theme, now }: { view: PublicView | 
                 {paused ? 'pausa' : tv.phase === 'excesso' ? 'excedido' : tv.phase === 'livre' ? 'decorrido' : 'restante'}
               </div>
             </Swap>
+          </div>
+        </div>
+      )}
+      {lt === 'ident' && ident && (
+        <div className={`flex items-stretch overflow-hidden rounded-[18px] ${SHADOW}`}>
+          <div className="w-[10px]" style={{ background: ident.grupo?.cor ?? 'var(--c-primaria)' }} />
+          <div className="flex min-w-[560px] max-w-[1100px] flex-col justify-center bg-white px-8 py-5 text-slate-900">
+            {(ident.legenda || ident.grupo) && (
+              <div className="flex items-center gap-3 text-[22px] font-semibold uppercase tracking-wider" style={{ color: 'var(--c-primaria)' }}>
+                {ident.grupo && <span className="rounded-md px-2 py-0.5 text-white" style={{ background: ident.grupo.cor }}>{ident.grupo.sigla}</span>}
+                {ident.legenda && <span>{ident.legenda}</span>}
+              </div>
+            )}
+            <div className="mt-1 truncate text-[46px] font-bold leading-tight" style={{ fontFamily: 'var(--f-titulos)' }}>{ident.nome}</div>
+            {ident.qualidade && <div className="truncate text-[24px] text-slate-500">{ident.qualidade}</div>}
           </div>
         </div>
       )}
@@ -108,8 +133,8 @@ export function OverlayView({ view, overlay, theme, now }: { view: PublicView | 
           <div key={c} style={{
             position: 'absolute',
             [right ? 'right' : 'left']: MARGEM_X,
-            ...(top ? { top: 80 } : { bottom: raised ? LT_BOTTOM_COM_TICKER : LT_BOTTOM }),
-            transition: 'bottom 600ms cubic-bezier(.2,.8,.2,1)',
+            ...(top ? { top: c === 'superior-esquerdo' && bugDown ? BUG_TOP + BUG_H + 24 : 80 } : { bottom: raised ? LT_BOTTOM_COM_TICKER : LT_BOTTOM }),
+            transition: 'bottom 600ms cubic-bezier(.2,.8,.2,1), top 600ms cubic-bezier(.2,.8,.2,1)',
           }}>
             <Swap id={here ? ltKey : null} variant={top ? 'down' : 'up'} ms={600}
               className={`${right ? 'justify-items-end' : 'justify-items-start'} ${top ? 'items-start' : 'items-end'}`}>
@@ -121,10 +146,37 @@ export function OverlayView({ view, overlay, theme, now }: { view: PublicView | 
         )
       })}
 
+      {/* relógio e brasão */}
+      <Show when={bugOn} variant="down" ms={600} className="absolute" style={{ left: MARGEM_X, top: BUG_TOP }}>
+        <div className={`flex items-center gap-5 rounded-[18px] bg-white px-5 text-slate-900 ${SHADOW}`} style={{ height: BUG_H }}>
+          <Show when={showBrasao} variant="left" ms={500}>
+            {brasaoSrc && <img src={asset(brasaoSrc)} alt="" className="h-[76px] w-auto object-contain" />}
+          </Show>
+          <Show when={showRelogio} variant="right" ms={500}>
+            <Relogio now={now} />
+          </Show>
+        </div>
+      </Show>
+
       {/* ticker do ponto em rodapé */}
       <Show when={tickerOn} variant="up" ms={600} className="absolute" style={{ left: MARGEM_X, right: MARGEM_X, bottom: TICKER_BOTTOM }}>
         <Ticker item={item} />
       </Show>
+    </div>
+  )
+}
+
+const HORA = new Intl.DateTimeFormat('pt-PT', { timeZone: 'Europe/Lisbon', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** Hora de Lisboa pelo relógio do servidor; os dois pontos piscam suavemente. */
+function Relogio({ now }: { now: number }) {
+  const [h, m] = HORA.format(new Date(now)).split(':')
+  const on = Math.floor(now / 1000) % 2 === 0
+  return (
+    <div className="digits flex items-center text-[52px] font-bold leading-none" style={{ color: 'var(--c-primaria)' }} data-testid="overlay-relogio">
+      <span>{h}</span>
+      <span className="px-0.5 transition-opacity duration-300" style={{ opacity: on ? 1 : 0.35 }}>:</span>
+      <span>{m}</span>
     </div>
   )
 }
