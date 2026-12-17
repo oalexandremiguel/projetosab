@@ -2214,8 +2214,9 @@ function cpAction(x){
   if(x.status === 'por_faturar') return `<button class="btn sm primary" data-act="cpay-invoice" data-id="${x.id}">${icon('doc')}Emitir fatura</button>`;
   const pdf = x.moloni_invoice_id ? `<button class="btn sm ghost" data-act="cpay-pdf" data-id="${x.id}" title="Fatura do Moloni (PDF)">${icon('doc')}PDF</button>` : '';
   const nc = x.moloni_invoice_id && x.status === 'faturado' && !(num(x.received_amount) > 0) ? `<button class="btn sm ghost" data-act="cpay-nc" data-id="${x.id}">Emitir Nota de Crédito</button>` : '';
-  if(x.status === 'faturado') return `${pdf}${nc}<button class="btn sm primary" data-act="cpay-received" data-id="${x.id}">Marcar recebido</button>`;
-  return pdf + (x.received_at ? `<span class="chip ok">Recebido ${esc(fmtShort(x.received_at))}</span>` : '');
+  const mail = x.moloni_invoice_id ? `<button class="btn sm ghost" data-act="cpay-mail" data-id="${x.id}" title="Enviar a fatura ao cliente por email">${icon('mail')}Enviar</button>` : '';
+  if(x.status === 'faturado') return `${pdf}${mail}${nc}<button class="btn sm primary" data-act="cpay-received" data-id="${x.id}">Marcar recebido</button>`;
+  return pdf + mail + (x.received_at ? `<span class="chip ok">Recebido ${esc(fmtShort(x.received_at))}</span>` : '');
 }
 const statusChip = (list, s) => `<span class="chip" style="color:${list.find(x=>x[0]===s)?.[2]}">${esc(label(list,s))}</span>`;
 
@@ -3953,6 +3954,75 @@ async function molDocNc(docId){
     },
   });
 }
+/* ---------- Enviar faturas ao cliente (PDF do Moloni, email a partir do billing@) ---------- */
+async function molMailStart(docId, cpId){
+  await act(async () => {
+    let d = null;
+    if(docId) ({ data: d } = await sb.from('moloni_documents').select('*').eq('id', docId).maybeSingle());
+    else if(cpId){ const x = byId('client_payments', cpId); if(x?.moloni_invoice_id) ({ data: d } = await sb.from('moloni_documents').select('*').eq('id', x.moloni_invoice_id).maybeSingle()); }
+    if(!d || d.status !== 'emitido') throw new Error('Esta fatura ainda não foi emitida no Moloni.');
+    let docs = [d];
+    if(d.project_id){ const { data } = await sb.from('moloni_documents').select('*').eq('project_id', d.project_id).eq('status', 'emitido').in('kind', ['fatura', 'fatura_recibo', 'recibo', 'nota_credito']).order('number'); docs = data?.length ? data : docs; }
+    const { data: lk } = await sb.from('moloni_document_links').select('document_id,client_payment_id').in('document_id', docs.map(x => x.id));
+    molMailForm(d, docs, lk || []);
+  });
+}
+function molMailForm(d, docs, links){
+  const p = d.project_id ? project(d.project_id) : null, br = p ? billsFor(p, null)[0] : null;
+  const to = br?.email || (p ? projectEmail(p) : '') || '';
+  const cc = p && projectEmail(p) && projectEmail(p).toLowerCase() !== to.toLowerCase() ? projectEmail(p) : '';
+  const cpOf = doc => { const l = links.find(x => x.document_id === doc.id); return l ? byId('client_payments', l.client_payment_id) : null; };
+  const ocOf = doc => { const m = String(cpOf(doc)?.description || '').match(/OC\s*([0-9A-Za-z\/-]+)/i); return m ? m[1] : (doc.payload?.po || ''); };
+  const pick = docs.filter(x => x.id === d.id || (!x.mailed_at && x.kind === d.kind));
+  const kindLbl = k => (MOL_KIND[k] || 'Documento').toLowerCase();
+  const line = x => `- **${MOL_KIND[x.kind] || 'Documento'} ${x.number}**${ocOf(x) ? ` · OC ${ocOf(x)}` : ''} · ${eur(x.net)} + IVA (${eur(x.total)})${x.due_date && x.kind === 'fatura' ? ` · vencimento a ${fmtShort(x.due_date)}` : ''}`;
+  const build = sel => {
+    const many = sel.length > 1, k = kindLbl(sel[0]?.kind || 'fatura'), pn = p?.name || d.payload?.client_name || '';
+    const nums = sel.map(x => x.number).join(many ? ' e ' : '');
+    return {
+      subject: `${many ? (k === 'fatura' ? 'Faturas' : 'Documentos') : MOL_KIND[sel[0]?.kind] || 'Fatura'} ${nums}${pn ? ` · ${pn}` : ''} · Are&Be`,
+      body: `Olá,${NL}${NL}${many ? `Seguem em anexo as ${k}s` : `Segue em anexo a ${k}`} referente${many ? 's' : ''} ${pn ? `ao projeto **${pn}**` : 'aos nossos serviços'}:${NL}${NL}${sel.map(line).join(NL)}${NL}${NL}Qualquer questão, estamos ao dispor.${NL}${NL}Com os melhores cumprimentos,`,
+    };
+  };
+  const first = build(pick);
+  const fields = docs.map((x, i) => ({ name: `d${i}`, type: 'checkbox', label: `${MOL_KIND[x.kind] || x.kind} ${x.number} · ${eur(x.total)}${x.mailed_at ? ` · já enviada a ${fmtShort(String(x.mailed_at).slice(0, 10))}` : (x.mail_draft_id ? ' · em rascunho no Zoho' : '')}${x.pdf_path ? '' : ' · sem PDF'}` }));
+  const values = { to, cc, subject: first.subject, body: first.body, mode: 'send' };
+  docs.forEach((x, i) => { values[`d${i}`] = pick.includes(x) && !!x.pdf_path; });
+  let edited = false;
+  openForm({
+    title: 'Enviar ao cliente', wide: true, submitLabel: 'Enviar',
+    intro: `${esc(d.payload?.client_name || '')}${p ? ` · ${esc(p.name)}` : ''}<div class="faint" style="margin-top:6px">Sai do <b>billing@areandbe.pt</b> se estiver em "Enviar como" na tua conta Zoho Mail; senão, do teu endereço. Os PDF das faturas vão em anexo e a tua assinatura é acrescentada no fim.${br?.email ? '' : '<br><span style="color:var(--danger)">Não há email de faturação nos dados do cliente: confirma o destinatário.</span>'}</div>`,
+    values,
+    fields: [
+      ...(docs.length > 1 ? fields : []),
+      { name:'to', label:'Para (email de faturação do cliente)', required:true },
+      { name:'cc', label:'Cc (opcional)', hint:'Vários emails separados por vírgula.' },
+      { name:'subject', label:'Assunto', required:true },
+      { name:'body', label:'Mensagem', type:'textarea', rows:10, hint:'**texto** fica a negrito. Revê os valores e as datas antes de enviar.' },
+      { name:'mode', label:'Como', type:'select', options:[['send', 'Enviar já ao cliente'], ['draft', 'Criar só o rascunho no Zoho (envio lá)']] },
+    ],
+    onChange: (form, v, e) => {
+      if(e?.target?.name === 'subject' || e?.target?.name === 'body'){ edited = true; return; }
+      if(edited || !/^d\d+$/.test(e?.target?.name || '')) return;
+      const sel = docs.filter((x, i) => v[`d${i}`]); if(!sel.length) return;
+      const b = build(sel); form.elements.subject.value = b.subject; form.elements.body.value = b.body;
+    },
+    validate: v => {
+      const sel = docs.length > 1 ? docs.filter((x, i) => v[`d${i}`]) : docs.filter(x => x.id === d.id);
+      if(!sel.length) return 'Escolhe pelo menos um documento.';
+      if(sel.some(x => !x.pdf_path)) return 'Há documentos sem PDF guardado: abre-os no Moloni ou tira-os da lista.';
+      if(v.mode === 'send' && sel.some(x => x.mailed_at) && !confirm('Há documentos que já foram enviados. Enviar outra vez?')) return 'Envio cancelado.';
+      return null;
+    },
+    onSubmit: async v => {
+      const sel = docs.length > 1 ? docs.filter((x, i) => v[`d${i}`]) : docs.filter(x => x.id === d.id);
+      const html = `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${htmlOfMd(v.body || '')}</div>`;
+      const r = await zohoMail({ action: 'invoice_mail', document_ids: sel.map(x => x.id), to: v.to, cc: v.cc || '', subject: v.subject, html, mode: v.mode });
+      const from = r.billing_ok ? 'do billing@' : `de ${r.from}`;
+      toastLink(r.sent ? `Email enviado ${from} para ${v.to} com ${r.attachments} PDF.` : `Rascunho criado no Zoho (${from}) com ${r.attachments} PDF.${r.billing_ok ? '' : ' Para sair do billing@, junta-o em "Enviar como" no Zoho Mail.'}`, r.open_url, r.sent ? 'Ver enviados' : 'Abrir rascunhos');
+    },
+  });
+}
 const MOL_KIND = { fatura: 'Fatura', fatura_recibo: 'Fatura-recibo', recibo: 'Recibo', nota_credito: 'Nota de crédito' };
 async function molDocsList(){
   let docs = [];
@@ -3966,7 +4036,7 @@ async function molDocsList(){
   const row = (d, btns) => `<tr><td>${esc(MOL_KIND[d.kind] || d.kind)} ${esc(d.number || '')}${d.status === 'anulado' ? ' <span class="chip">anulada</span>' : ''}</td><td>${who(d)}${d.error ? `<div class="ferr">${esc(d.error)}</div>` : ''}</td>
     <td>${esc(fmtShort(d.doc_date))}${d.due_date && d.kind === 'fatura' ? `<div class="tsm">vence ${esc(fmtShort(d.due_date))}</div>` : ''}</td><td class="r">${eur(d.total)}</td><td class="r" style="white-space:nowrap">${btns}</td></tr>`;
   const tbl = (title, list, btns, empty) => `<div class="sec-title">${title} (${list.length})</div>${list.length ? `<div style="overflow-x:auto"><table class="minitbl" style="width:100%"><tbody>${list.map(d => row(d, btns(d))).join('')}</tbody></table></div>` : `<div class="faint" style="margin-bottom:10px">${empty}</div>`}`;
-  const pdfB = d => d.pdf_path ? `<button class="btn sm ghost" data-act="mol-doc-pdf" data-id="${d.id}">${icon('doc')}PDF</button>` : '';
+  const pdfB = d => d.pdf_path ? `<button class="btn sm ghost" data-act="mol-doc-pdf" data-id="${d.id}">${icon('doc')}PDF</button><button class="btn sm ghost" data-act="mol-doc-mail" data-id="${d.id}" title="${d.mailed_at ? `Enviada a ${esc(fmtShort(String(d.mailed_at).slice(0, 10)))} para ${esc(d.mail_to || '')}` : 'Enviar ao cliente por email'}">${icon('mail')}${d.mailed_at ? 'Enviada ✓' : 'Enviar'}</button>` : '';
   openForm({
     title: 'Faturas do Moloni', wide: true, submitLabel: 'Fechar', fields: [],
     intro: tbl('Por validar', open, d => d.status === 'rascunho' ? `<button class="btn sm primary" data-act="mol-doc-open" data-id="${d.id}">Validar</button>` : '', 'Nada por validar.')
@@ -16456,6 +16526,8 @@ const ACTIONS = {
   'mol-docs': () => molDocsList(),
   'mol-doc-open': d => act(async () => { const { data: doc, error } = await sb.from('moloni_documents').select('*').eq('id', d.id).single(); if(error) throw error; moloniDraftForm(null, doc); }),
   'mol-doc-pdf': d => molDocPdf(d.id),
+  'mol-doc-mail': d => molMailStart(d.id),
+  'cpay-mail': d => molMailStart(null, d.id),
   'mol-doc-nc': d => molDocNc(d.id),
   'vs-commission': d => vsCommissionForm(byId('venue_series', d.id)),
   'cpay-received': d => cpayReceivedStart(byId('client_payments', d.id)),

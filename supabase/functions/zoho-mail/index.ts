@@ -1,7 +1,7 @@
 // Are&Be · Plataforma interna — rascunhos no Zoho Mail com a proposta em anexo
 // Cada pessoa liga a sua própria conta Zoho Mail (OAuth com redirecionamento). Os tokens ficam na tabela privada zoho_mail_tokens.
 // GET  ?code=…&state=…            → regresso do Zoho depois de autorizar (sem sessão; validado pelo state)
-// POST { action: status | setup | authurl | disconnect | draft } com sessão de utilizador
+// POST { action: status | setup | authurl | disconnect | draft | invoice_mail } com sessão de utilizador
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const APP = "https://projetosab.areandbe.pt";
@@ -46,6 +46,61 @@ async function fetchRetry(u: string, init: RequestInit) {
     catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, 600 * (i + 1))); }
   }
 }
+
+// Faturas emitidas (PDF do Moloni guardado na Contabilidade) → email ao cliente a partir do billing@ (se estiver em "Enviar como")
+// POST { action: 'invoice_mail', document_ids: [...], to, cc?, subject, html, mode: 'send' | 'draft' }
+const BILLING = "billing@areandbe.pt";
+const okMail = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean).every((x) => /^[^@\s]+@[^@\s]+[.][^@\s]+$/.test(x));
+async function invoiceMail(uid: string, body: any, c: any) {
+  const t = await tok(uid);
+  if (!t?.refresh_token || !t.account_id) return { error: "Liga primeiro a tua conta Zoho Mail (Definições).", needs_connect: true };
+  const to = String(body.to || "").trim(), cc = String(body.cc || "").trim();
+  if (!to || !okMail(to)) throw new Error("Indica o email do cliente para faturas.");
+  if (cc && !okMail(cc)) throw new Error("Há um email em Cc que não é válido.");
+  const ids = (Array.isArray(body.document_ids) ? body.document_ids : []).map(String).filter((x: string) => /^[0-9a-f-]{36}$/.test(x)).slice(0, 10);
+  if (!ids.length) throw new Error("Escolhe pelo menos uma fatura.");
+  const { data: docs } = await admin.from("moloni_documents").select("id,number,kind,status,pdf_path,payload").in("id", ids);
+  const ok = (docs || []).filter((d: any) => d.status === "emitido" && d.pdf_path);
+  if (ok.length !== ids.length) throw new Error("Há faturas sem PDF guardado ou ainda não emitidas.");
+  const access = await accessToken(uid, t, c);
+  const api = `${t.api_domain || "https://mail.zoho.eu"}/api/accounts/${t.account_id}`;
+  const H = { Authorization: `Zoho-oauthtoken ${access}` };
+  const attachments: Record<string, unknown>[] = [];
+  for (const d of ok as any[]) {
+    const { data: f, error } = await admin.storage.from("contabilidade").download(d.pdf_path);
+    if (error || !f) throw new Error(`Não consegui ler o PDF da fatura ${d.number}.`);
+    const bin = new Uint8Array(await f.arrayBuffer());
+    const name = `Fatura ${String(d.number || "").replace(/[\\/:*?"<>|]+/g, "-")}.pdf`;
+    const up = await fetchRetry(`${api}/messages/attachments?fileName=${encodeURIComponent(name)}`, { method: "POST", headers: { ...H, "Content-Type": "application/octet-stream" }, body: bin });
+    const uj = await up.json().catch(() => ({}));
+    const att = Array.isArray(uj?.data) ? uj.data[0] : uj?.data;
+    if (!up.ok || !att?.storeName) throw new Error(`O Zoho não aceitou o anexo ${name} (${up.status}).`);
+    attachments.push({ storeName: att.storeName, attachmentPath: att.attachmentPath, attachmentName: att.attachmentName || name });
+  }
+  let from = t.email, billingOk = false;
+  try {
+    const ar = await fetchRetry(api, { headers: H }); const aj = await ar.json().catch(() => ({}));
+    const acc = Array.isArray(aj?.data) ? aj.data[0] : aj?.data;
+    const sends: string[] = [...(acc?.sendMailDetails || []).map((x: any) => String(x.fromAddress || x.sendMailId || "")), ...(acc?.emailAddress || []).map((x: any) => String(x.mailId || ""))];
+    billingOk = sends.some((a) => a.toLowerCase() === BILLING);
+    if (billingOk) from = BILLING;
+  } catch { /* fica com o endereço da pessoa */ }
+  const { data: pr } = await admin.from("profiles").select("mail_signature").eq("id", uid).maybeSingle();
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#000000">${String(body.html || "")}${pr?.mail_signature ? `<br>${pr.mail_signature}` : ""}</div>`;
+  const draft = body.mode !== "send";
+  const msg: Record<string, unknown> = { fromAddress: from, toAddress: to, subject: String(body.subject || "").slice(0, 250), content: html, mailFormat: "html", attachments };
+  if (draft) msg.mode = "draft";
+  if (cc) msg.ccAddress = cc;
+  const r = await fetchRetry(`${api}/messages`, { method: "POST", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify(msg) });
+  const rj = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`O Zoho não ${draft ? "criou o rascunho" : "enviou o email"} (${r.status}): ${JSON.stringify(rj).slice(0, 200)}`);
+  const now = new Date().toISOString();
+  const patch = draft ? { mail_draft_id: String(rj?.data?.messageId || "rascunho"), mail_to: to, mail_cc: cc || null }
+    : { mailed_at: now, mailed_by: uid, mail_to: to, mail_cc: cc || null, mail_from: from };
+  await admin.from("moloni_documents").update(patch).in("id", ids);
+  await setTok(uid, { last_error: null });
+  return { ok: true, sent: !draft, from, billing_ok: billingOk, attachments: attachments.length, open_url: `${t.api_domain || "https://mail.zoho.eu"}/zm/#mail/folder/${draft ? "drafts" : "sent"}` };
+}
 // o Supabase serve HTML como texto simples, por isso o resultado volta para a plataforma
 const page = (title: string, text: string, ok: boolean) => new Response(null, { status: 302, headers: { Location: `${APP}/?zoho_mail=${ok ? "ok" : "erro"}&t=${encodeURIComponent(title)}&m=${encodeURIComponent(text)}` } });
 
@@ -81,6 +136,17 @@ Deno.serve(async (req) => {
     }
   }
 
+  let body: any = {}; try { body = await req.json(); } catch { /* vazio */ }
+  const c = await cfg();
+  // email das faturas também por chave interna (rascunhos preparados pelo assistente, só em modo rascunho)
+  if (body.action === "invoice_mail" && body.key) {
+    const { data: k } = await admin.from("app_secrets").select("value").eq("name", "mail_draft_key").maybeSingle();
+    if (!k?.value || body.key !== k.value) return json({ error: "no" }, 403);
+    const { data: p } = await admin.from("profiles").select("id").ilike("email", String(body.user_email || "")).maybeSingle();
+    if (!p) return json({ error: "pessoa não encontrada" }, 404);
+    try { return json(await invoiceMail(p.id, { ...body, mode: "draft" }, c)); }
+    catch (e) { return json({ error: String((e as Error).message || e) }, 400); }
+  }
   // ações com sessão
   const auth = req.headers.get("authorization") || "";
   const { data: u } = await admin.auth.getUser(auth.replace("Bearer ", ""));
@@ -88,9 +154,8 @@ Deno.serve(async (req) => {
   const { data: prof } = await admin.from("profiles").select("role,status").eq("id", u.user.id).maybeSingle();
   if (prof?.status !== "ativo") return json({ error: "Sem acesso." }, 403);
   const uid = u.user.id;
-  let body: any = {}; try { body = await req.json(); } catch { /* vazio */ }
-  const c = await cfg();
   try {
+    if (body.action === "invoice_mail") return json(await invoiceMail(uid, body, c));
     if (body.action === "status") {
       const t = await tok(uid);
       return json({ configured: !!(c.mail_client_id && c.mail_client_secret), connected: !!t?.refresh_token, email: t?.email || null, last_error: t?.last_error || null, redirect_uri: REDIRECT, is_admin: prof?.role === "admin", scopes_ok: (t?.scopes_v || 1) >= SCOPES_V });
