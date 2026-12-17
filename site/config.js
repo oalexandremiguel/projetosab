@@ -15,6 +15,6 @@ window.ARE_BE_CONFIG = {
     nome: "Are&Be, LDA",
     nif: "",       // ex.: "5XX XXX XXX"
     morada: "",    // morada fiscal para a fatura
-    email_faturas: "hello@areandbe.pt"
+    email_faturas: "billing@areandbe.pt"
   }
 };

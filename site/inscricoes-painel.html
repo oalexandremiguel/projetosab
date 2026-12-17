@@ -6,6 +6,17 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#65B587">
 <title>Resumo das inscrições · Vigor Ep.1 | A Latte for Christmas</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Latteria Vigor">
+<meta property="og:title" content="Vigor Ep.1 | A Latte for Christmas">
+<meta property="og:description" content="21 de dezembro, 17h30, na Latteria Vigor do Porto. Quiz de Natal, talk com o Tiago David e música ao vivo com o Diogo Videira. Entrada gratuita com inscrição.">
+<meta property="og:image" content="https://projetosab.areandbe.pt/img/cookie/og-vigor-ep1.jpg?v=1">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Cartaz do Vigor Ep.1 | A Latte for Christmas com o Tiago David e o Diogo Videira">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://projetosab.areandbe.pt/img/cookie/og-vigor-ep1.jpg?v=1">
 <link rel="icon" type="image/png" href="img/cookie/mascote.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -50,9 +61,9 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 .tl .hr{font-weight:800;font-size:18px;font-variant-numeric:tabular-nums}.tl .mini{width:56px;height:70px;border-radius:8px;object-fit:cover;object-position:top;background:var(--line)}
 .tl .tx b{display:block;font-size:16px}.tl .tx span{color:var(--mut);font-size:14px}.tl .tx a{color:var(--gk);font-weight:700;font-size:14px}
 .st{font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:6px;white-space:nowrap}.st.agendado{background:#FDE7EE;color:#8A2B45}.st.publicado{background:#DDF1E4;color:var(--gk)}
-.run{list-style:none;margin:14px 0 0;padding:0;position:relative}.run li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:1px dashed var(--line)}.run li:last-child{border-bottom:0}
-.run .hr{white-space:nowrap;font-weight:800;font-size:18px;color:var(--gk);font-variant-numeric:tabular-nums}.run b{font-size:17px}.run .who{color:var(--ink);font-size:15px}.run .nt{color:var(--mut);font-size:14px}
-@media(max-width:560px){.run li{grid-template-columns:1fr;gap:2px}.tl li.it{grid-template-columns:52px 48px minmax(0,1fr)}.tl .mini{width:48px;height:60px}}.media .dl:focus-visible{outline:3px solid var(--r);outline-offset:2px}
+.run{list-style:none;margin:14px 0 0;padding:0;position:relative}.run>li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:1px dashed var(--line)}.run>li:last-child{border-bottom:0}
+.run .hr{white-space:nowrap;font-weight:800;font-size:18px;color:var(--gk);font-variant-numeric:tabular-nums}.run b{font-size:17px}.run .who{color:var(--ink);font-size:15px}.run .nt{color:var(--mut);font-size:14px;margin-top:4px}.run .nt p{margin:0 0 6px}.run .nt p:last-child{margin-bottom:0}.run .nt ul{margin:2px 0 6px;padding-left:18px;list-style:disc}.run .nt li{margin:2px 0}
+@media(max-width:560px){.run>li{grid-template-columns:1fr;gap:2px}.tl li.it{grid-template-columns:52px 48px minmax(0,1fr)}.tl .mini{width:48px;height:60px}}.media .dl:focus-visible{outline:3px solid var(--r);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -91,13 +102,21 @@ const posts = list => { const days = {}; list.forEach(p => { const k = new Date(
   return `<section class="card" aria-labelledby="h-posts"><div class="sec-h"><h2 id="h-posts">Cronologia das publicações</h2><p>${list.length ? list.filter(p => p.status === 'publicado').length + ' de ' + list.length + ' publicadas' : ''}</p></div>
   ${list.length ? `<ul class="tl">${Object.entries(days).map(([k, ps]) => `<li class="day">${esc(k.charAt(0).toUpperCase() + k.slice(1))}</li>${ps.map(p => `<li class="it"><span class="hr">${esc(fmtHour(p.at).toLowerCase())}</span>${p.thumb ? `<img class="mini" src="${esc(p.thumb)}" alt="">` : '<span></span>'}<div class="tx"><b>${esc(p.title)}<span class="st ${p.status}">${p.status === 'publicado' ? 'Publicado' : 'Agendado'}</span></b><span>${esc(p.channel)}${p.notes ? '. ' + esc(p.notes) : ''}</span>${p.url ? `<br><a href="${esc(p.url)}" target="_blank" rel="noopener">Ver publicação</a>` : ''}</div></li>`).join('')}`).join('')}</ul>`
   : '<p class="muted" style="margin:10px 0 0">O calendário das publicações aparece aqui assim que estiver fechado.</p>'}</section>`; };
+const noteHtml = t => { const out = []; let ul = null, p = null;
+  const end = () => { if(ul){ out.push(`<ul>${ul.join('')}</ul>`); ul = null; } if(p){ out.push(`<p>${p.join('<br>')}</p>`); p = null; } };
+  String(t || '').split(/\r?\n/).forEach(l => { const v = l.trim();
+    if(!v){ end(); return; }
+    const b = v.match(/^[-•*]\s+(.*)$/);
+    if(b){ if(p){ out.push(`<p>${p.join('<br>')}</p>`); p = null; } (ul = ul || []).push(`<li>${esc(b[1])}</li>`); return; }
+    if(ul){ out.push(`<ul>${ul.join('')}</ul>`); ul = null; } (p = p || []).push(esc(v)); });
+  end(); return out.join(''); };
 const sched = list => `<section class="card" aria-labelledby="h-run"><div class="sec-h"><h2 id="h-run">Horário do dia</h2><p>21 de dezembro</p></div>
-  ${list.length ? `<ol class="run">${list.map(x => `<li><span class="hr">${esc(x.start)}${x.end ? '–' + esc(x.end) : ''}</span><div><b>${esc(x.title)}</b>${x.who ? `<div class="who">${esc(x.who)}</div>` : ''}${x.notes ? `<div class="nt">${esc(x.notes)}</div>` : ''}</div></li>`).join('')}</ol>`
+  ${list.length ? `<ol class="run">${list.map(x => `<li><span class="hr">${esc(x.start)}${x.end ? '–' + esc(x.end) : ''}</span><div><b>${esc(x.title)}</b>${x.who ? `<div class="who">${esc(x.who)}</div>` : ''}${x.notes ? `<div class="nt">${noteHtml(x.notes)}</div>` : ''}</div></li>`).join('')}</ol>`
   : '<p class="muted" style="margin:10px 0 0">O horário do dia aparece aqui assim que estiver fechado com a loja.</p>'}</section>`;
 const bars = (rows, color) => { const mx = Math.max(1, ...rows.map(r => r[1])); return rows.map(([l, v]) => `<div class="bar"><span>${esc(l)}</span><b style="width:${v / mx * 100}%;${color ? 'background:' + color : ''}"></b><span>${v}</span></div>`).join('') || '<p class="muted">Sem dados ainda.</p>'; };
 async function load(force){
   if(!force && (busy || openRej || (document.activeElement && app.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)))) return;
-  let d, q; try{ [d, q] = await Promise.all([rpc('signup_client_panel', { p_share: tok }), rpc('signup_quiz_board', { p_token: tok })]); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  let d, q; try{ [d, q] = await Promise.all([rpc('signup_client_panel', { p_share: tok }), rpc('signup_quiz_board', { p_token: tok })]); d.quiz = await rpc('signup_client_quiz', { p_share: tok }).catch(() => null); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   if(!d){ app.innerHTML = '<div class="card">Link inválido.</div>'; return; }
   if(!logged){ logged = true; logView(); }
   
@@ -105,7 +124,7 @@ async function load(force){
   const ages = ['Menos de 18','18–24','25–34','35–44','45 ou mais'].map(k => [k, (d.ages || {})[k] || 0]);
   const free = Math.max(0, d.capacity - d.confirmed);
   app.innerHTML = `<section class="card sum" aria-label="Resumo"><div><div class="hl">${d.confirmed}<small>de ${d.capacity}</small></div><p class="hlt">${d.confirmed === 1 ? 'pessoa inscrita' : 'pessoas inscritas'}, ${free === 1 ? 'falta 1 lugar' : free ? 'faltam ' + free + ' lugares' : 'lotação esgotada'}</p><div class="meter" role="img" aria-label="${Math.round(d.confirmed / Math.max(1, d.capacity) * 100)}% da lotação"><b style="width:${Math.min(100, d.confirmed / Math.max(1, d.capacity) * 100)}%"></b></div></div>
-    <ul class="nums"><li>Lista de espera<b>${d.waiting}</b></li><li>Entradas no dia do evento<b>${d.checked_in}</b></li><li>Inscritos à porta<b>${d.door}</b></li><li>Aceitam comunicações da Vigor<b>${d.marketing}</b></li></ul></section>
+    <ul class="nums"><li>Lista de espera<b>${d.waiting}</b></li><li>Entradas no dia do evento<b>${d.checked_in}</b></li><li>Inscritos à porta<b>${d.door}</b></li><li>Aceitam comunicações da Vigor<b>${d.marketing}</b></li>${d.quiz && d.quiz.played ? `<li>Jogaram o Quiz até ao fim<b>${d.quiz.finished} <small style="font-size:14px;font-weight:600;color:var(--mut)">de ${d.quiz.played}</small></b></li>` : ''}</ul></section>
   <div class="row">${sched(d.schedule || [])}${posts(d.posts || [])}</div>
   ${media(d.media || [])}
   <div class="row">

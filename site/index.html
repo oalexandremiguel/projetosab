@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<style>
+<style>.su-nt p{margin:2px 0 4px}.su-nt ul{margin:2px 0 4px;padding-left:16px}.su-nt li{margin:1px 0}
 /* =====================================================================
    IDENTIDADE ARE&BE — igual ao Catálogo de Artistas 2026
    Preto + amarelo, Unbounded (títulos), Work Sans (texto),
@@ -1355,6 +1355,8 @@ async function loadAll(){
     state.fin_history = fh.data || []; state.fin_invoices_hist = fi.data || []; state.fin_month_actuals = fa.data || [];
   }
   { const [di, tl, br, ci] = await Promise.all([sb.from('dup_ignores').select('*'), sb.from('tracking_links').select('*').order('created_at', { ascending: false }), sb.from('billing_requests').select('*').order('created_at', { ascending: false }), sb.from('campaign_items').select('*').order('item_date', { ascending: true, nullsFirst: false })]); state.dup_ignores = di.data || []; state.tracking_links = tl.data || []; state.billing_requests = br.data || []; state.campaign_items = ci.data || []; }
+  state.inv_inbox = [];
+  if(isAdmin()) try{ const { data } = await sb.from('supplier_invoice_inbox').select('*').eq('status', 'pendente').order('created_at'); state.inv_inbox = data || []; }catch(e){}
   state.project_talents = []; state.talent_unavailability = []; state.talent_documents = []; state.campaign_item_drafts = [];
   try{ const [pt, tu, td, cd] = await Promise.all([sb.from('project_talents').select('*').is('deleted_at', null).order('created_at'), sb.from('talent_unavailability').select('*').is('deleted_at', null).gte('day_to', addDays(todayISO(), -1)).order('day_from'), sb.from('talent_documents').select('*').is('deleted_at', null).order('created_at', { ascending: false }), sb.from('campaign_item_drafts').select('*').order('created_at', { ascending: false }).limit(2000)]);
     state.project_talents = pt.data || []; state.talent_unavailability = tu.data || []; state.talent_documents = td.data || []; state.campaign_item_drafts = cd.data || []; }catch(e){}
@@ -1786,7 +1788,10 @@ function taskCounter(t){
 function rowsOrEmpty(list, fn, emptyText){ return list.length ? `<div class="rows">${list.map(fn).join('')}</div>` : `<div class="empty">${emptyText}</div>`; }
 const seg = (k, opts) => `<div class="seg">${opts.map(([v,l]) => `<button data-act="ui" data-k="${k}" data-v="${esc(v)}" class="${state.ui[k]===v?'on':''}">${l}</button>`).join('')}</div>`;
 
-const PS_COLOR = { em_analise:'var(--faint)', por_aprovar:'#FF9F43', preparacao:'var(--info)', execucao:'var(--accent)', concluido:'var(--ok)', fechado:'var(--muted)' };
+// "Em análise" e "Por aprovar" só existem nos pedidos de data das salas (o projeto normal já nasce adjudicado): não entram no resumo
+const PRE_ST = ['em_analise', 'por_aprovar'];
+const PROJ_ST = (cur) => PROJECT_STATUS.filter(([k]) => !PRE_ST.includes(k) || k === cur);
+const PS_COLOR = { preparacao:'var(--info)', execucao:'var(--accent)', concluido:'var(--ok)', fechado:'var(--muted)' };
 function projectStats(){
   const year = String(new Date().getFullYear()), month = todayISO().slice(0,7);
   const live = state.projects.filter(p => p.status !== 'cancelado');
@@ -1805,7 +1810,7 @@ function projectStats(){
       <div><span class="ps-label">Projetos a decorrer</span><div class="ps-big">${active}<small>${active===1?'projeto':'projetos'} em mãos${mineActive?` · ${mineActive} contigo`:''}</small></div></div>
       <div class="ps-side"><span><b>${yearN}</b> projeto${yearN===1?'':'s'} entregue${yearN===1?'':'s'} em ${year}</span>${msg}</div>
     </div>
-    <div class="ps-bar" role="img" aria-label="${PROJECT_STATUS.filter(s=>s[0]!=='cancelado').map(([k,l]) => `${l}: ${by[k]}`).join(', ')}">
+    <div class="ps-bar" role="img" aria-label="${PROJECT_STATUS.filter(s=>s[0]!=='cancelado' && !PRE_ST.includes(s[0])).map(([k,l]) => `${l}: ${by[k]}`).join(', ')}">
       ${Object.keys(PS_COLOR).filter(k => by[k]).map(k => `<i style="flex:${by[k]};background:${PS_COLOR[k]}" title="${esc(label(PROJECT_STATUS,k))}: ${by[k]}"></i>`).join('')}
     </div>
     <div class="ps-tiles">${Object.keys(PS_COLOR).map(k => `<button class="ps-tile" data-act="go-projects" data-status="${k}" title="Ver projetos: ${esc(label(PROJECT_STATUS,k))}">
@@ -2172,7 +2177,7 @@ function viewProjetos(){
   if(q) list = list.filter(p => norm(`${p.name} ${p.client_name} ${p.location||''} ${p.client_contact||''} ${p.client_phone||''}`).includes(q));
   list.sort((a,b) => (a.event_date||'9999').localeCompare(b.event_date||'9999'));
   const admin = isAdmin();
-  const filters = [['ativos','Ativos'],...PROJECT_STATUS.filter(s=>s[0]!=='cancelado'),['todos','Todos'],...((state.projects_deleted || []).length ? [['apagados', `Apagados · ${state.projects_deleted.length}`]] : [])];
+  const filters = [['ativos','Ativos'],...PROJECT_STATUS.filter(s=>s[0]!=='cancelado' && (!PRE_ST.includes(s[0]) || state.projects.some(p => p.status === s[0]))),['todos','Todos'],...((state.projects_deleted || []).length ? [['apagados', `Apagados · ${state.projects_deleted.length}`]] : [])];
   return `
   <div class="top"><div><h1>Projetos</h1><div class="sub">Os negócios ganhos, em produção.</div></div><span class="sp"></span>${dupBtn('projetos')}
     ${admin?`<button class="btn" data-act="export-projects">${icon('download')}Exportar</button>`:''}
@@ -2214,8 +2219,9 @@ function cpAction(x){
   if(x.status === 'por_faturar') return `<button class="btn sm primary" data-act="cpay-invoice" data-id="${x.id}">${icon('doc')}Emitir fatura</button>`;
   const pdf = x.moloni_invoice_id ? `<button class="btn sm ghost" data-act="cpay-pdf" data-id="${x.id}" title="Fatura do Moloni (PDF)">${icon('doc')}PDF</button>` : '';
   const nc = x.moloni_invoice_id && x.status === 'faturado' && !(num(x.received_amount) > 0) ? `<button class="btn sm ghost" data-act="cpay-nc" data-id="${x.id}">Emitir Nota de Crédito</button>` : '';
-  if(x.status === 'faturado') return `${pdf}${nc}<button class="btn sm primary" data-act="cpay-received" data-id="${x.id}">Marcar recebido</button>`;
-  return pdf + (x.received_at ? `<span class="chip ok">Recebido ${esc(fmtShort(x.received_at))}</span>` : '');
+  const mail = x.moloni_invoice_id ? `<button class="btn sm ghost" data-act="cpay-mail" data-id="${x.id}" title="Enviar a fatura ao cliente por email">${icon('mail')}Enviar</button>` : '';
+  if(x.status === 'faturado') return `${pdf}${mail}${nc}<button class="btn sm primary" data-act="cpay-received" data-id="${x.id}">Marcar recebido</button>`;
+  return pdf + mail + (x.received_at ? `<span class="chip ok">Recebido ${esc(fmtShort(x.received_at))}</span>` : '');
 }
 const statusChip = (list, s) => `<span class="chip" style="color:${list.find(x=>x[0]===s)?.[2]}">${esc(label(list,s))}</span>`;
 
@@ -2252,7 +2258,7 @@ function budgetCard(p, f, mode){
   const autoRows = tkAuto && tkAuto.gross ? [[`IVA dos bilhetes (${tkPct(tkAuto.vat)})`, tkAuto.gross - tkAuto.net, `${eur(tkAuto.gross)} vendidos com IVA`], [`Comissão BOL (${tkPct(TK_FEE_PCT)})`, tkAuto.fees, `${tkAuto.paidQty} bilhetes · + IVA 23% na fatura da BOL`]]
     .map(([d, v, sub]) => `<tr class="auto"><td class="bx"><span class="faint" title="Automático">${icon('calc')}</span></td><td>${esc(d)} <span class="chip info" style="font-size:11px">automático</span><div class="tsm">${esc(sub)} · já descontado da receita de bilheteira</div></td><td></td><td></td><td class="r"><span class="money">${eur(Math.round(v * 100) / 100)}</span></td>${isDeal ? '' : '<td class="r"><span class="faint tsm">—</span></td>'}</tr>`).join('') : '';
   const spRows = f.sp.map(x => `<tr>
-      <td><button class="link" data-act="edit-spay" data-id="${x.id}">${esc(supplier(x.supplier_id)?.name||'—')}</button><div class="tsm">${esc(x.description||'')}</div>${planPayChip(x) ? `<div style="margin-top:4px">${planPayChip(x)}</div>` : ''}${x.invoice_file_id && byId('project_files', x.invoice_file_id) ? `<div style="margin-top:4px"><button class="chip info" data-act="file-open" data-id="${x.invoice_file_id}">${icon('doc')}Fatura do talento</button></div>` : ''}</td>
+      <td><button class="link" data-act="edit-spay" data-id="${x.id}">${esc(supplier(x.supplier_id)?.name||'—')}</button><div class="tsm">${esc(x.description||'')}</div>${planPayChip(x) ? `<div style="margin-top:4px">${planPayChip(x)}</div>` : ''}${x.invoice_file_id && byId('project_files', x.invoice_file_id) ? `<div style="margin-top:4px"><button class="chip info" data-act="file-open" data-id="${x.invoice_file_id}">${icon('doc')}Fatura do talento</button></div>` : ''}${x.invoice_path ? `<div style="margin-top:4px"><button class="chip info" data-act="spay-file" data-id="${x.id}">${icon('doc')}Fatura (PDF)</button></div>` : ''}</td>
       <td>${statusChip(SPAY, x.status)}</td>
       <td class="r"><span class="money">${eur(x.amount_net)}</span><div class="tsm">${eur(x.total)} total</div></td>
       <td class="r">${spAction(x)}</td></tr>`).join('');
@@ -2333,7 +2339,7 @@ function viewProjeto(id){
   return `
   ${vsP ? `<a class="crumb" href="#/sala/${vsP.id}">${icon('back')}${esc(vsP.name)}</a>` : `<a class="crumb" href="#/projetos">${icon('back')}Projetos</a>`}
   <div class="top"><div><h1>${esc(p.name)}</h1><div class="sub">${clientLabel}${p.business_line?` · ${esc(p.business_line)}`:''} · <span class="chip ${isCampaign(p) || isTicketed(p) ? 'info' : ''}">${ptLabel(p)}</span></div></div><span class="sp"></span>
-    <select class="pstatus" data-act="proj-status" data-id="${p.id}" aria-label="Estado do projeto">${PROJECT_STATUS.map(([v,l])=>`<option value="${v}" ${p.status===v?'selected':''}>${l}</option>`).join('')}</select>
+    <select class="pstatus" data-act="proj-status" data-id="${p.id}" aria-label="Estado do projeto">${PROJ_ST(p.status).map(([v,l])=>`<option value="${v}" ${p.status===v?'selected':''}>${l}</option>`).join('')}</select>
     <button class="btn" data-act="edit-project" data-id="${p.id}">${icon('edit')}Editar</button>
     <button class="btn" data-act="proj-dup" data-id="${p.id}" title="Criar uma cópia deste projeto">${icon('copy')}Duplicar</button>
     ${isAdmin() ? `<button class="icon-btn danger" data-act="del-project" data-id="${p.id}" title="Apagar (pode ser recuperado)">${icon('trash')}</button>` : ''}</div>
@@ -2653,6 +2659,72 @@ function viewCliente(id){
 /* =====================================================================
    PAGAMENTOS A FORNECEDORES
    ===================================================================== */
+/* ---------- Caixa de faturas de fornecedores (link único) → aprovação → pagamento ---------- */
+function inboxCard(){
+  const L = state.inv_inbox || [];
+  if(!L.length) return '';
+  const row = x => { const s = x.supplier_id ? supplier(x.supplier_id) : null, tot = num(x.amount_net) * (1 + num(x.vat_rate) / 100 - num(x.withholding_rate) / 100);
+    return `<div class="row" style="align-items:flex-start;gap:10px;flex-wrap:wrap"><div class="t" style="min-width:220px">
+      <b>${esc(x.supplier_name)}</b> <span class="faint tsm">NIF ${esc(x.nif || '—')}${s ? ' · fornecedor já existe' : ' · fornecedor novo'}</span>
+      <div class="s">${esc(x.project)} · Fatura ${esc(x.invoice_number)} de ${esc(fmtShort(x.invoice_date))} · ${eur(x.amount_net)} + IVA ${num(x.vat_rate)}%${num(x.withholding_rate) ? ` − ret. ${num(x.withholding_rate)}%` : ''} = <b>${eur(Math.round(tot * 100) / 100)}</b></div>
+      <div class="s">${x.paid ? '<span class="chip ok">Diz que já foi paga</span>' : '<span class="chip warn">Por pagar</span>'}${x.notes ? ` · ${esc(x.notes)}` : ''}</div></div>
+      <span class="sp"></span><button class="btn sm ghost" data-act="inbox-file" data-id="${x.id}">${icon('doc')}Ver fatura</button><button class="btn sm ghost" data-act="inbox-reject" data-id="${x.id}">Recusar</button><button class="btn sm primary" data-act="inbox-approve" data-id="${x.id}">Aprovar</button></div>`; };
+  return `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('bell')}Faturas recebidas por aprovar <span class="chip warn">${L.length}</span></h3>
+    <div class="faint tsm" style="margin-bottom:8px">Chegaram pelo link de envio de faturas. Só depois de aprovadas entram nos pagamentos e no Financeiro.</div><div class="rows">${L.map(row).join('')}</div></div>`;
+}
+function inboxApprove(x){
+  if(!x) return;
+  const byNif = x.nif ? state.suppliers.find(s => String(s.nif || '').replace(/\s/g, '') === x.nif) : null;
+  const s0 = (x.supplier_id && supplier(x.supplier_id)) || byNif || null;
+  openForm({
+    title: 'Aprovar fatura', submitLabel: 'Aprovar',
+    intro: `${esc(x.supplier_name)} · NIF ${esc(x.nif || '—')} · Fatura <b>${esc(x.invoice_number)}</b> · ${esc(x.project)}<div class="faint" style="margin-top:6px">${s0 ? `Fica associada ao fornecedor <b>${esc(s0.name)}</b> (mesmo NIF).` : 'O fornecedor ainda não existe: é criado com estes dados.'} Revê os valores antes de aprovar.</div>`,
+    values: { project_id: '', description: `Projeto antigo · ${x.project}`, amount_net: x.amount_net, vat_rate: x.vat_rate, withholding_rate: x.withholding_rate, status: x.paid ? 'pago' : 'a_pagamento', paid_at: x.paid ? (x.invoice_date || todayISO()) : '', due_date: '' },
+    fields: [
+      { name:'project_id', label:'Projeto na plataforma (se existir)', type:'select', empty:'Sem projeto (projeto antigo)', options: state.projects.filter(p => p.status !== 'cancelado').map(p => [p.id, `${p.name} · ${p.client_name || ''}`]), half:true },
+      { name:'description', label:'Descrição', half:true },
+      { name:'amount_net', label:'Valor sem IVA (€)', type:'number', required:true, half:true },
+      { name:'vat_rate', label:'IVA (%)', type:'number', list:'dl-vat', half:true },
+      { name:'withholding_rate', label:'Retenção na fonte (%)', type:'number', list:'dl-wh', half:true },
+      { name:'status', label:'Fica como', type:'select', options:[['a_pagamento', 'A pagamento'], ['pago', 'Já paga']], half:true },
+      { name:'due_date', label:'Pagar até', type:'date', half:true, showIf: v => v.status === 'a_pagamento' },
+      { name:'paid_at', label:'Paga em', type:'date', half:true, showIf: v => v.status === 'pago' },
+    ],
+    calc: calcSupplier,
+    onSubmit: async v => {
+      let s = s0;
+      if(!s){
+        const { data, error } = await sb.from('suppliers').insert({ name: x.supplier_name, nif: x.nif || null, email: x.email || null, iban: x.iban || null, default_vat_rate: x.vat_rate, default_withholding: x.withholding_rate }).select().single();
+        if(error) throw error; state.suppliers.push(data); s = data;
+      } else {
+        const fill = {}; if(!s.email && x.email) fill.email = x.email; if(!s.iban && x.iban) fill.iban = x.iban;
+        if(Object.keys(fill).length) await save('suppliers', fill, s.id);
+      }
+      const pay = { supplier_id: s.id, project_id: v.project_id || null, description: v.description, amount_net: v.amount_net, vat_rate: v.vat_rate ?? 23, withholding_rate: v.withholding_rate ?? 0,
+        status: v.status, invoice_number: x.invoice_number, invoice_date: x.invoice_date, invoice_path: x.file_path, invoice_uploaded_at: x.created_at, source: 'link_fornecedor',
+        due_date: v.status === 'a_pagamento' ? (v.due_date || null) : null, paid_at: v.status === 'pago' ? (v.paid_at || todayISO()) : null, planned_manual: true,
+        notes: [`Enviada pelo fornecedor pelo link de faturas a ${fmtShort(String(x.created_at).slice(0, 10))}.`, x.service_date ? `Data do serviço: ${fmtShort(x.service_date)}.` : '', x.notes ? `Nota do fornecedor: ${x.notes}` : ''].filter(Boolean).join('\n') };
+      const { data: sp, error: e2 } = await sb.from('supplier_payments').insert(pay).select().single(); if(e2) throw e2;
+      const { error: e3 } = await sb.from('supplier_invoice_inbox').update({ status: 'aprovada', supplier_id: s.id, supplier_payment_id: sp.id, reviewed_by: me.id, reviewed_at: new Date().toISOString() }).eq('id', x.id); if(e3) throw e3;
+      await loadAll(); render();
+    },
+    okMsg: 'Fatura aprovada e registada nos pagamentos a fornecedores.',
+  });
+}
+function inboxReject(x){
+  if(!x) return;
+  openForm({
+    title: 'Recusar fatura', submitLabel: 'Recusar',
+    intro: `${esc(x.supplier_name)} · Fatura ${esc(x.invoice_number)} · ${esc(x.project)}<div class="faint" style="margin-top:6px">A fatura sai da lista e não entra nos pagamentos. O ficheiro fica guardado.</div>`,
+    values: { reason: '' },
+    fields: [{ name:'reason', label:'Motivo (fica registado)', type:'textarea', required:true, placeholder:'Ex.: valor não corresponde ao combinado; fatura em duplicado…' }],
+    onSubmit: async v => {
+      const { error } = await sb.from('supplier_invoice_inbox').update({ status: 'recusada', reject_reason: v.reason, reviewed_by: me.id, reviewed_at: new Date().toISOString() }).eq('id', x.id); if(error) throw error;
+      state.inv_inbox = (state.inv_inbox || []).filter(i => i.id !== x.id); render();
+    },
+    okMsg: 'Fatura recusada.',
+  });
+}
 function viewPagamentos(){
   const q = norm(state.ui.payQ);
   let list = state.supplier_payments.slice();
@@ -2673,18 +2745,21 @@ function viewPagamentos(){
           <div class="kc-calc">${eur(x.amount_net)} + IVA ${num(x.vat_rate)}%${num(x.withholding_rate)?` − ret. ${num(x.withholding_rate)}%`:''}</div>
           <div class="kc-meta">
             ${x.invoice_number?`<span class="chip">${icon('doc')}${esc(x.invoice_number)}</span>`:''}
-            ${s==='aguardar_fatura' && waitDays!=null?`<span class="chip ${waitDays>=7?'danger':''}">Pedida ${waitDays===0?'hoje':`há ${waitDays} dia${waitDays>1?'s':''}`}</span>`:''}
+            ${x.source==='link_fornecedor' && s==='aguardar_fatura' ? `<span class="chip warn">Recebida por link · validar</span>` : s==='aguardar_fatura' && waitDays!=null?`<span class="chip ${waitDays>=7?'danger':''}">Pedida ${waitDays===0?'hoje':`há ${waitDays} dia${waitDays>1?'s':''}`}</span>`:''}
             ${s==='a_pagamento'?dueChip(x.due_date):''}
             ${planPayChip(x)}
             ${x.invoice_url?`<a class="chip info" href="${esc(x.invoice_url)}" target="_blank" rel="noopener">${icon('ext')}Fatura</a>`:''}
             ${x.invoice_file_id && byId('project_files', x.invoice_file_id)?`<button class="chip info" data-act="file-open" data-id="${x.invoice_file_id}">${icon('doc')}Fatura do talento</button>`:''}
+            ${x.invoice_path?`<button class="chip info" data-act="spay-file" data-id="${x.id}">${icon('doc')}Fatura (PDF)</button>`:''}
           </div>
           <div class="kc-actions">${spAction(x)}</div>
         </div>`;}).join('') || '<div class="empty">—</div>'}</div></div>`;
   }).join('');
   return `
   <div class="top"><div><h1>Pagamentos a fornecedores</h1><div class="sub">Pedir fatura → A aguardar fatura → A pagamento → Pago. Só passa a pagamento com a fatura registada.</div></div><span class="sp"></span>${dupBtn('despesas')}
+    <button class="btn" data-act="inbox-link" title="Um link único para qualquer fornecedor enviar faturas">${icon('copy')}Link de envio de faturas</button>
     <button class="btn primary" data-act="new-spay">${icon('plus')}Novo pagamento</button></div>
+  ${inboxCard()}
   <div class="bar"><label class="search">${icon('search')}<input id="payQ" data-ui="payQ" placeholder="Fornecedor, projeto ou nº de fatura" value="${esc(state.ui.payQ)}"></label></div>
   <div class="kanban">${cols}</div>`;
 }
@@ -2726,6 +2801,7 @@ function viewFornecedores(){
   const list = state.suppliers.filter(s => !q || norm(`${s.name} ${s.category||''} ${s.nif||''} ${s.email||''}`).includes(q));
   return `
   <div class="top"><div><h1>Fornecedores</h1><div class="sub">Dados para pedir faturas e pagar sem andar à procura.</div></div><span class="sp"></span>
+    <button class="btn" data-act="inbox-link" title="Um link único para qualquer fornecedor enviar faturas">${icon('copy')}Link de envio de faturas</button>
     <button class="btn" data-act="export-suppliers">${icon('download')}Exportar</button>
     <button class="btn primary" data-act="new-supplier">${icon('plus')}Novo fornecedor</button></div>
   <div class="bar"><label class="search">${icon('search')}<input id="supQ" data-ui="supQ" placeholder="Nome, categoria, NIF" value="${esc(state.ui.supQ)}"></label></div>
@@ -3365,7 +3441,7 @@ function projectForm(p, defaults={}){
       { name:'event_date', label:'Data do evento / entrega', type:'date', half:true, showIf: v => !v.multi_date || v.project_type === 'campanha' },
       { name:'location', label:'Local', half:true },
       { name:'owner', label:'Responsável', type:'select', options:ownerOpts(), half:true },
-      { name:'status', label:'Estado', type:'select', options:PROJECT_STATUS, half:true },
+      { name:'status', label:'Estado', type:'select', options:PROJ_ST(p?.status), half:true },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     dupCheck: p ? null : DUP_GUARD.project,
@@ -3666,7 +3742,8 @@ const partCheck = (x, v) => v.how === 'parcial' && !(num(v.part) > 0 && num(v.pa
 function spayPaidForm(x){
   openForm({
     title: 'Marcar como pago', submitLabel:'Confirmar pagamento',
-    intro: `${esc(supplier(x.supplier_id)?.name||'')} · Fatura ${esc(x.invoice_number||'')} · <strong>${eur(x.total)}</strong>`,
+    intro: `${esc(supplier(x.supplier_id)?.name||'')} · Fatura ${esc(x.invoice_number||'')} · <strong>${eur(x.total)}</strong>`
+      + (supplier(x.supplier_id)?.iban ? `<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="faint">IBAN</span><b style="font-family:var(--mono,monospace);letter-spacing:.5px">${esc(supplier(x.supplier_id).iban)}</b><button type="button" class="btn sm" data-act="copy" data-text="${esc(String(supplier(x.supplier_id).iban).replace(/\s+/g, ''))}">${icon('copy')}Copiar</button></div>` : `<div class="faint" style="margin-top:8px">Este fornecedor não tem IBAN na ficha.</div>`),
     values: { paid_at: todayISO(), how: 'total', rest: 'mesma' },
     fields: [{ name:'paid_at', label:'Data do pagamento', type:'date', required:true },
       ...PART_FIELDS('pago', eur(x.total), 'Vem nesta mesma fatura (pagamento faseado)', 'Vem noutra fatura (ex.: 2.ª fatura)')],
@@ -3686,6 +3763,7 @@ function spayPaidForm(x){
 }
 async function spayRequest(x){
   const s = supplier(x.supplier_id), p = project(x.project_id);
+  const bst = await zohoMail({ action: 'shared_status' }).catch(() => null), viaBilling = !!bst?.connected;
   const lines = [
     `Olá ${firstName(s?.name || '')},`, '',
     `Para avançarmos com o pagamento referente a ${p ? `"${p.name}"` : 'o serviço prestado'}${x.description?` (${x.description})`:''}, pedimos que nos envies a fatura com os seguintes dados:`, '',
@@ -3693,18 +3771,18 @@ async function spayRequest(x){
     `Entidade: ${EMPRESA.nome||'Are&Be, LDA'}`,
     EMPRESA.nif ? `NIF: ${EMPRESA.nif}` : null,
     EMPRESA.morada ? `Morada: ${EMPRESA.morada}` : null,
-    '', `Podes enviar a fatura para ${EMPRESA.email_faturas||'hello@areandbe.pt'}.`, '',
-    'Obrigado!', me.full_name||'', 'Are&Be'
+    '', `Podes enviar a fatura para ${EMPRESA.email_faturas||'billing@areandbe.pt'}.`, '',
+    ...(viaBilling ? ['Obrigado!'] : ['Obrigado!', me.full_name||'', 'Are&Be'])
   ].filter(l => l !== null);
   const dlg = document.createElement('dialog'); dlg.className = 'modal';
   dlg.innerHTML = `<form novalidate><header><h2>Pedir fatura${s ? ' a ' + esc(s.name) : ''}</h2><button type="button" class="icon-btn" data-x aria-label="Fechar">✕</button></header>
-    <div class="body"><p class="intro">Revejam e alterem o texto à vontade. Depois copiem (para WhatsApp ou outro email) ou abram no email. O pagamento passa para "A aguardar fatura".</p>
+    <div class="body"><p class="intro">Revejam e alterem o texto à vontade. ${viaBilling ? 'Depois enviem do <b>billing@areandbe.pt</b> (com a assinatura da faturação), copiem para WhatsApp, ou abram no vosso email.' : 'Depois copiem (para WhatsApp ou outro email) ou abram no email.'} O pagamento passa para "A aguardar fatura".</p>
       <div class="fields">
         <div class="f half"><label for="rqTo">Para</label><input id="rqTo" type="email" value="${esc(s?.email || '')}" placeholder="email do fornecedor"></div>
         <div class="f half"><label for="rqSub">Assunto</label><input id="rqSub" value="${esc(`Pedido de fatura${p ? ` · ${p.name}` : ''}`)}"></div>
         <div class="f"><label for="rqBody">Mensagem</label><textarea id="rqBody" rows="14" style="min-height:300px">${esc(lines.join('\n'))}</textarea></div>
       </div><div class="ferr" data-err></div></div>
-    <footer style="flex-wrap:wrap;gap:8px"><button type="button" class="btn ghost" data-x>Cancelar</button><span class="sp"></span><button type="button" class="btn" data-copy>${icon('copy')}Copiar mensagem</button><button type="button" class="btn primary" data-mail>${icon('mail')}Abrir no email</button></footer></form>`;
+    <footer style="flex-wrap:wrap;gap:8px"><button type="button" class="btn ghost" data-x>Cancelar</button><span class="sp"></span><button type="button" class="btn" data-copy>${icon('copy')}Copiar mensagem</button><button type="button" class="btn ${viaBilling ? 'ghost' : 'primary'}" data-mail>${icon('mail')}Abrir no email</button>${viaBilling ? `<button type="button" class="btn primary" data-billing>${icon('mail')}Enviar do billing@</button>` : ''}</footer></form>`;
   document.body.append(dlg); dlg.showModal();
   const close = () => { dlg.close(); dlg.remove(); };
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
@@ -3712,6 +3790,15 @@ async function spayRequest(x){
   const done = async how => {
     const to = dlg.querySelector('#rqTo').value.trim(), sub = dlg.querySelector('#rqSub').value.trim(), body = dlg.querySelector('#rqBody').value;
     if(how === 'copy') copyText(body, 'Mensagem copiada.');
+    else if(how === 'billing'){
+      if(!to){ dlg.querySelector('[data-err]').textContent = 'Indiquem o email do fornecedor.'; dlg.querySelector('#rqTo').focus(); return; }
+      const btn = dlg.querySelector('[data-billing]'); btn.disabled = true;
+      try{
+        const html = `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${htmlOfMd(body)}</div>`;
+        const r = await zohoMail({ action: 'billing_mail', to, subject: sub, html, mode: 'send' });
+        toastLink(`Pedido de fatura enviado do billing@ para ${to}.`, r.open_url, 'Ver enviados');
+      }catch(e){ btn.disabled = false; dlg.querySelector('[data-err]').textContent = errMsg(e); return; }
+    }
     else { if(!to){ dlg.querySelector('[data-err]').textContent = 'Indiquem o email do fornecedor (ou usem "Copiar mensagem").'; dlg.querySelector('#rqTo').focus(); return; }
       const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(body)}`; a.click(); }
     close();
@@ -3720,6 +3807,7 @@ async function spayRequest(x){
   };
   dlg.querySelector('[data-copy]').addEventListener('click', () => done('copy'));
   dlg.querySelector('[data-mail]').addEventListener('click', () => done('mail'));
+  dlg.querySelector('[data-billing]')?.addEventListener('click', () => done('billing'));
 }
 
 const calcClient = v => { const n = num(v.amount_net), iva = n*num(v.vat_rate)/100; return `${eur(n)} + IVA ${eur(iva)} = <strong>${eur(n+iva)}</strong> a receber`; };
@@ -3953,6 +4041,89 @@ async function molDocNc(docId){
     },
   });
 }
+function billingConnectDialog(){
+  act(async () => {
+    const r = await zohoMail({ action: 'shared_authurl' });
+    openForm({
+      title: 'Ligar a caixa billing@', submitLabel: 'Fechar', fields: [],
+      intro: `<p>Isto liga a caixa <b>${esc(r.address)}</b> à plataforma, uma única vez. Depois, as faturas enviadas pela plataforma saem sempre do billing@, seja quem for que carregue em Enviar.</p>
+        <ol style="margin:8px 0 12px 18px;line-height:1.6"><li>Copia o link abaixo.</li><li>Abre uma <b>janela privada</b> do browser (para não entrar com a tua conta).</li><li>Cola o link, entra no Zoho com o <b>${esc(r.address)}</b> e a palavra-passe dele, e aceita.</li><li>Volta aqui e abre outra vez "Enviar ao cliente": deve dizer que sai do billing@.</li></ol>
+        <div style="display:flex;gap:8px;align-items:center"><input readonly value="${esc(r.url)}" style="flex:1;font-size:12px" data-burl><button type="button" class="btn sm primary" data-bcopy>${icon('copy')}Copiar link</button></div>
+        <div class="faint" style="margin-top:8px">O link vale 30 minutos.</div>`,
+      onSubmit: () => {},
+    });
+    setTimeout(() => { const b = document.querySelector('[data-bcopy]'); b?.addEventListener('click', async () => { const i = document.querySelector('[data-burl]'); try{ await navigator.clipboard.writeText(i.value); }catch(_){ i.select(); document.execCommand('copy'); } toast('Link copiado. Abre-o numa janela privada.'); }); }, 50);
+  });
+}
+/* ---------- Enviar faturas ao cliente (PDF do Moloni, email a partir do billing@) ---------- */
+async function molMailStart(docId, cpId){
+  await act(async () => {
+    let d = null;
+    if(docId) ({ data: d } = await sb.from('moloni_documents').select('*').eq('id', docId).maybeSingle());
+    else if(cpId){ const x = byId('client_payments', cpId); if(x?.moloni_invoice_id) ({ data: d } = await sb.from('moloni_documents').select('*').eq('id', x.moloni_invoice_id).maybeSingle()); }
+    if(!d || d.status !== 'emitido') throw new Error('Esta fatura ainda não foi emitida no Moloni.');
+    let docs = [d];
+    if(d.project_id){ const { data } = await sb.from('moloni_documents').select('*').eq('project_id', d.project_id).eq('status', 'emitido').in('kind', ['fatura', 'fatura_recibo', 'recibo', 'nota_credito']).order('number'); docs = data?.length ? data : docs; }
+    const [{ data: lk }, bst] = await Promise.all([sb.from('moloni_document_links').select('document_id,client_payment_id').in('document_id', docs.map(x => x.id)), zohoMail({ action: 'shared_status' }).catch(() => null)]);
+    molMailForm(d, docs, lk || [], bst);
+  });
+}
+function molMailForm(d, docs, links, bst){
+  const p = d.project_id ? project(d.project_id) : null, br = p ? billsFor(p, null)[0] : null;
+  const to = br?.email || (p ? projectEmail(p) : '') || '';
+  const cc = p && projectEmail(p) && projectEmail(p).toLowerCase() !== to.toLowerCase() ? projectEmail(p) : '';
+  const cpOf = doc => { const l = links.find(x => x.document_id === doc.id); return l ? byId('client_payments', l.client_payment_id) : null; };
+  const ocOf = doc => { const m = String(cpOf(doc)?.description || '').match(/OC\s*([0-9A-Za-z\/-]+)/i); return m ? m[1] : (doc.payload?.po || ''); };
+  const pick = docs.filter(x => x.id === d.id || (!x.mailed_at && x.kind === d.kind));
+  const kindLbl = k => (MOL_KIND[k] || 'Documento').toLowerCase();
+  const line = x => `- **${MOL_KIND[x.kind] || 'Documento'} ${x.number}**${ocOf(x) ? ` · OC ${ocOf(x)}` : ''} · ${eur(x.net)} + IVA (${eur(x.total)})${x.due_date && x.kind === 'fatura' ? ` · vencimento a ${fmtShort(x.due_date)}` : ''}`;
+  const build = sel => {
+    const many = sel.length > 1, k = kindLbl(sel[0]?.kind || 'fatura'), pn = p?.name || d.payload?.client_name || '';
+    const nums = sel.map(x => x.number).join(many ? ' e ' : '');
+    return {
+      subject: `${many ? (k === 'fatura' ? 'Faturas' : 'Documentos') : MOL_KIND[sel[0]?.kind] || 'Fatura'} ${nums}${pn ? ` · ${pn}` : ''} · Are&Be`,
+      body: `Olá,${NL}${NL}${many ? `Seguem em anexo as ${k}s` : `Segue em anexo a ${k}`} referente${many ? 's' : ''} ${pn ? `ao projeto **${pn}**` : 'aos nossos serviços'}:${NL}${NL}${sel.map(line).join(NL)}${NL}${NL}Qualquer questão, estamos ao dispor.${NL}${NL}Com os melhores cumprimentos,`,
+    };
+  };
+  const first = build(pick);
+  const fields = docs.map((x, i) => ({ name: `d${i}`, type: 'checkbox', label: `${MOL_KIND[x.kind] || x.kind} ${x.number} · ${eur(x.total)}${x.mailed_at ? ` · já enviada a ${fmtShort(String(x.mailed_at).slice(0, 10))}` : (x.mail_draft_id ? ' · em rascunho no Zoho' : '')}${x.pdf_path ? '' : ' · sem PDF'}` }));
+  const values = { to, cc, subject: first.subject, body: first.body, mode: 'send' };
+  docs.forEach((x, i) => { values[`d${i}`] = pick.includes(x) && !!x.pdf_path; });
+  let edited = false;
+  openForm({
+    title: 'Enviar ao cliente', wide: true, submitLabel: 'Enviar',
+    intro: `${esc(d.payload?.client_name || '')}${p ? ` · ${esc(p.name)}` : ''}<div class="faint" style="margin-top:6px">${bst?.connected ? 'Sai da caixa <b>billing@areandbe.pt</b> (fica nos enviados do billing@).' : `A caixa billing@ ainda não está ligada: sai do teu endereço.${bst?.is_admin ? ' <button type="button" class="btn sm" data-act="billing-connect">Ligar a caixa billing@</button>' : ''}`} Os PDF das faturas vão em anexo e a assinatura é acrescentada no fim (do billing@, a da Faturação; da tua caixa, a tua).${br?.email ? '' : '<br><span style="color:var(--danger)">Não há email de faturação nos dados do cliente: confirma o destinatário.</span>'}</div>`,
+    values,
+    fields: [
+      ...(docs.length > 1 ? fields : []),
+      { name:'to', label:'Para (email de faturação do cliente)', required:true },
+      { name:'cc', label:'Cc (opcional)', hint:'Vários emails separados por vírgula.' },
+      { name:'subject', label:'Assunto', required:true },
+      { name:'body', label:'Mensagem', type:'textarea', rows:10, hint:'**texto** fica a negrito. Revê os valores e as datas antes de enviar.' },
+      { name:'mode', label:'Como', type:'select', options:[['send', 'Enviar já ao cliente'], ['draft', 'Criar só o rascunho no Zoho (envio lá)']] },
+    ],
+    onChange: (form, v, e) => {
+      if(e?.target?.name === 'subject' || e?.target?.name === 'body'){ edited = true; return; }
+      if(edited || !/^d\d+$/.test(e?.target?.name || '')) return;
+      const sel = docs.filter((x, i) => v[`d${i}`]); if(!sel.length) return;
+      const b = build(sel); form.elements.subject.value = b.subject; form.elements.body.value = b.body;
+    },
+    validate: v => {
+      const sel = docs.length > 1 ? docs.filter((x, i) => v[`d${i}`]) : docs.filter(x => x.id === d.id);
+      if(!sel.length) return 'Escolhe pelo menos um documento.';
+      if(sel.some(x => !x.pdf_path)) return 'Há documentos sem PDF guardado: abre-os no Moloni ou tira-os da lista.';
+      if(v.mode === 'send' && sel.some(x => x.mailed_at) && !confirm('Há documentos que já foram enviados. Enviar outra vez?')) return 'Envio cancelado.';
+      return null;
+    },
+    onSubmit: async v => {
+      const sel = docs.length > 1 ? docs.filter((x, i) => v[`d${i}`]) : docs.filter(x => x.id === d.id);
+      const html = `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${htmlOfMd(v.body || '')}</div>`;
+      const r = await zohoMail({ action: 'invoice_mail', document_ids: sel.map(x => x.id), to: v.to, cc: v.cc || '', subject: v.subject, html, mode: v.mode });
+      const from = r.billing_ok ? 'do billing@' : `de ${r.from}`;
+      toastLink(r.sent ? `Email enviado ${from} para ${v.to} com ${r.attachments} PDF.` : `Rascunho criado no Zoho (${from}) com ${r.attachments} PDF.${r.billing_ok ? '' : ' Para sair do billing@, junta-o em "Enviar como" no Zoho Mail.'}`, r.open_url, r.sent ? 'Ver enviados' : 'Abrir rascunhos');
+    },
+  });
+}
 const MOL_KIND = { fatura: 'Fatura', fatura_recibo: 'Fatura-recibo', recibo: 'Recibo', nota_credito: 'Nota de crédito' };
 async function molDocsList(){
   let docs = [];
@@ -3966,7 +4137,7 @@ async function molDocsList(){
   const row = (d, btns) => `<tr><td>${esc(MOL_KIND[d.kind] || d.kind)} ${esc(d.number || '')}${d.status === 'anulado' ? ' <span class="chip">anulada</span>' : ''}</td><td>${who(d)}${d.error ? `<div class="ferr">${esc(d.error)}</div>` : ''}</td>
     <td>${esc(fmtShort(d.doc_date))}${d.due_date && d.kind === 'fatura' ? `<div class="tsm">vence ${esc(fmtShort(d.due_date))}</div>` : ''}</td><td class="r">${eur(d.total)}</td><td class="r" style="white-space:nowrap">${btns}</td></tr>`;
   const tbl = (title, list, btns, empty) => `<div class="sec-title">${title} (${list.length})</div>${list.length ? `<div style="overflow-x:auto"><table class="minitbl" style="width:100%"><tbody>${list.map(d => row(d, btns(d))).join('')}</tbody></table></div>` : `<div class="faint" style="margin-bottom:10px">${empty}</div>`}`;
-  const pdfB = d => d.pdf_path ? `<button class="btn sm ghost" data-act="mol-doc-pdf" data-id="${d.id}">${icon('doc')}PDF</button>` : '';
+  const pdfB = d => d.pdf_path ? `<button class="btn sm ghost" data-act="mol-doc-pdf" data-id="${d.id}">${icon('doc')}PDF</button><button class="btn sm ghost" data-act="mol-doc-mail" data-id="${d.id}" title="${d.mailed_at ? `Enviada a ${esc(fmtShort(String(d.mailed_at).slice(0, 10)))} para ${esc(d.mail_to || '')}` : 'Enviar ao cliente por email'}">${icon('mail')}${d.mailed_at ? 'Enviada ✓' : 'Enviar'}</button>` : '';
   openForm({
     title: 'Faturas do Moloni', wide: true, submitLabel: 'Fechar', fields: [],
     intro: tbl('Por validar', open, d => d.status === 'rascunho' ? `<button class="btn sm primary" data-act="mol-doc-open" data-id="${d.id}">Validar</button>` : '', 'Nada por validar.')
@@ -5665,6 +5836,8 @@ async function suReload(){
     if(!po.error) state.signup_posts = po.data || [];
     if(!sc.error) state.signup_schedule = sc.data || [];
     if(!rf.error) state.signup_refs = rf.data || [];
+    state.su_quiz = {};
+    await Promise.all((state.signup_events || []).map(async e => { const { data, error } = await sb.rpc('signup_quiz_players', { p_event: e.id }); if(!error) state.su_quiz[e.id] = data; }));
   }catch(e){ state.signup_events = state.signup_events || []; state.signup_tickets = state.signup_tickets || []; state.signup_quiz_questions = state.signup_quiz_questions || []; }
 }
 function viewInscricoes(id){
@@ -5707,6 +5880,7 @@ function viewInscricoes(id){
         <td>${chip(t)}${t.checked_in_at ? `<div class="faint" style="font-size:12px">${esc(new Date(t.checked_in_at).toLocaleTimeString('pt-PT', { hour:'2-digit', minute:'2-digit' }))}</div>` : ''}${t.status !== 'cancelado' && !t.email_sent_at && t.email_error ? `<div><span class="chip danger" title="${esc(t.email_error)}">email falhou</span></div>` : ''}</td>
         <td class="r" style="white-space:nowrap">${t.status === 'confirmado' ? `<button class="btn sm ghost" data-act="su-checkin" data-id="${t.id}">${t.checked_in_at ? 'Anular entrada' : 'Dar entrada'}</button>` : ''}
           ${t.status !== 'cancelado' ? `<button class="icon-btn" data-act="su-resend" data-id="${t.id}" title="Reenviar email do bilhete">${icon('send')}</button><button class="icon-btn" data-act="su-cancel" data-id="${t.id}" title="Cancelar inscrição">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sem inscrições.</div>'}</div>
+    ${suQuizPlayersCard(e)}
     <div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><h2 style="margin:0">Perguntas do Quiz (${qs.filter(x => x.active).length})</h2><span class="sp" style="flex:1"></span><button class="btn sm" data-act="su-q" data-ev="${e.id}">${icon('plus')}Pergunta</button></div>
       <p class="faint" style="margin:0 0 8px;font-size:13px">Quiz ao vivo: o apresentador avança as perguntas no link dele, a TV mostra a pergunta, a resposta, quantos acertaram e a pontuação. Cada pessoa responde no telemóvel depois do check-in; quem acerta mais depressa ganha mais pontos (5 a 10). Tempo por pergunta: ${e.quiz_seconds || 20} s.</p>
       <table class="minitbl"><tbody>${qs.map((x, i) => `<tr style="${x.active ? '' : 'opacity:.5'}"><td style="width:28px" class="faint">${i + 1}</td><td class="wrap">${esc(x.question)}<div class="faint" style="font-size:12px">${x.options.map((o, k) => k === x.correct ? `<b style="color:var(--ok,#3fb27f)">${esc(o)} ✓</b>` : esc(o)).join(' · ')}${x.seconds ? ` · ${x.seconds} s` : ''}</div>${x.notes ? `<div class="faint" style="font-size:12px;margin-top:3px">Guia: ${esc(x.notes.length > 120 ? x.notes.slice(0, 120) + '…' : x.notes)}</div>` : '<div class="faint" style="font-size:12px;margin-top:3px">Sem guia para o apresentador.</div>'}</td><td class="r"><button class="icon-btn" data-act="su-q" data-id="${x.id}" title="Editar">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>`;
@@ -5850,7 +6024,7 @@ function suScheduleCard(e){
   const list = suSched(e.id), hidden = list.filter(x => !x.client_visible).length;
   return `<div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><h2 style="margin:0">Horário do dia</h2><span style="flex:1"></span>${hidden ? `<button class="btn sm ghost" data-act="su-sched-show" data-ev="${e.id}">Mostrar tudo ao cliente</button>` : ''}<button class="btn sm" data-act="su-sched" data-ev="${e.id}">${icon('plus')}Momento</button></div>
     <p class="faint" style="margin:0 0 10px;font-size:13px">${hidden ? `${hidden} ${hidden === 1 ? 'momento ainda não aparece' : 'momentos ainda não aparecem'} ao cliente. Revejam as horas antes de os mostrar.` : 'O cliente vê este horário no resumo dele.'}</p>
-    ${list.length ? list.map(x => `<div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line,#eee)${x.client_visible ? '' : ';opacity:.55'}"><b style="width:92px;font-variant-numeric:tabular-nums">${esc(suHm(x.starts_at))}${x.ends_at ? '–' + esc(suHm(x.ends_at)) : ''}</b><div style="flex:1;min-width:0;font-size:14px"><b>${esc(x.title)}</b>${x.who ? `<div class="faint" style="font-size:12px">${esc(x.who)}</div>` : ''}${x.notes ? `<div class="faint" style="font-size:12px">${esc(x.notes)}</div>` : ''}</div><button class="icon-btn" data-act="su-sched" data-id="${x.id}" title="Editar">${icon('edit')}</button></div>`).join('')
+    ${list.length ? list.map(x => `<div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line,#eee)${x.client_visible ? '' : ';opacity:.55'}"><b style="width:92px;font-variant-numeric:tabular-nums">${esc(suHm(x.starts_at))}${x.ends_at ? '–' + esc(suHm(x.ends_at)) : ''}</b><div style="flex:1;min-width:0;font-size:14px"><b>${esc(x.title)}</b>${x.who ? `<div class="faint" style="font-size:12px">${esc(x.who)}</div>` : ''}${x.notes ? `<div class="faint su-nt" style="font-size:12px">${noteHtml(x.notes)}</div>` : ''}</div><button class="icon-btn" data-act="su-sched" data-id="${x.id}" title="Editar">${icon('edit')}</button></div>`).join('')
       : '<div class="empty">Ainda não há horário para este dia.</div>'}</div>`;
 }
 function suSchedForm(x, evId){
@@ -5860,7 +6034,7 @@ function suSchedForm(x, evId){
       { name:'ends_at', label:'Fim', type:'time', half:true },
       { name:'title', label:'O que acontece', required:true, placeholder:'Ex.: Quiz de Natal' },
       { name:'who', label:'Quem', half:true, placeholder:'Ex.: Tiago David' },
-      { name:'notes', label:'Notas', half:true },
+      { name:'notes', label:'Notas', type:'textarea', placeholder:'Texto livre. Uma linha em branco separa parágrafos; comece uma linha com - para fazer uma lista.' },
       { name:'client_visible', label:'Visível para o cliente', type:'checkbox' },
     ],
     values: x ? { ...x, starts_at: suHm(x.starts_at), ends_at: suHm(x.ends_at) } : { client_visible:true },
@@ -5898,6 +6072,21 @@ function suRefForm(x, evId){
     onDelete: x ? async () => { await remove('signup_refs', x.id); await suReload(); } : null,
     okMsg: 'Link guardado.' });
 }
+const noteHtml = t => { const out = []; let ul = null, p = null;
+  const end = () => { if(ul){ out.push(`<ul>${ul.join('')}</ul>`); ul = null; } if(p){ out.push(`<p>${p.join('<br>')}</p>`); p = null; } };
+  String(t || '').split(/\r?\n/).forEach(l => { const v = l.trim();
+    if(!v){ end(); return; }
+    const b = v.match(/^[-•*]\s+(.*)$/);
+    if(b){ if(p){ out.push(`<p>${p.join('<br>')}</p>`); p = null; } (ul = ul || []).push(`<li>${esc(b[1])}</li>`); return; }
+    if(ul){ out.push(`<ul>${ul.join('')}</ul>`); ul = null; } (p = p || []).push(esc(v)); });
+  end(); return out.join(''); };
+function suQuizPlayersCard(e){
+  const d = (state.su_quiz || {})[e.id] || { players: [], asked: 0 }, ps = d.players || [], fin = ps.filter(p => p.finished), gifts = ps.filter(p => p.gift_at).length;
+  const fmt = p => `${p.answered} de ${d.asked}`;
+  return `<div class="card" style="margin-bottom:16px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:4px"><h2 style="margin:0">Quem jogou o Quiz</h2><span style="flex:1"></span><button class="btn sm ghost" data-act="su-quiz-reload">${icon('refresh')}Atualizar</button>${ps.length ? `<button class="btn sm ghost" data-act="su-quiz-csv" data-id="${e.id}">${icon('download')}CSV</button>` : ''}</div>
+    <p class="faint" style="margin:0 0 10px;font-size:13px">${ps.length ? `${ps.length} ${ps.length === 1 ? 'pessoa jogou' : 'pessoas jogaram'}, ${fin.length} ${fin.length === 1 ? 'chegou' : 'chegaram'} ao fim (responderam à última pergunta lançada). ${gifts} ${gifts === 1 ? 'oferta entregue' : 'ofertas entregues'}. Ordenado por pontos.` : 'Ainda ninguém jogou nesta ronda do Quiz. Se o apresentador carregar em "Recomeçar", a lista começa do zero.'}</p>
+    ${ps.length ? `<div class="scroll"><table class="tbl"><thead><tr><th style="width:34px">#</th><th>Nome</th><th>Contacto</th><th style="text-align:right">Respostas</th><th style="text-align:right">Certas</th><th style="text-align:right">Pontos</th><th>Até ao fim</th><th></th></tr></thead><tbody>${ps.map((p, i) => `<tr${p.finished ? '' : ' style="opacity:.6"'}><td class="faint">${i + 1}</td><td><b>${esc(p.name)}</b><div class="faint" style="font-size:12px;font-family:var(--mono,monospace)">${esc(p.code)}</div></td><td style="font-size:13px">${esc(p.phone || '')}<div class="faint">${esc(p.email || '')}</div></td><td style="text-align:right">${fmt(p)}</td><td style="text-align:right">${p.hits}</td><td style="text-align:right"><b>${p.pts}</b></td><td>${p.finished ? '<span class="chip ok">Sim</span>' : '<span class="chip">Não</span>'}</td><td class="r" style="white-space:nowrap">${p.gift_at ? `<span class="faint" style="font-size:12px">Oferta entregue às ${esc(new Date(p.gift_at).toLocaleTimeString('pt-PT', { hour:'2-digit', minute:'2-digit' }))}</span> <button class="btn sm ghost" data-act="su-gift" data-id="${p.id}" data-on="0">Anular</button>` : `<button class="btn sm${p.finished ? '' : ' ghost'}" data-act="su-gift" data-id="${p.id}" data-on="1">Entregar oferta</button>`}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
+}
 const SU_ACTIONS = {
   'su-edit': d => suEventForm(suEvents().find(x => x.id === d.id)),
   'su-reload': () => act(async () => { await suReload(); render(); }, 'Atualizado.'),
@@ -5906,6 +6095,11 @@ const SU_ACTIONS = {
   'su-new-ticket': d => suNewTicket(d.id),
   'su-pick': d => { state.ui.suEv = d.id; if(location.hash !== '#/inscricoes/' + d.id) location.hash = '#/inscricoes/' + d.id; else render(); },
   'su-media': d => suMediaForm((state.signup_media || []).find(x => x.id === d.id), d.ev),
+  'su-quiz-reload': () => act(async () => { await suReload(); render(); }, 'Lista do Quiz atualizada.'),
+  'su-gift': d => act(async () => { await save('signup_tickets', { gift_at: d.on === '1' ? new Date().toISOString() : null }, d.id); await suReload(); render(); }, d.on === '1' ? 'Oferta marcada como entregue.' : 'Entrega anulada.'),
+  'su-quiz-csv': d => { const e = suEvents().find(x => x.id === d.id), q = (state.su_quiz || {})[d.id] || { players: [] };
+    downloadCSV(`quiz-${e.slug}.csv`, ['Posição','Nome','Email','Telemóvel','Código','Respostas','Perguntas lançadas','Certas','Pontos','Chegou ao fim','Oferta entregue'],
+      q.players.map((p, i) => [i + 1, p.name, p.email, p.phone, p.code, p.answered, q.asked, p.hits, p.pts, p.finished ? 'sim' : 'não', p.gift_at ? new Date(p.gift_at).toLocaleString('pt-PT') : ''])); },
   'su-ref': d => suRefForm((state.signup_refs || []).find(x => x.id === d.id), d.ev),
   'su-post': d => suPostForm((state.signup_posts || []).find(x => x.id === d.id), d.ev),
   'su-post-done': d => act(async () => { await save('signup_posts', { status:'publicado' }, d.id); await suReload(); render(); }, 'Marcada como publicada.'),
@@ -16423,6 +16617,11 @@ const ACTIONS = {
   'spay-request': d => spayRequest(byId('supplier_payments', d.id)),
   'spay-invoice': d => spayInvoiceForm(byId('supplier_payments', d.id)),
   'spay-paid': d => spayPaidForm(byId('supplier_payments', d.id)),
+  'spay-file': d => act(async () => { const x = byId('supplier_payments', d.id); if(!x?.invoice_path) throw new Error('Sem ficheiro.'); const { data, error } = await sb.storage.from('contabilidade').createSignedUrl(x.invoice_path, 300); if(error) throw error; window.open(data.signedUrl, '_blank', 'noopener'); }),
+  'inbox-link': () => { const t = state.company?.supplier_inbox_token; if(!t) return toast('Link ainda não disponível. Atualiza a página.', 'error'); copyText(`${location.origin}${location.pathname.replace(/[^/]*$/, '')}fornecedor-faturas.html?t=${t}`, 'Link de envio de faturas copiado. Podes enviá-lo a qualquer fornecedor.'); },
+  'inbox-file': d => act(async () => { const x = (state.inv_inbox || []).find(i => i.id === d.id); if(!x) return; const { data, error } = await sb.storage.from('contabilidade').createSignedUrl(x.file_path, 300); if(error) throw error; window.open(data.signedUrl, '_blank', 'noopener'); }),
+  'inbox-approve': d => inboxApprove((state.inv_inbox || []).find(i => i.id === d.id)),
+  'inbox-reject': d => inboxReject((state.inv_inbox || []).find(i => i.id === d.id)),
   'new-cpay': d => cpayForm(null, d.project ? { project_id:d.project } : {}),
   'bill-client': d => cpayForm(null, { project_id:d.project, amount_net: num(d.amount) || null, description: num(d.amount) ? 'Orçamento' : null }),
   'edit-cpay': d => cpayForm(byId('client_payments', d.id)),
@@ -16433,6 +16632,9 @@ const ACTIONS = {
   'mol-docs': () => molDocsList(),
   'mol-doc-open': d => act(async () => { const { data: doc, error } = await sb.from('moloni_documents').select('*').eq('id', d.id).single(); if(error) throw error; moloniDraftForm(null, doc); }),
   'mol-doc-pdf': d => molDocPdf(d.id),
+  'mol-doc-mail': d => molMailStart(d.id),
+  'cpay-mail': d => molMailStart(null, d.id),
+  'billing-connect': () => billingConnectDialog(),
   'mol-doc-nc': d => molDocNc(d.id),
   'vs-commission': d => vsCommissionForm(byId('venue_series', d.id)),
   'cpay-received': d => cpayReceivedStart(byId('client_payments', d.id)),
