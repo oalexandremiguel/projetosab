@@ -3690,6 +3690,7 @@ function spayPaidForm(x){
 }
 async function spayRequest(x){
   const s = supplier(x.supplier_id), p = project(x.project_id);
+  const bst = await zohoMail({ action: 'shared_status' }).catch(() => null), viaBilling = !!bst?.connected;
   const lines = [
     `Olá ${firstName(s?.name || '')},`, '',
     `Para avançarmos com o pagamento referente a ${p ? `"${p.name}"` : 'o serviço prestado'}${x.description?` (${x.description})`:''}, pedimos que nos envies a fatura com os seguintes dados:`, '',
@@ -3698,17 +3699,17 @@ async function spayRequest(x){
     EMPRESA.nif ? `NIF: ${EMPRESA.nif}` : null,
     EMPRESA.morada ? `Morada: ${EMPRESA.morada}` : null,
     '', `Podes enviar a fatura para ${EMPRESA.email_faturas||'hello@areandbe.pt'}.`, '',
-    'Obrigado!', me.full_name||'', 'Are&Be'
+    ...(viaBilling ? ['Obrigado!'] : ['Obrigado!', me.full_name||'', 'Are&Be'])
   ].filter(l => l !== null);
   const dlg = document.createElement('dialog'); dlg.className = 'modal';
   dlg.innerHTML = `<form novalidate><header><h2>Pedir fatura${s ? ' a ' + esc(s.name) : ''}</h2><button type="button" class="icon-btn" data-x aria-label="Fechar">✕</button></header>
-    <div class="body"><p class="intro">Revejam e alterem o texto à vontade. Depois copiem (para WhatsApp ou outro email) ou abram no email. O pagamento passa para "A aguardar fatura".</p>
+    <div class="body"><p class="intro">Revejam e alterem o texto à vontade. ${viaBilling ? 'Depois enviem do <b>billing@areandbe.pt</b> (com a assinatura da faturação), copiem para WhatsApp, ou abram no vosso email.' : 'Depois copiem (para WhatsApp ou outro email) ou abram no email.'} O pagamento passa para "A aguardar fatura".</p>
       <div class="fields">
         <div class="f half"><label for="rqTo">Para</label><input id="rqTo" type="email" value="${esc(s?.email || '')}" placeholder="email do fornecedor"></div>
         <div class="f half"><label for="rqSub">Assunto</label><input id="rqSub" value="${esc(`Pedido de fatura${p ? ` · ${p.name}` : ''}`)}"></div>
         <div class="f"><label for="rqBody">Mensagem</label><textarea id="rqBody" rows="14" style="min-height:300px">${esc(lines.join('\n'))}</textarea></div>
       </div><div class="ferr" data-err></div></div>
-    <footer style="flex-wrap:wrap;gap:8px"><button type="button" class="btn ghost" data-x>Cancelar</button><span class="sp"></span><button type="button" class="btn" data-copy>${icon('copy')}Copiar mensagem</button><button type="button" class="btn primary" data-mail>${icon('mail')}Abrir no email</button></footer></form>`;
+    <footer style="flex-wrap:wrap;gap:8px"><button type="button" class="btn ghost" data-x>Cancelar</button><span class="sp"></span><button type="button" class="btn" data-copy>${icon('copy')}Copiar mensagem</button><button type="button" class="btn ${viaBilling ? 'ghost' : 'primary'}" data-mail>${icon('mail')}Abrir no email</button>${viaBilling ? `<button type="button" class="btn primary" data-billing>${icon('mail')}Enviar do billing@</button>` : ''}</footer></form>`;
   document.body.append(dlg); dlg.showModal();
   const close = () => { dlg.close(); dlg.remove(); };
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
@@ -3716,6 +3717,15 @@ async function spayRequest(x){
   const done = async how => {
     const to = dlg.querySelector('#rqTo').value.trim(), sub = dlg.querySelector('#rqSub').value.trim(), body = dlg.querySelector('#rqBody').value;
     if(how === 'copy') copyText(body, 'Mensagem copiada.');
+    else if(how === 'billing'){
+      if(!to){ dlg.querySelector('[data-err]').textContent = 'Indiquem o email do fornecedor.'; dlg.querySelector('#rqTo').focus(); return; }
+      const btn = dlg.querySelector('[data-billing]'); btn.disabled = true;
+      try{
+        const html = `${MAIL_DARK}<div class="arebe-mail" style="${MAIL_TXT}">${htmlOfMd(body)}</div>`;
+        const r = await zohoMail({ action: 'billing_mail', to, subject: sub, html, mode: 'send' });
+        toastLink(`Pedido de fatura enviado do billing@ para ${to}.`, r.open_url, 'Ver enviados');
+      }catch(e){ btn.disabled = false; dlg.querySelector('[data-err]').textContent = errMsg(e); return; }
+    }
     else { if(!to){ dlg.querySelector('[data-err]').textContent = 'Indiquem o email do fornecedor (ou usem "Copiar mensagem").'; dlg.querySelector('#rqTo').focus(); return; }
       const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(body)}`; a.click(); }
     close();
@@ -3724,6 +3734,7 @@ async function spayRequest(x){
   };
   dlg.querySelector('[data-copy]').addEventListener('click', () => done('copy'));
   dlg.querySelector('[data-mail]').addEventListener('click', () => done('mail'));
+  dlg.querySelector('[data-billing]')?.addEventListener('click', () => done('billing'));
 }
 
 const calcClient = v => { const n = num(v.amount_net), iva = n*num(v.vat_rate)/100; return `${eur(n)} + IVA ${eur(iva)} = <strong>${eur(n+iva)}</strong> a receber`; };

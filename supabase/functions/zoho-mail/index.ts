@@ -1,7 +1,7 @@
 // Are&Be · Plataforma interna — rascunhos no Zoho Mail com a proposta em anexo
 // Cada pessoa liga a sua própria conta Zoho Mail (OAuth com redirecionamento). Os tokens ficam na tabela privada zoho_mail_tokens.
 // GET  ?code=…&state=…            → regresso do Zoho depois de autorizar (sem sessão; validado pelo state)
-// POST { action: status | setup | authurl | disconnect | draft | invoice_mail | shared_status | shared_authurl } com sessão de utilizador
+// POST { action: status | setup | authurl | disconnect | draft | invoice_mail | billing_mail | shared_status | shared_authurl } com sessão de utilizador
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const APP = "https://projetosab.areandbe.pt";
@@ -141,6 +141,27 @@ async function invoiceMail(uid: string, body: any, c: any) {
   if (useShared) await setShared(BILLING, { last_error: null }); else await setTok(uid, { last_error: null });
   return { ok: true, sent: !draft, from, billing_ok: billingOk, attachments: attachments.length, open_url: `${t.api_domain || "https://mail.zoho.eu"}/zm/#mail/folder/${draft ? "drafts" : "sent"}` };
 }
+// email simples a partir da caixa billing@ (ex.: pedir faturas a fornecedores), com a assinatura da faturação
+// POST { action: 'billing_mail', to, cc?, subject, html, mode: 'send' | 'draft' }
+async function billingMail(body: any, c: any) {
+  const sh = await sharedTok(BILLING);
+  if (!(sh?.refresh_token && sh.account_id)) return { error: "A caixa billing@ ainda não está ligada à plataforma." };
+  const to = String(body.to || "").trim(), cc = String(body.cc || "").trim();
+  if (!to || !okMail(to)) throw new Error("Indica o email do destinatário.");
+  if (cc && !okMail(cc)) throw new Error("Há um email em Cc que não é válido.");
+  const access = await sharedAccess(sh, c);
+  const api = `${sh.api_domain || "https://mail.zoho.eu"}/api/accounts/${sh.account_id}`;
+  const sig = String(sh.signature || "").trim() || BILLING_SIG;
+  const draft = body.mode === "draft";
+  const msg: Record<string, unknown> = { fromAddress: BILLING, toAddress: to, subject: String(body.subject || "").slice(0, 250), mailFormat: "html",
+    content: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#000000">${String(body.html || "")}<br>${sig}</div>` };
+  if (draft) msg.mode = "draft";
+  if (cc) msg.ccAddress = cc;
+  const r = await fetchRetry(`${api}/messages`, { method: "POST", headers: { Authorization: `Zoho-oauthtoken ${access}`, "Content-Type": "application/json" }, body: JSON.stringify(msg) });
+  const rj = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`O Zoho não ${draft ? "criou o rascunho" : "enviou o email"} (${r.status}): ${JSON.stringify(rj).slice(0, 200)}`);
+  return { ok: true, sent: !draft, from: BILLING, open_url: `${sh.api_domain || "https://mail.zoho.eu"}/zm/#mail/folder/${draft ? "drafts" : "sent"}` };
+}
 // o Supabase serve HTML como texto simples, por isso o resultado volta para a plataforma
 const page = (title: string, text: string, ok: boolean) => new Response(null, { status: 302, headers: { Location: `${APP}/?zoho_mail=${ok ? "ok" : "erro"}&t=${encodeURIComponent(title)}&m=${encodeURIComponent(text)}` } });
 
@@ -234,6 +255,7 @@ Deno.serve(async (req) => {
   const uid = u.user.id;
   try {
     if (body.action === "invoice_mail") return json(await invoiceMail(uid, body, c));
+    if (body.action === "billing_mail") return json(await billingMail(body, c));
     if (body.action === "shared_status") {
       const sh = await sharedTok(BILLING);
       return json({ address: BILLING, connected: !!(sh?.refresh_token && sh.account_id), connected_at: sh?.connected_at || null, last_error: sh?.last_error || null, is_admin: prof?.role === "admin" });
