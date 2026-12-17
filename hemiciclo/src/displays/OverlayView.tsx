@@ -14,11 +14,14 @@ export function OverlayView({ view, overlay, theme, now }: { view: PublicView | 
   const sp = view?.speaker
   const paused = view?.timer?.status === 'paused'
   const screen = view?.screen ?? 'espera'
+  const cd = view?.countdown ?? null
+  const cv = timerView(cd, now, view?.aviso_ms ?? 30000)
+  const cdOn = !!cd && cv.phase !== 'idle'
 
   // o que mostrar
-  let mode: 'orador' | 'ponto' | 'intervalo' | null = o.modo
+  let mode: 'orador' | 'ponto' | 'intervalo' | 'contagem' | null = o.modo
   if (screen === 'intervalo' || screen === 'suspensa') mode = 'intervalo'
-  if (mode === 'orador' && !sp) mode = view?.item?.titulo ? 'ponto' : null
+  if (mode === 'orador' && !sp) mode = cdOn ? 'contagem' : view?.item?.titulo ? 'ponto' : null
   const show = o.visivel && mode !== null && screen !== 'espera' && screen !== 'encerrada'
 
   const right = o.posicao.endsWith('direito')
@@ -82,6 +85,21 @@ export function OverlayView({ view, overlay, theme, now }: { view: PublicView | 
               {theme.logo_claro && <img src={asset(theme.logo_claro)} alt="" className="h-[64px]" />}
               <div className="text-[44px] font-bold" style={{ fontFamily: 'var(--f-titulos)' }}>
                 {screen === 'suspensa' ? 'Sessão suspensa' : 'Intervalo'}
+              </div>
+              {cdOn && <div className="digits text-[56px] leading-none" data-testid="countdown-overlay" style={{ color: PHASE_COLOR[cv.phase] }}>{fmtTimer(cv)}</div>}
+            </div>
+          )}
+          {mode === 'contagem' && cd && (
+            <div className="flex items-stretch overflow-hidden rounded-[18px] shadow-[0_12px_40px_rgba(0,0,0,.35)]">
+              <div className="w-[10px]" style={{ background: 'var(--c-destaque)' }} />
+              {cd.titulo && (
+                <div className="flex max-w-[800px] items-center bg-white px-8 py-5 text-[40px] font-bold text-slate-900" style={{ fontFamily: 'var(--f-titulos)' }}>{cd.titulo}</div>
+              )}
+              <div className="flex min-w-[230px] flex-col items-center justify-center px-6 py-4 text-white transition-colors duration-500" style={{ background: PHASE_COLOR[cd.status === 'paused' ? 'normal' : cv.phase] }}>
+                <div className={`digits text-[72px] leading-none ${cd.status === 'paused' ? 'opacity-60' : ''}`} data-testid="countdown-overlay">{fmtTimer(cv)}</div>
+                <div className="mt-1 text-[18px] font-semibold uppercase tracking-widest opacity-90">
+                  {cd.status === 'paused' ? 'pausa' : cv.phase === 'excesso' ? 'esgotado' : 'restante'}
+                </div>
               </div>
             </div>
           )}

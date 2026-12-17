@@ -5,7 +5,7 @@ import { useClockSync, useTick } from '../lib/clock'
 import { subscribeSync, syncStatus } from '../lib/offline'
 import { getMesaStore, useMesa, type MesaStore } from '../lib/mesa'
 import { depthOf, regimentoWarnings } from '../lib/budgets'
-import { fmt, fmtTimer, timerView } from '../lib/timer'
+import { fmt, fmtTimer, parseDuration, timerView } from '../lib/timer'
 import { useTheme } from '../lib/theme'
 import type { Group, Member, QueueEntry, Screen } from '../lib/types'
 import { PERIODO_CURTO, SCREEN_NOME } from '../lib/types'
@@ -99,6 +99,7 @@ function Mesa({ store, slug }: { store: MesaStore; slug: string }) {
         <AgendaPanel store={store} />
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
           <TimerPanel store={store} now={now} />
+          <CountdownPanel store={store} now={now} />
           <PeriodAndBalances store={store} now={now} />
           <div className="card !p-4">
             <div className="mb-2 flex items-center gap-2">
@@ -282,6 +283,62 @@ function TimerPanel({ store, now }: { store: MesaStore; now: number }) {
         <button className="rounded-xl bg-white/20 px-4 py-4 text-lg font-bold disabled:opacity-40" disabled={!store.undoLabel} onClick={() => store.undo()}
           title={store.undoLabel ? `Anular: ${store.undoLabel} (Ctrl+Z)` : ''}>↶ Anular</button>
       </div>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ contagem decrescente livre
+const PRESETS = [1, 2, 3, 5, 10, 15]
+
+/** Contagem decrescente simples: escreve-se o tempo, inicia-se, e pode acertar-se a meio sem parar. Aparece na sala e no overlay. */
+function CountdownPanel({ store, now }: { store: MesaStore; now: number }) {
+  const d = store.data!
+  const c = store.live!.countdown
+  const active = !!c && c.status !== 'idle'
+  const [txt, setTxt] = useState('')
+  const [titulo, setTitulo] = useState(c?.titulo ?? '')
+  const [err, setErr] = useState(false)
+  const tv = timerView(active ? c : null, now, (d.session.config?.aviso_s ?? 30) * 1000)
+  const paused = c?.status === 'paused'
+
+  const apply = (ms: number | null) => {
+    if (ms == null) { setErr(true); return }
+    setErr(false)
+    store.countdownSet(ms, titulo.trim() || null)
+    setTxt('')
+  }
+
+  return (
+    <div className="card !p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="text-sm font-bold">Contagem decrescente</div>
+        <span className="text-xs text-slate-500">aparece na sala e no overlay</span>
+        <div className="flex-1" />
+        {active && (
+          <div className={`digits rounded-xl px-4 py-1 text-4xl text-white ${paused ? 'bg-slate-500' : tv.phase === 'excesso' ? 'bg-excesso' : tv.phase === 'aviso' ? 'bg-aviso' : 'bg-primaria'}`}
+            data-testid="countdown-mesa">
+            {fmtTimer(tv)}
+          </div>
+        )}
+      </div>
+      <form className="mt-3 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); apply(parseDuration(txt)) }}>
+        <input className="input !w-44" placeholder="Título (opcional)" value={titulo} onChange={(e) => setTitulo(e.target.value)} />
+        <input className={`input !w-28 tabular ${err ? '!border-red-500' : ''}`} placeholder="m:ss" value={txt} aria-label="Tempo"
+          onChange={(e) => { setTxt(e.target.value); setErr(false) }} />
+        <button className="btn-primary !py-2" type="submit">{active ? 'Acertar para' : '▶ Iniciar'}</button>
+        {PRESETS.map((m) => (
+          <button key={m} type="button" className="rounded-lg bg-slate-100 px-2.5 py-2 text-sm font-semibold hover:bg-slate-200" onClick={() => apply(m * 60_000)}>{m} min</button>
+        ))}
+      </form>
+      {err && <div className="mt-1 text-xs text-red-700">Escreva o tempo como 3 (minutos), 2:30 ou 90s.</div>}
+      {active && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button className="btn-ghost !py-2" onClick={() => store.countdownPauseResume()}>{paused ? '▶ Retomar' : '❚❚ Pausar'}</button>
+          <button className="btn-ghost !py-2" onClick={() => store.countdownAdjust(-30_000)}>−30 s</button>
+          <button className="btn-ghost !py-2" onClick={() => store.countdownAdjust(30_000)}>+30 s</button>
+          <button className="btn-ghost !py-2" onClick={() => store.countdownStop()}>■ Parar</button>
+        </div>
+      )}
     </div>
   )
 }

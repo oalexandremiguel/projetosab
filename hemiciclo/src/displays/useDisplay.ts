@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { RealtimeChannel } from '@supabase/supabase-js'
 import { anon } from '../lib/supabase'
 import { syncClock } from '../lib/clock'
 import { applyTheme } from '../lib/theme'
@@ -8,6 +9,44 @@ export interface DisplayInit {
   kind: 'sala' | 'overlay' | 'operador'
   assembly: { nome: string; theme: Theme; powered_by: boolean; slug: string }
   snapshot: Snapshot
+}
+
+/**
+ * Um só canal por token, partilhado. O cliente Realtime devolve o canal existente quando o tópico se repete,
+ * e o removeChannel é assíncrono: sem isto, o React StrictMode (monta → desmonta → monta) ficava com um canal
+ * a ser fechado e handlers em duplicado. A remoção é adiada e cancelada se alguém voltar a entrar.
+ */
+type Shared = { channel: RealtimeChannel; snaps: Set<(s: Snapshot) => void>; statuses: Set<(ok: boolean) => void>; ok: boolean; bye: ReturnType<typeof setTimeout> | null }
+const shared = new Map<string, Shared>()
+function joinDisplay(token: string, onSnap: (s: Snapshot) => void, onStatus: (ok: boolean) => void): () => void {
+  let sh = shared.get(token)
+  if (!sh) {
+    const s: Shared = { channel: null as unknown as RealtimeChannel, snaps: new Set(), statuses: new Set(), ok: false, bye: null }
+    s.channel = anon
+      .channel('display:' + token, { config: { private: true } })
+      .on('broadcast', { event: 'snapshot' }, ({ payload }) => s.snaps.forEach((f) => f(payload as Snapshot)))
+      .subscribe((status) => {
+        s.ok = status === 'SUBSCRIBED'
+        s.statuses.forEach((f) => f(s.ok))
+      })
+    shared.set(token, s)
+    sh = s
+  }
+  const s = sh
+  if (s.bye) { clearTimeout(s.bye); s.bye = null }
+  s.snaps.add(onSnap)
+  s.statuses.add(onStatus)
+  if (s.ok) onStatus(true)
+  return () => {
+    s.snaps.delete(onSnap)
+    s.statuses.delete(onStatus)
+    if (!s.snaps.size && !s.bye) {
+      s.bye = setTimeout(() => {
+        shared.delete(token)
+        void anon.removeChannel(s.channel)
+      }, 2000)
+    }
+  }
 }
 
 /**
@@ -50,14 +89,12 @@ export function useDisplay(token: string) {
     void syncClock(anon).catch(() => {})
     void fetchInit()
 
-    const channel = anon
-      .channel('display:' + token, { config: { private: true } })
-      .on('broadcast', { event: 'snapshot' }, ({ payload }) => accept(payload as Snapshot))
-      .subscribe((status) => {
-        channelOk = status === 'SUBSCRIBED'
-        setConnected(channelOk)
-        if (channelOk) void fetchInit() // ao religar: apanha o que se perdeu
-      })
+    const leave = joinDisplay(token, (s) => { if (alive) accept(s) }, (ok) => {
+      if (!alive) return
+      channelOk = ok
+      setConnected(ok)
+      if (ok) void fetchInit() // ao religar: apanha o que se perdeu
+    })
 
     const poll = setInterval(() => {
       if (!channelOk) void fetchInit()
@@ -72,7 +109,7 @@ export function useDisplay(token: string) {
       clearInterval(safety)
       clearInterval(clock)
       window.removeEventListener('online', onOnline)
-      void anon.removeChannel(channel)
+      leave()
     }
   }, [token])
 

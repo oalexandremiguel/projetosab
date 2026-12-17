@@ -25,6 +25,10 @@ export function SalaView({
   const tv = timerView(view?.timer, now, view?.aviso_ms ?? 30000)
   const speaking = !!view?.speaker && tv.phase !== 'idle'
   const paused = view?.timer?.status === 'paused'
+  const cd = view?.countdown ?? null
+  const cv = timerView(cd, now, view?.aviso_ms ?? 30000)
+  const cdOn = !!cd && cv.phase !== 'idle'
+  const cdPaused = cd?.status === 'paused'
 
   return (
     <div className="relative h-full w-full overflow-hidden text-white" style={{ background: bg, fontFamily: 'var(--f-texto)' }}>
@@ -45,6 +49,14 @@ export function SalaView({
           <div className="theme-heading text-[84px] font-semibold" style={{ fontFamily: 'var(--f-titulos)' }}>
             {view?.mensagem || SCREEN_NOME[screen]}
           </div>
+          {cdOn && (
+            <div className="flex flex-col items-center" data-testid="countdown-sala">
+              {cd!.titulo && <div className="text-[40px] uppercase tracking-wider opacity-80">{cd!.titulo}</div>}
+              <div className={`digits leading-none ${cdPaused ? 'opacity-60' : ''}`} style={{ fontSize: 220, color: cv.phase === 'excesso' ? 'var(--c-excesso)' : cv.phase === 'aviso' ? 'var(--c-aviso)' : undefined }}>
+                {fmtTimer(cv)}
+              </div>
+            </div>
+          )}
           {screen !== 'encerrada' && view?.item && view.item.titulo && (
             <div className="max-w-[1400px] text-center text-[40px] opacity-75">
               {view.item.numero ? `Ponto ${view.item.numero} — ` : ''}{view.item.titulo}
@@ -72,7 +84,7 @@ export function SalaView({
                   <div className="text-[38px] opacity-75">{view!.speaker!.qualidade ?? view!.speaker!.grupo?.nome}</div>
                 )}
               </>
-            ) : (
+            ) : cdOn ? null : (
               <div className="mt-16 text-[64px] font-semibold opacity-70" style={{ fontFamily: 'var(--f-titulos)' }}>
                 {view?.item?.titulo || view?.item?.periodo || 'Sessão em curso'}
               </div>
@@ -94,6 +106,23 @@ export function SalaView({
                     style={{ width: `${Math.max(0, Math.min(100, (tv.remaining / view!.timer!.alloc_ms) * 100))}%` }} />
                 </div>
               ) : null}
+            </div>
+          )}
+
+          {/* contagem decrescente livre */}
+          {cdOn && !speaking && (
+            <div className="absolute left-0 right-0 top-[260px] flex flex-col items-center" data-testid="countdown-sala">
+              {cd!.titulo && <div className="mb-2 text-[52px] font-semibold" style={{ fontFamily: 'var(--f-titulos)' }}>{cd!.titulo}</div>}
+              <div className={`digits leading-none ${cdPaused ? 'opacity-60' : ''}`} style={{ fontSize: 330, color: cv.phase === 'excesso' ? 'var(--c-excesso)' : cv.phase === 'aviso' ? 'var(--c-aviso)' : undefined }}>
+                {fmtTimer(cv)}
+              </div>
+              <div className="mt-2 h-[44px] text-[36px] font-semibold uppercase tracking-[0.2em]">{cdPaused ? 'Em pausa' : cv.phase === 'excesso' ? 'Tempo esgotado' : ''}</div>
+            </div>
+          )}
+          {cdOn && speaking && (
+            <div className="absolute right-[80px] top-[150px] rounded-2xl bg-black/30 px-6 py-3 text-right" data-testid="countdown-sala">
+              {cd!.titulo && <div className="text-[24px] uppercase tracking-wider opacity-80">{cd!.titulo}</div>}
+              <div className={`digits text-[64px] leading-none ${cdPaused ? 'opacity-60' : ''}`}>{fmtTimer(cv)}</div>
             </div>
           )}
 

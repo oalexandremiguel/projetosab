@@ -52,3 +52,23 @@ export function fmtMin(seconds: number | null | undefined): string {
 export function uuid(): string {
   return crypto.randomUUID()
 }
+
+/**
+ * Lê um tempo escrito à mão: "3" = 3 min, "2:30" = 2 min 30 s, "90s" = 90 s, "1:05:00" = 1 h 5 min.
+ * Devolve milissegundos, ou null se não se perceber.
+ */
+export function parseDuration(txt: string): number | null {
+  const t = txt.trim().toLowerCase().replace(',', '.')
+  if (!t) return null
+  let m = /^(\d+(?:\.\d+)?)\s*s$/.exec(t)
+  if (m) return Math.round(Number(m[1]) * 1000)
+  m = /^(\d+(?:\.\d+)?)\s*(m|min)?$/.exec(t)
+  if (m) return Math.round(Number(m[1]) * 60_000)
+  const parts = t.split(':')
+  if (parts.length >= 2 && parts.length <= 3 && parts.every((p) => /^\d+$/.test(p))) {
+    const n = parts.map(Number)
+    if (n.slice(1).some((x) => x > 59)) return null
+    return (parts.length === 3 ? n[0] * 3600 + n[1] * 60 + n[2] : n[0] * 60 + n[1]) * 1000
+  }
+  return null
+}

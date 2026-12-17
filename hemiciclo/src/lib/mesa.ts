@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from './supabase'
-import { serverNow } from './clock'
+import { isClockSynced, onClockAdjust, serverNow } from './clock'
 import { cacheGet, cacheSet, enqueue } from './offline'
 import { IDLE_TIMER, elapsedMs, uuid } from './timer'
 import { allocFor, budgetUses, flattenAgenda, pickBudget, rootItem } from './budgets'
 import type {
   AgendaItem, Assembly, Budget, DisplayToken, Group, Guest, Intervention, InterventionType, LiveState, Marker,
-  Member, Overlay, PublicBalance, PublicSpeaker, PublicSpeakerView, PublicView, QueueEntry, Screen, Session, Sitting,
+  Member, Overlay, PublicBalance, PublicSpeaker, PublicSpeakerView, PublicView, QueueEntry, Screen, Session, Sitting, TimerState,
 } from './types'
 import { PERIODO_NOME } from './types'
 
@@ -68,10 +68,55 @@ export class MesaStore {
   private listeners = new Set<() => void>()
   private rev = 0
   private channel: RealtimeChannel | null = null
+  /** Linhas gravadas antes do primeiro acerto do relógio (a hora delas é provisória). */
+  private provisional = new Map<string, Table>()
+  private provisionalLive = false
+  private offClock: () => void
   readonly sessionId: string
 
   constructor(sessionId: string) {
     this.sessionId = sessionId
+    this.offClock = onClockAdjust((delta, first) => this.clockAdjusted(delta, first))
+  }
+
+  /**
+   * O primeiro acerto do relógio chegou depois de a Mesa já ter marcado horas (ex.: iniciou um orador logo ao abrir).
+   * Essas horas foram tiradas com uma correção provisória: desloca-as pelo erro, para que o tempo decorrido
+   * fique igual ao real e todos os ecrãs (que já usam a hora certa) mostrem o mesmo valor.
+   * Os acertos seguintes não mexem em nada: são correções reais e aplicam-se sozinhas.
+   */
+  private clockAdjusted(delta: number, first: boolean) {
+    if (!first || !this.data || !this.live) return
+    const shiftT = (t: TimerState): TimerState => ({
+      ...t,
+      started_at: t.started_at == null ? null : t.started_at + delta,
+      paused_at: t.paused_at == null ? null : t.paused_at + delta,
+    })
+    const iso = (v: string | null | undefined) => (v ? new Date(new Date(v).getTime() + delta).toISOString() : v ?? null)
+    const d = this.data
+    for (const [id, table] of this.provisional) {
+      if (table === 'markers') {
+        const m = d.markers.find((x) => x.id === id)
+        if (m) this.mutate('markers', { ...m, ts: iso(m.ts)! })
+      } else if (table === 'interventions') {
+        const iv = d.interventions.find((x) => x.id === id)
+        if (iv) this.mutate('interventions', { ...iv, inicio: iso(iv.inicio), fim: iso(iv.fim) })
+      } else if (table === 'sittings') {
+        const st = d.sittings.find((x) => x.id === id)
+        if (st?.inicio_emissao) this.mutate('sittings', { ...st, inicio_emissao: iso(st.inicio_emissao) })
+      }
+    }
+    this.provisional.clear()
+    if (this.provisionalLive) {
+      this.live.timer = shiftT(this.live.timer)
+      if (this.live.countdown) this.live.countdown = { ...this.live.countdown, ...shiftT(this.live.countdown) }
+      for (const u of this.undoStack) {
+        u.live.timer = shiftT(u.live.timer)
+        if (u.live.countdown) u.live.countdown = { ...u.live.countdown, ...shiftT(u.live.countdown) }
+      }
+      this.provisionalLive = false
+      this.push()
+    }
   }
 
   // ------------------------------------------------------------ subscrição (React)
@@ -197,7 +242,8 @@ export class MesaStore {
 
   private subscribeRealtime() {
     const d = this.data!
-    this.channel?.unsubscribe()
+    // removeChannel (e não só unsubscribe): senão o cliente devolve o canal antigo com os handlers antigos
+    if (this.channel) void supabase.removeChannel(this.channel)
     this.channel = supabase
       .channel('mesa:' + d.assembly.id, { config: { private: true } })
       .on('broadcast', { event: 'live' }, ({ payload }) => {
@@ -213,7 +259,9 @@ export class MesaStore {
   }
 
   dispose() {
-    this.channel?.unsubscribe()
+    this.offClock()
+    if (this.channel) void supabase.removeChannel(this.channel)
+    this.channel = null
   }
 
   // ------------------------------------------------------------ escrita local + fila
@@ -230,6 +278,7 @@ export class MesaStore {
       if (i >= 0) arr[i] = row
       else arr.push(row)
     }
+    if (!isClockSynced() && (table === 'markers' || table === 'interventions' || table === 'sittings')) this.provisional.set(row.id, table)
     enqueue({ id: uuid(), t: 'upsert', table, row: row as unknown as Record<string, unknown> })
     void cacheSet('mesa:' + this.sessionId, d)
     this.emit()
@@ -245,6 +294,7 @@ export class MesaStore {
   push() {
     const d = this.data!
     const live = this.live!
+    if (!isClockSynced()) this.provisionalLive = true
     live.public = this.publicView()
     this.version = Math.max(serverNow(), this.version + 1)
     enqueue({
@@ -379,6 +429,7 @@ export class MesaStore {
     return {
       screen: live.screen,
       timer: t.status === 'idle' ? null : t,
+      countdown: live.countdown && live.countdown.status !== 'idle' ? live.countdown : null,
       aviso_ms: (d.session.config?.aviso_s ?? 30) * 1000,
       speaker: cur && t.status !== 'idle' ? this.speakerView(cur) : null,
       item: item
@@ -560,6 +611,53 @@ export class MesaStore {
     if (live.timer.status === 'idle') return
     this.snap('Alterar tempo')
     live.timer = { ...live.timer, alloc_ms: ms }
+    this.push()
+  }
+
+  // ------------------------------------------------------------ contagem decrescente livre
+  /** Inicia (ou reinicia) uma contagem decrescente de `ms`. */
+  countdownStart(ms: number, titulo: string | null) {
+    const live = this.live!
+    this.snap('Contagem decrescente')
+    live.countdown = { status: 'running', started_at: serverNow(), acc_ms: 0, alloc_ms: Math.max(0, ms), paused_at: null, pausas_ms: 0, titulo: titulo || null }
+    this.push()
+  }
+  /** Muda o tempo que falta, sem parar a contagem (ou inicia-a, se não houver nenhuma). */
+  countdownSet(ms: number, titulo: string | null) {
+    const live = this.live!
+    const c = live.countdown
+    if (!c || c.status === 'idle') return this.countdownStart(ms, titulo)
+    this.snap('Acertar contagem')
+    live.countdown = { ...c, alloc_ms: elapsedMs(c, serverNow()) + Math.max(0, ms), titulo: titulo || null }
+    this.push()
+  }
+  countdownPauseResume() {
+    const live = this.live!
+    const c = live.countdown
+    if (!c) return
+    const now = serverNow()
+    if (c.status === 'running') {
+      this.snap('Pausar contagem')
+      live.countdown = { ...c, status: 'paused', acc_ms: elapsedMs(c, now), started_at: null, paused_at: now }
+    } else if (c.status === 'paused') {
+      this.snap('Retomar contagem')
+      live.countdown = { ...c, status: 'running', started_at: now, pausas_ms: c.pausas_ms + (c.paused_at ? now - c.paused_at : 0), paused_at: null }
+    } else return
+    this.push()
+  }
+  countdownAdjust(deltaMs: number) {
+    const live = this.live!
+    const c = live.countdown
+    if (!c || c.status === 'idle') return
+    this.snap(deltaMs > 0 ? 'Contagem +30 s' : 'Contagem −30 s')
+    live.countdown = { ...c, alloc_ms: Math.max(0, (c.alloc_ms ?? 0) + deltaMs) }
+    this.push()
+  }
+  countdownStop() {
+    const live = this.live!
+    if (!live.countdown) return
+    this.snap('Parar contagem')
+    live.countdown = null
     this.push()
   }
 

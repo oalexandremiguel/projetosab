@@ -136,6 +136,11 @@ export interface TimerState {
   pausas_ms: number
 }
 
+/** Contagem decrescente livre (intervalo, votação, tempo à parte): mesmas regras do cronómetro. */
+export interface CountdownState extends TimerState {
+  titulo: string | null
+}
+
 export type SpeakerKind = 'membro' | 'executivo' | 'convidado' | 'publico'
 export interface PublicSpeakerView {
   kind: SpeakerKind
@@ -150,6 +155,7 @@ export interface PublicView {
   screen: Screen
   mensagem?: string | null
   timer: TimerState | null
+  countdown?: CountdownState | null
   aviso_ms: number
   speaker: PublicSpeakerView | null
   item: { periodo: string; numero: string | null; titulo: string; parent?: string | null } | null
@@ -173,6 +179,7 @@ export interface LiveState {
   item_id: string | null
   intervention_id: string | null
   timer: TimerState
+  countdown?: CountdownState | null
   screen: Screen
   public: PublicView
 }
