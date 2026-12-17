@@ -119,7 +119,7 @@ function Mesa({ store, slug }: { store: MesaStore; slug: string }) {
                 <option value="inferior-esquerdo">↙ Inferior esquerdo</option><option value="inferior-direito">↘ Inferior direito</option>
                 <option value="superior-esquerdo">↖ Superior esquerdo</option><option value="superior-direito">↗ Superior direito</option>
               </select>
-              <label className="flex items-center gap-1"><input type="checkbox" checked={!!store.overlay.banner} onChange={(e) => store.setOverlay({ banner: e.target.checked })} /> banner do ponto</label>
+              <label className="flex items-center gap-1"><input type="checkbox" checked={!!store.overlay.banner} onChange={(e) => store.setOverlay({ banner: e.target.checked })} /> ticker do ponto (rodapé)</label>
               <label className="flex items-center gap-1"><input type="checkbox" checked={d.session.config?.mostrar_saldos !== false} onChange={(e) => store.setShowBalances(e.target.checked)} /> saldos na sala</label>
               <div className="flex-1" />
               <button className={`rounded-lg px-3 py-1.5 ${preview === 'sala' ? 'bg-slate-800 text-white' : 'bg-slate-100'}`} onClick={() => setPreview(preview === 'sala' ? null : 'sala')}>Ver sala</button>

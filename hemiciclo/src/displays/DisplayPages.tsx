@@ -147,12 +147,12 @@ export function OperadorPage() {
               </div>
             </div>
             <div>
-              <div className="label">Tamanho e banner</div>
+              <div className="label">Tamanho e ticker</div>
               <div className="flex flex-wrap gap-2">
                 <Opt k="escala" v={0.8} label="80%" />
                 <Opt k="escala" v={1} label="100%" />
                 <Opt k="escala" v={1.2} label="120%" />
-                <button className={o.banner ? 'btn-primary' : 'btn-ghost'} onClick={() => set({ banner: !o.banner })}>Banner do ponto</button>
+                <button className={o.banner ? 'btn-primary' : 'btn-ghost'} onClick={() => set({ banner: !o.banner })}>Ticker do ponto (rodapé)</button>
               </div>
             </div>
           </div>
