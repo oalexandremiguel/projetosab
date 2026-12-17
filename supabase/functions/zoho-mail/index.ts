@@ -50,6 +50,16 @@ async function fetchRetry(u: string, init: RequestInit) {
 // Faturas emitidas (PDF do Moloni guardado na Contabilidade) → email ao cliente a partir do billing@ (se estiver em "Enviar como")
 // POST { action: 'invoice_mail', document_ids: [...], to, cc?, subject, html, mode: 'send' | 'draft' }
 const BILLING = "billing@areandbe.pt";
+const Y = "background-color:#FFD400;color:#111111;font-weight:bold;padding:0 4px", F = "font-family:Arial,Helvetica,sans-serif;font-size:10pt";
+const BILLING_SIG = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;color:#111111"><tr>`
+  + `<td style="padding:0 14px 0 0;vertical-align:middle"><a href="https://areandbe.pt" target="_blank" style="text-decoration:none"><img src="https://projetosab.areandbe.pt/apple-touch-icon.png" width="65" height="65" alt="Are&amp;Be" style="display:block;width:65px;height:65px;border:0;border-radius:6px"></a></td>`
+  + `<td style="width:3px;background-color:#FFD400;font-size:0;line-height:0">&nbsp;</td>`
+  + `<td style="padding:0 0 0 14px;vertical-align:middle;${F};color:#111111">`
+  + `<div style="${F};font-weight:bold;color:#111111;line-height:1.4">Are&amp;Be · Faturação</div>`
+  + `<div style="${F};color:#555555;text-transform:uppercase;letter-spacing:1px;line-height:1.5;padding-bottom:4px">Departamento Financeiro</div>`
+  + `<div style="${F};color:#111111;line-height:1.6"><span style="${Y}">E</span>&nbsp; <a href="mailto:${"billing@areandbe.pt"}" style="color:#111111;text-decoration:none">billing@areandbe.pt</a></div>`
+  + `<div style="${F};line-height:1.6"><span style="${Y}">W</span>&nbsp; <a href="https://areandbe.pt" target="_blank" style="color:#111111;text-decoration:none;font-weight:bold">areandbe.pt</a></div>`
+  + `</td></tr></table>`;
 const okMail = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean).every((x) => /^[^@\s]+@[^@\s]+[.][^@\s]+$/.test(x));
 // caixas partilhadas (ex.: billing@): ligadas uma vez por OAuth com a própria conta, usadas por quem tem acesso à plataforma
 async function sharedTok(address: string) { const { data } = await admin.from("zoho_shared_tokens").select("*").eq("address", address).maybeSingle(); return data as any; }
@@ -98,8 +108,10 @@ async function invoiceMail(uid: string, body: any, c: any) {
     billingOk = sends.some((a) => a.toLowerCase() === BILLING);
     if (billingOk) from = BILLING;
   } catch { /* fica com o endereço da pessoa */ }
-  const { data: pr } = await admin.from("profiles").select("mail_signature").eq("id", uid).maybeSingle();
-  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#000000">${String(body.html || "")}${pr?.mail_signature ? `<br>${pr.mail_signature}` : ""}</div>`;
+  // do billing@ vai a assinatura da faturação (sem despedida pessoal); da caixa da pessoa, a assinatura dela
+  let sig = BILLING_SIG;
+  if (from !== BILLING) { const { data: pr } = await admin.from("profiles").select("mail_signature").eq("id", uid).maybeSingle(); sig = pr?.mail_signature || ""; }
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#000000">${String(body.html || "")}${sig ? `<br>${sig}` : ""}</div>`;
   const draft = body.mode !== "send";
   const msg: Record<string, unknown> = { fromAddress: from, toAddress: to, subject: String(body.subject || "").slice(0, 250), content: html, mailFormat: "html", attachments };
   if (draft) msg.mode = "draft";

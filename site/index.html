@@ -4005,7 +4005,7 @@ function molMailForm(d, docs, links, bst){
   let edited = false;
   openForm({
     title: 'Enviar ao cliente', wide: true, submitLabel: 'Enviar',
-    intro: `${esc(d.payload?.client_name || '')}${p ? ` · ${esc(p.name)}` : ''}<div class="faint" style="margin-top:6px">${bst?.connected ? 'Sai da caixa <b>billing@areandbe.pt</b> (fica nos enviados do billing@).' : `A caixa billing@ ainda não está ligada: sai do teu endereço.${bst?.is_admin ? ' <button type="button" class="btn sm" data-act="billing-connect">Ligar a caixa billing@</button>' : ''}`} Os PDF das faturas vão em anexo e a tua assinatura é acrescentada no fim.${br?.email ? '' : '<br><span style="color:var(--danger)">Não há email de faturação nos dados do cliente: confirma o destinatário.</span>'}</div>`,
+    intro: `${esc(d.payload?.client_name || '')}${p ? ` · ${esc(p.name)}` : ''}<div class="faint" style="margin-top:6px">${bst?.connected ? 'Sai da caixa <b>billing@areandbe.pt</b> (fica nos enviados do billing@).' : `A caixa billing@ ainda não está ligada: sai do teu endereço.${bst?.is_admin ? ' <button type="button" class="btn sm" data-act="billing-connect">Ligar a caixa billing@</button>' : ''}`} Os PDF das faturas vão em anexo e a assinatura é acrescentada no fim (do billing@, a da Faturação; da tua caixa, a tua).${br?.email ? '' : '<br><span style="color:var(--danger)">Não há email de faturação nos dados do cliente: confirma o destinatário.</span>'}</div>`,
     values,
     fields: [
       ...(docs.length > 1 ? fields : []),
