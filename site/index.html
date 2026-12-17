@@ -3558,6 +3558,7 @@ function contactForm(x, clientId){
 function supplierForm(s){
   openForm({
     title: s ? 'Editar fornecedor' : 'Novo fornecedor',
+    intro: s ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${icon('send')}<span><b>Link de faturas</b> <span class="faint">para o fornecedor enviar faturas de projetos antigos${s.upload_enabled ? '' : ' (fica ativo ao copiar)'}</span></span><button type="button" class="btn sm primary" data-act="sup-link" data-id="${s.id}" style="margin-left:auto">${icon('copy')}Copiar link</button></div>` : '',
     values: s || { default_vat_rate:23, default_withholding:0 },
     fields: [
       { name:'name', label:'Nome', required:true, placeholder:'Ex.: Tiago David' },
