@@ -28,7 +28,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<style>
+<style>.su-nt p{margin:2px 0 4px}.su-nt ul{margin:2px 0 4px;padding-left:16px}.su-nt li{margin:1px 0}
 /* =====================================================================
    IDENTIDADE ARE&BE — igual ao Catálogo de Artistas 2026
    Preto + amarelo, Unbounded (títulos), Work Sans (texto),
@@ -5850,7 +5850,7 @@ function suScheduleCard(e){
   const list = suSched(e.id), hidden = list.filter(x => !x.client_visible).length;
   return `<div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><h2 style="margin:0">Horário do dia</h2><span style="flex:1"></span>${hidden ? `<button class="btn sm ghost" data-act="su-sched-show" data-ev="${e.id}">Mostrar tudo ao cliente</button>` : ''}<button class="btn sm" data-act="su-sched" data-ev="${e.id}">${icon('plus')}Momento</button></div>
     <p class="faint" style="margin:0 0 10px;font-size:13px">${hidden ? `${hidden} ${hidden === 1 ? 'momento ainda não aparece' : 'momentos ainda não aparecem'} ao cliente. Revejam as horas antes de os mostrar.` : 'O cliente vê este horário no resumo dele.'}</p>
-    ${list.length ? list.map(x => `<div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line,#eee)${x.client_visible ? '' : ';opacity:.55'}"><b style="width:92px;font-variant-numeric:tabular-nums">${esc(suHm(x.starts_at))}${x.ends_at ? '–' + esc(suHm(x.ends_at)) : ''}</b><div style="flex:1;min-width:0;font-size:14px"><b>${esc(x.title)}</b>${x.who ? `<div class="faint" style="font-size:12px">${esc(x.who)}</div>` : ''}${x.notes ? `<div class="faint" style="font-size:12px">${esc(x.notes)}</div>` : ''}</div><button class="icon-btn" data-act="su-sched" data-id="${x.id}" title="Editar">${icon('edit')}</button></div>`).join('')
+    ${list.length ? list.map(x => `<div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line,#eee)${x.client_visible ? '' : ';opacity:.55'}"><b style="width:92px;font-variant-numeric:tabular-nums">${esc(suHm(x.starts_at))}${x.ends_at ? '–' + esc(suHm(x.ends_at)) : ''}</b><div style="flex:1;min-width:0;font-size:14px"><b>${esc(x.title)}</b>${x.who ? `<div class="faint" style="font-size:12px">${esc(x.who)}</div>` : ''}${x.notes ? `<div class="faint su-nt" style="font-size:12px">${noteHtml(x.notes)}</div>` : ''}</div><button class="icon-btn" data-act="su-sched" data-id="${x.id}" title="Editar">${icon('edit')}</button></div>`).join('')
       : '<div class="empty">Ainda não há horário para este dia.</div>'}</div>`;
 }
 function suSchedForm(x, evId){
@@ -5860,7 +5860,7 @@ function suSchedForm(x, evId){
       { name:'ends_at', label:'Fim', type:'time', half:true },
       { name:'title', label:'O que acontece', required:true, placeholder:'Ex.: Quiz de Natal' },
       { name:'who', label:'Quem', half:true, placeholder:'Ex.: Tiago David' },
-      { name:'notes', label:'Notas', half:true },
+      { name:'notes', label:'Notas', type:'textarea', placeholder:'Texto livre. Uma linha em branco separa parágrafos; comece uma linha com - para fazer uma lista.' },
       { name:'client_visible', label:'Visível para o cliente', type:'checkbox' },
     ],
     values: x ? { ...x, starts_at: suHm(x.starts_at), ends_at: suHm(x.ends_at) } : { client_visible:true },
@@ -5898,6 +5898,14 @@ function suRefForm(x, evId){
     onDelete: x ? async () => { await remove('signup_refs', x.id); await suReload(); } : null,
     okMsg: 'Link guardado.' });
 }
+const noteHtml = t => { const out = []; let ul = null, p = null;
+  const end = () => { if(ul){ out.push(`<ul>${ul.join('')}</ul>`); ul = null; } if(p){ out.push(`<p>${p.join('<br>')}</p>`); p = null; } };
+  String(t || '').split(/\r?\n/).forEach(l => { const v = l.trim();
+    if(!v){ end(); return; }
+    const b = v.match(/^[-•*]\s+(.*)$/);
+    if(b){ if(p){ out.push(`<p>${p.join('<br>')}</p>`); p = null; } (ul = ul || []).push(`<li>${esc(b[1])}</li>`); return; }
+    if(ul){ out.push(`<ul>${ul.join('')}</ul>`); ul = null; } (p = p || []).push(esc(v)); });
+  end(); return out.join(''); };
 const SU_ACTIONS = {
   'su-edit': d => suEventForm(suEvents().find(x => x.id === d.id)),
   'su-reload': () => act(async () => { await suReload(); render(); }, 'Atualizado.'),
