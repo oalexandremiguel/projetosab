@@ -1786,7 +1786,10 @@ function taskCounter(t){
 function rowsOrEmpty(list, fn, emptyText){ return list.length ? `<div class="rows">${list.map(fn).join('')}</div>` : `<div class="empty">${emptyText}</div>`; }
 const seg = (k, opts) => `<div class="seg">${opts.map(([v,l]) => `<button data-act="ui" data-k="${k}" data-v="${esc(v)}" class="${state.ui[k]===v?'on':''}">${l}</button>`).join('')}</div>`;
 
-const PS_COLOR = { em_analise:'var(--faint)', por_aprovar:'#FF9F43', preparacao:'var(--info)', execucao:'var(--accent)', concluido:'var(--ok)', fechado:'var(--muted)' };
+// "Em análise" e "Por aprovar" só existem nos pedidos de data das salas (o projeto normal já nasce adjudicado): não entram no resumo
+const PRE_ST = ['em_analise', 'por_aprovar'];
+const PROJ_ST = (cur) => PROJECT_STATUS.filter(([k]) => !PRE_ST.includes(k) || k === cur);
+const PS_COLOR = { preparacao:'var(--info)', execucao:'var(--accent)', concluido:'var(--ok)', fechado:'var(--muted)' };
 function projectStats(){
   const year = String(new Date().getFullYear()), month = todayISO().slice(0,7);
   const live = state.projects.filter(p => p.status !== 'cancelado');
@@ -1805,7 +1808,7 @@ function projectStats(){
       <div><span class="ps-label">Projetos a decorrer</span><div class="ps-big">${active}<small>${active===1?'projeto':'projetos'} em mãos${mineActive?` · ${mineActive} contigo`:''}</small></div></div>
       <div class="ps-side"><span><b>${yearN}</b> projeto${yearN===1?'':'s'} entregue${yearN===1?'':'s'} em ${year}</span>${msg}</div>
     </div>
-    <div class="ps-bar" role="img" aria-label="${PROJECT_STATUS.filter(s=>s[0]!=='cancelado').map(([k,l]) => `${l}: ${by[k]}`).join(', ')}">
+    <div class="ps-bar" role="img" aria-label="${PROJECT_STATUS.filter(s=>s[0]!=='cancelado' && !PRE_ST.includes(s[0])).map(([k,l]) => `${l}: ${by[k]}`).join(', ')}">
       ${Object.keys(PS_COLOR).filter(k => by[k]).map(k => `<i style="flex:${by[k]};background:${PS_COLOR[k]}" title="${esc(label(PROJECT_STATUS,k))}: ${by[k]}"></i>`).join('')}
     </div>
     <div class="ps-tiles">${Object.keys(PS_COLOR).map(k => `<button class="ps-tile" data-act="go-projects" data-status="${k}" title="Ver projetos: ${esc(label(PROJECT_STATUS,k))}">
@@ -2172,7 +2175,7 @@ function viewProjetos(){
   if(q) list = list.filter(p => norm(`${p.name} ${p.client_name} ${p.location||''} ${p.client_contact||''} ${p.client_phone||''}`).includes(q));
   list.sort((a,b) => (a.event_date||'9999').localeCompare(b.event_date||'9999'));
   const admin = isAdmin();
-  const filters = [['ativos','Ativos'],...PROJECT_STATUS.filter(s=>s[0]!=='cancelado'),['todos','Todos'],...((state.projects_deleted || []).length ? [['apagados', `Apagados · ${state.projects_deleted.length}`]] : [])];
+  const filters = [['ativos','Ativos'],...PROJECT_STATUS.filter(s=>s[0]!=='cancelado' && (!PRE_ST.includes(s[0]) || state.projects.some(p => p.status === s[0]))),['todos','Todos'],...((state.projects_deleted || []).length ? [['apagados', `Apagados · ${state.projects_deleted.length}`]] : [])];
   return `
   <div class="top"><div><h1>Projetos</h1><div class="sub">Os negócios ganhos, em produção.</div></div><span class="sp"></span>${dupBtn('projetos')}
     ${admin?`<button class="btn" data-act="export-projects">${icon('download')}Exportar</button>`:''}
@@ -2334,7 +2337,7 @@ function viewProjeto(id){
   return `
   ${vsP ? `<a class="crumb" href="#/sala/${vsP.id}">${icon('back')}${esc(vsP.name)}</a>` : `<a class="crumb" href="#/projetos">${icon('back')}Projetos</a>`}
   <div class="top"><div><h1>${esc(p.name)}</h1><div class="sub">${clientLabel}${p.business_line?` · ${esc(p.business_line)}`:''} · <span class="chip ${isCampaign(p) || isTicketed(p) ? 'info' : ''}">${ptLabel(p)}</span></div></div><span class="sp"></span>
-    <select class="pstatus" data-act="proj-status" data-id="${p.id}" aria-label="Estado do projeto">${PROJECT_STATUS.map(([v,l])=>`<option value="${v}" ${p.status===v?'selected':''}>${l}</option>`).join('')}</select>
+    <select class="pstatus" data-act="proj-status" data-id="${p.id}" aria-label="Estado do projeto">${PROJ_ST(p.status).map(([v,l])=>`<option value="${v}" ${p.status===v?'selected':''}>${l}</option>`).join('')}</select>
     <button class="btn" data-act="edit-project" data-id="${p.id}">${icon('edit')}Editar</button>
     <button class="btn" data-act="proj-dup" data-id="${p.id}" title="Criar uma cópia deste projeto">${icon('copy')}Duplicar</button>
     ${isAdmin() ? `<button class="icon-btn danger" data-act="del-project" data-id="${p.id}" title="Apagar (pode ser recuperado)">${icon('trash')}</button>` : ''}</div>
@@ -3366,7 +3369,7 @@ function projectForm(p, defaults={}){
       { name:'event_date', label:'Data do evento / entrega', type:'date', half:true, showIf: v => !v.multi_date || v.project_type === 'campanha' },
       { name:'location', label:'Local', half:true },
       { name:'owner', label:'Responsável', type:'select', options:ownerOpts(), half:true },
-      { name:'status', label:'Estado', type:'select', options:PROJECT_STATUS, half:true },
+      { name:'status', label:'Estado', type:'select', options:PROJ_ST(p?.status), half:true },
       { name:'notes', label:'Notas', type:'textarea' },
     ],
     dupCheck: p ? null : DUP_GUARD.project,
