@@ -2256,7 +2256,7 @@ function budgetCard(p, f, mode){
   const autoRows = tkAuto && tkAuto.gross ? [[`IVA dos bilhetes (${tkPct(tkAuto.vat)})`, tkAuto.gross - tkAuto.net, `${eur(tkAuto.gross)} vendidos com IVA`], [`Comissão BOL (${tkPct(TK_FEE_PCT)})`, tkAuto.fees, `${tkAuto.paidQty} bilhetes · + IVA 23% na fatura da BOL`]]
     .map(([d, v, sub]) => `<tr class="auto"><td class="bx"><span class="faint" title="Automático">${icon('calc')}</span></td><td>${esc(d)} <span class="chip info" style="font-size:11px">automático</span><div class="tsm">${esc(sub)} · já descontado da receita de bilheteira</div></td><td></td><td></td><td class="r"><span class="money">${eur(Math.round(v * 100) / 100)}</span></td>${isDeal ? '' : '<td class="r"><span class="faint tsm">—</span></td>'}</tr>`).join('') : '';
   const spRows = f.sp.map(x => `<tr>
-      <td><button class="link" data-act="edit-spay" data-id="${x.id}">${esc(supplier(x.supplier_id)?.name||'—')}</button><div class="tsm">${esc(x.description||'')}</div>${planPayChip(x) ? `<div style="margin-top:4px">${planPayChip(x)}</div>` : ''}${x.invoice_file_id && byId('project_files', x.invoice_file_id) ? `<div style="margin-top:4px"><button class="chip info" data-act="file-open" data-id="${x.invoice_file_id}">${icon('doc')}Fatura do talento</button></div>` : ''}</td>
+      <td><button class="link" data-act="edit-spay" data-id="${x.id}">${esc(supplier(x.supplier_id)?.name||'—')}</button><div class="tsm">${esc(x.description||'')}</div>${planPayChip(x) ? `<div style="margin-top:4px">${planPayChip(x)}</div>` : ''}${x.invoice_file_id && byId('project_files', x.invoice_file_id) ? `<div style="margin-top:4px"><button class="chip info" data-act="file-open" data-id="${x.invoice_file_id}">${icon('doc')}Fatura do talento</button></div>` : ''}${x.invoice_path ? `<div style="margin-top:4px"><button class="chip info" data-act="spay-file" data-id="${x.id}">${icon('doc')}Fatura (PDF)</button></div>` : ''}</td>
       <td>${statusChip(SPAY, x.status)}</td>
       <td class="r"><span class="money">${eur(x.amount_net)}</span><div class="tsm">${eur(x.total)} total</div></td>
       <td class="r">${spAction(x)}</td></tr>`).join('');
@@ -2677,11 +2677,12 @@ function viewPagamentos(){
           <div class="kc-calc">${eur(x.amount_net)} + IVA ${num(x.vat_rate)}%${num(x.withholding_rate)?` − ret. ${num(x.withholding_rate)}%`:''}</div>
           <div class="kc-meta">
             ${x.invoice_number?`<span class="chip">${icon('doc')}${esc(x.invoice_number)}</span>`:''}
-            ${s==='aguardar_fatura' && waitDays!=null?`<span class="chip ${waitDays>=7?'danger':''}">Pedida ${waitDays===0?'hoje':`há ${waitDays} dia${waitDays>1?'s':''}`}</span>`:''}
+            ${x.source==='link_fornecedor' && s==='aguardar_fatura' ? `<span class="chip warn">Recebida por link · validar</span>` : s==='aguardar_fatura' && waitDays!=null?`<span class="chip ${waitDays>=7?'danger':''}">Pedida ${waitDays===0?'hoje':`há ${waitDays} dia${waitDays>1?'s':''}`}</span>`:''}
             ${s==='a_pagamento'?dueChip(x.due_date):''}
             ${planPayChip(x)}
             ${x.invoice_url?`<a class="chip info" href="${esc(x.invoice_url)}" target="_blank" rel="noopener">${icon('ext')}Fatura</a>`:''}
             ${x.invoice_file_id && byId('project_files', x.invoice_file_id)?`<button class="chip info" data-act="file-open" data-id="${x.invoice_file_id}">${icon('doc')}Fatura do talento</button>`:''}
+            ${x.invoice_path?`<button class="chip info" data-act="spay-file" data-id="${x.id}">${icon('doc')}Fatura (PDF)</button>`:''}
           </div>
           <div class="kc-actions">${spAction(x)}</div>
         </div>`;}).join('') || '<div class="empty">—</div>'}</div></div>`;
@@ -2739,7 +2740,8 @@ function viewFornecedores(){
       <div><button class="link n" data-act="edit-supplier" data-id="${s.id}">${esc(s.name)}</button><div class="c">${esc(s.category||'—')}${s.nif?` · NIF ${esc(s.nif)}`:''}</div></div>
       <div class="c hide-sm">${s.email?`<a class="u" href="mailto:${esc(s.email)}">${esc(s.email)}</a>`:'—'}${s.phone?`<br>${esc(s.phone)}`:''}</div>
       <div class="c hide-sm">IVA ${num(s.default_vat_rate)}%${num(s.default_withholding)?` · Ret. ${num(s.default_withholding)}%`:''}
-        ${s.iban?`<br><button class="link u" data-act="copy" data-text="${esc(s.iban)}" title="Copiar IBAN">${icon('copy')} IBAN</button>`:''}</div>
+        ${s.iban?`<br><button class="link u" data-act="copy" data-text="${esc(s.iban)}" title="Copiar IBAN">${icon('copy')} IBAN</button>`:''}
+        <br><button class="link u" data-act="sup-link" data-id="${s.id}" title="Copiar o link para este fornecedor enviar faturas">${icon('send')} Link de faturas${s.upload_enabled ? '' : ' (desligado)'}</button></div>
       <div style="text-align:right">${open.length?`<span class="money">${eur(sum(open,'total'))}</span><div class="c">em aberto</div>`:'<span class="faint">—</span>'}</div>
     </div>`;}).join('') : '<div class="empty">Ainda sem fornecedores. Adiciona o primeiro, ou cria-o ao escrever o nome num pagamento ou numa linha de orçamento.</div>'}</div>`;
 }
@@ -3564,6 +3566,7 @@ function supplierForm(s){
       { name:'email', label:'Email (para pedir faturas)', type:'email', half:true },
       { name:'phone', label:'Telefone', half:true },
       { name:'iban', label:'IBAN' },
+      ...(s ? [{ name:'upload_enabled', label:'Link de faturas ativo (o fornecedor pode enviar faturas por link)', type:'checkbox' }] : []),
       { name:'default_vat_rate', label:'IVA habitual (%)', type:'number', list:'dl-vat', half:true, hint:'0 se for isento (ex.: art.º 53.º)' },
       { name:'default_withholding', label:'Retenção na fonte habitual (%)', type:'number', list:'dl-wh', half:true, hint:'Recibos verdes: confirma a taxa com o contabilista' },
       { name:'notes', label:'Notas', type:'textarea' },
@@ -3670,7 +3673,8 @@ const partCheck = (x, v) => v.how === 'parcial' && !(num(v.part) > 0 && num(v.pa
 function spayPaidForm(x){
   openForm({
     title: 'Marcar como pago', submitLabel:'Confirmar pagamento',
-    intro: `${esc(supplier(x.supplier_id)?.name||'')} · Fatura ${esc(x.invoice_number||'')} · <strong>${eur(x.total)}</strong>`,
+    intro: `${esc(supplier(x.supplier_id)?.name||'')} · Fatura ${esc(x.invoice_number||'')} · <strong>${eur(x.total)}</strong>`
+      + (supplier(x.supplier_id)?.iban ? `<div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="faint">IBAN</span><b style="font-family:var(--mono,monospace);letter-spacing:.5px">${esc(supplier(x.supplier_id).iban)}</b><button type="button" class="btn sm" data-act="copy" data-text="${esc(String(supplier(x.supplier_id).iban).replace(/\s+/g, ''))}">${icon('copy')}Copiar</button></div>` : `<div class="faint" style="margin-top:8px">Este fornecedor não tem IBAN na ficha.</div>`),
     values: { paid_at: todayISO(), how: 'total', rest: 'mesma' },
     fields: [{ name:'paid_at', label:'Data do pagamento', type:'date', required:true },
       ...PART_FIELDS('pago', eur(x.total), 'Vem nesta mesma fatura (pagamento faseado)', 'Vem noutra fatura (ex.: 2.ª fatura)')],
@@ -16544,6 +16548,8 @@ const ACTIONS = {
   'spay-request': d => spayRequest(byId('supplier_payments', d.id)),
   'spay-invoice': d => spayInvoiceForm(byId('supplier_payments', d.id)),
   'spay-paid': d => spayPaidForm(byId('supplier_payments', d.id)),
+  'spay-file': d => act(async () => { const x = byId('supplier_payments', d.id); if(!x?.invoice_path) throw new Error('Sem ficheiro.'); const { data, error } = await sb.storage.from('contabilidade').createSignedUrl(x.invoice_path, 300); if(error) throw error; window.open(data.signedUrl, '_blank', 'noopener'); }),
+  'sup-link': d => act(async () => { const s = supplier(d.id); if(!s) return; if(!s.upload_enabled) await save('suppliers', { upload_enabled: true }, s.id); const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}fornecedor-faturas.html?t=${s.upload_token}`; copyText(url, `Link de faturas de ${s.name} copiado. Envia-o ao fornecedor.`); }),
   'new-cpay': d => cpayForm(null, d.project ? { project_id:d.project } : {}),
   'bill-client': d => cpayForm(null, { project_id:d.project, amount_net: num(d.amount) || null, description: num(d.amount) ? 'Orçamento' : null }),
   'edit-cpay': d => cpayForm(byId('client_payments', d.id)),
