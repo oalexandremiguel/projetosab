@@ -1355,6 +1355,8 @@ async function loadAll(){
     state.fin_history = fh.data || []; state.fin_invoices_hist = fi.data || []; state.fin_month_actuals = fa.data || [];
   }
   { const [di, tl, br, ci] = await Promise.all([sb.from('dup_ignores').select('*'), sb.from('tracking_links').select('*').order('created_at', { ascending: false }), sb.from('billing_requests').select('*').order('created_at', { ascending: false }), sb.from('campaign_items').select('*').order('item_date', { ascending: true, nullsFirst: false })]); state.dup_ignores = di.data || []; state.tracking_links = tl.data || []; state.billing_requests = br.data || []; state.campaign_items = ci.data || []; }
+  state.inv_inbox = [];
+  if(isAdmin()) try{ const { data } = await sb.from('supplier_invoice_inbox').select('*').eq('status', 'pendente').order('created_at'); state.inv_inbox = data || []; }catch(e){}
   state.project_talents = []; state.talent_unavailability = []; state.talent_documents = []; state.campaign_item_drafts = [];
   try{ const [pt, tu, td, cd] = await Promise.all([sb.from('project_talents').select('*').is('deleted_at', null).order('created_at'), sb.from('talent_unavailability').select('*').is('deleted_at', null).gte('day_to', addDays(todayISO(), -1)).order('day_from'), sb.from('talent_documents').select('*').is('deleted_at', null).order('created_at', { ascending: false }), sb.from('campaign_item_drafts').select('*').order('created_at', { ascending: false }).limit(2000)]);
     state.project_talents = pt.data || []; state.talent_unavailability = tu.data || []; state.talent_documents = td.data || []; state.campaign_item_drafts = cd.data || []; }catch(e){}
@@ -2657,6 +2659,72 @@ function viewCliente(id){
 /* =====================================================================
    PAGAMENTOS A FORNECEDORES
    ===================================================================== */
+/* ---------- Caixa de faturas de fornecedores (link único) → aprovação → pagamento ---------- */
+function inboxCard(){
+  const L = state.inv_inbox || [];
+  if(!L.length) return '';
+  const row = x => { const s = x.supplier_id ? supplier(x.supplier_id) : null, tot = num(x.amount_net) * (1 + num(x.vat_rate) / 100 - num(x.withholding_rate) / 100);
+    return `<div class="row" style="align-items:flex-start;gap:10px;flex-wrap:wrap"><div class="t" style="min-width:220px">
+      <b>${esc(x.supplier_name)}</b> <span class="faint tsm">NIF ${esc(x.nif || '—')}${s ? ' · fornecedor já existe' : ' · fornecedor novo'}</span>
+      <div class="s">${esc(x.project)} · Fatura ${esc(x.invoice_number)} de ${esc(fmtShort(x.invoice_date))} · ${eur(x.amount_net)} + IVA ${num(x.vat_rate)}%${num(x.withholding_rate) ? ` − ret. ${num(x.withholding_rate)}%` : ''} = <b>${eur(Math.round(tot * 100) / 100)}</b></div>
+      <div class="s">${x.paid ? '<span class="chip ok">Diz que já foi paga</span>' : '<span class="chip warn">Por pagar</span>'}${x.notes ? ` · ${esc(x.notes)}` : ''}</div></div>
+      <span class="sp"></span><button class="btn sm ghost" data-act="inbox-file" data-id="${x.id}">${icon('doc')}Ver fatura</button><button class="btn sm ghost" data-act="inbox-reject" data-id="${x.id}">Recusar</button><button class="btn sm primary" data-act="inbox-approve" data-id="${x.id}">Aprovar</button></div>`; };
+  return `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('bell')}Faturas recebidas por aprovar <span class="chip warn">${L.length}</span></h3>
+    <div class="faint tsm" style="margin-bottom:8px">Chegaram pelo link de envio de faturas. Só depois de aprovadas entram nos pagamentos e no Financeiro.</div><div class="rows">${L.map(row).join('')}</div></div>`;
+}
+function inboxApprove(x){
+  if(!x) return;
+  const byNif = x.nif ? state.suppliers.find(s => String(s.nif || '').replace(/\s/g, '') === x.nif) : null;
+  const s0 = (x.supplier_id && supplier(x.supplier_id)) || byNif || null;
+  openForm({
+    title: 'Aprovar fatura', submitLabel: 'Aprovar',
+    intro: `${esc(x.supplier_name)} · NIF ${esc(x.nif || '—')} · Fatura <b>${esc(x.invoice_number)}</b> · ${esc(x.project)}<div class="faint" style="margin-top:6px">${s0 ? `Fica associada ao fornecedor <b>${esc(s0.name)}</b> (mesmo NIF).` : 'O fornecedor ainda não existe: é criado com estes dados.'} Revê os valores antes de aprovar.</div>`,
+    values: { project_id: '', description: `Projeto antigo · ${x.project}`, amount_net: x.amount_net, vat_rate: x.vat_rate, withholding_rate: x.withholding_rate, status: x.paid ? 'pago' : 'a_pagamento', paid_at: x.paid ? (x.invoice_date || todayISO()) : '', due_date: '' },
+    fields: [
+      { name:'project_id', label:'Projeto na plataforma (se existir)', type:'select', empty:'Sem projeto (projeto antigo)', options: state.projects.filter(p => p.status !== 'cancelado').map(p => [p.id, `${p.name} · ${p.client_name || ''}`]), half:true },
+      { name:'description', label:'Descrição', half:true },
+      { name:'amount_net', label:'Valor sem IVA (€)', type:'number', required:true, half:true },
+      { name:'vat_rate', label:'IVA (%)', type:'number', list:'dl-vat', half:true },
+      { name:'withholding_rate', label:'Retenção na fonte (%)', type:'number', list:'dl-wh', half:true },
+      { name:'status', label:'Fica como', type:'select', options:[['a_pagamento', 'A pagamento'], ['pago', 'Já paga']], half:true },
+      { name:'due_date', label:'Pagar até', type:'date', half:true, showIf: v => v.status === 'a_pagamento' },
+      { name:'paid_at', label:'Paga em', type:'date', half:true, showIf: v => v.status === 'pago' },
+    ],
+    calc: calcSupplier,
+    onSubmit: async v => {
+      let s = s0;
+      if(!s){
+        const { data, error } = await sb.from('suppliers').insert({ name: x.supplier_name, nif: x.nif || null, email: x.email || null, iban: x.iban || null, default_vat_rate: x.vat_rate, default_withholding: x.withholding_rate }).select().single();
+        if(error) throw error; state.suppliers.push(data); s = data;
+      } else {
+        const fill = {}; if(!s.email && x.email) fill.email = x.email; if(!s.iban && x.iban) fill.iban = x.iban;
+        if(Object.keys(fill).length) await save('suppliers', fill, s.id);
+      }
+      const pay = { supplier_id: s.id, project_id: v.project_id || null, description: v.description, amount_net: v.amount_net, vat_rate: v.vat_rate ?? 23, withholding_rate: v.withholding_rate ?? 0,
+        status: v.status, invoice_number: x.invoice_number, invoice_date: x.invoice_date, invoice_path: x.file_path, invoice_uploaded_at: x.created_at, source: 'link_fornecedor',
+        due_date: v.status === 'a_pagamento' ? (v.due_date || null) : null, paid_at: v.status === 'pago' ? (v.paid_at || todayISO()) : null, planned_manual: true,
+        notes: [`Enviada pelo fornecedor pelo link de faturas a ${fmtShort(String(x.created_at).slice(0, 10))}.`, x.service_date ? `Data do serviço: ${fmtShort(x.service_date)}.` : '', x.notes ? `Nota do fornecedor: ${x.notes}` : ''].filter(Boolean).join('\n') };
+      const { data: sp, error: e2 } = await sb.from('supplier_payments').insert(pay).select().single(); if(e2) throw e2;
+      const { error: e3 } = await sb.from('supplier_invoice_inbox').update({ status: 'aprovada', supplier_id: s.id, supplier_payment_id: sp.id, reviewed_by: me.id, reviewed_at: new Date().toISOString() }).eq('id', x.id); if(e3) throw e3;
+      await loadAll(); render();
+    },
+    okMsg: 'Fatura aprovada e registada nos pagamentos a fornecedores.',
+  });
+}
+function inboxReject(x){
+  if(!x) return;
+  openForm({
+    title: 'Recusar fatura', submitLabel: 'Recusar',
+    intro: `${esc(x.supplier_name)} · Fatura ${esc(x.invoice_number)} · ${esc(x.project)}<div class="faint" style="margin-top:6px">A fatura sai da lista e não entra nos pagamentos. O ficheiro fica guardado.</div>`,
+    values: { reason: '' },
+    fields: [{ name:'reason', label:'Motivo (fica registado)', type:'textarea', required:true, placeholder:'Ex.: valor não corresponde ao combinado; fatura em duplicado…' }],
+    onSubmit: async v => {
+      const { error } = await sb.from('supplier_invoice_inbox').update({ status: 'recusada', reject_reason: v.reason, reviewed_by: me.id, reviewed_at: new Date().toISOString() }).eq('id', x.id); if(error) throw error;
+      state.inv_inbox = (state.inv_inbox || []).filter(i => i.id !== x.id); render();
+    },
+    okMsg: 'Fatura recusada.',
+  });
+}
 function viewPagamentos(){
   const q = norm(state.ui.payQ);
   let list = state.supplier_payments.slice();
@@ -2689,7 +2757,9 @@ function viewPagamentos(){
   }).join('');
   return `
   <div class="top"><div><h1>Pagamentos a fornecedores</h1><div class="sub">Pedir fatura → A aguardar fatura → A pagamento → Pago. Só passa a pagamento com a fatura registada.</div></div><span class="sp"></span>${dupBtn('despesas')}
+    <button class="btn" data-act="inbox-link" title="Um link único para qualquer fornecedor enviar faturas">${icon('copy')}Link de envio de faturas</button>
     <button class="btn primary" data-act="new-spay">${icon('plus')}Novo pagamento</button></div>
+  ${inboxCard()}
   <div class="bar"><label class="search">${icon('search')}<input id="payQ" data-ui="payQ" placeholder="Fornecedor, projeto ou nº de fatura" value="${esc(state.ui.payQ)}"></label></div>
   <div class="kanban">${cols}</div>`;
 }
@@ -2731,6 +2801,7 @@ function viewFornecedores(){
   const list = state.suppliers.filter(s => !q || norm(`${s.name} ${s.category||''} ${s.nif||''} ${s.email||''}`).includes(q));
   return `
   <div class="top"><div><h1>Fornecedores</h1><div class="sub">Dados para pedir faturas e pagar sem andar à procura.</div></div><span class="sp"></span>
+    <button class="btn" data-act="inbox-link" title="Um link único para qualquer fornecedor enviar faturas">${icon('copy')}Link de envio de faturas</button>
     <button class="btn" data-act="export-suppliers">${icon('download')}Exportar</button>
     <button class="btn primary" data-act="new-supplier">${icon('plus')}Novo fornecedor</button></div>
   <div class="bar"><label class="search">${icon('search')}<input id="supQ" data-ui="supQ" placeholder="Nome, categoria, NIF" value="${esc(state.ui.supQ)}"></label></div>
@@ -2740,8 +2811,7 @@ function viewFornecedores(){
       <div><button class="link n" data-act="edit-supplier" data-id="${s.id}">${esc(s.name)}</button><div class="c">${esc(s.category||'—')}${s.nif?` · NIF ${esc(s.nif)}`:''}</div></div>
       <div class="c hide-sm">${s.email?`<a class="u" href="mailto:${esc(s.email)}">${esc(s.email)}</a>`:'—'}${s.phone?`<br>${esc(s.phone)}`:''}</div>
       <div class="c hide-sm">IVA ${num(s.default_vat_rate)}%${num(s.default_withholding)?` · Ret. ${num(s.default_withholding)}%`:''}
-        ${s.iban?`<br><button class="link u" data-act="copy" data-text="${esc(s.iban)}" title="Copiar IBAN">${icon('copy')} IBAN</button>`:''}
-        <br><button class="link u" data-act="sup-link" data-id="${s.id}" title="Copiar o link para este fornecedor enviar faturas">${icon('send')} Link de faturas${s.upload_enabled ? '' : ' (desligado)'}</button></div>
+        ${s.iban?`<br><button class="link u" data-act="copy" data-text="${esc(s.iban)}" title="Copiar IBAN">${icon('copy')} IBAN</button>`:''}</div>
       <div style="text-align:right">${open.length?`<span class="money">${eur(sum(open,'total'))}</span><div class="c">em aberto</div>`:'<span class="faint">—</span>'}</div>
     </div>`;}).join('') : '<div class="empty">Ainda sem fornecedores. Adiciona o primeiro, ou cria-o ao escrever o nome num pagamento ou numa linha de orçamento.</div>'}</div>`;
 }
@@ -3558,7 +3628,6 @@ function contactForm(x, clientId){
 function supplierForm(s){
   openForm({
     title: s ? 'Editar fornecedor' : 'Novo fornecedor',
-    intro: s ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${icon('send')}<span><b>Link de faturas</b> <span class="faint">para o fornecedor enviar faturas de projetos antigos${s.upload_enabled ? '' : ' (fica ativo ao copiar)'}</span></span><button type="button" class="btn sm primary" data-act="sup-link" data-id="${s.id}" style="margin-left:auto">${icon('copy')}Copiar link</button></div>` : '',
     values: s || { default_vat_rate:23, default_withholding:0 },
     fields: [
       { name:'name', label:'Nome', required:true, placeholder:'Ex.: Tiago David' },
@@ -3567,7 +3636,6 @@ function supplierForm(s){
       { name:'email', label:'Email (para pedir faturas)', type:'email', half:true },
       { name:'phone', label:'Telefone', half:true },
       { name:'iban', label:'IBAN' },
-      ...(s ? [{ name:'upload_enabled', label:'Link de faturas ativo (o fornecedor pode enviar faturas por link)', type:'checkbox' }] : []),
       { name:'default_vat_rate', label:'IVA habitual (%)', type:'number', list:'dl-vat', half:true, hint:'0 se for isento (ex.: art.º 53.º)' },
       { name:'default_withholding', label:'Retenção na fonte habitual (%)', type:'number', list:'dl-wh', half:true, hint:'Recibos verdes: confirma a taxa com o contabilista' },
       { name:'notes', label:'Notas', type:'textarea' },
@@ -16550,7 +16618,10 @@ const ACTIONS = {
   'spay-invoice': d => spayInvoiceForm(byId('supplier_payments', d.id)),
   'spay-paid': d => spayPaidForm(byId('supplier_payments', d.id)),
   'spay-file': d => act(async () => { const x = byId('supplier_payments', d.id); if(!x?.invoice_path) throw new Error('Sem ficheiro.'); const { data, error } = await sb.storage.from('contabilidade').createSignedUrl(x.invoice_path, 300); if(error) throw error; window.open(data.signedUrl, '_blank', 'noopener'); }),
-  'sup-link': d => act(async () => { const s = supplier(d.id); if(!s) return; if(!s.upload_enabled) await save('suppliers', { upload_enabled: true }, s.id); const url = `${location.origin}${location.pathname.replace(/[^/]*$/, '')}fornecedor-faturas.html?t=${s.upload_token}`; copyText(url, `Link de faturas de ${s.name} copiado. Envia-o ao fornecedor.`); }),
+  'inbox-link': () => { const t = state.company?.supplier_inbox_token; if(!t) return toast('Link ainda não disponível. Atualiza a página.', 'error'); copyText(`${location.origin}${location.pathname.replace(/[^/]*$/, '')}fornecedor-faturas.html?t=${t}`, 'Link de envio de faturas copiado. Podes enviá-lo a qualquer fornecedor.'); },
+  'inbox-file': d => act(async () => { const x = (state.inv_inbox || []).find(i => i.id === d.id); if(!x) return; const { data, error } = await sb.storage.from('contabilidade').createSignedUrl(x.file_path, 300); if(error) throw error; window.open(data.signedUrl, '_blank', 'noopener'); }),
+  'inbox-approve': d => inboxApprove((state.inv_inbox || []).find(i => i.id === d.id)),
+  'inbox-reject': d => inboxReject((state.inv_inbox || []).find(i => i.id === d.id)),
   'new-cpay': d => cpayForm(null, d.project ? { project_id:d.project } : {}),
   'bill-client': d => cpayForm(null, { project_id:d.project, amount_net: num(d.amount) || null, description: num(d.amount) ? 'Orçamento' : null }),
   'edit-cpay': d => cpayForm(byId('client_payments', d.id)),

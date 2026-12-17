@@ -121,43 +121,41 @@ const token = new URLSearchParams(location.search).get('t') || '';
 const FN = (CFG.SUPABASE_URL || '').replace(/[/]$/, '') + '/functions/v1/supplier-invoices';
 const eur = n => Number(n || 0).toLocaleString('pt-PT', { style:'currency', currency:'EUR' });
 const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-PT', { day:'numeric', month:'short', year:'numeric' }) : '';
-const ST = { aguardar_fatura:['Recebida · por validar','pendente'], a_pagamento:['Validada · a pagamento','aprovada'], pago:['Paga','aprovada'], pedir_fatura:['Por validar','pendente'] };
 async function call(method, body){
   const r = await fetch(method === 'GET' ? `${FN}?t=${encodeURIComponent(token)}` : FN, { method, body });
   const j = await r.json().catch(() => ({ error: 'Erro de ligação.' }));
   if(!r.ok || j.error) throw new Error(j.error || 'Erro inesperado.');
   return j;
 }
-let D = null, okMsg = '', last = {};
-async function load(){ try{ D = await call('GET'); draw(); }catch(e){ stateMsg('?', 'Link indisponível', esc(e.message)); } }
+let okMsg = '', last = {};
+async function load(){ try{ await call('GET'); draw(); }catch(e){ stateMsg('?', 'Link indisponível', esc(e.message)); } }
 const vatOpts = v => [['23','23%'],['13','13%'],['6','6%'],['0','Isento (0%)']].map(([k,l]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${l}</option>`).join('');
-const whOpts = v => [['0','Sem retenção'],['11.5','11,5%'],['25','25%'],['20','20%'],['23','23%']].map(([k,l]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${l}</option>`).join('');
+const whOpts = v => [['0','Sem retenção'],['25','25%'],['23','23%'],['20','20%'],['11.5','11,5%']].map(([k,l]) => `<option value="${k}" ${String(v) === k ? 'selected' : ''}>${l}</option>`).join('');
 function draw(){
-  const first = String(D.name || '').split(' ')[0];
   app.innerHTML = `
-  <div class="eyebrow">Faturas de serviços · Are&amp;Be</div>
-  <h1>Enviar fatura</h1>
-  <p class="lead">Olá${first ? ', ' + esc(first) : ''}! Usa esta página para nos enviar as faturas dos serviços que prestaste à Are&amp;Be, uma de cada vez. Indica o projeto ou evento, os dados da fatura e junta o PDF. A nossa equipa valida e trata do resto.</p>
+  <div class="eyebrow">Faturas de fornecedores · Are&amp;Be</div>
+  <h1>Enviar fatura à Are&amp;Be</h1>
+  <p class="lead">Prestaste um serviço à Are&amp;Be? Envia-nos aqui a fatura, uma de cada vez. A nossa equipa confirma os dados e trata do pagamento.</p>
   ${okMsg ? `<div class="ok">${okMsg}</div>` : ''}
   <form id="fb" novalidate>
-    <div class="q" data-q="project"><label class="lbl" for="project">Projeto ou evento</label><div class="help">Ex.: Concerto de Natal Palmela 2025, Festa da Vindima…</div>
+    <div class="q" data-q="who"><span class="lbl">Quem emite a fatura</span>
+      <div class="two" style="margin-top:8px"><label class="f2"><span>Nome ou empresa</span><input type="text" name="supplier_name" value="${esc(last.supplier_name || '')}" maxlength="160" autocomplete="organization"></label><label class="f2"><span>NIF</span><input type="text" inputmode="numeric" name="nif" value="${esc(last.nif || '')}" maxlength="12"></label></div>
+      <div class="two" style="margin-top:10px"><label class="f2"><span>Email <span class="opt">opcional</span></span><input type="text" inputmode="email" name="email" value="${esc(last.email || '')}" maxlength="160" autocomplete="email"></label><label class="f2"><span>IBAN para pagamento <span class="opt">opcional</span></span><input type="text" name="iban" value="${esc(last.iban || '')}" maxlength="40" placeholder="PT50 …"></label></div></div>
+    <div class="q" data-q="project"><label class="lbl" for="project">Projeto ou evento</label><div class="help">Ex.: Concerto de Natal Palmela 2025, Festa das Vindimas…</div>
       <input id="project" type="text" name="project" value="${esc(last.project || '')}" maxlength="200"></div>
     <div class="q" data-q="file"><span class="lbl">Fatura</span>
       <label class="drop" id="drop"><input type="file" name="file" accept="application/pdf,image/*"><b id="fname">📄 Escolher o PDF ou tirar fotografia</b><small>PDF, JPG, PNG ou HEIC · até 20 MB</small></label></div>
     <div class="q" data-q="inv"><span class="lbl">Dados da fatura</span>
       <div class="two" style="margin-top:8px"><label class="f2"><span>N.º da fatura</span><input type="text" name="invoice_number" placeholder="Ex.: FR 2025/14"></label><label class="f2"><span>Data da fatura</span><input type="date" name="invoice_date"></label></div>
       <div class="two" style="margin-top:10px"><label class="f2"><span>Valor sem IVA (€)</span><input type="text" inputmode="decimal" name="amount_net" placeholder="Ex.: 350,00"></label><label class="f2"><span>Data do serviço <span class="opt">opcional</span></span><input type="date" name="service_date"></label></div>
-      <div class="two" style="margin-top:10px"><label class="f2"><span>IVA</span><select name="vat_rate">${vatOpts(last.vat ?? D.vat)}</select></label><label class="f2"><span>Retenção na fonte</span><select name="withholding_rate">${whOpts(last.wh ?? D.withholding)}</select></label></div>
+      <div class="two" style="margin-top:10px"><label class="f2"><span>IVA</span><select name="vat_rate">${vatOpts(last.vat ?? '23')}</select></label><label class="f2"><span>Retenção na fonte</span><select name="withholding_rate">${whOpts(last.wh ?? '0')}</select></label></div>
       <p class="help" id="calc" style="margin:12px 0 0"></p></div>
     <div class="q" data-q="paid"><span class="lbl">Esta fatura já foi paga pela Are&amp;Be?</span>
       <div class="radio" style="margin-top:8px"><label><input type="radio" name="paid" value="nao"><span>Não, está por pagar</span></label><label><input type="radio" name="paid" value="sim"><span>Sim, já recebi</span></label></div></div>
     <div class="q"><label class="lbl" for="notes">Nota <span class="opt">opcional</span></label><textarea id="notes" name="notes" maxlength="1000" placeholder="Alguma coisa que devamos saber sobre esta fatura?"></textarea></div>
     <button class="btn" type="submit">Enviar fatura</button>
     <p class="err" id="err" role="alert"></p>
-  </form>
-  <div class="subs"><h2>Faturas enviadas <span class="opt">${(D.submissions || []).length}</span></h2>
-    ${(D.submissions || []).length ? D.submissions.map(x => { const st = ST[x.status] || [x.status, '']; return `<div class="sub"><div class="t"><b>${esc(x.invoice_number || 'Fatura')} · ${esc(x.description || '')}</b><small>${x.invoice_date ? esc(fmtD(x.invoice_date)) + ' · ' : ''}${eur(x.total)}</small></div><span class="st ${st[1]}">${esc(st[0])}</span></div>`; }).join('') : '<p class="help">Ainda não enviaste nenhuma fatura por aqui.</p>'}
-  </div>`;
+  </form>`;
   const f = document.getElementById('fb');
   const fileIn = f.elements.file;
   const num = v => Number(String(v || '').trim().replace(/\s/g, '').replace(/[.](?=[0-9]{3}([.,]|$))/g, '').replace(',', '.'));
@@ -170,6 +168,8 @@ function draw(){
     e.preventDefault();
     const err = document.getElementById('err');
     const bad = (q, m) => { const el = f.querySelector(`[data-q=${q}]`); el.classList.add('bad'); err.textContent = m; el.scrollIntoView({ behavior:'smooth', block:'center' }); };
+    if(!f.elements.supplier_name.value.trim()) return bad('who', 'Indica o teu nome ou o da empresa.');
+    if(!/^\d{9}$/.test(f.elements.nif.value.replace(/\s/g, ''))) return bad('who', 'Indica o NIF (9 dígitos).');
     if(!f.elements.project.value.trim()) return bad('project', 'Indica o projeto ou evento.');
     if(!fileIn.files[0]) return bad('file', 'Junta o PDF ou a fotografia da fatura.');
     if(!f.elements.invoice_number.value.trim()) return bad('inv', 'Indica o número da fatura.');
@@ -179,10 +179,11 @@ function draw(){
     const btn = f.querySelector('.btn'); btn.disabled = true; btn.textContent = 'A enviar…';
     const fd = new FormData(f); fd.set('t', token);
     try{
-      const r = await call('POST', fd);
-      last = { project: f.elements.project.value.trim(), vat: f.elements.vat_rate.value, wh: f.elements.withholding_rate.value };
-      okMsg = `✓ Fatura ${esc(f.elements.invoice_number.value.trim())} enviada. Obrigado! Podes enviar a próxima.`;
-      D.submissions = r.submissions || D.submissions; draw(); window.scrollTo({ top: 0, behavior: 'smooth' });
+      await call('POST', fd);
+      const g = k => f.elements[k].value.trim();
+      last = { supplier_name: g('supplier_name'), nif: g('nif'), email: g('email'), iban: g('iban'), project: g('project'), vat: f.elements.vat_rate.value, wh: f.elements.withholding_rate.value };
+      okMsg = `✓ Fatura ${esc(g('invoice_number'))} recebida. Obrigado! Vamos confirmar os dados e tratar do pagamento. Se tiveres mais faturas, podes enviar a próxima.`;
+      draw(); window.scrollTo({ top: 0, behavior: 'smooth' });
     }catch(x){ btn.disabled = false; btn.textContent = 'Enviar fatura'; err.textContent = x.message; }
   });
   calc();
