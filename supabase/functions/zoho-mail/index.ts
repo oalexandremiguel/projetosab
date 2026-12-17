@@ -1,7 +1,7 @@
 // Are&Be · Plataforma interna — rascunhos no Zoho Mail com a proposta em anexo
 // Cada pessoa liga a sua própria conta Zoho Mail (OAuth com redirecionamento). Os tokens ficam na tabela privada zoho_mail_tokens.
 // GET  ?code=…&state=…            → regresso do Zoho depois de autorizar (sem sessão; validado pelo state)
-// POST { action: status | setup | authurl | disconnect | draft | invoice_mail } com sessão de utilizador
+// POST { action: status | setup | authurl | disconnect | draft | invoice_mail | shared_status | shared_authurl } com sessão de utilizador
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const APP = "https://projetosab.areandbe.pt";
@@ -51,8 +51,21 @@ async function fetchRetry(u: string, init: RequestInit) {
 // POST { action: 'invoice_mail', document_ids: [...], to, cc?, subject, html, mode: 'send' | 'draft' }
 const BILLING = "billing@areandbe.pt";
 const okMail = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean).every((x) => /^[^@\s]+@[^@\s]+[.][^@\s]+$/.test(x));
+// caixas partilhadas (ex.: billing@): ligadas uma vez por OAuth com a própria conta, usadas por quem tem acesso à plataforma
+async function sharedTok(address: string) { const { data } = await admin.from("zoho_shared_tokens").select("*").eq("address", address).maybeSingle(); return data as any; }
+async function setShared(address: string, patch: Record<string, unknown>) {
+  await admin.from("zoho_shared_tokens").upsert({ address, ...patch, updated_at: new Date().toISOString() }, { onConflict: "address" });
+}
+async function sharedAccess(s: any, c: any) {
+  if (s.access_token && s.access_expires && new Date(s.access_expires).getTime() > Date.now() + 60000) return s.access_token as string;
+  const j = await tokenRequest(s.accounts_server || DEFAULT_ACCOUNTS, { grant_type: "refresh_token", client_id: c.mail_client_id, client_secret: c.mail_client_secret, refresh_token: s.refresh_token });
+  await setShared(s.address, { access_token: j.access_token, access_expires: new Date(Date.now() + (Number(j.expires_in) || 3600) * 1000).toISOString() });
+  return j.access_token as string;
+}
 async function invoiceMail(uid: string, body: any, c: any) {
-  const t = await tok(uid);
+  const sh = await sharedTok(BILLING);
+  const useShared = !!(sh?.refresh_token && sh.account_id);
+  const t = useShared ? sh : await tok(uid);
   if (!t?.refresh_token || !t.account_id) return { error: "Liga primeiro a tua conta Zoho Mail (Definições).", needs_connect: true };
   const to = String(body.to || "").trim(), cc = String(body.cc || "").trim();
   if (!to || !okMail(to)) throw new Error("Indica o email do cliente para faturas.");
@@ -62,7 +75,7 @@ async function invoiceMail(uid: string, body: any, c: any) {
   const { data: docs } = await admin.from("moloni_documents").select("id,number,kind,status,pdf_path,payload").in("id", ids);
   const ok = (docs || []).filter((d: any) => d.status === "emitido" && d.pdf_path);
   if (ok.length !== ids.length) throw new Error("Há faturas sem PDF guardado ou ainda não emitidas.");
-  const access = await accessToken(uid, t, c);
+  const access = useShared ? await sharedAccess(t, c) : await accessToken(uid, t, c);
   const api = `${t.api_domain || "https://mail.zoho.eu"}/api/accounts/${t.account_id}`;
   const H = { Authorization: `Zoho-oauthtoken ${access}` };
   const attachments: Record<string, unknown>[] = [];
@@ -77,8 +90,8 @@ async function invoiceMail(uid: string, body: any, c: any) {
     if (!up.ok || !att?.storeName) throw new Error(`O Zoho não aceitou o anexo ${name} (${up.status}).`);
     attachments.push({ storeName: att.storeName, attachmentPath: att.attachmentPath, attachmentName: att.attachmentName || name });
   }
-  let from = t.email, billingOk = false;
-  try {
+  let from = useShared ? BILLING : t.email, billingOk = useShared;
+  if (!useShared) try {
     const ar = await fetchRetry(api, { headers: H }); const aj = await ar.json().catch(() => ({}));
     const acc = Array.isArray(aj?.data) ? aj.data[0] : aj?.data;
     const sends: string[] = [...(acc?.sendMailDetails || []).map((x: any) => String(x.fromAddress || x.sendMailId || "")), ...(acc?.emailAddress || []).map((x: any) => String(x.mailId || ""))];
@@ -98,7 +111,7 @@ async function invoiceMail(uid: string, body: any, c: any) {
   const patch = draft ? { mail_draft_id: String(rj?.data?.messageId || "rascunho"), mail_to: to, mail_cc: cc || null }
     : { mailed_at: now, mailed_by: uid, mail_to: to, mail_cc: cc || null, mail_from: from };
   await admin.from("moloni_documents").update(patch).in("id", ids);
-  await setTok(uid, { last_error: null });
+  if (useShared) await setShared(BILLING, { last_error: null }); else await setTok(uid, { last_error: null });
   return { ok: true, sent: !draft, from, billing_ok: billingOk, attachments: attachments.length, open_url: `${t.api_domain || "https://mail.zoho.eu"}/zm/#mail/folder/${draft ? "drafts" : "sent"}` };
 }
 // o Supabase serve HTML como texto simples, por isso o resultado volta para a plataforma
@@ -113,6 +126,34 @@ Deno.serve(async (req) => {
     const state = url.searchParams.get("state") || "", code = url.searchParams.get("code") || "";
     if (url.searchParams.get("error")) return page("Ligação cancelada", "Não foi dada autorização no Zoho. Podes tentar de novo na plataforma.", false);
     if (!/^[a-f0-9-]{36}$/.test(state) || !code) return page("Link inválido", "Volta à plataforma e tenta de novo.", false);
+    const { data: sh } = await admin.from("zoho_shared_tokens").select("*").eq("state_nonce", state).maybeSingle();
+    if (sh) {
+      if (!sh.state_expires || new Date(sh.state_expires).getTime() < Date.now()) return page("Pedido expirado", "Volta à plataforma e gera outra vez o link da caixa partilhada.", false);
+      const c = await cfg();
+      const server = url.searchParams.get("accounts-server") || DEFAULT_ACCOUNTS;
+      if (!okAccounts(server)) return page("Servidor Zoho desconhecido", "Tenta de novo.", false);
+      try {
+        const j = await tokenRequest(server, { grant_type: "authorization_code", client_id: c.mail_client_id, client_secret: c.mail_client_secret, code, redirect_uri: REDIRECT });
+        if (!j.refresh_token) throw new Error("O Zoho não devolveu autorização permanente. Tenta de novo.");
+        const apiDomain = server.replace("accounts.", "mail.");
+        const r = await fetch(`${apiDomain}/api/accounts`, { headers: { Authorization: `Zoho-oauthtoken ${j.access_token}` } });
+        const a = await r.json().catch(() => ({}));
+        const list = Array.isArray(a?.data) ? a.data : [];
+        const acc = list.find((x: any) => [x.primaryEmailAddress, x.mailboxAddress, x.incomingUserName].some((e: any) => String(e || "").toLowerCase() === sh.address));
+        if (!acc?.accountId) {
+          const who = list[0]?.primaryEmailAddress || "outra conta";
+          await setShared(sh.address, { state_nonce: null, state_expires: null, last_error: `Autorizado com ${who}, não com ${sh.address}.` });
+          return page("Conta errada", `Entraste no Zoho com ${who}. Abre o link numa janela privada e entra com ${sh.address}.`, false);
+        }
+        await setShared(sh.address, { refresh_token: j.refresh_token, access_token: j.access_token, access_expires: new Date(Date.now() + (Number(j.expires_in) || 3600) * 1000).toISOString(),
+          accounts_server: server, api_domain: apiDomain, account_id: String(acc.accountId), email: sh.address, display_name: acc.displayName || null,
+          connected_at: new Date().toISOString(), state_nonce: null, state_expires: null, last_error: null });
+        return page("Caixa ligada", `A caixa ${sh.address} ficou ligada à plataforma. As faturas passam a sair daqui. Podes fechar esta janela.`, true);
+      } catch (e) {
+        await setShared(sh.address, { last_error: String((e as Error).message || e).slice(0, 400) });
+        return page("Não foi possível ligar", String((e as Error).message || e), false);
+      }
+    }
     const { data: t } = await admin.from("zoho_mail_tokens").select("*").eq("state_nonce", state).maybeSingle();
     if (!t || !t.state_expires || new Date(t.state_expires).getTime() < Date.now()) return page("Pedido expirado", "Volta à plataforma e carrega outra vez em “Ligar o Zoho Mail”.", false);
     const c = await cfg();
@@ -156,6 +197,18 @@ Deno.serve(async (req) => {
   const uid = u.user.id;
   try {
     if (body.action === "invoice_mail") return json(await invoiceMail(uid, body, c));
+    if (body.action === "shared_status") {
+      const sh = await sharedTok(BILLING);
+      return json({ address: BILLING, connected: !!(sh?.refresh_token && sh.account_id), connected_at: sh?.connected_at || null, last_error: sh?.last_error || null, is_admin: prof?.role === "admin" });
+    }
+    if (body.action === "shared_authurl") {
+      if (prof?.role !== "admin") return json({ error: "Só administradores podem ligar a caixa da faturação." }, 403);
+      if (!c.mail_client_id) return json({ error: "Falta configurar a aplicação Zoho (Client ID e Secret)." }, 400);
+      const nonce = crypto.randomUUID();
+      await setShared(BILLING, { state_nonce: nonce, state_expires: new Date(Date.now() + 30 * 60000).toISOString(), connected_by: uid });
+      const q = new URLSearchParams({ scope: SCOPES, client_id: c.mail_client_id, response_type: "code", access_type: "offline", prompt: "consent", redirect_uri: REDIRECT, state: nonce });
+      return json({ url: `${DEFAULT_ACCOUNTS}/oauth/v2/auth?${q}`, address: BILLING });
+    }
     if (body.action === "status") {
       const t = await tok(uid);
       return json({ configured: !!(c.mail_client_id && c.mail_client_secret), connected: !!t?.refresh_token, email: t?.email || null, last_error: t?.last_error || null, redirect_uri: REDIRECT, is_admin: prof?.role === "admin", scopes_ok: (t?.scopes_v || 1) >= SCOPES_V });

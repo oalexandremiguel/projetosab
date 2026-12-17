@@ -3954,6 +3954,20 @@ async function molDocNc(docId){
     },
   });
 }
+function billingConnectDialog(){
+  act(async () => {
+    const r = await zohoMail({ action: 'shared_authurl' });
+    openForm({
+      title: 'Ligar a caixa billing@', submitLabel: 'Fechar', fields: [],
+      intro: `<p>Isto liga a caixa <b>${esc(r.address)}</b> à plataforma, uma única vez. Depois, as faturas enviadas pela plataforma saem sempre do billing@, seja quem for que carregue em Enviar.</p>
+        <ol style="margin:8px 0 12px 18px;line-height:1.6"><li>Copia o link abaixo.</li><li>Abre uma <b>janela privada</b> do browser (para não entrar com a tua conta).</li><li>Cola o link, entra no Zoho com o <b>${esc(r.address)}</b> e a palavra-passe dele, e aceita.</li><li>Volta aqui e abre outra vez "Enviar ao cliente": deve dizer que sai do billing@.</li></ol>
+        <div style="display:flex;gap:8px;align-items:center"><input readonly value="${esc(r.url)}" style="flex:1;font-size:12px" data-burl><button type="button" class="btn sm primary" data-bcopy>${icon('copy')}Copiar link</button></div>
+        <div class="faint" style="margin-top:8px">O link vale 30 minutos.</div>`,
+      onSubmit: () => {},
+    });
+    setTimeout(() => { const b = document.querySelector('[data-bcopy]'); b?.addEventListener('click', async () => { const i = document.querySelector('[data-burl]'); try{ await navigator.clipboard.writeText(i.value); }catch(_){ i.select(); document.execCommand('copy'); } toast('Link copiado. Abre-o numa janela privada.'); }); }, 50);
+  });
+}
 /* ---------- Enviar faturas ao cliente (PDF do Moloni, email a partir do billing@) ---------- */
 async function molMailStart(docId, cpId){
   await act(async () => {
@@ -3963,11 +3977,11 @@ async function molMailStart(docId, cpId){
     if(!d || d.status !== 'emitido') throw new Error('Esta fatura ainda não foi emitida no Moloni.');
     let docs = [d];
     if(d.project_id){ const { data } = await sb.from('moloni_documents').select('*').eq('project_id', d.project_id).eq('status', 'emitido').in('kind', ['fatura', 'fatura_recibo', 'recibo', 'nota_credito']).order('number'); docs = data?.length ? data : docs; }
-    const { data: lk } = await sb.from('moloni_document_links').select('document_id,client_payment_id').in('document_id', docs.map(x => x.id));
-    molMailForm(d, docs, lk || []);
+    const [{ data: lk }, bst] = await Promise.all([sb.from('moloni_document_links').select('document_id,client_payment_id').in('document_id', docs.map(x => x.id)), zohoMail({ action: 'shared_status' }).catch(() => null)]);
+    molMailForm(d, docs, lk || [], bst);
   });
 }
-function molMailForm(d, docs, links){
+function molMailForm(d, docs, links, bst){
   const p = d.project_id ? project(d.project_id) : null, br = p ? billsFor(p, null)[0] : null;
   const to = br?.email || (p ? projectEmail(p) : '') || '';
   const cc = p && projectEmail(p) && projectEmail(p).toLowerCase() !== to.toLowerCase() ? projectEmail(p) : '';
@@ -3991,7 +4005,7 @@ function molMailForm(d, docs, links){
   let edited = false;
   openForm({
     title: 'Enviar ao cliente', wide: true, submitLabel: 'Enviar',
-    intro: `${esc(d.payload?.client_name || '')}${p ? ` · ${esc(p.name)}` : ''}<div class="faint" style="margin-top:6px">Sai do <b>billing@areandbe.pt</b> se estiver em "Enviar como" na tua conta Zoho Mail; senão, do teu endereço. Os PDF das faturas vão em anexo e a tua assinatura é acrescentada no fim.${br?.email ? '' : '<br><span style="color:var(--danger)">Não há email de faturação nos dados do cliente: confirma o destinatário.</span>'}</div>`,
+    intro: `${esc(d.payload?.client_name || '')}${p ? ` · ${esc(p.name)}` : ''}<div class="faint" style="margin-top:6px">${bst?.connected ? 'Sai da caixa <b>billing@areandbe.pt</b> (fica nos enviados do billing@).' : `A caixa billing@ ainda não está ligada: sai do teu endereço.${bst?.is_admin ? ' <button type="button" class="btn sm" data-act="billing-connect">Ligar a caixa billing@</button>' : ''}`} Os PDF das faturas vão em anexo e a tua assinatura é acrescentada no fim.${br?.email ? '' : '<br><span style="color:var(--danger)">Não há email de faturação nos dados do cliente: confirma o destinatário.</span>'}</div>`,
     values,
     fields: [
       ...(docs.length > 1 ? fields : []),
@@ -16528,6 +16542,7 @@ const ACTIONS = {
   'mol-doc-pdf': d => molDocPdf(d.id),
   'mol-doc-mail': d => molMailStart(d.id),
   'cpay-mail': d => molMailStart(null, d.id),
+  'billing-connect': () => billingConnectDialog(),
   'mol-doc-nc': d => molDocNc(d.id),
   'vs-commission': d => vsCommissionForm(byId('venue_series', d.id)),
   'cpay-received': d => cpayReceivedStart(byId('client_payments', d.id)),
