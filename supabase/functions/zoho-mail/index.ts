@@ -72,6 +72,16 @@ async function sharedAccess(s: any, c: any) {
   await setShared(s.address, { access_token: j.access_token, access_expires: new Date(Date.now() + (Number(j.expires_in) || 3600) * 1000).toISOString() });
   return j.access_token as string;
 }
+// assinatura da organização no Zoho (a que está definida para a caixa billing@); se não houver, fica a da plataforma
+async function zohoSignatures(api: string, H: Record<string, string>) {
+  const r = await fetchRetry(`${api.replace(/[/]accounts[/][^/]+$/, "/accounts")}/signature`, { headers: H });
+  const j = await r.json().catch(() => ({}));
+  return Array.isArray(j?.data) ? j.data : [];
+}
+function pickSignature(list: any[]) {
+  const ok = list.filter((x) => String(x?.content || "").trim());
+  return ok.find((x) => /ORG/i.test(String(x.signatureType || ""))) || ok.find((x) => /ADMIN/i.test(String(x.signatureType || ""))) || ok.sort((a, b) => (a.position ?? 99) - (b.position ?? 99))[0] || null;
+}
 async function invoiceMail(uid: string, body: any, c: any) {
   const sh = await sharedTok(BILLING);
   const useShared = !!(sh?.refresh_token && sh.account_id);
@@ -110,6 +120,7 @@ async function invoiceMail(uid: string, body: any, c: any) {
   } catch { /* fica com o endereço da pessoa */ }
   // do billing@ vai a assinatura da faturação (sem despedida pessoal); da caixa da pessoa, a assinatura dela
   let sig = BILLING_SIG;
+  if (useShared) { try { const z = pickSignature(await zohoSignatures(api, H)); if (z) sig = String(z.content); } catch { /* fica a da plataforma */ } }
   if (from !== BILLING) { const { data: pr } = await admin.from("profiles").select("mail_signature").eq("id", uid).maybeSingle(); sig = pr?.mail_signature || ""; }
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#000000">${String(body.html || "")}${sig ? `<br>${sig}` : ""}</div>`;
   const draft = body.mode !== "send";
@@ -192,6 +203,16 @@ Deno.serve(async (req) => {
   let body: any = {}; try { body = await req.json(); } catch { /* vazio */ }
   const c = await cfg();
   // email das faturas também por chave interna (rascunhos preparados pelo assistente, só em modo rascunho)
+  if (body.action === "shared_signatures" && body.key) { // diagnóstico (só leitura): assinaturas que o Zoho tem para a caixa billing@
+    const { data: k } = await admin.from("app_secrets").select("value").eq("name", "mail_draft_key").maybeSingle();
+    if (!k?.value || body.key !== k.value) return json({ error: "no" }, 403);
+    try {
+      const sh = await sharedTok(BILLING); if (!sh?.refresh_token) return json({ error: "billing@ não ligado" }, 400);
+      const access = await sharedAccess(sh, c);
+      const list = await zohoSignatures(`${sh.api_domain || "https://mail.zoho.eu"}/api/accounts/${sh.account_id}`, { Authorization: `Zoho-oauthtoken ${access}` });
+      return json({ signatures: list.map((x: any) => ({ id: x.id, name: x.name, type: x.signatureType, position: x.position, len: String(x.content || "").length, preview: String(x.content || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 200) })), picked: pickSignature(list)?.name || null });
+    } catch (e) { return json({ error: String((e as Error).message || e) }, 400); }
+  }
   if (body.action === "invoice_mail" && body.key) {
     const { data: k } = await admin.from("app_secrets").select("value").eq("name", "mail_draft_key").maybeSingle();
     if (!k?.value || body.key !== k.value) return json({ error: "no" }, 403);
