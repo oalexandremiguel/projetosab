@@ -119,8 +119,12 @@ async function invoiceMail(uid: string, body: any, c: any) {
     if (billingOk) from = BILLING;
   } catch { /* fica com o endereço da pessoa */ }
   // do billing@ vai a assinatura da faturação (sem despedida pessoal); da caixa da pessoa, a assinatura dela
+  // ordem: assinatura guardada na plataforma para a caixa (zoho_shared_tokens.signature) → a do próprio Zoho → a genérica
   let sig = BILLING_SIG;
-  if (useShared) { try { const z = pickSignature(await zohoSignatures(api, H)); if (z) sig = String(z.content); } catch { /* fica a da plataforma */ } }
+  if (useShared) {
+    if (String(sh?.signature || "").trim()) sig = String(sh.signature);
+    else { try { const z = pickSignature(await zohoSignatures(api, H)); if (z) sig = String(z.content); } catch { /* fica a genérica */ } }
+  }
   if (from !== BILLING) { const { data: pr } = await admin.from("profiles").select("mail_signature").eq("id", uid).maybeSingle(); sig = pr?.mail_signature || ""; }
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:10pt;color:#000000">${String(body.html || "")}${sig ? `<br>${sig}` : ""}</div>`;
   const draft = body.mode !== "send";

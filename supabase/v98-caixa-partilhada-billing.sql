@@ -7,3 +7,5 @@ create table if not exists zoho_shared_tokens (
   state_nonce text, state_expires timestamptz, last_error text, updated_at timestamptz default now()
 );
 alter table zoho_shared_tokens enable row level security;
+-- assinatura dos emails do billing@ (editável aqui, sem novo deploy)
+alter table zoho_shared_tokens add column if not exists signature text;
