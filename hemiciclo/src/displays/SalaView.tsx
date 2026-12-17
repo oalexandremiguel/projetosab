@@ -98,7 +98,7 @@ export function SalaView({
                 {fmtTimer(tv)}
               </div>
               <div className="mt-2 h-[44px] text-[36px] font-semibold uppercase tracking-[0.2em]">
-                {paused ? 'Em pausa' : tv.phase === 'excesso' ? 'Tempo excedido' : tv.phase === 'aviso' ? 'A terminar' : tv.phase === 'livre' ? 'Sem limite' : ''}
+                {paused ? 'Em pausa' : tv.phase === 'excesso' ? 'Tempo excedido' : tv.phase === 'aviso' ? 'A terminar' : ''}
               </div>
               {tv.remaining != null && view!.timer!.alloc_ms ? (
                 <div className="mt-4 h-4 w-[1200px] overflow-hidden rounded-full bg-white/20">
