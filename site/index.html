@@ -5816,11 +5816,12 @@ const suLinks = e => [
   ['Check-in (equipa)', `${SU_SITE}/checkin.html?t=${e.door_token}`, 'Leitor de QR com a câmara e contador de entradas. Não partilhar.'],
   ['Ecrã do Quiz (TV)', `${SU_SITE}/quiz.html?ecra=${e.door_token}`, 'Perguntas, respostas e pontuação ao vivo, para a TV.'],
   ['Apresentador do Quiz', `${SU_SITE}/apresentador.html?t=${e.host_token}`, 'Comando do Tiago: avança as perguntas e vê o guia de cada uma. Não partilhar.'],
+  ['Cartões A5 do apresentador', `${SU_SITE}/cartoes.html?t=${e.host_token}`, 'Guião e perguntas do Quiz para imprimir frente e verso, com o cartaz no verso. Não partilhar.'],
   ['Resumo para o cliente', `${SU_SITE}/inscricoes-painel.html?t=${e.share_token}`, 'Números, idades, localidades e contactos com consentimento.'],
 ];
 async function suReload(){
   try{
-    const [ev, tk, qq, md, po, sc, rf] = await Promise.all([
+    const [ev, tk, qq, md, po, sc, rf, gs] = await Promise.all([
       sb.from('signup_events').select('*').is('deleted_at', null).order('starts_at', { ascending: false }),
       fetchAll(() => sb.from('signup_tickets').select('*').order('created_at').order('id')),
       sb.from('signup_quiz_questions').select('*').order('position').order('created_at'),
@@ -5828,6 +5829,7 @@ async function suReload(){
       sb.from('signup_posts').select('*').order('scheduled_at'),
       sb.from('signup_schedule').select('*').order('starts_at'),
       sb.from('signup_refs').select('*').order('created_at'),
+      sb.from('signup_script').select('*').order('position').order('created_at'),
     ]);
     if(!ev.error) state.signup_events = ev.data || [];
     if(!tk.error) state.signup_tickets = tk.data || [];
@@ -5836,6 +5838,7 @@ async function suReload(){
     if(!po.error) state.signup_posts = po.data || [];
     if(!sc.error) state.signup_schedule = sc.data || [];
     if(!rf.error) state.signup_refs = rf.data || [];
+    if(!gs.error) state.signup_script = gs.data || [];
     state.su_quiz = {};
     await Promise.all((state.signup_events || []).map(async e => { const { data, error } = await sb.rpc('signup_quiz_players', { p_event: e.id }); if(!error) state.su_quiz[e.id] = data; }));
   }catch(e){ state.signup_events = state.signup_events || []; state.signup_tickets = state.signup_tickets || []; state.signup_quiz_questions = state.signup_quiz_questions || []; }
@@ -5880,6 +5883,7 @@ function viewInscricoes(id){
         <td>${chip(t)}${t.checked_in_at ? `<div class="faint" style="font-size:12px">${esc(new Date(t.checked_in_at).toLocaleTimeString('pt-PT', { hour:'2-digit', minute:'2-digit' }))}</div>` : ''}${t.status !== 'cancelado' && !t.email_sent_at && t.email_error ? `<div><span class="chip danger" title="${esc(t.email_error)}">email falhou</span></div>` : ''}</td>
         <td class="r" style="white-space:nowrap">${t.status === 'confirmado' ? `<button class="btn sm ghost" data-act="su-checkin" data-id="${t.id}">${t.checked_in_at ? 'Anular entrada' : 'Dar entrada'}</button>` : ''}
           ${t.status !== 'cancelado' ? `<button class="icon-btn" data-act="su-resend" data-id="${t.id}" title="Reenviar email do bilhete">${icon('send')}</button><button class="icon-btn" data-act="su-cancel" data-id="${t.id}" title="Cancelar inscrição">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Sem inscrições.</div>'}</div>
+    ${suScriptCard(e)}
     ${suQuizPlayersCard(e)}
     <div class="card"><div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><h2 style="margin:0">Perguntas do Quiz (${qs.filter(x => x.active).length})</h2><span class="sp" style="flex:1"></span><button class="btn sm" data-act="su-q" data-ev="${e.id}">${icon('plus')}Pergunta</button></div>
       <p class="faint" style="margin:0 0 8px;font-size:13px">Quiz ao vivo: o apresentador avança as perguntas no link dele, a TV mostra a pergunta, a resposta, quantos acertaram e a pontuação. Cada pessoa responde no telemóvel depois do check-in; quem acerta mais depressa ganha mais pontos (5 a 10). Tempo por pergunta: ${e.quiz_seconds || 20} s.</p>
@@ -6087,6 +6091,29 @@ function suQuizPlayersCard(e){
     <p class="faint" style="margin:0 0 10px;font-size:13px">${ps.length ? `${ps.length} ${ps.length === 1 ? 'pessoa jogou' : 'pessoas jogaram'}, ${fin.length} ${fin.length === 1 ? 'chegou' : 'chegaram'} ao fim (responderam à última pergunta lançada). ${gifts} ${gifts === 1 ? 'oferta entregue' : 'ofertas entregues'}. Ordenado por pontos.` : 'Ainda ninguém jogou nesta ronda do Quiz. Se o apresentador carregar em "Recomeçar", a lista começa do zero.'}</p>
     ${ps.length ? `<div class="scroll"><table class="tbl"><thead><tr><th style="width:34px">#</th><th>Nome</th><th>Contacto</th><th style="text-align:right">Respostas</th><th style="text-align:right">Certas</th><th style="text-align:right">Pontos</th><th>Até ao fim</th><th></th></tr></thead><tbody>${ps.map((p, i) => `<tr${p.finished ? '' : ' style="opacity:.6"'}><td class="faint">${i + 1}</td><td><b>${esc(p.name)}</b><div class="faint" style="font-size:12px;font-family:var(--mono,monospace)">${esc(p.code)}</div></td><td style="font-size:13px">${esc(p.phone || '')}<div class="faint">${esc(p.email || '')}</div></td><td style="text-align:right">${fmt(p)}</td><td style="text-align:right">${p.hits}</td><td style="text-align:right"><b>${p.pts}</b></td><td>${p.finished ? '<span class="chip ok">Sim</span>' : '<span class="chip">Não</span>'}</td><td class="r" style="white-space:nowrap">${p.gift_at ? `<span class="faint" style="font-size:12px">Oferta entregue às ${esc(new Date(p.gift_at).toLocaleTimeString('pt-PT', { hour:'2-digit', minute:'2-digit' }))}</span> <button class="btn sm ghost" data-act="su-gift" data-id="${p.id}" data-on="0">Anular</button>` : `<button class="btn sm${p.finished ? '' : ' ghost'}" data-act="su-gift" data-id="${p.id}" data-on="1">Entregar oferta</button>`}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
 }
+const SU_SK = { guiao:'Guião', pergunta:'Perguntas', desafio:'Desafio' };
+const suScript = evId => (state.signup_script || []).filter(x => x.event_id === evId).sort((a, b) => a.position - b.position || String(a.created_at).localeCompare(b.created_at));
+function suScriptCard(e){
+  const list = suScript(e.id), nq = (state.signup_quiz_questions || []).filter(q => q.event_id === e.id && q.active).length;
+  return `<div class="card" style="margin-bottom:16px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:4px"><h2 style="margin:0">Guião do apresentador (${list.length})</h2><span style="flex:1"></span><a class="btn sm ghost" href="${SU_SITE}/cartoes.html?t=${e.host_token}" target="_blank" rel="noopener">${icon('download')}Cartões A5 para imprimir</a><button class="btn sm" data-act="su-script" data-ev="${e.id}">${icon('plus')}Cartão</button></div>
+    <p class="faint" style="margin:0 0 10px;font-size:13px">Cada cartão do guião e cada pergunta ativa do Quiz (${nq}) dá um cartão A5, com o cartaz do Tiago e do Diogo no verso. Nas notas, uma linha em branco separa parágrafos e uma linha começada por - faz uma lista.</p>
+    ${list.length ? list.map((x, i) => `<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line,#eee)"><b class="faint" style="width:22px">${i + 1}</b><div style="flex:1;min-width:0"><div style="font-size:14px"><b>${esc(x.title)}</b> <span class="chip" style="font-size:11px">${SU_SK[x.kind] || 'Guião'}</span></div>${x.body ? `<div class="faint su-nt" style="font-size:12px">${noteHtml(x.body)}</div>` : ''}</div><button class="icon-btn" data-act="su-script" data-id="${x.id}" title="Editar">${icon('edit')}</button></div>`).join('')
+      : '<div class="empty">Ainda não há cartões de guião.</div>'}</div>`;
+}
+function suScriptForm(x, evId){
+  const ev = x ? x.event_id : evId, list = suScript(ev);
+  openForm({ title: x ? 'Cartão do guião' : 'Novo cartão do guião', fields: [
+      { name:'title', label:'Título', required:true, placeholder:'Ex.: Desafio do latte às cegas' },
+      { name:'kind', label:'Tipo', type:'select', options: Object.entries(SU_SK), half:true },
+      { name:'position', label:'Ordem', type:'number', step:'1', min:'0', half:true },
+      { name:'body', label:'Texto do cartão', type:'textarea', placeholder:'Texto livre. Uma linha em branco separa parágrafos; comece uma linha com - para fazer uma lista.' },
+    ],
+    values: x ? { ...x } : { kind:'guiao', position: (list.length ? Math.max(...list.map(y => y.position)) : 0) + 1 },
+    onSubmit: async v => { const row = { title: v.title.trim(), kind: v.kind, position: Number(v.position) || 0, body: v.body || null };
+      await save('signup_script', x ? row : { ...row, event_id: ev }, x?.id); await suReload(); render(); },
+    onDelete: x ? async () => { await remove('signup_script', x.id); await suReload(); } : null,
+    okMsg: 'Cartão guardado.' });
+}
 const SU_ACTIONS = {
   'su-edit': d => suEventForm(suEvents().find(x => x.id === d.id)),
   'su-reload': () => act(async () => { await suReload(); render(); }, 'Atualizado.'),
@@ -6095,6 +6122,7 @@ const SU_ACTIONS = {
   'su-new-ticket': d => suNewTicket(d.id),
   'su-pick': d => { state.ui.suEv = d.id; if(location.hash !== '#/inscricoes/' + d.id) location.hash = '#/inscricoes/' + d.id; else render(); },
   'su-media': d => suMediaForm((state.signup_media || []).find(x => x.id === d.id), d.ev),
+  'su-script': d => suScriptForm((state.signup_script || []).find(x => x.id === d.id), d.ev),
   'su-quiz-reload': () => act(async () => { await suReload(); render(); }, 'Lista do Quiz atualizada.'),
   'su-gift': d => act(async () => { await save('signup_tickets', { gift_at: d.on === '1' ? new Date().toISOString() : null }, d.id); await suReload(); render(); }, d.on === '1' ? 'Oferta marcada como entregue.' : 'Entrega anulada.'),
   'su-quiz-csv': d => { const e = suEvents().find(x => x.id === d.id), q = (state.su_quiz || {})[d.id] || { players: [] };

@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Cartões do apresentador (A5)</title>
+<link rel="icon" type="image/png" href="img/cookie/mascote.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* Cartões A5 do apresentador, frente e verso: frente = guião ou pergunta do Quiz, verso = cartaz horizontal com o Tiago e o Diogo */
+@page{size:A5 landscape;margin:0}
+:root{--g:#65B587;--gk:#1E5A3C;--r:#E03E2D;--p:#F4B6C8;--ink:#141413;--cream:#FFF8EF;--mut:#5B6B62}
+*{box-sizing:border-box}
+html,body{margin:0;font-family:'Jost',sans-serif;color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{background:#d9d4cc}
+.tools{position:sticky;top:0;z-index:5;background:var(--gk);color:#fff;padding:12px 20px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:15px}
+.tools b{font-family:'Bebas Neue';font-size:26px;letter-spacing:.5px;font-weight:400}
+.tools label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.tools button{font:inherit;font-weight:700;background:#fff;color:var(--gk);border:0;border-radius:999px;padding:9px 18px;cursor:pointer}
+.tools button:focus-visible,.tools input:focus-visible{outline:3px solid var(--p);outline-offset:2px}
+.tools .tip{opacity:.85;font-size:14px;flex-basis:100%}
+.pages{display:grid;gap:18px;justify-content:center;padding:24px 0 60px}
+.sheet{width:210mm;height:148mm;overflow:hidden;position:relative;background:var(--cream);box-shadow:0 4px 18px rgba(0,0,0,.18)}
+.back{background:var(--g)}
+.back img{width:100%;height:100%;object-fit:cover;display:block}
+.front{display:flex;flex-direction:column;padding:0}
+.front .hd{display:flex;align-items:center;gap:4mm;padding:4.5mm 9mm 3.5mm;background:var(--g);color:#fff}
+.front .hd .k{font-family:'Bebas Neue';font-size:17pt;letter-spacing:1.5px;line-height:1;padding:1.6mm 3.6mm 1.2mm;border-radius:99px;background:var(--r)}
+.front.pergunta .hd .k{background:var(--gk)}.front.desafio .hd .k{background:var(--p);color:var(--gk)}.front.quiz .hd .k{background:#fff;color:var(--gk)}
+.front .hd .ev{font-weight:600;font-size:10pt;opacity:.95}
+.front .hd .n{margin-left:auto;font-family:'Bebas Neue';font-size:22pt;line-height:1}
+.front .bd{flex:1;padding:6mm 10mm 0;display:flex;flex-direction:column;min-height:0}
+.front h1{margin:0 0 4mm;font-weight:900;font-size:28pt;line-height:1.05;letter-spacing:-.3px;color:var(--gk)}
+.txt{font-size:17pt;line-height:1.36;max-width:185mm}
+.txt p{margin:0 0 2.5mm}
+.txt ul{margin:0 0 2.5mm;padding:0;list-style:none}
+.txt li{position:relative;padding-left:6.5mm;margin:0 0 1.4mm}
+.txt li::before{content:'';position:absolute;left:0;top:.42em;width:3mm;height:3mm;border-radius:50%;background:var(--r)}
+.front .ft{display:flex;align-items:center;justify-content:space-between;padding:3mm 10mm 4mm;font-size:9pt;color:var(--mut)}
+.front .ft img{height:7mm}
+.q{font-weight:800;font-size:24pt;line-height:1.15;color:var(--ink);margin:0 0 5mm;max-width:185mm}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:3mm 4mm;margin:0;padding:0;list-style:none}
+.opts li{display:flex;align-items:center;gap:3.5mm;padding:3mm 4mm;border-radius:4mm;background:#fff;border:.5mm solid #E5DED3;font-weight:600;font-size:16pt;line-height:1.2}
+.opts li b{font-family:'Bebas Neue';font-weight:400;font-size:20pt;line-height:1;width:6mm;color:var(--gk)}
+.opts li.ok{background:#DDF1E3;border-color:var(--g)}
+.opts li.ok .tag{margin-left:auto;font-family:'Bebas Neue';font-size:13pt;letter-spacing:1px;background:var(--gk);color:#fff;border-radius:99px;padding:1mm 3mm .6mm}
+.say{margin-top:4mm;font-size:13pt;line-height:1.35;padding:2.5mm 4mm;border-left:1.2mm solid var(--p);background:#fff;border-radius:0 3mm 3mm 0}
+.say b{color:var(--gk)}
+.empty{max-width:640px;margin:40px auto;background:#fff;border-radius:16px;padding:24px;font-size:17px}
+@media print{
+  body{background:none}
+  .tools{display:none}
+  .pages{display:block;padding:0}
+  .sheet{box-shadow:none;break-after:page;page-break-after:always}
+  .sheet:last-child{break-after:auto;page-break-after:auto}
+  .hide-print{display:none!important}
+}
+</style>
+</head>
+<body>
+<div class="tools" id="tools" hidden>
+  <b>Cartões do apresentador</b>
+  <label><input type="checkbox" id="fs" checked> Guião</label>
+  <label><input type="checkbox" id="fq" checked> Quiz</label>
+  <label><input type="checkbox" id="fb" checked> Com verso (cartaz)</label>
+  <button type="button" id="pr">Imprimir</button>
+  <span class="tip">Imprimir em A5 na horizontal, a cores, frente e verso, virar pelo lado curto e sem margens (escala 100%). Cada folha leva o cartão de um lado e o cartaz do outro.</span>
+</div>
+<main class="pages" id="app"></main>
+<script src="config.js"></script>
+<script src="js/cookie.js?v=3"></script>
+<script>
+const { rpc, esc, qs } = CK;
+const tok = qs('t');
+const BACK = 'material/latte-sessions/cartao-a5-verso.jpg?v=1';
+const KIND = { guiao: 'Guião', pergunta: 'Perguntas', desafio: 'Desafio' };
+const L = ['A', 'B', 'C', 'D', 'E', 'F'];
+const noteHtml = t => { const out = []; let ul = null, p = null;
+  const end = () => { if(ul){ out.push(`<ul>${ul.join('')}</ul>`); ul = null; } if(p){ out.push(`<p>${p.join('<br>')}</p>`); p = null; } };
+  String(t || '').split(/\r?\n/).forEach(l => { const v = l.trim();
+    if(!v){ end(); return; }
+    const b = v.match(/^[-•*]\s+(.*)$/);
+    if(b){ if(p){ out.push(`<p>${p.join('<br>')}</p>`); p = null; } (ul = ul || []).push(`<li>${esc(b[1])}</li>`); return; }
+    if(ul){ out.push(`<ul>${ul.join('')}</ul>`); ul = null; } (p = p || []).push(esc(v)); });
+  end(); return out.join(''); };
+let D = null;
+const foot = d => `<div class="ft"><span>${esc(d.subtitle ? d.subtitle + ' | ' + d.title : d.title)}</span><img src="img/cookie/vigor.png" alt=""></div>`;
+function frontScript(s, i, n, d){
+  return `<section class="sheet front ${s.kind}"><div class="hd"><span class="k">${KIND[s.kind] || 'Guião'}</span><span class="ev">Tiago David</span><span class="n">${i} / ${n}</span></div>
+    <div class="bd"><h1>${esc(s.title)}</h1><div class="txt">${noteHtml(s.body)}</div></div>${foot(d)}</section>`;
+}
+function frontQuiz(q, i, n, d){
+  return `<section class="sheet front quiz"><div class="hd"><span class="k">Quiz</span><span class="ev">Pergunta ${i} de ${n}</span><span class="n">${i}</span></div>
+    <div class="bd"><p class="q">${esc(q.question)}</p>
+    <ul class="opts">${(q.options || []).map((o, k) => `<li class="${k === q.correct ? 'ok' : ''}"><b>${L[k]}</b>${esc(o)}${k === q.correct ? '<span class="tag">Certa</span>' : ''}</li>`).join('')}</ul>
+    ${q.notes ? `<div class="say"><b>Para dizer:</b> ${esc(q.notes)}</div>` : ''}</div>${foot(d)}</section>`;
+}
+const back = () => `<section class="sheet back"><img src="${BACK}" alt="Cartaz Vigor Ep.1 com o Tiago David e o Diogo Videira"></section>`;
+function render(){
+  const d = D, withS = fs.checked, withQ = fq.checked, withB = fb.checked, out = [];
+  if(withS) d.script.forEach((s, i) => { out.push(frontScript(s, i + 1, d.script.length, d)); if(withB) out.push(back()); });
+  if(withQ) d.quiz.forEach((q, i) => { out.push(frontQuiz(q, i + 1, d.quiz.length, d)); if(withB) out.push(back()); });
+  app.innerHTML = out.join('') || '<div class="empty">Não há cartões para imprimir com esta escolha.</div>';
+}
+(async () => {
+  if(!tok){ app.innerHTML = '<div class="empty">Abre esta página a partir do separador Eventos Vigor da plataforma interna.</div>'; return; }
+  try{ D = await rpc('signup_cards', { p_host: tok }); }catch(e){ app.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  if(!D){ app.innerHTML = '<div class="empty">Link inválido.</div>'; return; }
+  document.title = 'Cartões A5 | ' + (D.subtitle ? D.subtitle + ' | ' : '') + D.title;
+  tools.hidden = false; render();
+  [fs, fq, fb].forEach(x => x.addEventListener('change', render));
+  pr.addEventListener('click', () => window.print());
+})();
+</script>
+</body>
+</html>
