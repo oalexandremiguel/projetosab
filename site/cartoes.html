@@ -9,9 +9,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style id="pagesz">@page{size:A4 portrait;margin:0}</style>
 <style>
 /* Cartões A5 do apresentador, frente e verso: frente = guião ou pergunta do Quiz, verso = cartaz horizontal com o Tiago e o Diogo */
-@page{size:A5 landscape;margin:0}
+
 :root{--g:#65B587;--gk:#1E5A3C;--r:#E03E2D;--p:#F4B6C8;--ink:#141413;--cream:#FFF8EF;--mut:#5B6B62}
 *{box-sizing:border-box}
 html,body{margin:0;font-family:'Jost',sans-serif;color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -49,13 +50,18 @@ body{background:#d9d4cc}
 .opts li.ok .tag{margin-left:auto;font-family:'Bebas Neue';font-size:13pt;letter-spacing:1px;background:var(--gk);color:#fff;border-radius:99px;padding:1mm 3mm .6mm}
 .say{margin-top:4mm;font-size:13pt;line-height:1.35;padding:2.5mm 4mm;border-left:1.2mm solid var(--p);background:#fff;border-radius:0 3mm 3mm 0}
 .say b{color:var(--gk)}
+.a4{width:210mm;height:297mm;display:flex;flex-direction:column;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.18);position:relative}
+.a4 .sheet{box-shadow:none;height:148.5mm}
+.a4 .cut{position:absolute;left:0;right:0;top:148.5mm;border-top:.3mm dashed rgba(0,0,0,.35);z-index:2}
+.a4.backs .cut{display:none}
 .empty{max-width:640px;margin:40px auto;background:#fff;border-radius:16px;padding:24px;font-size:17px}
 @media print{
   body{background:none}
   .tools{display:none}
   .pages{display:block;padding:0}
-  .sheet{box-shadow:none;break-after:page;page-break-after:always}
-  .sheet:last-child{break-after:auto;page-break-after:auto}
+  .sheet,.a4{box-shadow:none}
+  .pg{break-after:page;page-break-after:always}
+  .pg:last-child{break-after:auto;page-break-after:auto}
   .hide-print{display:none!important}
 }
 </style>
@@ -63,11 +69,13 @@ body{background:#d9d4cc}
 <body>
 <div class="tools" id="tools" hidden>
   <b>Cartões do apresentador</b>
+  <label><input type="radio" name="fmt" id="f4" checked> A4, 2 por folha</label>
+  <label><input type="radio" name="fmt" id="f5"> A5</label>
   <label><input type="checkbox" id="fs" checked> Guião</label>
   <label><input type="checkbox" id="fq" checked> Quiz</label>
   <label><input type="checkbox" id="fb" checked> Com verso (cartaz)</label>
   <button type="button" id="pr">Imprimir</button>
-  <span class="tip">Imprimir em A5 na horizontal, a cores, frente e verso, virar pelo lado curto e sem margens (escala 100%). Cada folha leva o cartão de um lado e o cartaz do outro.</span>
+  <span class="tip" id="tip"></span>
 </div>
 <main class="pages" id="app"></main>
 <script src="config.js"></script>
@@ -99,10 +107,22 @@ function frontQuiz(q, i, n, d){
     ${q.notes ? `<div class="say"><b>Para dizer:</b> ${esc(q.notes)}</div>` : ''}</div>${foot(d)}</section>`;
 }
 const back = () => `<section class="sheet back"><img src="${BACK}" alt="Cartaz Vigor Ep.1 com o Tiago David e o Diogo Videira"></section>`;
+const TIP4 = 'A4 na vertical, a cores, frente e verso a virar pelo lado longo, escala 100% e sem margens. Cada folha leva 2 cartões; cortem pela linha tracejada a meio.';
+const TIP5 = 'A5 na horizontal, a cores, frente e verso a virar pelo lado curto, escala 100% e sem margens.';
 function render(){
-  const d = D, withS = fs.checked, withQ = fq.checked, withB = fb.checked, out = [];
-  if(withS) d.script.forEach((s, i) => { out.push(frontScript(s, i + 1, d.script.length, d)); if(withB) out.push(back()); });
-  if(withQ) d.quiz.forEach((q, i) => { out.push(frontQuiz(q, i + 1, d.quiz.length, d)); if(withB) out.push(back()); });
+  const d = D, withS = fs.checked, withQ = fq.checked, withB = fb.checked, a4 = f4.checked, fronts = [];
+  if(withS) d.script.forEach((s, i) => fronts.push(frontScript(s, i + 1, d.script.length, d)));
+  if(withQ) d.quiz.forEach((q, i) => fronts.push(frontQuiz(q, i + 1, d.quiz.length, d)));
+  pagesz.textContent = a4 ? '@page{size:A4 portrait;margin:0}' : '@page{size:A5 landscape;margin:0}';
+  tip.textContent = a4 ? TIP4 : TIP5;
+  const out = [];
+  if(a4){
+    for(let i = 0; i < fronts.length; i += 2){
+      const pair = fronts.slice(i, i + 2);
+      out.push(`<div class="a4 pg">${pair.join('')}<div class="cut"></div></div>`);
+      if(withB) out.push(`<div class="a4 backs pg">${pair.map(back).join('')}</div>`);
+    }
+  } else fronts.forEach(f => { out.push(f.replace('class="sheet ', 'class="pg sheet ')); if(withB) out.push(back().replace('class="sheet ', 'class="pg sheet ')); });
   app.innerHTML = out.join('') || '<div class="empty">Não há cartões para imprimir com esta escolha.</div>';
 }
 (async () => {
@@ -111,7 +131,7 @@ function render(){
   if(!D){ app.innerHTML = '<div class="empty">Link inválido.</div>'; return; }
   document.title = 'Cartões A5 | ' + (D.subtitle ? D.subtitle + ' | ' : '') + D.title;
   tools.hidden = false; render();
-  [fs, fq, fb].forEach(x => x.addEventListener('change', render));
+  [fs, fq, fb, f4, f5].forEach(x => x.addEventListener('change', render));
   pr.addEventListener('click', () => window.print());
 })();
 </script>
