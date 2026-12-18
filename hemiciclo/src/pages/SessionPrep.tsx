@@ -11,13 +11,14 @@ import { Screens } from './Assembly'
 import { useAuth } from '../lib/auth'
 import { forgetSession } from '../lib/offline'
 import { dropMesaStore } from '../lib/mesa'
+import { Gravacoes } from '../components/Gravacoes'
 
-type Tab = 'ordem' | 'tempos' | 'publico' | 'presencas' | 'ecras'
+type Tab = 'ordem' | 'tempos' | 'publico' | 'presencas' | 'ecras' | 'gravacoes'
 
 export function SessionPrepPage() {
   const { slug, id } = useParams()
   const { data: a } = useAssembly(slug)
-  const [tab, setTab] = useState<Tab>('ordem')
+  const [tab, setTab] = useState<Tab>(() => (new URLSearchParams(location.search).get('aba') === 'gravacoes' ? 'gravacoes' : 'ordem'))
   const [err, setErr] = useState<string | null>(null)
   const r = useLoad(async () => {
     const s = (await must(supabase.from('sessions').select('*').eq('id', id!).single())) as Session
@@ -55,13 +56,14 @@ export function SessionPrepPage() {
           <SessionHeader s={d.s} run={run} templates={d.templates} />
           <Tabs value={tab} onChange={setTab} tabs={[
             ['ordem', 'Ordem de trabalhos'], ['tempos', 'Tempos e bolsas'], ['publico', 'Público e convidados'],
-            ['presencas', 'Presenças'], ['ecras', 'Links dos ecrãs'],
+            ['presencas', 'Presenças'], ['ecras', 'Links dos ecrãs'], ['gravacoes', 'Gravações'],
           ]} />
           {tab === 'ordem' && <Agenda s={d.s} items={d.items} run={run} />}
           {tab === 'tempos' && <Budgets s={d.s} items={d.items} budgets={d.budgets} groups={d.groups} run={run} />}
           {tab === 'publico' && <PublicAndGuests s={d.s} speakers={d.speakers} guests={d.guests} run={run} />}
           {tab === 'presencas' && <Attendance s={d.s} members={d.members} groups={d.groups} sitting={d.sittings[d.sittings.length - 1]} />}
           {tab === 'ecras' && a && <Screens a={a} />}
+          {tab === 'gravacoes' && <Gravacoes sessionId={d.s.id} />}
         </>
       )}
     </Page>

@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth'
 import type { Assembly } from '../lib/types'
 import { ErrorBox, Page, must, useLoad } from '../components/ui'
 import { asset } from '../lib/base'
+import { ArmazenamentoTeste } from '../components/Gravacoes'
 
 interface AssemblyUser { assembly_id: string; user_id: string; papel: string; email?: string | null }
 
@@ -75,6 +76,7 @@ export function AdminPage() {
             <input className="input" placeholder="Concelho" value={f.concelho} onChange={(e) => setF({ ...f, concelho: e.target.value })} />
             <button className="btn-primary w-full" disabled={!f.nome.trim()} onClick={create}>Criar (com tipos e modelos por omissão)</button>
           </div>
+          <ArmazenamentoTeste />
           <div className="card space-y-2 text-sm text-slate-600">
             <div className="text-lg font-bold text-slate-900">Contas das assembleias</div>
             <p>
