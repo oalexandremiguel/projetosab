@@ -6,11 +6,9 @@ export const VOTO_LETRA: Record<Voto, string> = { favor: 'F', contra: 'C', abste
 const ORDEM: Voto[] = ['favor', 'contra', 'abstencao']
 const ROTULO: Record<Voto, string> = { favor: 'A favor', contra: 'Contra', abstencao: 'Abstenções' }
 
-export function resultColor(r: string | null) {
-  if (!r) return 'inherit'
-  if (r.startsWith('Aprovado')) return 'var(--c-favor)'
-  if (r.startsWith('Rejeitado')) return 'var(--c-contra)'
-  return 'var(--c-abstencao)'
+export function resultColor(sentido: 'aprovado' | 'rejeitado' | 'empate' | null | undefined) {
+  if (!sentido) return 'inherit'
+  return sentido === 'aprovado' ? 'var(--c-favor)' : sentido === 'rejeitado' ? 'var(--c-contra)' : 'var(--c-abstencao)'
 }
 
 /** Quadrado de um membro: vazio (ainda não votou) ou com a cor do sentido de voto. */
@@ -72,7 +70,7 @@ export function VoteSala({ v }: { v: PublicVote }) {
       <div className="mt-auto mb-[70px] flex h-[110px] items-center">
         <Swap id={v.resultado ?? (v.nao_votou > 0 ? 'falta' : null)} variant="scale" ms={600} className="justify-items-center">
           {v.resultado ? (
-            <div className="rounded-3xl bg-white px-14 py-4 text-[64px] font-bold uppercase tracking-wide" style={{ color: resultColor(v.resultado), fontFamily: 'var(--f-titulos)' }}>
+            <div className="rounded-3xl bg-white px-14 py-4 text-[64px] font-bold uppercase tracking-wide" style={{ color: resultColor(v.sentido), fontFamily: 'var(--f-titulos)' }}>
               {v.resultado}
             </div>
           ) : (
@@ -90,14 +88,14 @@ export function VoteOverlay({ v }: { v: PublicVote }) {
     <div className="flex items-stretch overflow-hidden rounded-[18px] bg-white text-slate-900 shadow-[0_12px_40px_rgba(0,0,0,.35)]" data-testid="votacao-overlay">
       <div className="w-[10px]" style={{ background: 'var(--c-primaria)' }} />
       <div className="flex items-center gap-10 px-8 py-5">
-        <div className="w-[440px] min-w-0">
+        <div className="w-[480px] min-w-0">
           <div className="flex items-center gap-3 text-[20px] font-semibold uppercase tracking-wider" style={{ color: 'var(--c-primaria)' }}>
             Votação
             <Show when={v.estado === 'aberta'} variant="left"><span className="flex items-center gap-2"><span className="pulse-soft h-3 w-3 rounded-full" style={{ background: 'var(--c-primaria)' }} />em curso</span></Show>
           </div>
           <Swap id={v.titulo} variant="up"><div className="line-clamp-2 text-[32px] font-bold leading-tight" style={{ fontFamily: 'var(--f-titulos)' }}>{v.titulo}</div></Swap>
-          <Show when={!!v.resultado} variant="up" className="mt-1">
-            <div className="text-[28px] font-bold uppercase" style={{ color: resultColor(v.resultado) }}>{v.resultado}</div>
+          <Show when={!!v.resultado} variant="up" className="mt-2 justify-items-start">
+            <div className="inline-block whitespace-nowrap rounded-lg px-4 py-1 text-[24px] font-bold uppercase tracking-wide text-white" style={{ background: resultColor(v.sentido) }}>{v.resultado}</div>
           </Show>
         </div>
         <div className="flex gap-6">

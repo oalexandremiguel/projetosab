@@ -607,6 +607,20 @@ export class MesaStore {
     return 'Empate'
   }
 
+  /** Mensagem do resultado com o ponto votado: "Ponto 2 aprovado por maioria", "Ponto 3 rejeitado por unanimidade"… */
+  voteMessage(v: Vote): { texto: string; sentido: 'aprovado' | 'rejeitado' | 'empate' } | null {
+    const r = MesaStore.voteResult(v)
+    if (!r) return null
+    const d = this.data!
+    const it = d.items.find((i) => i.id === v.agenda_item_id)
+    const parent = it?.parent_id ? d.items.find((i) => i.id === it.parent_id) : undefined
+    const numero = it?.numero ?? parent?.numero ?? null
+    const sujeito = numero ? `Ponto ${numero}` : null
+    if (r === 'Empate') return { texto: sujeito ? `${sujeito}: empate na votação` : 'Empate na votação', sentido: 'empate' }
+    const sentido = r.startsWith('Aprovado') ? 'aprovado' : 'rejeitado'
+    return { texto: sujeito ? `${sujeito} ${r.charAt(0).toLowerCase()}${r.slice(1)}` : r, sentido }
+  }
+
   private saveVote(v: Vote) {
     const presentes = new Set(v.presentes)
     const votos = Object.fromEntries(Object.entries(v.votos).filter(([id]) => presentes.has(id))) as Record<string, Voto>
@@ -697,7 +711,8 @@ export class MesaStore {
     return {
       id: v.id, titulo: v.titulo, estado: v.estado === 'fechada' ? 'fechada' : 'aberta',
       favor: v.favor, contra: v.contra, abstencao: v.abstencao, nao_votou: membros.length - votaram, presentes: membros.length,
-      resultado: v.estado === 'fechada' ? v.resultado : null, grupos,
+      resultado: v.estado === 'fechada' ? (this.voteMessage(v)?.texto ?? null) : null,
+      sentido: v.estado === 'fechada' ? (this.voteMessage(v)?.sentido ?? null) : null, grupos,
     }
   }
 

@@ -130,7 +130,9 @@ export interface PublicVote {
   titulo: string
   estado: 'aberta' | 'fechada'
   favor: number; contra: number; abstencao: number; nao_votou: number; presentes: number
+  /** Mensagem final (ex.: "Ponto 2 aprovado por maioria") e o sentido, para a cor. */
   resultado: string | null
+  sentido?: 'aprovado' | 'rejeitado' | 'empate' | null
   grupos: { sigla: string; nome: string; cor: string; votos: (Voto | null)[] }[]
 }
 

@@ -325,7 +325,7 @@ function VotePanel({ store, onClose }: { store: MesaStore; onClose: () => void }
   const aberta = v?.estado === 'aberta'
   const nPres = voters.filter((m) => presentes.has(m.id)).length
   const votaram = v ? v.favor + v.contra + v.abstencao : 0
-  const previa = v ? MesaStore.voteResult(v) : null
+  const previa = v ? store.voteMessage(v) : null
   const showing = !!store.live?.vote_show
   const VS: Voto[] = ['favor', 'contra', 'abstencao']
 
@@ -419,7 +419,7 @@ function VotePanel({ store, onClose }: { store: MesaStore; onClose: () => void }
 
         {v && (
           <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4">
-            <div className="flex-1 text-lg font-bold" style={{ color: resultColor(previa) }}>{previa ?? 'Sem votos registados'}{aberta && previa ? ' (provisório)' : ''}</div>
+            <div className="flex-1 text-lg font-bold" style={{ color: resultColor(previa?.sentido) }}>{previa?.texto ?? 'Sem votos registados'}{aberta && previa ? ' (provisório)' : ''}</div>
             {aberta ? (
               <>
                 <button className="rounded-lg bg-slate-100 px-3 py-2 text-sm" onClick={() => confirm('Anular esta votação?') && store.voteCancel()}>Anular</button>
