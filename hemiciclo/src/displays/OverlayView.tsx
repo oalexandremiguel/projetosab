@@ -3,6 +3,7 @@ import { fmtTimer, timerView } from '../lib/timer'
 import type { Overlay, PublicView, Theme } from '../lib/types'
 import { asset } from '../lib/base'
 import { Show, Swap } from './Motion'
+import { VoteOverlay } from './Vote'
 
 const PHASE_COLOR: Record<string, string> = {
   idle: 'var(--c-primaria)', normal: 'var(--c-primaria)', livre: 'var(--c-primaria)',
@@ -36,20 +37,22 @@ export function OverlayView({ view, overlay, theme, now }: { view: PublicView | 
 
   // lower third: o que mostrar
   const ident = o.ident ?? null
-  let lt: 'orador' | 'intervalo' | 'contagem' | 'ident' | null = null
-  if (screen === 'intervalo' || screen === 'suspensa') lt = 'intervalo'
+  const vote = view?.votacao ?? null
+  let lt: 'orador' | 'intervalo' | 'contagem' | 'ident' | 'votacao' | null = null
+  if (vote) lt = 'votacao'
+  else if (screen === 'intervalo' || screen === 'suspensa') lt = 'intervalo'
   else if (ident) lt = 'ident'
   else if (emSessao && o.modo === 'intervalo') lt = 'intervalo'
   else if (emSessao && o.modo === 'orador' && sp) lt = 'orador'
   else if (emSessao && cdOn) lt = 'contagem'
-  if (!o.visivel && lt !== 'ident') lt = null // o oráculo sem tempo é posto no ar à parte
+  if (!o.visivel && lt !== 'ident' && lt !== 'votacao') lt = null // oráculo sem tempo e votação vão para o ar à parte
 
   // ticker do ponto: com o ticker ligado ou no modo "Ponto atual"
-  const tickerOn = o.visivel && emSessao && !!item && o.modo !== 'intervalo' && (!!o.banner || o.modo === 'ponto')
+  const tickerOn = !vote && o.visivel && emSessao && !!item && o.modo !== 'intervalo' && (!!o.banner || o.modo === 'ponto')
   // o lower third só desce depois de o ticker acabar de sair (nunca se sobrepõem)
   const raised = useHold(tickerOn, 650)
 
-  const ltKey = lt === 'ident' ? `ident:${ident!.nome}|${ident!.qualidade ?? ''}|${ident!.legenda ?? ''}` : lt === 'orador' ? `orador:${sp!.nome}|${sp!.tipo}|${sp!.grupo?.sigla ?? ''}` : lt === 'intervalo' ? `intervalo:${screen}` : lt
+  const ltKey = lt === 'votacao' ? `votacao:${vote!.id}` : lt === 'ident' ? `ident:${ident!.nome}|${ident!.qualidade ?? ''}|${ident!.legenda ?? ''}` : lt === 'orador' ? `orador:${sp!.nome}|${sp!.tipo}|${sp!.grupo?.sigla ?? ''}` : lt === 'intervalo' ? `intervalo:${screen}` : lt
   // relógio e brasão (canto superior esquerdo)
   const brasaoSrc = theme.brasao || theme.logo_vertical || null
   const showBrasao = !!o.brasao && !!brasaoSrc
@@ -81,6 +84,7 @@ export function OverlayView({ view, overlay, theme, now }: { view: PublicView | 
           </div>
         </div>
       )}
+      {lt === 'votacao' && vote && <VoteOverlay v={vote} />}
       {lt === 'ident' && ident && (
         <div className={`flex items-stretch overflow-hidden rounded-[18px] ${SHADOW}`}>
           <div className="w-[10px]" style={{ background: ident.grupo?.cor ?? 'var(--c-primaria)' }} />

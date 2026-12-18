@@ -8,6 +8,7 @@ import { allocFor, budgetUses, flattenAgenda, pickBudget, rootItem } from './bud
 import type {
   AgendaItem, Assembly, Budget, DisplayToken, Group, Guest, Intervention, InterventionType, LiveState, Marker,
   Member, Overlay, PublicBalance, PublicSpeaker, PublicSpeakerView, PublicView, QueueEntry, Screen, Session, Sitting, TimerState, OverlayIdent,
+  Vote, Voto, Attendance, PublicVote,
 } from './types'
 import { PERIODO_NOME } from './types'
 
@@ -26,11 +27,14 @@ export interface MesaData {
   guests: Guest[]
   markers: Marker[]
   tokens: DisplayToken[]
+  votes: Vote[]
+  attendance: Attendance[]
 }
 
 const TABLE_KEY = {
   agenda_items: 'items', time_budgets: 'budgets', speaker_queue: 'queue', interventions: 'interventions',
   public_speakers: 'publicSpeakers', guests: 'guests', markers: 'markers', sittings: 'sittings', sessions: 'session',
+  votes: 'votes',
 } as const
 type Table = keyof typeof TABLE_KEY
 
@@ -143,7 +147,7 @@ export class MesaStore {
     } catch (e) {
       const cached = await cacheGet<MesaData>(cacheKey)
       if (cached) {
-        this.data = cached
+        this.data = { ...cached, votes: cached.votes ?? [], attendance: cached.attendance ?? [] }
         this.fromCache = true
       } else {
         this.error = 'Não foi possível carregar a sessão (sem ligação e sem cópia local).'
@@ -171,7 +175,7 @@ export class MesaStore {
       if (error) throw error
       return data ?? []
     }
-    const [assembly, groups, members, types, sittings, items, budgets, queue, interventions, publicSpeakers, guests, markers, tokens] =
+    const [assembly, groups, members, types, sittings, items, budgets, queue, interventions, publicSpeakers, guests, markers, tokens, votes, attendance] =
       await Promise.all([
         s.from('assemblies').select('*').eq('id', a).single().then((r) => { if (r.error) throw r.error; return r.data as Assembly }),
         q<Group>(s.from('groups').select('*').eq('assembly_id', a).eq('mandate_id', session.mandate_id).order('ordem')),
@@ -186,10 +190,12 @@ export class MesaStore {
         q<Guest>(s.from('guests').select('*').eq('session_id', this.sessionId)),
         q<Marker>(s.from('markers').select('*').eq('session_id', this.sessionId).order('ts')),
         q<DisplayToken>(s.from('display_tokens').select('*').eq('assembly_id', a)),
+        q<Vote>(s.from('votes').select('*').eq('session_id', this.sessionId).order('inicio')).catch(() => [] as Vote[]),
+        q<Attendance>(s.from('attendance').select('*').eq('assembly_id', a)).catch(() => [] as Attendance[]),
       ])
     return {
       assembly, groups, members, types, session: session as Session, sittings, items, budgets, queue,
-      interventions: interventions.map(normIv), publicSpeakers, guests, markers, tokens,
+      interventions: interventions.map(normIv), publicSpeakers, guests, markers, tokens, votes, attendance,
     }
   }
 
@@ -430,6 +436,7 @@ export class MesaStore {
       screen: live.screen,
       timer: t.status === 'idle' ? null : t,
       countdown: live.countdown && live.countdown.status !== 'idle' ? live.countdown : null,
+      votacao: live.vote_show ? this.publicVote() : null,
       aviso_ms: (d.session.config?.aviso_s ?? 30) * 1000,
       speaker: cur && t.status !== 'idle' ? this.speakerView(cur) : null,
       item: item
@@ -566,6 +573,132 @@ export class MesaStore {
     this.push()
     // um orador com tempo substitui o oráculo sem tempo
     if (this.overlay.ident) this.setOverlay({ ident: null })
+  }
+
+  // ------------------------------------------------------------ votações
+
+  /** Membros com direito de voto (Mesa e eleitos; o executivo não vota), pela ordem dos grupos. */
+  voters(): Member[] {
+    const d = this.data!
+    const gOrder = new Map(d.groups.map((g, i) => [g.id, i]))
+    return d.members
+      .filter((m) => m.ativo && (m.papel === 'deputado' || m.papel === 'mesa_presidente' || m.papel === 'mesa_secretario'))
+      .sort((a, b) => (gOrder.get(a.group_id ?? '') ?? 999) - (gOrder.get(b.group_id ?? '') ?? 999) || a.ordem - b.ordem)
+  }
+
+  /** Presentes segundo o registo de presenças da reunião atual (sem registo, conta como presente). */
+  presentVoters(): Member[] {
+    const d = this.data!
+    const sit = this.live?.sitting_id ?? d.sittings[d.sittings.length - 1]?.id
+    const att = new Map((d.attendance ?? []).filter((a) => a.sitting_id === sit).map((a) => [a.member_id, a.presente]))
+    return this.voters().filter((m) => att.get(m.id) !== false)
+  }
+
+  currentVote(): Vote | undefined {
+    const id = this.live?.vote_id
+    return id ? this.data?.votes.find((v) => v.id === id) : undefined
+  }
+
+  static voteResult(v: Pick<Vote, 'favor' | 'contra' | 'abstencao'>): string | null {
+    const { favor, contra, abstencao } = v
+    if (favor + contra + abstencao === 0) return null
+    if (favor > contra) return contra === 0 && abstencao === 0 ? 'Aprovado por unanimidade' : 'Aprovado por maioria'
+    if (contra > favor) return favor === 0 && abstencao === 0 ? 'Rejeitado por unanimidade' : 'Rejeitado por maioria'
+    return 'Empate'
+  }
+
+  private saveVote(v: Vote) {
+    const presentes = new Set(v.presentes)
+    const votos = Object.fromEntries(Object.entries(v.votos).filter(([id]) => presentes.has(id))) as Record<string, Voto>
+    const n = (t: Voto) => Object.values(votos).filter((x) => x === t).length
+    const row: Vote = { ...v, votos, favor: n('favor'), contra: n('contra'), abstencao: n('abstencao') }
+    row.resultado = MesaStore.voteResult(row)
+    this.mutate('votes', row)
+    this.push()
+  }
+
+  voteOpen(titulo: string) {
+    const d = this.data!
+    const live = this.live!
+    const now = serverNow()
+    const v: Vote = {
+      id: uuid(), assembly_id: d.assembly.id, session_id: this.sessionId, sitting_id: live.sitting_id,
+      agenda_item_id: live.item_id, titulo: titulo.trim() || 'Votação', estado: 'aberta',
+      votos: {}, presentes: this.presentVoters().map((m) => m.id),
+      favor: 0, contra: 0, abstencao: 0, resultado: null, inicio: new Date(now).toISOString(), fim: null,
+    }
+    live.vote_id = v.id
+    live.vote_show = true
+    this.marker('votacao', 'Votação: ' + v.titulo, v.id, now)
+    this.saveVote(v)
+  }
+
+  private editVote(fn: (v: Vote) => Vote) {
+    const v = this.currentVote()
+    if (!v) return
+    this.saveVote(fn({ ...v, votos: { ...v.votos }, presentes: [...v.presentes] }))
+  }
+
+  voteSet(memberId: string, voto: Voto | null) {
+    this.editVote((v) => {
+      if (voto && v.votos[memberId] !== voto) v.votos[memberId] = voto
+      else delete v.votos[memberId]
+      return v
+    })
+  }
+  /** O mesmo sentido de voto para vários membros (um grupo inteiro ou todos). */
+  voteMany(memberIds: string[], voto: Voto) {
+    this.editVote((v) => { for (const id of memberIds) if (v.presentes.includes(id)) v.votos[id] = voto; return v })
+  }
+  voteClear() { this.editVote((v) => ({ ...v, votos: {} })) }
+  voteTitle(titulo: string) { this.editVote((v) => ({ ...v, titulo })) }
+  votePresent(memberId: string, presente: boolean) {
+    this.editVote((v) => {
+      v.presentes = presente ? [...new Set([...v.presentes, memberId])] : v.presentes.filter((x) => x !== memberId)
+      return v
+    })
+  }
+  voteClose() { this.editVote((v) => ({ ...v, estado: 'fechada', fim: new Date(serverNow()).toISOString() })) }
+  voteReopen() { this.editVote((v) => ({ ...v, estado: 'aberta', fim: null })) }
+  voteShow(show: boolean) {
+    if (!this.live) return
+    this.live.vote_show = show
+    this.push()
+  }
+  /** Anula a votação em curso (fica registada como anulada). */
+  voteCancel() {
+    const v = this.currentVote()
+    if (v) this.mutate('votes', { ...v, estado: 'anulada', fim: new Date(serverNow()).toISOString() })
+    this.live!.vote_id = null
+    this.live!.vote_show = false
+    this.push()
+  }
+  /** Termina: tira dos ecrãs e liberta a Mesa para a votação seguinte. */
+  voteDone() {
+    this.live!.vote_id = null
+    this.live!.vote_show = false
+    this.push()
+  }
+
+  private publicVote(): PublicVote | null {
+    const d = this.data!
+    const v = this.currentVote()
+    if (!v || v.estado === 'anulada') return null
+    const pres = new Set(v.presentes)
+    const membros = this.voters().filter((m) => pres.has(m.id))
+    const grupos: PublicVote['grupos'] = []
+    for (const g of d.groups) {
+      const ms = membros.filter((m) => m.group_id === g.id)
+      if (ms.length) grupos.push({ sigla: g.sigla, nome: g.nome, cor: g.cor, votos: ms.map((m) => v.votos[m.id] ?? null) })
+    }
+    const sem = membros.filter((m) => !m.group_id || !d.groups.some((g) => g.id === m.group_id))
+    if (sem.length) grupos.push({ sigla: 'IND', nome: 'Independentes', cor: '#64748b', votos: sem.map((m) => v.votos[m.id] ?? null) })
+    const votaram = v.favor + v.contra + v.abstencao
+    return {
+      id: v.id, titulo: v.titulo, estado: v.estado === 'fechada' ? 'fechada' : 'aberta',
+      favor: v.favor, contra: v.contra, abstencao: v.abstencao, nao_votou: membros.length - votaram, presentes: membros.length,
+      resultado: v.estado === 'fechada' ? v.resultado : null, grupos,
+    }
   }
 
   /** Pessoas que podem ser identificadas no oráculo sem tempo: Mesa primeiro, depois executivo e eleitos. */

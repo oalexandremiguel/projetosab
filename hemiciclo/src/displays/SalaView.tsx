@@ -4,6 +4,7 @@ import { SCREEN_NOME } from '../lib/types'
 import { liveSpent } from './useDisplay'
 import { asset } from '../lib/base'
 import { Show, Swap } from './Motion'
+import { VoteSala } from './Vote'
 
 const FULL = { gridTemplate: 'minmax(0,1fr) / minmax(0,1fr)' } as const
 
@@ -25,6 +26,7 @@ export function SalaView({
     : 'radial-gradient(120% 120% at 15% 0%, color-mix(in srgb, var(--c-primaria) 55%, var(--c-fundo-escuro)) 0%, var(--c-fundo-escuro) 60%)'
 
   const wait = screen !== 'sessao'
+  const vote = view?.votacao ?? null
   const tv = timerView(view?.timer, now, view?.aviso_ms ?? 30000)
   const speaking = !!view?.speaker && tv.phase !== 'idle'
   const paused = view?.timer?.status === 'paused'
@@ -56,8 +58,10 @@ export function SalaView({
         </Swap>
       </div>
 
-      <Swap id={wait ? 'wait' : 'sessao'} ms={700} className="absolute inset-0" style={FULL}>
-        {wait ? (
+      <Swap id={vote ? 'votacao' : wait ? 'wait' : 'sessao'} ms={700} className="absolute inset-0" style={FULL}>
+        {vote ? (
+          <VoteSala v={vote} />
+        ) : wait ? (
           <div className="flex h-full flex-col items-center justify-center gap-10">
             {theme.logo_vertical_escuro && <img src={asset(theme.logo_vertical_escuro)} alt="" className="h-[300px]" />}
             <Swap id={waitTitle} variant="up" className="justify-items-center">

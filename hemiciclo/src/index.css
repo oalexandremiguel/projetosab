@@ -21,6 +21,9 @@
   --c-fundo-escuro: #0e2a47;
   --c-aviso: #f39314;
   --c-excesso: #d7263d;
+  --c-favor: #16a34a;
+  --c-contra: #dc2626;
+  --c-abstencao: #d97706;
   --f-titulos: 'Josefin Sans', system-ui, sans-serif;
   --f-texto: 'Josefin Sans', system-ui, sans-serif;
   font-family: var(--f-texto);

@@ -3,11 +3,12 @@ import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useClockSync, useTick } from '../lib/clock'
 import { subscribeSync, syncStatus } from '../lib/offline'
-import { getMesaStore, useMesa, type MesaStore } from '../lib/mesa'
+import { getMesaStore, useMesa, MesaStore } from '../lib/mesa'
 import { depthOf, regimentoWarnings } from '../lib/budgets'
 import { fmt, fmtTimer, parseDuration, timerView } from '../lib/timer'
 import { useTheme } from '../lib/theme'
-import type { Group, Member, QueueEntry, Screen } from '../lib/types'
+import type { Group, Member, QueueEntry, Screen, Voto } from '../lib/types'
+import { VOTO_COR, VOTO_LETRA, resultColor } from '../displays/Vote'
 import { PERIODO_CURTO, SCREEN_NOME } from '../lib/types'
 import { SalaView } from '../displays/SalaView'
 import { OverlayView } from '../displays/OverlayView'
@@ -44,11 +45,13 @@ function Mesa({ store, slug }: { store: MesaStore; slug: string }) {
   const sync = useSync()
   const [preview, setPreview] = useState<'sala' | 'overlay' | null>(null)
   const [showHelp, setShowHelp] = useState(false)
+  const [showVote, setShowVote] = useState(false)
 
   // atalhos de teclado
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
+      if (document.querySelector('[data-modal-open]')) return // os atalhos não atuam por trás de uma janela
       if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable) return
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); store.undo(); return }
       if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -90,11 +93,14 @@ function Mesa({ store, slug }: { store: MesaStore; slug: string }) {
           ))}
         </div>
         <BroadcastButton store={store} now={now} />
-        <button className="btn-ghost !px-3 !py-1.5 text-sm" onClick={() => store.marker('votacao', 'Votação')}>Votação</button>
+        <button className={`!px-3 !py-1.5 text-sm ${store.currentVote() ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setShowVote(true)}>
+          {store.currentVote()?.estado === 'aberta' ? '● Votação em curso' : store.currentVote() ? 'Votação (resultado)' : 'Votação'}
+        </button>
         <button className="btn-ghost !px-3 !py-1.5 text-sm" onClick={() => setShowHelp((v) => !v)} title="Atalhos (?)">⌨</button>
         <Link className="btn-ghost !px-3 !py-1.5 text-sm" to={`/a/${slug}/s/${d.session.id}/relatorio`}>Relatório</Link>
       </header>
 
+      {showVote && <VotePanel store={store} onClose={() => setShowVote(false)} />}
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(240px,300px)_1fr_minmax(320px,400px)] gap-3 p-3">
         <AgendaPanel store={store} />
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
@@ -296,6 +302,142 @@ function TimerPanel({ store, now }: { store: MesaStore; now: number }) {
 const PRESETS = [1, 2, 3, 5, 10, 15]
 
 /** Contagem decrescente simples: escreve-se o tempo, inicia-se, e pode acertar-se a meio sem parar. Aparece na sala e no overlay. */
+/** Votação: cada membro presente com três quadrados (F, C, A); totais e resultado vão para a sala e o overlay. */
+function VotePanel({ store, onClose }: { store: MesaStore; onClose: () => void }) {
+  const d = store.data!
+  const v = store.currentVote()
+  const item = store.currentItem()
+  const [titulo, setTitulo] = useState(() => v?.titulo ?? (item && item.tipo !== 'periodo' ? `${item.numero ? 'Ponto ' + item.numero + ' — ' : ''}${item.titulo}` : ''))
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [onClose])
+
+  const voters = store.voters()
+  const presentes = new Set(v ? v.presentes : store.presentVoters().map((m) => m.id))
+  const groups = [...d.groups.filter((g) => voters.some((m) => m.group_id === g.id))]
+  const semGrupo = voters.filter((m) => !groups.some((g) => g.id === m.group_id))
+  const blocos: { g: Group | null; ms: Member[] }[] = [
+    ...groups.map((g) => ({ g, ms: voters.filter((m) => m.group_id === g.id) })),
+    ...(semGrupo.length ? [{ g: null, ms: semGrupo }] : []),
+  ]
+  const aberta = v?.estado === 'aberta'
+  const nPres = voters.filter((m) => presentes.has(m.id)).length
+  const votaram = v ? v.favor + v.contra + v.abstencao : 0
+  const previa = v ? MesaStore.voteResult(v) : null
+  const showing = !!store.live?.vote_show
+  const VS: Voto[] = ['favor', 'contra', 'abstencao']
+
+  return (
+    <div data-modal-open className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-6" onClick={onClose}>
+      <div className="w-full max-w-[1100px] rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Votação">
+        <div className="mb-4 flex items-center gap-3">
+          <h2 className="flex-1 text-xl font-bold">Votação {v && <span className={`ml-2 rounded-full px-2 py-0.5 text-xs font-bold text-white ${aberta ? 'bg-red-600' : 'bg-slate-600'}`}>{aberta ? 'EM CURSO' : 'FECHADA'}</span>}</h2>
+          {v && (
+            <button className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${showing ? 'bg-emerald-600 text-white' : 'bg-slate-200'}`} onClick={() => store.voteShow(!showing)}>
+              {showing ? 'Nos ecrãs ✓' : 'Mostrar nos ecrãs'}
+            </button>
+          )}
+          <button className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm" onClick={onClose} title="Fechar a janela (a votação continua)">✕</button>
+        </div>
+
+        <div className="mb-4 flex gap-2">
+          <input className="input flex-1" placeholder="O que se vota (ex.: Ponto 3 — Aprovação da ata)" value={titulo} aria-label="O que se vota"
+            onChange={(e) => setTitulo(e.target.value)} onBlur={() => v && titulo.trim() && titulo !== v.titulo && store.voteTitle(titulo.trim())} />
+          {!v && <button className="btn-primary" onClick={() => store.voteOpen(titulo)}>▶ Abrir votação e mostrar</button>}
+        </div>
+
+        {v && (
+          <div className="mb-4 grid grid-cols-4 gap-3 text-center">
+            {VS.map((k) => (
+              <div key={k} className="rounded-xl bg-slate-50 py-2">
+                <div className="text-3xl font-bold" style={{ color: VOTO_COR[k] }}>{v[k]}</div>
+                <div className="text-xs font-semibold uppercase text-slate-500">{{ favor: 'A favor', contra: 'Contra', abstencao: 'Abstenções' }[k]}</div>
+              </div>
+            ))}
+            <div className="rounded-xl bg-slate-50 py-2">
+              <div className="text-3xl font-bold text-slate-400">{nPres - votaram}</div>
+              <div className="text-xs font-semibold uppercase text-slate-500">Por registar</div>
+            </div>
+          </div>
+        )}
+
+        {v && aberta && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-slate-500">Todos os presentes:</span>
+            {VS.map((k) => (
+              <button key={k} className="rounded-lg px-3 py-1.5 font-semibold text-white" style={{ background: VOTO_COR[k] }}
+                onClick={() => store.voteMany(voters.filter((m) => presentes.has(m.id)).map((m) => m.id), k)}>
+                {{ favor: 'A favor', contra: 'Contra', abstencao: 'Abstenção' }[k]}
+              </button>
+            ))}
+            <button className="rounded-lg bg-slate-100 px-3 py-1.5" onClick={() => store.voteClear()}>Limpar</button>
+          </div>
+        )}
+
+        <div className="grid gap-3 md:grid-cols-2">
+          {blocos.map(({ g, ms }) => (
+            <div key={g?.id ?? 'sem'} className="rounded-xl border border-slate-200 p-3">
+              <div className="mb-2 flex items-center gap-2">
+                <span className="rounded-md px-2 py-0.5 text-sm font-bold text-white" style={{ background: g?.cor ?? '#64748b' }}>{g?.sigla ?? 'IND'}</span>
+                <span className="flex-1 truncate text-sm text-slate-600">{g?.nome ?? 'Sem grupo'}</span>
+                {v && aberta && VS.map((k) => (
+                  <button key={k} title={`Grupo todo: ${k}`} className="h-7 rounded-md px-2 text-xs font-bold text-white" style={{ background: VOTO_COR[k] }}
+                    onClick={() => store.voteMany(ms.filter((m) => presentes.has(m.id)).map((m) => m.id), k)}>
+                    {VOTO_LETRA[k]}
+                  </button>
+                ))}
+              </div>
+              {ms.map((m) => {
+                const pres = presentes.has(m.id)
+                const cur = v?.votos[m.id] ?? null
+                return (
+                  <div key={m.id} className={`flex items-center gap-2 border-t border-slate-100 py-1.5 ${pres ? '' : 'opacity-40'}`}>
+                    <span className="min-w-0 flex-1 truncate text-sm">{m.nome_ecra || m.nome}</span>
+                    {v && pres && VS.map((k) => (
+                      <button key={k} disabled={!aberta} aria-label={`${m.nome}: ${k}`} aria-pressed={cur === k}
+                        className="flex h-8 w-8 items-center justify-center rounded-md border-2 text-xs font-bold transition-colors disabled:cursor-default"
+                        style={{ borderColor: VOTO_COR[k], background: cur === k ? VOTO_COR[k] : 'transparent', color: cur === k ? '#fff' : VOTO_COR[k] }}
+                        onClick={() => store.voteSet(m.id, k)}>
+                        {VOTO_LETRA[k]}
+                      </button>
+                    ))}
+                    {(!v || aberta) && (
+                      <button className="ml-1 w-16 rounded-md bg-slate-100 px-1 py-1 text-[11px]" title="Presente / ausente nesta votação"
+                        onClick={() => v ? store.votePresent(m.id, !pres) : undefined} disabled={!v}>
+                        {pres ? 'presente' : 'ausente'}
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+        {!v && <p className="mt-3 text-sm text-slate-500">Lista dos membros presentes segundo as Presenças da preparação (o executivo não vota). Depois de abrir, pode marcar ausências aqui.</p>}
+
+        {v && (
+          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-4">
+            <div className="flex-1 text-lg font-bold" style={{ color: resultColor(previa) }}>{previa ?? 'Sem votos registados'}{aberta && previa ? ' (provisório)' : ''}</div>
+            {aberta ? (
+              <>
+                <button className="rounded-lg bg-slate-100 px-3 py-2 text-sm" onClick={() => confirm('Anular esta votação?') && store.voteCancel()}>Anular</button>
+                <button className="btn-primary" disabled={votaram === 0} onClick={() => store.voteClose()}>■ Encerrar e anunciar resultado</button>
+              </>
+            ) : (
+              <>
+                <button className="rounded-lg bg-slate-100 px-3 py-2 text-sm" onClick={() => store.voteReopen()}>Reabrir</button>
+                <button className="btn-primary" onClick={() => { store.voteDone(); onClose() }}>Concluir (tirar dos ecrãs)</button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /** Oráculo sem tempo: identifica quem está a falar (ex.: Presidente a conduzir os trabalhos) sem contar tempo. */
 function IdentPanel({ store }: { store: MesaStore }) {
   const opts = store.identOptions()

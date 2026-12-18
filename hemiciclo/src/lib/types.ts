@@ -15,7 +15,7 @@ export const PERIODO_CURTO: Record<Periodo, string> = {
 }
 
 export interface Theme {
-  cores?: Partial<Record<'primaria' | 'secundaria' | 'destaque' | 'texto' | 'fundo' | 'fundo_escuro' | 'aviso' | 'excesso', string>>
+  cores?: Partial<Record<'primaria' | 'secundaria' | 'destaque' | 'texto' | 'fundo' | 'fundo_escuro' | 'aviso' | 'excesso' | 'favor' | 'contra' | 'abstencao', string>>
   fontes?: { titulos?: string; texto?: string; google?: string }
   logo_claro?: string
   logo_escuro?: string
@@ -114,6 +114,26 @@ export interface Marker {
   id: string; assembly_id: string; session_id: string; sitting_id: string | null; tipo: string; titulo: string
   ref: string | null; ts: string
 }
+export type Voto = 'favor' | 'contra' | 'abstencao'
+export const VOTO_NOME: Record<Voto, string> = { favor: 'A favor', contra: 'Contra', abstencao: 'Abstenção' }
+export interface Vote {
+  id: string; assembly_id: string; session_id: string; sitting_id: string | null; agenda_item_id: string | null
+  titulo: string; estado: 'aberta' | 'fechada' | 'anulada'
+  votos: Record<string, Voto>; presentes: string[]
+  favor: number; contra: number; abstencao: number; resultado: string | null
+  inicio: string; fim: string | null
+}
+export interface Attendance { sitting_id: string; member_id: string; presente: boolean; substitui_member_id: string | null }
+/** Votação como aparece nos ecrãs: totais e um quadrado por membro, agrupados por grupo (sem nomes). */
+export interface PublicVote {
+  id: string
+  titulo: string
+  estado: 'aberta' | 'fechada'
+  favor: number; contra: number; abstencao: number; nao_votou: number; presentes: number
+  resultado: string | null
+  grupos: { sigla: string; nome: string; cor: string; votos: (Voto | null)[] }[]
+}
+
 export interface DisplayToken { assembly_id: string; kind: 'sala' | 'overlay' | 'operador'; token: string }
 
 // ------------------------------------------------------------------ estado ao vivo
@@ -156,6 +176,7 @@ export interface PublicView {
   mensagem?: string | null
   timer: TimerState | null
   countdown?: CountdownState | null
+  votacao?: PublicVote | null
   aviso_ms: number
   speaker: PublicSpeakerView | null
   item: { periodo: string; numero: string | null; titulo: string; parent?: string | null } | null
@@ -191,6 +212,9 @@ export interface LiveState {
   intervention_id: string | null
   timer: TimerState
   countdown?: CountdownState | null
+  /** Votação em curso (ou acabada de fechar) e se está nos ecrãs. */
+  vote_id?: string | null
+  vote_show?: boolean
   screen: Screen
   public: PublicView
 }

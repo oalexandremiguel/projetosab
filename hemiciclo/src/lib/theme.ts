@@ -4,6 +4,7 @@ import type { Theme } from './types'
 const DEFAULT: Required<NonNullable<Theme['cores']>> = {
   primaria: '#2873B9', secundaria: '#727271', destaque: '#F39314', texto: '#1D1D1B',
   fundo: '#FFFFFF', fundo_escuro: '#0E2A47', aviso: '#F39314', excesso: '#D7263D',
+  favor: '#16A34A', contra: '#DC2626', abstencao: '#D97706',
 }
 
 function ensureLink(id: string, href: string | undefined) {
@@ -33,6 +34,9 @@ export function applyTheme(theme: Theme | null | undefined, slug?: string) {
   root.style.setProperty('--c-fundo-escuro', c.fundo_escuro)
   root.style.setProperty('--c-aviso', c.aviso)
   root.style.setProperty('--c-excesso', c.excesso)
+  root.style.setProperty('--c-favor', c.favor)
+  root.style.setProperty('--c-contra', c.contra)
+  root.style.setProperty('--c-abstencao', c.abstencao)
   const fT = theme?.fontes?.titulos ?? 'Josefin Sans'
   const fB = theme?.fontes?.texto ?? fT
   root.style.setProperty('--f-titulos', `'${fT}', system-ui, sans-serif`)
