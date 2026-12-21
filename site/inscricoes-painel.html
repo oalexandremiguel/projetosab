@@ -114,9 +114,18 @@ const sched = list => `<section class="card" aria-labelledby="h-run"><div class=
   ${list.length ? `<ol class="run">${list.map(x => `<li><span class="hr">${esc(x.start)}${x.end ? '–' + esc(x.end) : ''}</span><div><b>${esc(x.title)}</b>${x.who ? `<div class="who">${esc(x.who)}</div>` : ''}${x.notes ? `<div class="nt">${noteHtml(x.notes)}</div>` : ''}</div></li>`).join('')}</ol>`
   : '<p class="muted" style="margin:10px 0 0">O horário do dia aparece aqui assim que estiver fechado com a loja.</p>'}</section>`;
 const bars = (rows, color) => { const mx = Math.max(1, ...rows.map(r => r[1])); return rows.map(([l, v]) => `<div class="bar"><span>${esc(l)}</span><b style="width:${v / mx * 100}%;${color ? 'background:' + color : ''}"></b><span>${v}</span></div>`).join('') || '<p class="muted">Sem dados ainda.</p>'; };
+function npsCard(n){
+  if(!n || (!n.nps_at && !n.done_at)) return '';
+  const SEG = { ausente:'Quem não veio', presente:'Veio, sem Quiz até ao fim', quiz:'Fez o Quiz até ao fim' }, nt = v => v === null || v === undefined ? '–' : (v > 0 ? '+' : '') + v, bs = n.by_segment || {};
+  const when = new Date(n.done_at || n.nps_at).toLocaleString('pt-PT', { timeZone:'Europe/Lisbon', day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' });
+  if(!n.answers) return `<section class="card" style="margin-bottom:18px"><h2 style="font-size:20px;margin-bottom:4px">Opinião do público (NPS)</h2><p class="muted" style="margin:0">${n.done_at ? `Inquérito enviado a ${n.sent} inscritos a ${esc(when)}. As respostas aparecem aqui à medida que chegam.` : `O inquérito vai ser enviado por email a todos os inscritos a ${esc(when)}.`}</p></section>`;
+  return `<section class="card" style="margin-bottom:18px"><h2 style="font-size:20px;margin-bottom:4px">Opinião do público (NPS)</h2><p class="muted" style="margin:0 0 10px;font-size:14px">${n.answers} ${n.answers === 1 ? 'resposta' : 'respostas'} de ${n.sent} inscritos. NPS = % de promotores (9–10) menos % de detratores (0–6), de -100 a +100.</p>
+    <ul class="nums"><li>NPS<b>${nt(n.nps)}</b></li><li>Nota média<b>${n.avg}</b></li><li>Promotores<b>${n.promoters}</b></li><li>Detratores<b>${n.detractors}</b></li>${Object.keys(SEG).filter(k => bs[k]).map(k => `<li>${SEG[k]}<b>${nt(bs[k].nps)} <small style="font-size:14px;font-weight:600;color:var(--mut)">${bs[k].n} resp.</small></b></li>`).join('')}</ul>
+    ${(n.comments || []).length ? `<h3 style="font-size:17px;margin:14px 0 6px">Comentários</h3>${n.comments.slice(0, 30).map(c => `<p style="margin:0 0 8px;font-size:15px"><b>${c.score}/10</b> · <span class="muted">${esc(SEG[c.segment] || '')}</span><br>${c.improve ? esc(c.improve) : ''}${c.next ? `${c.improve ? '<br>' : ''}<span class="muted">Próximo episódio:</span> ${esc(c.next)}` : ''}</p>`).join('')}` : ''}</section>`;
+}
 async function load(force){
   if(!force && (busy || openRej || (document.activeElement && app.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)))) return;
-  let d, q; try{ [d, q] = await Promise.all([rpc('signup_client_panel', { p_share: tok }), rpc('signup_quiz_board', { p_token: tok })]); d.quiz = await rpc('signup_client_quiz', { p_share: tok }).catch(() => null); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  let d, q; try{ [d, q] = await Promise.all([rpc('signup_client_panel', { p_share: tok }), rpc('signup_quiz_board', { p_token: tok })]); d.quiz = await rpc('signup_client_quiz', { p_share: tok }).catch(() => null); d.nps = await rpc('signup_client_nps', { p_share: tok }).catch(() => null); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   if(!d){ app.innerHTML = '<div class="card">Link inválido.</div>'; return; }
   if(!logged){ logged = true; logView(); }
   
@@ -125,6 +134,7 @@ async function load(force){
   const free = Math.max(0, d.capacity - d.confirmed);
   app.innerHTML = `<section class="card sum" aria-label="Resumo"><div><div class="hl">${d.confirmed}<small>de ${d.capacity}</small></div><p class="hlt">${d.confirmed === 1 ? 'pessoa inscrita' : 'pessoas inscritas'}, ${free === 1 ? 'falta 1 lugar' : free ? 'faltam ' + free + ' lugares' : 'lotação esgotada'}</p><div class="meter" role="img" aria-label="${Math.round(d.confirmed / Math.max(1, d.capacity) * 100)}% da lotação"><b style="width:${Math.min(100, d.confirmed / Math.max(1, d.capacity) * 100)}%"></b></div></div>
     <ul class="nums"><li>Lista de espera<b>${d.waiting}</b></li><li>Entradas no dia do evento<b>${d.checked_in}</b></li><li>Inscritos à porta<b>${d.door}</b></li><li>Aceitam comunicações da Vigor<b>${d.marketing}</b></li>${d.quiz && d.quiz.played ? `<li>Jogaram o Quiz até ao fim<b>${d.quiz.finished} <small style="font-size:14px;font-weight:600;color:var(--mut)">de ${d.quiz.played}</small></b></li>` : ''}</ul></section>
+  ${npsCard(d.nps)}
   <div class="row">${sched(d.schedule || [])}${posts(d.posts || [])}</div>
   ${media(d.media || [])}
   <div class="row">

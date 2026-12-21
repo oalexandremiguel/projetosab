@@ -95,6 +95,10 @@ body.tv{overflow:hidden;height:100vh;cursor:none}
 @keyframes up{from{opacity:0;transform:translateY(3vh)}to{opacity:1;transform:none}}
 @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.tv .layer.in,.tv .layer.out,.tv .layer.in *{animation-duration:.01s!important;animation-delay:0s!important}}
+.gift{margin-top:18px;border-radius:18px;background:var(--r);color:#fff;padding:18px 18px 16px;display:flex;flex-direction:column;gap:6px;text-align:center}
+.gift b{font-family:var(--disp);font-weight:400;font-size:34px;line-height:1;letter-spacing:.5px}.gift span{font-size:17px;line-height:1.4}
+.gift .gc{font-family:'Courier New',monospace;font-weight:700;letter-spacing:3px;background:#fff;color:var(--gk);border-radius:999px;padding:6px 14px;align-self:center;margin-top:4px}
+.gift.done{background:var(--gk)}
 </style>
 </head>
 <body>
@@ -113,17 +117,25 @@ const left = () => { if(!S || !S.started_at || !S.question) return 0; const end 
 const sync = d => { if(d && d.now) off = new Date(d.now).getTime() - Date.now(); };
 
 /* ---------- telemóvel do jogador ---------- */
+let GIFT = null; // no fim do Quiz: { finished, gift_at, code } (v103)
 async function pull(){
-  try{ const d = await rpc('signup_quiz', { p_token: token }); sync(d); const key = JSON.stringify([d?.phase, d?.question?.id, d?.mine, d?.pts, d?.rank, d?.unlocked]); S = d; if(key !== pull.k){ pull.k = key; drawPlayer(); } }
+  try{ const d = await rpc('signup_quiz', { p_token: token }); sync(d);
+    if(d && d.phase === 'fim' && d.unlocked){ try{ GIFT = await rpc('signup_quiz_gift', { p_token: token }); }catch(e){ /* sem aviso da oferta */ } } else GIFT = null;
+    const key = JSON.stringify([d?.phase, d?.question?.id, d?.mine, d?.pts, d?.rank, d?.unlocked, GIFT]); S = d; if(key !== pull.k){ pull.k = key; drawPlayer(); } }
   catch(e){ /* mantém o ecrã e tenta outra vez */ }
   setTimeout(pull, S && S.phase === 'pergunta' ? 1200 : 2000);
+}
+function giftBox(){
+  if(!GIFT || !GIFT.finished) return '';
+  if(GIFT.gift_at) return `<div class="gift done"><b>Oferta entregue</b><span>Bom Natal e até ao próximo episódio!</span></div>`;
+  return `<div class="gift"><b>Ganhaste uma oferta!</b><span>Chegaste ao fim do Quiz. Mostra este ecrã à equipa da organização para a levantares.</span><span class="gc">${esc(GIFT.code || '')}</span></div>`;
 }
 function drawPlayer(){
   if(!S){ app.innerHTML = head + `<main class="band narrow"><div class="card">Bilhete não encontrado. Abre o Quiz pelo link do teu email.</div></main>`; return; }
   const first = esc(String(S.name).split(' ')[0]);
   let body = '';
   if(!S.unlocked) body = `<div class="card"><img class="mascot" src="img/cookie/mascote.png" alt=""><div class="big">Ainda não, ${first}!</div><p class="lead">${S.status === 'espera' ? 'Estás na lista de espera. O Quiz abre quando tiveres lugar e fizeres check-in.' : 'O Quiz abre depois do check-in à porta. Mostra o teu QR à entrada e esta página desbloqueia sozinha.'}</p><a class="btn ghost" href="bilhete.html?t=${encodeURIComponent(token)}">Ver o meu bilhete</a></div>`;
-  else if(S.phase === 'fim') body = `<div class="card"><img class="mascot" src="img/cookie/mascote.png" alt=""><div class="big">${S.rank ? S.rank + 'º lugar!' : 'Fim do Quiz!'}</div><p class="lead">Fizeste <b>${S.pts} pontos</b>. Obrigado por jogares, ${first}.</p></div>`;
+  else if(S.phase === 'fim') body = `<div class="card"><img class="mascot" src="img/cookie/mascote.png" alt=""><div class="big">${S.rank ? S.rank + 'º lugar!' : 'Fim do Quiz!'}</div><p class="lead">Fizeste <b>${S.pts} pontos</b>. Obrigado por jogares, ${first}.</p>${giftBox()}</div>`;
   else if(S.phase === 'espera' || !S.question) body = `<div class="card"><img class="mascot" src="img/cookie/mascote.png" alt=""><div class="big">Já estás dentro, ${first}!</div><p class="lead">Olha para a TV: o Tiago vai lançar as perguntas. Responde aqui, o mais depressa que conseguires. Quem acerta mais depressa ganha mais pontos.</p>${S.pts ? `<span class="pill">${S.pts} pontos</span>` : ''}</div>`;
   else {
     const q = S.question, m = S.mine;

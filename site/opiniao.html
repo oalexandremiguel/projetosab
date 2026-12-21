@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#65B587">
+<title>A tua opinião · Vigor Ep.1 | A Latte for Christmas</title>
+<meta property="og:title" content="Vigor Ep.1 | A Latte for Christmas · a tua opinião">
+<meta property="og:image" content="https://projetosab.areandbe.pt/img/cookie/og-vigor-ep1.jpg?v=1">
+<link rel="icon" type="image/png" href="img/cookie/mascote.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Jost:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/tema-cookie.css?v=5">
+<style>
+body{background:var(--g)}
+.ttlw{display:flex;justify-content:center;padding:clamp(20px,4vw,34px) 16px clamp(14px,3vw,22px)}.ttlw .lockup{font-size:clamp(48px,13vw,80px)}
+.q{border:0;margin:0 0 26px;padding:0}
+.q legend{font-weight:700;font-size:19px;color:var(--gk);margin-bottom:10px;padding:0;line-height:1.3}
+.q .hint{font-size:14px;color:var(--mut);margin:-4px 0 10px}
+.scale{display:grid;grid-template-columns:repeat(11,1fr);gap:5px}
+.scale label,.chips label{position:relative;cursor:pointer;font-weight:600}
+.scale input,.chips input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.scale span{display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:12px;border:1.5px solid #B9C9BD;background:#fff;font-size:17px;color:var(--gk)}
+.scale label:nth-child(-n+7) span{background:#FDF1EF}.scale label:nth-child(8) span,.scale label:nth-child(9) span{background:#FFF8E6}.scale label:nth-child(n+10) span{background:#EEF8F1}
+.scale input:checked+span{background:var(--gk);border-color:var(--gk);color:#fff}
+.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips span{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:999px;border:1.5px solid #B9C9BD;background:#fff;font-size:16px;color:var(--ink)}
+.chips input:checked+span{background:var(--gk);border-color:var(--gk);color:#fff}
+.scale input:focus-visible+span,.chips input:focus-visible+span{outline:3px solid var(--r);outline-offset:2px}
+textarea{width:100%;min-height:92px;border:1.5px solid #B9C9BD;border-radius:14px;padding:12px 14px;font:inherit;font-size:17px;background:#fff;resize:vertical;box-sizing:border-box}
+textarea:focus-visible,input[type=text]:focus-visible{outline:3px solid var(--r);outline-offset:1px}
+.other{margin-top:10px;width:100%;box-sizing:border-box}
+.err{color:var(--r);font-weight:600;margin:0 0 12px}
+@media(max-width:520px){.scale{grid-template-columns:repeat(6,1fr)}}
+</style>
+</head>
+<body>
+<div class="brandhead"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><span aria-hidden="true">×</span><img src="img/cookie/logo-funky.png" alt="Funky Chunky"></div>
+<div class="ttlw"><h1 class="lockup"><span class="ep">VIGOR EP.1</span><span class="a"><img class="hat" src="img/cookie/hat.webp" alt="">A Latte</span><span class="b">for Christmas</span></h1></div>
+<main class="band" style="padding-top:8px"><div id="app" class="narrow" aria-live="polite"><p style="color:#fff;text-align:center">A carregar…</p></div></main>
+<script src="config.js"></script>
+<script src="js/cookie.js?v=3"></script>
+<script>
+{
+const { rpc, esc, toast, qs } = CK;
+const token = qs('t'), app = document.getElementById('app');
+const radios = (name, opts, cur) => `<div class="chips">${opts.map(o => `<label><input type="radio" name="${name}" value="${esc(o)}" ${cur === o ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div>`;
+const checks = (name, opts, cur) => `<div class="chips">${opts.map(o => `<label><input type="checkbox" name="${name}" value="${esc(o)}" ${(cur || []).includes(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div>`;
+const LIKED = ['A conversa com o Tiago David', 'A música do Diogo Videira', 'O Quiz de Natal', 'Os desafios ao público', 'O espaço e o ambiente', 'O latte e o cookie'];
+const REASON = ['Surgiu um imprevisto', 'Esqueci-me', 'O horário não deu jeito', 'Ficou longe ou difícil de chegar', 'Outro motivo'];
+const QWHY = ['Não sabia que havia Quiz', 'Não encontrei o link', 'Problema com o telemóvel', 'Cheguei depois de começar', 'Preferi só assistir', 'Outro motivo'];
+const thanks = (n) => `<div class="card" style="text-align:center"><img src="img/cookie/mascote.png" alt="" style="width:110px"><h2 class="sec-t">Obrigado, ${n}!</h2><p class="lead">A tua opinião já chegou à equipa e vai ajudar a preparar os próximos episódios da Latteria Vigor.</p><button class="btn ghost" id="edit">Mudar as minhas respostas</button></div>`;
+let D = null, pre = qs('n');
+const demo = qs('demo');
+async function load(){
+  if(['ausente', 'presente', 'quiz'].includes(demo)){ D = { name: 'Alexandre (teste)', segment: demo, marketing: false, answers: {} }; form(); return; }
+  if(!token){ app.innerHTML = '<div class="card">Link incompleto. Abre o link do email.</div>'; return; }
+  try{ D = await rpc('signup_nps', { p_token: token }); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  if(!D){ app.innerHTML = '<div class="card">Este link não é válido.</div>'; return; }
+  if(D.done && !pre) return showThanks();
+  form();
+}
+function showThanks(){ app.innerHTML = thanks(esc(String(D.name || '').trim().split(/\s+/)[0])); document.getElementById('edit').onclick = form; }
+function form(){
+  const seg = D.segment, a = D.answers || {}, first = esc(String(D.name || '').trim().split(/\s+/)[0]);
+  const score = pre !== null && /^(10|[0-9])$/.test(pre) ? +pre : D.score;
+  const intro = seg === 'ausente'
+    ? `Tivemos pena de não te ver na estreia. Ajudas-nos a perceber o que falhou e o que te faria vir ao próximo episódio?`
+    : `Obrigado por teres vindo!${seg === 'quiz' ? ' E parabéns por teres jogado o Quiz até ao fim.' : ''} Conta-nos como foi: demora menos de um minuto.`;
+  let h = `<form class="card" id="f" novalidate><h2 class="sec-t">Olá ${first}!</h2><p class="lead">${intro}</p>
+    <fieldset class="q"><legend>De 0 a 10, quanto recomendarias os eventos da Latteria Vigor a um amigo?</legend>
+      <div class="scale">${Array.from({ length: 11 }, (_, i) => `<label><input type="radio" name="score" value="${i}" ${score === i ? 'checked' : ''} aria-label="${i}"><span>${i}</span></label>`).join('')}</div>
+      <div class="ends"><span>Nada provável</span><span>Muito provável</span></div></fieldset>`;
+  if(seg === 'ausente'){
+    h += `<fieldset class="q"><legend>O que te impediu de vir?</legend>${radios('reason', REASON, a.reason)}<input type="text" class="other" name="reason_other" maxlength="200" placeholder="Se quiseres, conta-nos mais" value="${esc(a.reason_other || '')}" aria-label="Outro motivo"></fieldset>`;
+  } else {
+    if(seg === 'quiz'){
+      h += `<fieldset class="q"><legend>De 1 a 5, o que achaste do Quiz de Natal?</legend>${radios('quiz_rating', ['1', '2', '3', '4', '5'], a.quiz_rating)}</fieldset>
+        <fieldset class="q"><legend>Recebeste a tua oferta do Quiz?</legend>${radios('gift', ['Sim', 'Não'], a.gift)}</fieldset>`;
+    } else {
+      h += `<fieldset class="q"><legend>Porque não jogaste o Quiz até ao fim?</legend>${radios('quiz_why', QWHY, a.quiz_why)}</fieldset>`;
+    }
+    h += `<fieldset class="q"><legend>O que mais gostaste?</legend><p class="hint">Podes escolher várias.</p>${checks('liked', LIKED, a.liked)}</fieldset>`;
+  }
+  h += `<fieldset class="q"><legend><label for="improve" style="font:inherit;color:inherit">${seg === 'ausente' ? 'O que te faria vir ao próximo episódio?' : 'O que podíamos melhorar?'}</label></legend><textarea id="improve" name="improve" maxlength="1000">${esc(a.improve || '')}</textarea></fieldset>
+    <fieldset class="q"><legend><label for="next" style="font:inherit;color:inherit">Que tema ou convidado gostavas de ver num próximo episódio?</label></legend><textarea id="next" name="next" maxlength="600" style="min-height:70px">${esc(a.next || '')}</textarea></fieldset>
+    ${D.marketing ? '' : `<label class="chk"><input type="checkbox" name="mkt"> <span>Quero receber por email as novidades dos próximos episódios da Latteria Vigor.</span></label>`}
+    <div id="msg"></div><button class="btn" type="submit" style="margin-top:18px;width:100%">Enviar a minha opinião</button></form>`;
+  app.innerHTML = h;
+  const f = document.getElementById('f');
+  f.onsubmit = async ev => { ev.preventDefault();
+    const fd = new FormData(f), s = fd.get('score'), msg = document.getElementById('msg');
+    if(s === null){ msg.innerHTML = '<p class="err">Escolhe uma nota de 0 a 10 para continuar.</p>'; f.querySelector('.scale input').focus(); return; }
+    const ans = {}; ['reason', 'reason_other', 'quiz_rating', 'gift', 'quiz_why', 'improve', 'next'].forEach(k => { const v = (fd.get(k) || '').toString().trim(); if(v) ans[k] = v; });
+    const liked = fd.getAll('liked'); if(liked.length) ans.liked = liked;
+    const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'A enviar…';
+    if(D.segment === demo){ pre = null; D.done = true; D.score = +s; D.answers = ans; showThanks(); scrollTo(0, 0); return; }
+    try{ await rpc('signup_nps_submit', { p_token: token, p_score: +s, p_answers: ans, p_marketing: fd.get('mkt') ? true : null });
+      D.done = true; pre = null; D.score = +s; D.answers = ans; if(fd.get('mkt')) D.marketing = true; history.replaceState(null, '', location.pathname + '?t=' + encodeURIComponent(token)); showThanks(); scrollTo(0, 0);
+    }catch(e){ btn.disabled = false; btn.textContent = 'Enviar a minha opinião'; msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+}
+CK.snow(30); load();
+}
+</script>
+<script src="/js/views.js" data-page="opiniao" defer></script>
+</body>
+</html>
