@@ -74,6 +74,27 @@ body.tv{overflow:hidden;height:100vh;cursor:none}
 .tv .scene{position:fixed;inset:0;background:#65B587;display:grid;place-items:center;animation:scn .6s ease}.tv .scene img{width:100vw;height:100vh;object-fit:contain;display:block}
 @keyframes scn{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.tv .scene{animation:none}}
+
+/* transições da TV */
+.tv #app{position:relative;height:100vh;overflow:hidden}
+.tv .layer{position:absolute;inset:0}
+.tv .layer.in{animation:lin .75s cubic-bezier(.2,.7,.2,1) both}
+.tv .layer.out{animation:lout .6s ease both;pointer-events:none}
+@keyframes lin{from{opacity:0;transform:scale(.97) translateY(2vh);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes lout{to{opacity:0;transform:scale(1.03);filter:blur(4px)}}
+.tv .layer.in .scene img{animation:kb 1.4s cubic-bezier(.2,.7,.2,1) both}
+@keyframes kb{from{transform:scale(1.06)}to{transform:none}}
+.tv .layer.in .qtext{animation:up .7s .15s cubic-bezier(.2,.7,.2,1) both}
+.tv .layer.in .ring{animation:pop .6s .3s cubic-bezier(.3,1.5,.5,1) both}
+.tv .layer.in .tile,.tv .layer.in .lb li,.tv .layer.in .bars>div,.tv .layer.in .podium>div{animation:up .55s cubic-bezier(.2,.7,.2,1) both}
+.tv .layer.in .tile:nth-child(1){animation-delay:.35s}.tv .layer.in .tile:nth-child(2){animation-delay:.45s}.tv .layer.in .tile:nth-child(3){animation-delay:.55s}.tv .layer.in .tile:nth-child(4){animation-delay:.65s}
+.tv .layer.in .bars>div:nth-child(1){animation-delay:.3s}.tv .layer.in .bars>div:nth-child(2){animation-delay:.4s}.tv .layer.in .bars>div:nth-child(3){animation-delay:.5s}.tv .layer.in .bars>div:nth-child(4){animation-delay:.6s}
+.tv .layer.in .lb li:nth-child(1){animation-delay:.2s}.tv .layer.in .lb li:nth-child(2){animation-delay:.27s}.tv .layer.in .lb li:nth-child(3){animation-delay:.34s}.tv .layer.in .lb li:nth-child(4){animation-delay:.41s}.tv .layer.in .lb li:nth-child(5){animation-delay:.48s}.tv .layer.in .lb li:nth-child(6){animation-delay:.55s}.tv .layer.in .lb li:nth-child(7){animation-delay:.62s}.tv .layer.in .lb li:nth-child(8){animation-delay:.69s}.tv .layer.in .lb li:nth-child(9){animation-delay:.76s}.tv .layer.in .lb li:nth-child(10){animation-delay:.83s}
+.tv .layer.in .podium>div:nth-child(3){animation-delay:.3s}.tv .layer.in .podium>div:nth-child(1){animation-delay:.6s}.tv .layer.in .podium>div:nth-child(2){animation-delay:.95s}
+.tv .layer.in .hits .k{animation:pop .7s .2s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes up{from{opacity:0;transform:translateY(3vh)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.tv .layer.in,.tv .layer.out,.tv .layer.in *{animation-duration:.01s!important;animation-delay:0s!important}}
 </style>
 </head>
 <body>
@@ -154,10 +175,21 @@ function tiles(q, mode){
   const lg = q.options.some(o => o.length > 24), two = q.options.length === 2;
   return `<div class="grid4${lg ? ' long' : ''}${two ? ' two' : ''}">${q.options.map((o, i) => `<div class="tile o${i} ${mode === 'reveal' ? (i === S.correct ? 'ok' : 'dim') : ''}"><span class="letter">${L[i]}</span><span>${esc(o)}</span>${mode === 'reveal' && i === S.correct ? '<span class="n">✓</span>' : ''}</div>`).join('')}</div>`;
 }
+/* troca de ecrã animada: o ecrã novo entra por cima do antigo (fade + leve zoom) e os elementos aparecem em cascata;
+   atualizações dentro do mesmo ecrã (contadores) mudam no sítio, sem animação */
+let curLayer = null, curKey = null;
+function show(html, key){
+  if(curLayer && key === curKey){ if(curLayer.classList.contains('in')) curLayer._next = html; else curLayer.innerHTML = html; return; }
+  const old = curLayer, layer = document.createElement('div');
+  layer.className = 'layer in'; layer.innerHTML = html;
+  if(old){ old.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')); old.classList.remove('in'); old.classList.add('out'); setTimeout(() => old.remove(), 700); }
+  app.appendChild(layer); curLayer = layer; curKey = key;
+  setTimeout(() => { layer.classList.remove('in'); if(layer._next){ layer.innerHTML = layer._next; layer._next = null; tick(); } }, 1600);
+}
 function drawTV(){
   document.body.classList.add('tv');
-  if(SCENE && SCENES[SCENE]){ const [src, alt] = SCENES[SCENE]; app.innerHTML = `<div class="scene"><img src="${src}" alt="${alt}"></div>`; return; }
-  if(!S){ app.innerHTML = `<div class="stage"><div></div><div class="hits"><div class="l">Link do ecrã inválido.</div></div><div></div></div>`; return; }
+  if(SCENE && SCENES[SCENE]){ const [src, alt] = SCENES[SCENE]; show(`<div class="scene"><img src="${src}" alt="${alt}"></div>`, 'scene:' + SCENE); return; }
+  if(!S){ show(`<div class="stage"><div></div><div class="hits"><div class="l">Link do ecrã inválido.</div></div><div></div></div>`, 'invalid'); return; }
   const q = S.question, top = `<div class="top"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><img src="img/cookie/logo-funky.png" alt="Funky Chunky">${q && S.phase !== 'espera' && S.phase !== 'fim' ? `<span class="count">Pergunta ${q.idx} de ${q.total}</span>` : ''}<span class="tt lockup"><span class="a">A Latte</span><span class="b">for Christmas</span></span></div>`;
   let mid = '', foot = '';
   if(S.phase === 'fim') { const b = S.board || [];
@@ -169,7 +201,7 @@ function drawTV(){
     mid = `<div class="hits"><div class="k">${S.hits}</div><div class="l">${S.hits === 1 ? 'pessoa acertou' : 'pessoas acertaram'}, em ${S.answered} ${S.answered === 1 ? 'resposta' : 'respostas'}</div>
       <div class="bars">${S.dist.map((n, i) => `<div><span class="letter o${i}">${L[i]}</span><i class="o${i}" style="width:${n / mx * 100}%;${i === S.correct ? 'outline:.5vh solid #fff' : 'opacity:.55'}"></i><span>${n}</span></div>`).join('')}</div></div>`; }
   else if(S.phase === 'classificacao') mid = `<div><div class="hits" style="margin-bottom:2vh"><div class="l">Pontuação depois da pergunta ${q.idx}</div></div><ol class="lb">${(S.board || []).map((b, i) => `<li><span class="p">${i + 1}º</span><span>${esc(b.name)}</span><span class="s">${b.pts}</span></li>`).join('') || '<li><span></span><span>Ainda ninguém pontuou</span><span></span></li>'}</ol></div>`;
-  app.innerHTML = `<div class="stage">${top}<div style="display:grid;align-content:center;gap:3vh">${mid}</div>${foot || '<div></div>'}</div>`;
+  show(`<div class="stage">${top}<div class="mid" style="display:grid;align-content:center;gap:3vh">${mid}</div>${foot || '<div></div>'}</div>`, [S.phase, q ? q.id : ''].join(':'));
   tick();
 }
 
