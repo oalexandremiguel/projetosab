@@ -42,15 +42,16 @@ body{background:var(--g);min-height:100vh}
 .pill{display:inline-block;background:var(--cream);border-radius:999px;padding:6px 14px;font-weight:600;color:var(--gk)}
 .mascot{width:170px}
 /* TV */
-body.tv{overflow:hidden;height:100vh}
-.tv .stage{height:100vh;display:grid;grid-template-rows:auto 1fr auto;padding:2.2vh 3vw 3vh;gap:2vh}
+body.tv{overflow:hidden;height:100vh;cursor:none}
+.tv .stage{height:100vh;display:grid;grid-template-rows:auto 1fr auto;padding:3.6vh 3.6vw 4vh;gap:2vh}
 .tv .top{display:flex;align-items:center;gap:2vw;color:#fff}
-.tv .top img{height:6vh}.tv .top .tt{font-size:4.4vh;margin-left:auto}
-.tv .count{font-family:var(--disp);font-size:4vh;color:#fff;background:rgba(0,0,0,.14);border-radius:999px;padding:.6vh 1.6vw}
-.tv .qtext{color:#fff;font-weight:800;font-size:clamp(30px,7.4vh,84px);line-height:1.08;letter-spacing:-.01em;text-wrap:balance;max-width:24ch}
+.tv .top img{height:7vh}.tv .top .tt{font-size:4.6vh;margin-left:auto}
+.tv .count{font-family:var(--disp);font-size:4.6vh;color:#fff;background:rgba(0,0,0,.14);border-radius:999px;padding:.6vh 1.6vw}
+.tv .qtext{color:#fff;font-weight:800;font-size:7.4vh;line-height:1.08;letter-spacing:-.01em;text-wrap:balance;max-width:26ch}.tv .qtext.long{font-size:6vh;max-width:32ch}
 .tv .grid4{display:grid;grid-template-columns:1fr 1fr;gap:2vh 1.6vw}
-.tv .tile{display:flex;align-items:center;gap:1.4vw;border-radius:2.4vh;padding:3.6vh 2vw;font-size:clamp(24px,5vh,60px);font-weight:700;box-shadow:0 .7vh 0 rgba(0,0,0,.18);transition:opacity .4s,transform .4s}
+.tv .tile{display:flex;align-items:center;gap:1.4vw;border-radius:2.4vh;padding:3.2vh 2vw;font-size:5vh;line-height:1.12;font-weight:700;box-shadow:0 .7vh 0 rgba(0,0,0,.18);transition:opacity .4s,transform .4s}
 .tv .tile.dim{opacity:.25;transform:scale(.97)}.tv .tile.ok{outline:.8vh solid #fff;transform:scale(1.02)}
+.tv .grid4.long .tile{font-size:3.9vh;padding:2.6vh 1.8vw}.tv .grid4.two{grid-template-columns:1fr 1fr}.tv .grid4.two .tile{padding:5vh 2vw;font-size:6vh}
 .tv .tile .n{margin-left:auto;font-family:var(--disp);font-size:1.1em}
 .tv .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3vw;align-items:center}
 .ring{width:18vh;height:18vh;position:relative}.ring svg{width:100%;height:100%;transform:rotate(-90deg)}.ring b{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--disp);font-size:9vh;color:#fff}
@@ -62,13 +63,17 @@ body.tv{overflow:hidden;height:100vh}
 .bars{display:grid;gap:1.4vh;max-width:70vw;margin:3vh auto 0}.bars div{display:grid;grid-template-columns:5vh minmax(0,1fr) 7vh;gap:1.2vw;align-items:center;color:#fff;font-size:3.4vh;font-weight:700}
 .bars i{display:block;height:4vh;border-radius:1vh;min-width:.6vh}.bars span:last-child{text-align:right;font-family:var(--disp)}
 .lb{list-style:none;padding:0;margin:0 auto;display:grid;gap:1.1vh;width:min(70vw,1100px)}
-.lb li{display:grid;grid-template-columns:8vh minmax(0,1fr) auto;align-items:center;background:#fff;border-radius:1.8vh;padding:1.1vh 2vw;font-size:4vh;font-weight:700;color:var(--ink)}
+.tv .lb{width:86vw;grid-template-columns:1fr 1fr;grid-template-rows:repeat(5,auto);grid-auto-flow:column;column-gap:2vw;row-gap:1.4vh}.tv .lb li{padding:1.4vh 1.6vw;font-size:3.8vh}
+.lb li{display:grid;grid-template-columns:8vh minmax(0,1fr) auto;align-items:center;background:#fff;border-radius:1.8vh;padding:1vh 2vw;font-size:3.7vh;font-weight:700;color:var(--ink)}
 .lb li .p{font-family:var(--disp);color:var(--r);font-size:1.25em}.lb li .s{font-family:var(--disp);color:var(--gk);font-size:1.2em}
 .lb li:first-child{background:var(--p)}
 .podium{display:flex;justify-content:center;align-items:flex-end;gap:2vw;margin-top:2vh}
 .podium div{width:18vw;text-align:center;color:var(--ink);font-weight:800;font-size:3.4vh}
 .podium b{display:block;border-radius:2vh 2vh 0 0;background:#fff;font-family:var(--disp);font-size:9vh;color:var(--r);padding-top:2vh;margin-top:1vh}
 .podium .g b{height:30vh;background:var(--p)}.podium .s b{height:22vh}.podium .t b{height:16vh}
+.tv .scene{position:fixed;inset:0;background:#65B587;display:grid;place-items:center;animation:scn .6s ease}.tv .scene img{width:100vw;height:100vh;object-fit:contain;display:block}
+@keyframes scn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.tv .scene{animation:none}}
 </style>
 </head>
 <body>
@@ -137,24 +142,29 @@ function tick(){
 }
 
 /* ---------- TV ---------- */
+let SCENE = null;
+const SCENES = { cartaz: ['material/latte-sessions/tv-cartaz.jpg?v=1', 'Cartaz do Vigor Ep.1 com o Tiago David e o Diogo Videira'], musica: ['material/latte-sessions/tv-musica.jpg?v=1', 'Momento musical com o Diogo Videira'] };
+Object.values(SCENES).forEach(([src]) => { const i = new Image(); i.src = src; });
 async function pullTV(){
-  try{ const d = await rpc('signup_screen', { p_door: screen }); sync(d); const key = JSON.stringify([d?.phase, d?.question?.id, d?.answered, d?.players, d?.hits, d?.round]); S = d; if(key !== pullTV.k){ pullTV.k = key; drawTV(); } }
+  try{ const [d, sc] = await Promise.all([rpc('signup_screen', { p_door: screen }), rpc('signup_tv_scene', { p_door: screen }).catch(() => null)]); sync(d); SCENE = sc && sc.scene || null; const key = JSON.stringify([SCENE, d?.phase, d?.question?.id, d?.answered, d?.players, d?.hits, d?.round]); S = d; if(key !== pullTV.k){ pullTV.k = key; drawTV(); } }
   catch(e){}
   setTimeout(pullTV, 1000);
 }
 function tiles(q, mode){
-  return `<div class="grid4">${q.options.map((o, i) => `<div class="tile o${i} ${mode === 'reveal' ? (i === S.correct ? 'ok' : 'dim') : ''}"><span class="letter">${L[i]}</span><span>${esc(o)}</span>${mode === 'reveal' && i === S.correct ? '<span class="n">✓</span>' : ''}</div>`).join('')}</div>`;
+  const lg = q.options.some(o => o.length > 24), two = q.options.length === 2;
+  return `<div class="grid4${lg ? ' long' : ''}${two ? ' two' : ''}">${q.options.map((o, i) => `<div class="tile o${i} ${mode === 'reveal' ? (i === S.correct ? 'ok' : 'dim') : ''}"><span class="letter">${L[i]}</span><span>${esc(o)}</span>${mode === 'reveal' && i === S.correct ? '<span class="n">✓</span>' : ''}</div>`).join('')}</div>`;
 }
 function drawTV(){
   document.body.classList.add('tv');
+  if(SCENE && SCENES[SCENE]){ const [src, alt] = SCENES[SCENE]; app.innerHTML = `<div class="scene"><img src="${src}" alt="${alt}"></div>`; return; }
   if(!S){ app.innerHTML = `<div class="stage"><div></div><div class="hits"><div class="l">Link do ecrã inválido.</div></div><div></div></div>`; return; }
   const q = S.question, top = `<div class="top"><img src="img/cookie/logo-vigor.png" alt="Latteria Vigor"><img src="img/cookie/logo-funky.png" alt="Funky Chunky">${q && S.phase !== 'espera' && S.phase !== 'fim' ? `<span class="count">Pergunta ${q.idx} de ${q.total}</span>` : ''}<span class="tt lockup"><span class="a">A Latte</span><span class="b">for Christmas</span></span></div>`;
   let mid = '', foot = '';
   if(S.phase === 'fim') { const b = S.board || [];
     mid = `<div class="hits"><div class="l" style="font-size:6vh">Vencedores do Quiz de Natal</div><div class="podium">${[[1,'s'],[0,'g'],[2,'t']].map(([i, c]) => b[i] ? `<div class="${c}">${esc(b[i].name)}<div style="font-weight:600;font-size:2.8vh">${b[i].pts} pontos</div><b>${i + 1}º</b></div>` : '').join('')}</div></div>`; }
   else if(S.phase === 'espera' || !q) mid = `<div class="hero"><div><h1 class="t900"><span class="hatted">${HAT}Quiz</span><br>de Natal</h1><p>Abre o Quiz no telemóvel pelo link do teu bilhete. Quem acerta mais depressa ganha mais pontos.</p><p style="color:#fff;font-size:4.2vh;font-weight:700">${S.players} ${S.players === 1 ? 'jogador pronto' : 'jogadores prontos'}</p></div><img src="img/cookie/tiago-natal-vigor.webp?v=3" alt="Tiago David de Pai Natal com um copo de leite Vigor"></div>`;
-  else if(S.phase === 'pergunta') { mid = `<div class="row"><div class="qtext">${esc(q.text)}</div><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="8"/><circle id="arc" cx="50" cy="50" r="45" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="0"/></svg><b id="lr"></b></div></div>${tiles(q)}`; foot = `<div class="count" style="justify-self:center">${S.answered} de ${S.players} já responderam</div>`; }
-  else if(S.phase === 'resposta') { mid = `<div class="qtext">${esc(q.text)}</div>${tiles(q, 'reveal')}`; foot = `<div class="count" style="justify-self:center">A resposta certa é ${L[S.correct]}</div>`; }
+  else if(S.phase === 'pergunta') { mid = `<div class="row"><div class="qtext${q.text.length > 95 ? ' long' : ''}">${esc(q.text)}</div><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="8"/><circle id="arc" cx="50" cy="50" r="45" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="0"/></svg><b id="lr"></b></div></div>${tiles(q)}`; foot = `<div class="count" style="justify-self:center">${S.answered} de ${S.players} já responderam</div>`; }
+  else if(S.phase === 'resposta') { mid = `<div class="qtext${q.text.length > 95 ? ' long' : ''}">${esc(q.text)}</div>${tiles(q, 'reveal')}`; foot = `<div class="count" style="justify-self:center">A resposta certa é ${L[S.correct]}</div>`; }
   else if(S.phase === 'resultados') { const mx = Math.max(1, ...S.dist);
     mid = `<div class="hits"><div class="k">${S.hits}</div><div class="l">${S.hits === 1 ? 'pessoa acertou' : 'pessoas acertaram'}, em ${S.answered} ${S.answered === 1 ? 'resposta' : 'respostas'}</div>
       <div class="bars">${S.dist.map((n, i) => `<div><span class="letter o${i}">${L[i]}</span><i class="o${i}" style="width:${n / mx * 100}%;${i === S.correct ? 'outline:.5vh solid #fff' : 'opacity:.55'}"></i><span>${n}</span></div>`).join('')}</div></div>`; }
