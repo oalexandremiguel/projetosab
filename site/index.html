@@ -1099,7 +1099,7 @@ const UI_KEY = 'areandbe-interno-ui';
 const UI_SAVED = ['accMonth','accKind','accBank','teamTab','impPer','tkF','budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','taskKind','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
-  suppliers:[], supplier_payments:[], client_payments:[], budget_items:[],
+  suppliers:[], supplier_surveys:[], supplier_feedback:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], payroll_slips:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
   email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], partner_artists:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], client_meetings:[], documents:[], service_sheets:[], project_ticket_sales:[],
@@ -1336,6 +1336,8 @@ async function loadAll(){
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
   state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items_deleted = (res[22].data || []).filter(x => x.status === 'apagado'); state.catalog_items = (res[22].data || []).filter(x => x.status !== 'apagado'); state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || []; state.catalog_goals = res[28].data || []; state.catalog_meetings = res[29].data || [];
   if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(30).map(r => r.data||[]);
+  if(isAdmin()){ const [sv, sf] = await Promise.all([sb.from('supplier_surveys').select('*'), sb.from('supplier_feedback').select('*').order('created_at', { ascending:false })]);
+    state.supplier_surveys = sv.data || []; state.supplier_feedback = sf.data || []; }
   if(isAdmin()){ const r = await sb.from('payroll_slips').select('*').order('month').order('person'); state.payroll_slips = r.error ? [] : (r.data || []); }
   { const all = state.projects || []; state.projects_deleted = all.filter(p => p.deleted_at); state.projects = all.filter(p => !p.deleted_at);
     const gone = new Set(state.projects_deleted.map(p => p.id)); if(gone.size) state.tasks = (state.tasks || []).filter(t => !gone.has(t.project_id)); }
@@ -1550,12 +1552,22 @@ const feedbackOf = pid => state.feedback.filter(f => f.project_id === pid);
 function avgOf(list, k){ const v = list.map(x=>x[k]).filter(x=>x!=null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
 // Espaços parceiros com domínio próprio (venue_series.brand): os links públicos usam esse domínio
 const vsDomainOf = p => { const v = p && p.venue_series_id && (state.venue_series || []).find(x => x.id === p.venue_series_id); return v && v.public_domain || null; };
-const feedbackLink = (p, name) => vsDomainOf(p) ? `${vsDomainOf(p)}/opiniao?t=${p.feedback_token}${name ? '&n=' + encodeURIComponent(String(name).trim()) : ''}` : `${location.origin}${location.pathname.replace(/[^/]*$/,'')}feedback.html?t=${p.feedback_token}${name ? '&n=' + encodeURIComponent(String(name).trim()) : ''}`;
+// O link do cliente é o mesmo para toda a equipa e nunca leva nomes; só os espaços parceiros continuam a cumprimentar quem organizou
+const feedbackLink = (p, name) => vsDomainOf(p) ? `${vsDomainOf(p)}/opiniao?t=${p.feedback_token}${name ? '&n=' + encodeURIComponent(String(name).trim()) : ''}` : `${location.origin}${location.pathname.replace(/[^/]*$/,'')}feedback.html?t=${p.feedback_token}${name && p.venue_series_id ? '&n=' + encodeURIComponent(String(name).trim()) : ''}`;
+// NPS = % de promotores (9–10) − % de detratores (0–6). A avaliação de sala (kind 'sala') pergunta outra coisa e fica de fora
+function npsOf(list){ const v = list.filter(x => x.kind !== 'sala' && x.nps != null).map(x => x.nps); return v.length ? { n: v.length, nps: Math.round((v.filter(x => x >= 9).length - v.filter(x => x <= 6).length) / v.length * 100) } : null; }
+const npsLabel = o => o ? `NPS ${o.nps > 0 ? '+' : ''}${o.nps} (${o.n} resposta${o.n > 1 ? 's' : ''})` : '';
+const FB_AGAIN = { sim: 'Voltaria a trabalhar connosco', talvez: 'Talvez voltasse a trabalhar connosco', nao: 'Não voltaria a trabalhar connosco' };
+const againChip = v => v ? `<p><span class="chip ${v === 'sim' ? 'ok' : v === 'nao' ? 'danger' : 'warn'}">${FB_AGAIN[v]}</span></p>` : '';
 const projectEmail = p => p.client_email || contact(p.contact_id)?.email || '';
 // "Lídia Costa e Margarida Reis" → ["Lídia", "Margarida"]
 const greetList = s => String(s || '').split(/\s*(?:,|&|\/|\s+e\s+)\s*/i).map(x => x.trim().split(/\s+/)[0]).filter(Boolean);
 const greetJoin = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1] : (a[0] || '');
 function feedbackMessage(p, name){
+  if(!p.venue_series_id) return {
+    subject: `Como correu ${p.name}?`,
+    body: `Olá${greetJoin(greetList(p.client_contact || '')) ? ' ' + greetJoin(greetList(p.client_contact || '')) : ''},\n\nObrigado por terem trabalhado connosco em "${p.name}". Gostávamos de saber como correu do vosso lado. São 2 minutos:\n\n[Avaliem-nos aqui](${feedbackLink(p)})\n\nO link é o mesmo para toda a equipa. Pedimos que o partilhem com quem acompanhou o projeto, para cada pessoa poder responder.\n\nCom os melhores cumprimentos,\n${me.full_name||''}\nAre&Be`
+  };
   const names = greetList(name || p.client_contact || ''), pl = names.length > 1, who = greetJoin(names);
   return {
     subject: `A ${pl ? 'vossa' : 'sua'} opinião sobre ${p.name}`,
@@ -2390,29 +2402,31 @@ function viewProjeto(id){
       </div>`:''}
       ${postsaleCard(p)}
       <div class="card"><h3>${icon('star')}${isPack(p) ? 'Avaliação geral do pack' : 'Satisfação do cliente'}</h3>
-        <div class="muted" style="font-size:13px">${isPack(p) ? 'Para enviar no fim do pack, sobre o pack todo. Cada data tem a sua avaliação curta no cartão das datas; as respostas aparecem todas aqui em baixo.' : 'Link único deste projeto, para enviar ao cliente no fim:'}</div>
+        <div class="muted" style="font-size:13px">${isPack(p) ? 'Para enviar no fim do pack, sobre o pack todo. Cada data tem a sua avaliação curta no cartão das datas; as respostas aparecem todas aqui em baixo.' : p.venue_series_id ? 'Link único deste projeto, para enviar ao cliente no fim:' : 'Um só link para toda a equipa do cliente. Cada pessoa responde por si:'}</div>
         <div class="linkbox"><input readonly value="${esc(link)}" aria-label="Link do formulário"><button class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           ${email?`<button class="btn sm primary" data-act="fb-mail" data-id="${p.id}">${icon('mail')}Enviar por email</button>`:''}
           <button class="btn sm" data-act="fb-copy" data-id="${p.id}">${icon('copy')}Copiar mensagem</button>
-          <button class="btn sm" data-act="fb-other" data-id="${p.id}">${icon('user')}Link para outras pessoas</button>
+          ${p.venue_series_id ? `<button class="btn sm" data-act="fb-other" data-id="${p.id}">${icon('user')}Link para outras pessoas</button>` : ''}
           <a class="btn sm ghost" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}Pré-visualizar</a>
         </div>
         ${p.feedback_sent_at?`<div style="margin-top:10px"><span class="chip ok">Enviado a ${esc(fmtShort(p.feedback_sent_at))}</span></div>`:''}
         ${!email?'<div class="faint" style="font-size:12px;margin-top:10px">Para "Enviar por email", indica o email do contacto em Editar.</div>':''}
-        ${fb.length?`<div class="fb"><strong>${fb.length} resposta${fb.length>1?'s':''}</strong> · ${stars(avgOf(fb,'rating_overall'))} ${avgOf(fb,'rating_overall').toFixed(1)}${avgOf(fb,'nps')!=null?` · Recomendação ${avgOf(fb,'nps').toFixed(1)}/10`:''}</div>`:''}
+        ${fb.length?`<div class="fb"><strong>${fb.length} resposta${fb.length>1?'s':''}</strong> · ${stars(avgOf(fb,'rating_overall'))} ${avgOf(fb,'rating_overall').toFixed(1)}${npsOf(fb)?` · <strong>${npsLabel(npsOf(fb))}</strong>`:''}</div>`:''}
         ${fb.map(r => `<div class="fb">
           <div style="display:flex;justify-content:space-between;gap:8px"><span>${stars(r.rating_overall)}</span><span class="faint" style="font-size:12px">${new Date(r.created_at).toLocaleDateString('pt-PT')}</span></div>
           ${r.project_day_id ? (() => { const dd = byId('project_days', r.project_day_id); return `<div style="margin:2px 0"><span class="chip info" style="font-size:11px">${icon('cal')}${esc(dd ? `${packName(dd)} · ${fmtShort(dd.day_date)}` : 'Avaliação de uma data')}</span></div>`; })() : isPack(p) ? '<div style="margin:2px 0"><span class="chip ok" style="font-size:11px">Avaliação geral do pack</span></div>' : ''}
           ${r.respondent_name?`<div class="muted" style="font-size:13px">${esc(r.respondent_name)}${r.respondent_role?` · ${esc(r.respondent_role)}`:''}</div>`:''}
-          <div class="faint" style="font-size:12px;margin-top:4px">${[r.rating_communication?`Comunicação ${r.rating_communication}/5`:'', r.rating_quality?`Qualidade ${r.rating_quality}/5`:'', r.nps!=null?`${r.kind === 'sala' ? 'Voltar a receber' : 'Recomenda'} ${r.nps}/10`:''].filter(Boolean).join(' · ')}${r.kind === 'sala' ? `<div>${icon('building')}Avaliação do espaço · ${vsFbAnswers(r)}</div>` : ''}</div>
+          <div class="faint" style="font-size:12px;margin-top:4px">${[r.rating_communication?`Comunicação ${r.rating_communication}/5`:'', r.rating_quality?`Qualidade ${r.rating_quality}/5`:'', r.rating_punctuality?`Pontualidade ${r.rating_punctuality}/5`:'', r.nps!=null?`${r.kind === 'sala' ? 'Voltar a receber' : 'Recomenda'} ${r.nps}/10`:''].filter(Boolean).join(' · ')}${r.kind === 'sala' ? `<div>${icon('building')}Avaliação do espaço · ${vsFbAnswers(r)}</div>` : ''}</div>
           ${r.liked_most?`<b>Gostou mais</b><p>${esc(r.liked_most)}</p>`:''}
           ${r.liked_least?`<b>Gostou menos</b><p>${esc(r.liked_least)}</p>`:''}
           ${r.improve?`<b>A melhorar</b><p>${esc(r.improve)}</p>`:''}
+          ${againChip(r.again)}
           ${r.testimonial_ok?'<p><span class="chip ok">Autoriza usar como testemunho</span></p>':''}
           ${admin?`<p><button class="btn sm ghost danger" data-act="del-feedback" data-id="${r.id}">Eliminar resposta</button></p>`:''}
         </div>`).join('')}
       </div>
+      ${admin ? supFbCard(p) : ''}
     </div>
   </div>`;
 }
@@ -2513,7 +2527,7 @@ function viewClientes(){
   if(ui.cliSrc) list = list.filter(c => srcOk(c, ui.cliSrc));
   if(q) list = list.filter(c => norm(`${c.name} ${c.nif||''} ${c.email||''} ${contactsOf(c.id).map(x=>x.name+' '+(x.email||'')).join(' ')}`).includes(q));
   return `
-  <div class="top"><div><h1>Clientes</h1><div class="sub">Entidades, pessoas de contacto e histórico de projetos.</div></div><span class="sp"></span>${dupBtn('clientes')}
+  <div class="top"><div><h1>Clientes</h1><div class="sub">Entidades, pessoas de contacto e histórico de projetos.${npsOf(state.feedback) ? ` <strong>${npsLabel(npsOf(state.feedback))}</strong>` : ''}</div></div><span class="sp"></span>${dupBtn('clientes')}
     <button class="btn" data-act="export-clients">${icon('download')}Exportar</button>
     <button class="btn primary" data-act="new-client">${icon('plus')}Novo cliente</button></div>
   <div class="bar">
@@ -2628,7 +2642,7 @@ function viewCliente(id){
         }, 'Ainda sem projetos com este cliente.')}
       </div>
       <div class="card"><h3>${icon('star')}Satisfação</h3>
-        ${s.fb.length?`<div style="margin-bottom:6px">${stars(avgOf(s.fb,'rating_overall'))} <strong>${avgOf(s.fb,'rating_overall').toFixed(1)}</strong> <span class="faint">· ${s.fb.length} resposta${s.fb.length>1?'s':''}${avgOf(s.fb,'nps')!=null?` · recomendação ${avgOf(s.fb,'nps').toFixed(1)}/10`:''}</span></div>
+        ${s.fb.length?`<div style="margin-bottom:6px">${stars(avgOf(s.fb,'rating_overall'))} <strong>${avgOf(s.fb,'rating_overall').toFixed(1)}</strong> <span class="faint">· ${s.fb.length} resposta${s.fb.length>1?'s':''}${npsOf(s.fb)?` · ${npsLabel(npsOf(s.fb))}`:''}</span></div>
           ${s.fb.slice(0,4).map(r => `<div class="fb"><span class="faint" style="font-size:12px">${esc(project(r.project_id)?.name||'')}</span>${r.liked_most?`<b>Gostou mais</b><p>${esc(r.liked_most)}</p>`:''}${r.improve?`<b>A melhorar</b><p>${esc(r.improve)}</p>`:''}</div>`).join('')}`
           : '<div class="empty">Sem respostas ao formulário de satisfação.</div>'}
       </div>
@@ -2805,15 +2819,83 @@ function viewFornecedores(){
     <button class="btn" data-act="export-suppliers">${icon('download')}Exportar</button>
     <button class="btn primary" data-act="new-supplier">${icon('plus')}Novo fornecedor</button></div>
   <div class="bar"><label class="search">${icon('search')}<input id="supQ" data-ui="supQ" placeholder="Nome, categoria, NIF" value="${esc(state.ui.supQ)}"></label></div>
+  ${supNpsCard()}
   <div class="plist">${list.length ? list.map(s => {
+    const sfb = state.supplier_feedback.filter(f => f.supplier_id === s.id);
     const open = state.supplier_payments.filter(x => x.supplier_id === s.id && x.status !== 'pago');
     return `<div class="prow" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1.4fr) minmax(0,1fr) auto">
-      <div><button class="link n" data-act="edit-supplier" data-id="${s.id}">${esc(s.name)}</button><div class="c">${esc(s.category||'—')}${s.nif?` · NIF ${esc(s.nif)}`:''}</div></div>
+      <div><button class="link n" data-act="edit-supplier" data-id="${s.id}">${esc(s.name)}</button><div class="c">${esc(s.category||'—')}${s.nif?` · NIF ${esc(s.nif)}`:''}</div>${sfb.length ? `<button class="link u" style="font-size:12.5px" data-act="sup-fb" data-id="${s.id}">${icon('star')}${npsLabel(npsOf(sfb))}</button>` : ''}</div>
       <div class="c hide-sm">${s.email?`<a class="u" href="mailto:${esc(s.email)}">${esc(s.email)}</a>`:'—'}${s.phone?`<br>${esc(s.phone)}`:''}</div>
       <div class="c hide-sm">IVA ${num(s.default_vat_rate)}%${num(s.default_withholding)?` · Ret. ${num(s.default_withholding)}%`:''}
         ${s.iban?`<br><button class="link u" data-act="copy" data-text="${esc(s.iban)}" title="Copiar IBAN">${icon('copy')} IBAN</button>`:''}</div>
       <div style="text-align:right">${open.length?`<span class="money">${eur(sum(open,'total'))}</span><div class="c">em aberto</div>`:'<span class="faint">—</span>'}</div>
     </div>`;}).join('') : '<div class="empty">Ainda sem fornecedores. Adiciona o primeiro, ou cria-o ao escrever o nome num pagamento ou numa linha de orçamento.</div>'}</div>`;
+}
+
+/* ---------- satisfação dos fornecedores: um inquérito por fornecedor e projeto (só administradores) ---------- */
+const SUP_RATE = [['rating_info','Informação prévia'],['rating_organization','Organização no dia'],['rating_team','Trato da equipa'],['rating_conditions','Condições de trabalho'],['rating_payment','Pagamento']];
+const supSurvey = (sid, pid) => state.supplier_surveys.find(x => x.supplier_id === sid && x.project_id === pid);
+const supFbLink = v => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}feedback.html?f=${v.token}`;
+// fornecedores do projeto: orçamento, pagamentos e inquéritos já criados
+function projSuppliers(pid){
+  const ids = new Set([...state.budget_items.filter(x => x.project_id === pid && !x.excluded), ...state.supplier_payments.filter(x => x.project_id === pid), ...state.supplier_surveys.filter(x => x.project_id === pid)].map(x => x.supplier_id).filter(Boolean));
+  return [...ids].map(supplier).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+}
+function supFbRow(r, withSup){
+  const dt = SUP_RATE.filter(([k]) => r[k]).map(([k, l]) => `${l} ${r[k]}/5`).join(' · ');
+  return `<div class="fb"><div style="display:flex;justify-content:space-between;gap:8px"><span><strong>${esc(withSup ? supplier(r.supplier_id)?.name || 'Fornecedor' : project(r.project_id)?.name || 'Projeto')}</strong> <span class="chip ${r.nps >= 9 ? 'ok' : r.nps <= 6 ? 'danger' : 'warn'}">Recomenda ${r.nps}/10</span></span><span class="faint" style="font-size:12px">${new Date(r.created_at).toLocaleDateString('pt-PT')}</span></div>
+    ${withSup || r.respondent_name ? `<div class="muted" style="font-size:13px">${esc([withSup ? project(r.project_id)?.name : '', r.respondent_name].filter(Boolean).join(' · '))}</div>` : ''}
+    ${dt ? `<div class="faint" style="font-size:12px;margin-top:4px">${dt}</div>` : ''}
+    ${r.liked ? `<b>Correu bem</b><p>${esc(r.liked)}</p>` : ''}${r.improve ? `<b>A melhorar</b><p>${esc(r.improve)}</p>` : ''}${againChip(r.again)}</div>`;
+}
+function supFbCard(p){
+  const list = projSuppliers(p.id), fb = state.supplier_feedback.filter(f => f.project_id === p.id);
+  return `<div class="card"><h3>${icon('truck')}Avaliação dos fornecedores</h3>
+    <div class="muted" style="font-size:13px;margin-bottom:8px">Como foi trabalhar connosco neste projeto. Um link por fornecedor; só os administradores veem as respostas.</div>
+    ${rowsOrEmpty(list, s => { const v = supSurvey(s.id, p.id), mine = fb.filter(f => f.supplier_id === s.id);
+      return `<div class="row"><div class="t"><strong>${esc(s.name)}</strong><div class="s">${mine.length ? esc(npsLabel(npsOf(mine))) : v?.sent_at ? `Enviado a ${esc(fmtShort(v.sent_at))}, à espera de resposta` : 'Por enviar'}</div></div>
+        <button class="btn sm${mine.length ? ' ghost' : ''}" data-act="sup-fb-send" data-id="${s.id}" data-project="${p.id}">${icon('send')}${v?.sent_at ? 'Reenviar' : 'Enviar'}</button></div>`; }, 'Sem fornecedores no orçamento nem nos pagamentos deste projeto.')}
+    <p><button class="btn sm ghost" data-act="sup-fb-other" data-project="${p.id}">${icon('plus')}Outro fornecedor</button></p>
+    ${fb.map(r => supFbRow(r, true)).join('')}</div>`;
+}
+function supNpsCard(){
+  const fb = state.supplier_feedback; if(!fb.length) return '';
+  const sent = state.supplier_surveys.filter(v => v.sent_at || fb.some(f => f.survey_id === v.id)).length, ans = new Set(fb.map(f => f.survey_id)).size, o = npsOf(fb);
+  return `<div class="card"><h3>${icon('star')}Como é trabalhar connosco</h3>
+    <div class="kpis" style="margin:4px 0 6px"><div class="kpi hl"><span class="faint" style="font-size:12px">NPS dos fornecedores</span><div style="font-size:26px;font-weight:700">${o.nps > 0 ? '+' : ''}${o.nps}</div><span class="faint" style="font-size:12px">${ans} de ${sent} inquéritos respondidos</span></div>
+      ${SUP_RATE.filter(([k]) => avgOf(fb, k) != null).map(([k, l]) => `<div class="kpi"><span class="faint" style="font-size:12px">${l}</span><div style="font-size:22px;font-weight:700">${avgOf(fb, k).toFixed(1).replace('.', ',')}<span class="faint" style="font-size:13px"> /5</span></div></div>`).join('')}</div>
+    <details><summary style="cursor:pointer;font-weight:600">Respostas (${fb.length})</summary>${fb.slice(0, 50).map(r => supFbRow(r, true)).join('')}</details></div>`;
+}
+function supFbDialog(s){
+  const dlg = document.createElement('dialog'); dlg.className = 'modal';
+  const fb = state.supplier_feedback.filter(f => f.supplier_id === s.id);
+  dlg.innerHTML = `<form method="dialog"><header><h2>${esc(s.name)}</h2><button class="icon-btn" aria-label="Fechar">✕</button></header><div class="body"><p class="intro"><strong>${npsLabel(npsOf(fb))}</strong></p>${fb.map(r => supFbRow(r)).join('')}</div></form>`;
+  document.body.append(dlg); dlg.addEventListener('close', () => dlg.remove()); dlg.showModal();
+}
+async function supFbSend(s, p){
+  const v = supSurvey(s.id, p.id) || await save('supplier_surveys', { supplier_id: s.id, project_id: p.id });
+  const last = state.supplier_surveys.filter(x => x.supplier_id === s.id && x.id !== v.id && x.sent_at).map(x => x.sent_at).sort().pop();
+  const wa = String(s.phone || '').replace(/[^\d+]/g, '').replace(/^(\+|00)/, ''), waN = wa.length === 9 ? '351' + wa : wa;
+  const dlg = document.createElement('dialog'); dlg.className = 'modal';
+  dlg.innerHTML = `<form novalidate><header><h2>Inquérito a ${esc(s.name)}</h2><button type="button" class="icon-btn" data-x aria-label="Fechar">✕</button></header>
+    <div class="body"><p class="intro">Sobre o projeto "${esc(p.name)}". Revejam o texto e enviem por email ou WhatsApp.${last ? ` O último inquérito a este fornecedor foi enviado a ${esc(fmtShort(last))}.` : ''}</p>
+      <div class="fields"><div class="f half"><label for="sfTo">Para</label><input id="sfTo" type="email" value="${esc(s.email || '')}" placeholder="email do fornecedor"></div>
+        <div class="f half"><label for="sfSub">Assunto</label><input id="sfSub" value="${esc(`Como foi trabalhar connosco em ${p.name}?`)}"></div>
+        <div class="f"><label for="sfBody">Mensagem</label><textarea id="sfBody" rows="11">${esc(`Olá ${s.name},\n\nObrigado por ter feito parte de "${p.name}". Gostávamos de saber como foi trabalhar com a Are&Be e o que podemos melhorar. São 2 minutos:\n\n${supFbLink(v)}\n\nObrigado!\n${me.full_name || ''}\nAre&Be`)}</textarea></div></div><div class="ferr" data-err></div></div>
+    <footer style="flex-wrap:wrap;gap:8px"><a class="btn ghost" href="${esc(supFbLink(v))}" target="_blank" rel="noopener">${icon('ext')}Ver formulário</a><span class="sp"></span><button type="button" class="btn" data-how="copy">${icon('copy')}Copiar mensagem</button><button type="button" class="btn" data-how="wa">WhatsApp</button><button type="button" class="btn primary" data-how="mail">${icon('mail')}Abrir no email</button></footer></form>`;
+  document.body.append(dlg); dlg.showModal();
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.querySelector('[data-x]').addEventListener('click', () => dlg.close());
+  dlg.querySelector('form').addEventListener('submit', e => e.preventDefault());
+  dlg.querySelectorAll('[data-how]').forEach(b => b.addEventListener('click', async () => {
+    const to = dlg.querySelector('#sfTo').value.trim(), sub = dlg.querySelector('#sfSub').value.trim(), body = dlg.querySelector('#sfBody').value, how = b.dataset.how;
+    if(how === 'mail' && !to){ dlg.querySelector('[data-err]').textContent = 'Indiquem o email do fornecedor (ou usem "Copiar mensagem").'; dlg.querySelector('#sfTo').focus(); return; }
+    if(how === 'copy') copyText(body, 'Mensagem copiada.');
+    else if(how === 'wa') window.open(`https://wa.me/${waN}?text=${encodeURIComponent(body)}`, '_blank', 'noopener');
+    else { const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(body)}`; a.click(); }
+    dlg.close();
+    await act(async () => { await save('supplier_surveys', { sent_at: new Date().toISOString() }, v.id); if(to && !s.email) await save('suppliers', { email: to }, s.id); });
+  }));
 }
 
 /* =====================================================================
@@ -7839,7 +7921,7 @@ const NOTIF_KINDS = [
   ['project', 'Novo projeto criado ou atribuído a mim'],
   ['digest', 'Resumo diário às 9h: tarefas em atraso, de hoje e de amanhã'],
   ['crm', 'Resumo diário às 9h: próximos passos do CRM para hoje'],
-  ['feedback', 'Avaliação recebida: formulário de satisfação de um projeto ou de uma sala da tour'],
+  ['feedback', 'Avaliação recebida: formulário de satisfação de um projeto, de uma sala da tour ou de um fornecedor'],
   ['weekly', 'Resumo à segunda às 9h: follow-ups da semana, propostas sem resposta, pagamentos e vendas da tour'],
   ['upload', 'Documento enviado por um cliente pelo link externo'],
   ['approval', 'Orçamentos: pedido de validação e resposta às minhas propostas'],
@@ -12586,7 +12668,7 @@ function dayFbCell(p, d){
 function dayFbMessage(p, d){
   const names = greetList(p.client_contact || ''), pl = names.length > 1, who = greetJoin(names), when = dayLong(d.day_date).toLowerCase();
   return { subject: `${p.name} · como correu ${packName(d)}?`,
-    body: `Olá${who ? ' ' + who : ''},\n\nComo correu ${packName(d)} (${when})? São 30 segundos e ajudam-nos a afinar já a próxima data:\n\n[Avaliar esta data](${dayFbLink(d)})\n\nObrigado!\n${me.full_name || ''}\nAre&Be` };
+    body: `Olá${who ? ' ' + who : ''},\n\nComo correu ${packName(d)} (${when})? São 30 segundos, cada pessoa da equipa pode responder, e ajudam-nos a afinar já a próxima data:\n\n[Avaliar esta data](${dayFbLink(d)})\n\nObrigado!\n${me.full_name || ''}\nAre&Be` };
 }
 async function markDayFbSent(d){ if(!d.feedback_sent_at) await save('project_days', { feedback_sent_at: new Date().toISOString() }, d.id); }
 function packRepeatForm(p){
@@ -16688,6 +16770,13 @@ const ACTIONS = {
   },
   'new-contact': d => contactForm(null, d.client),
   'edit-contact': d => contactForm(byId('client_contacts', d.id)),
+  'sup-fb': d => { const s = supplier(d.id); if(s) supFbDialog(s); },
+  'sup-fb-send': d => { const s = supplier(d.id), p = project(d.project); if(s && p) act(() => supFbSend(s, p)); },
+  'sup-fb-other': d => { const p = project(d.project); if(!p) return;
+    openForm({ title: 'Inquérito a outro fornecedor', submitLabel: 'Continuar', values: {},
+      intro: 'Para quem trabalhou neste projeto mas não está no orçamento nem nos pagamentos.',
+      fields: [{ name:'supplier_name', idField:'supplier_id', type:'combo', label:'Fornecedor', required:true, source: supplierSource, createLabel:'Criar fornecedor' }],
+      onSubmit: async v => { const s = await ensureSupplier(v.supplier_id, v.supplier_name); setTimeout(() => act(() => supFbSend(s, p)), 0); } }); },
   'new-supplier': () => supplierForm(null),
   'edit-supplier': d => supplierForm(byId('suppliers', d.id)),
   'new-spay': d => spayForm(null, d.project ? { project_id:d.project } : {}),
