@@ -6099,17 +6099,30 @@ const suLx = iso => { if(!iso) return ''; const d = new Date(iso); return d.toLo
 function suNpsCard(e){
   const d = (state.su_nps || {})[e.id]; if(!d) return '';
   const sm = d.summary || {}, seg = d.segments || {}, rows = d.rows || [], bs = sm.by_segment || {};
-  const status = d.done_at ? `Enviado ${esc(suLx(d.done_at))} a ${d.sent} de ${d.recipients} inscritos confirmados${d.errors ? `, ${d.errors} com erro` : ''}.`
+  const rem = d.remind_done_at ? ` Lembrete enviado ${esc(suLx(d.remind_done_at))} a ${d.reminded} pessoas que ainda não tinham respondido.` : d.remind_at ? ` Lembrete marcado para <b>${esc(suLx(d.remind_at))}</b>, só para quem não respondeu.` : '';
+  const extra = `${rem}${d.close_at ? ` O inquérito fecha ${esc(suLx(d.close_at))}.` : ''}${d.offer ? ` Oferta a quem responde: ${esc(d.offer)}.` : ''}`;
+  const pend = d.pending || [];
+  const status = d.done_at ? `Enviado ${esc(suLx(d.done_at))} a ${d.sent} de ${d.recipients} inscritos confirmados${d.errors ? `, ${d.errors} com erro` : ''}.${extra}`
     : d.nps_at ? `Envio automático marcado para <b>${esc(suLx(d.nps_at))}</b>, a ${d.recipients} inscritos confirmados. Os grupos fecham na hora do envio; agora: ${Object.keys(SU_SEG).map(k => `${seg[k] || 0} ${SU_SEG[k].toLowerCase()}`).join(', ')}.`
     : 'Sem envio marcado. Escolhe a hora em "Hora do envio".';
   const npsTxt = v => v === null || v === undefined ? '–' : (v > 0 ? '+' : '') + v;
   const ans = a => { a = a || {}; return [a.reason && `Motivo: ${a.reason}${a.reason_other ? ` (${a.reason_other})` : ''}`, a.quiz_why && `Sem Quiz: ${a.quiz_why}`, a.quiz_rating && `Quiz: ${a.quiz_rating}/5`, a.gift && `Recebeu oferta: ${a.gift}`, a.liked && a.liked.length && `Gostou: ${a.liked.join(', ')}`].filter(Boolean).map(esc).join('<br>'); };
-  return `<div class="card" style="margin-bottom:16px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:4px"><h2 style="margin:0">Inquérito de opinião (NPS)</h2><span style="flex:1"></span><button class="btn sm ghost" data-act="su-quiz-reload">${icon('refresh')}Atualizar</button>${d.done_at ? '' : `<button class="btn sm ghost" data-act="su-nps-time" data-id="${e.id}">Hora do envio</button>`}${rows.length ? `<button class="btn sm ghost" data-act="su-nps-csv" data-id="${e.id}">${icon('download')}CSV</button>` : ''}</div>
+  return `<div class="card" style="margin-bottom:16px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:4px"><h2 style="margin:0">Inquérito de opinião (NPS)</h2><span style="flex:1"></span><button class="btn sm ghost" data-act="su-quiz-reload">${icon('refresh')}Atualizar</button><button class="btn sm ghost" data-act="su-nps-time" data-id="${e.id}">Datas e oferta</button>${rows.length ? `<button class="btn sm ghost" data-act="su-nps-csv" data-id="${e.id}">${icon('download')}CSV</button>` : ''}</div>
     <p class="faint" style="margin:0 0 10px;font-size:13px">${status} Um único email a todos, com texto para cada grupo; a escala de 0 a 10 vem no email e abre o formulário.</p>
     ${sm.answers ? `<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin:6px 0 12px"><div><div class="faint" style="font-size:12px">NPS</div><div style="font-size:34px;font-weight:800;line-height:1">${npsTxt(sm.nps)}</div></div><div><div class="faint" style="font-size:12px">Respostas</div><b style="font-size:20px">${sm.answers}</b></div><div><div class="faint" style="font-size:12px">Média</div><b style="font-size:20px">${sm.avg}</b></div><div style="font-size:13px">${sm.promoters} promotores (9–10) · ${sm.passives} neutros (7–8) · ${sm.detractors} detratores (0–6)</div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">${Object.keys(SU_SEG).filter(k => bs[k]).map(k => `<span class="chip">${SU_SEG[k]}: NPS ${npsTxt(bs[k].nps)} · ${bs[k].n} resp.</span>`).join('')}</div>
       <div class="scroll"><table class="tbl"><thead><tr><th>Nome</th><th>Grupo</th><th style="text-align:right">Nota</th><th>Respostas</th><th>Melhorar / próximo episódio</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(r.name)}</b><div class="faint" style="font-size:12px">${esc(r.email || '')}</div></td><td style="font-size:13px">${esc(SU_SEG[r.segment] || r.segment)}</td><td style="text-align:right"><b>${r.score}</b></td><td style="font-size:12px">${ans(r.answers)}</td><td class="wrap" style="font-size:12px">${esc((r.answers || {}).improve || '')}${(r.answers || {}).next ? `<div class="faint">Próximo: ${esc(r.answers.next)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`
-      : `<div class="empty">${d.done_at ? 'Ainda sem respostas.' : 'As respostas aparecem aqui depois do envio.'}</div>`}</div>`;
+      : `<div class="empty">${d.done_at ? 'Ainda sem respostas.' : 'As respostas aparecem aqui depois do envio.'}</div>`}
+    ${pend.length ? `<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">WhatsApp para quem veio e ainda não respondeu (${pend.length})</summary>
+      <p class="faint" style="margin:6px 0 8px;font-size:13px">Mensagem pessoal, enviada à mão do telemóvel da Are&amp;Be. Só para quem esteve no evento; quem não veio fica só com o email. Cada botão abre o WhatsApp com a mensagem e o link dessa pessoa já escritos.</p>
+      <table class="minitbl"><tbody>${pend.map(p => { const w = suWa(p); return `<tr><td><b>${esc(p.name)}</b><div class="faint" style="font-size:12px">${esc(SU_SEG[p.segment] || '')}</div></td><td style="font-size:13px">${esc(p.phone || 'Sem telemóvel')}</td><td class="r">${w ? `<a class="btn sm ghost" href="${w}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</td></tr>`; }).join('')}</tbody></table></details>` : ''}</div>`;
+}
+function suWa(p){
+  let n = String(p.phone || '').replace(/[^\d+]/g, ''); if(!n) return '';
+  if(n.startsWith('+')) n = n.slice(1); else if(n.startsWith('00')) n = n.slice(2); else if(n.length === 9) n = '351' + n;
+  const first = String(p.name || '').trim().split(/\s+/)[0];
+  const msg = `Olá ${first}! Aqui é a equipa do Vigor Ep.1 | A Latte for Christmas. Obrigado por teres vindo à Latteria Vigor! Tens 30 segundos para nos dizeres o que achaste? Ajuda-nos muito a preparar o próximo episódio: ${SU_SITE}/opiniao.html?t=${p.token}`;
+  return `https://wa.me/${n}?text=${encodeURIComponent(msg)}`;
 }
 const SU_SK = { guiao:'Guião', pergunta:'Perguntas', desafio:'Desafio' };
 const suScript = evId => (state.signup_script || []).filter(x => x.event_id === evId).sort((a, b) => a.position - b.position || String(a.created_at).localeCompare(b.created_at));
@@ -6148,9 +6161,14 @@ const SU_ACTIONS = {
   'su-nps-time': d => { const e = suEvents().find(x => x.id === d.id), n = (state.su_nps || {})[d.id] || {};
     const loc = iso => { if(!iso) return ''; const x = new Date(iso); const p = k => String(k).padStart(2, '0'); const l = new Date(x.toLocaleString('en-US', { timeZone:'Europe/Lisbon' })); return `${l.getFullYear()}-${p(l.getMonth() + 1)}-${p(l.getDate())}T${p(l.getHours())}:${p(l.getMinutes())}`; };
     const toIso = v => { if(!v) return null; const g = new Date(v + ':00Z'); const off = new Date(g.toLocaleString('en-US', { timeZone:'Europe/Lisbon' })) - new Date(g.toLocaleString('en-US', { timeZone:'UTC' })); return new Date(g.getTime() - off).toISOString(); };
-    openForm({ title:'Hora do envio do inquérito', submitLabel:'Guardar', intro:'Hora de Lisboa. O envio sai sozinho até 5 minutos depois da hora marcada. Deixa vazio para não enviar.',
-      fields: [{ name:'when', label:'Data e hora', type:'datetime-local' }], values: { when: loc(n.nps_at) },
-      onSubmit: async v => { const { error } = await sb.rpc('signup_nps_schedule', { p_event: e.id, p_at: toIso(v.when) }); if(error) throw error; await suReload(); render(); }, okMsg:'Hora do envio guardada.' }); },
+    const f = [];
+    if(!n.done_at) f.push({ name:'when', label:'Envio do inquérito', type:'datetime-local', half:true });
+    if(!n.remind_done_at) f.push({ name:'remind', label:'Lembrete (só a quem não respondeu)', type:'datetime-local', half:true });
+    f.push({ name:'close', label:'Fecho do inquérito', type:'datetime-local', half:true });
+    f.push({ name:'offer', label:'Oferta a quem responde (opcional)', type:'textarea', placeholder:'Ex.: um cookie Funky Chunky oferecido no próximo latte na Latteria Vigor. Mostra o ecrã de agradecimento ao balcão.' });
+    openForm({ title:'Inquérito: datas e oferta', submitLabel:'Guardar', intro:'Horas de Lisboa; cada envio sai sozinho até 5 minutos depois da hora marcada. Deixa uma data vazia para não enviar. A oferta só aparece se o cliente a aprovar: entra no lembrete e no ecrã de agradecimento.',
+      fields: f, values: { when: loc(n.nps_at), remind: loc(n.remind_at), close: loc(n.close_at), offer: n.offer || '' },
+      onSubmit: async v => { const { error } = await sb.rpc('signup_nps_settings', { p_event: e.id, p_at: n.done_at ? n.nps_at : toIso(v.when), p_remind_at: n.remind_done_at ? n.remind_at : toIso(v.remind), p_close_at: toIso(v.close), p_offer: v.offer || null }); if(error) throw error; await suReload(); render(); }, okMsg:'Inquérito atualizado.' }); },
   'su-nps-csv': d => { const e = suEvents().find(x => x.id === d.id), n = (state.su_nps || {})[d.id] || { rows: [] };
     downloadCSV(`opiniao-${e.slug}.csv`, ['Nome','Email','Grupo','Nota (0-10)','Motivo de não vir','Outro motivo','Porque não jogou','Quiz (1-5)','Recebeu oferta','Gostou','Melhorar','Próximo episódio','Data'],
       n.rows.map(r => { const a = r.answers || {}; return [r.name, r.email, SU_SEG[r.segment] || r.segment, r.score, a.reason || '', a.reason_other || '', a.quiz_why || '', a.quiz_rating || '', a.gift || '', (a.liked || []).join('; '), a.improve || '', a.next || '', new Date(r.at).toLocaleString('pt-PT')]; })); },

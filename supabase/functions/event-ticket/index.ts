@@ -1,6 +1,7 @@
 // Are&Be · Plataforma interna — email do bilhete das inscrições em eventos (v82, signup_events / signup_tickets)
 // Chamado apenas pelo servidor (zm_call, a partir de signup_send), com a chave interna de app_secrets ('mail_draft_key').
 // POST { key, ticket_id, kind: 'bilhete' | 'espera' | 'promovido' | 'nps', test_to? }
+// kind 'nps_lembrete' (v104): lembrete único, assinado pelo Tiago David, só a quem ainda não respondeu; regista nps_remind_sent_at.
 // kind 'nps' (v103): inquérito de opinião depois do evento, com texto por segmento (ausente / presente / quiz); regista nps_sent_at / nps_error.
 // test_to: envia só uma pré-visualização para esse endereço, sem marcar nada no bilhete.
 // Gera o QR do bilhete (PNG, com o logo Vigor ao centro, igual ao da página do bilhete), guarda-o no bucket público "catalog" (bilhetes/<token>.png) e envia o email pelo Brevo.
@@ -63,7 +64,7 @@ Deno.serve(async (req) => {
   if (b.preview) { const png = await qrPng(String(b.preview).slice(0, 200)); let bin = ""; for (const x of png) bin += String.fromCharCode(x); return json({ ok: true, png: btoa(bin) }); }
   const { data: t } = await admin.from("signup_tickets").select("*, ev:signup_events(*)").eq("id", b.ticket_id).maybeSingle();
   if (!t) return json({ error: "bilhete não encontrado" }, 404);
-  const isNps = b.kind === "nps", test = typeof b.test_to === "string" && /^[^@\s]+@[^@\s]+$/.test(b.test_to) ? b.test_to : "";
+  const isRem = b.kind === "nps_lembrete", isNps = b.kind === "nps" || isRem, test = typeof b.test_to === "string" && /^[^@\s]+@[^@\s]+$/.test(b.test_to) ? b.test_to : "";
   const fail = async (m: string, s = 400) => { if (!test) await admin.from("signup_tickets").update(isNps ? { nps_error: m.slice(0, 300) } : { email_error: m.slice(0, 300) }).eq("id", t.id); return json({ error: m }, s); };
   const key = Deno.env.get("BREVO_API_KEY");
   if (!key) return fail("Falta a chave do Brevo.", 500);
@@ -71,8 +72,15 @@ Deno.serve(async (req) => {
     try {
       const e = t.ev, seg = (test && ["ausente", "presente", "quiz"].includes(b.segment) ? b.segment : "") || t.nps_segment || "presente", url = test ? `${SITE}/opiniao.html?demo=${seg}` : `${SITE}/opiniao.html?t=${t.token}`;
       const P = (x: string) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#16241C">${x}</p>`;
-      const subject = seg === "ausente" ? `Tivemos pena de não te ver · ${e.title}` : `Como correu a tua tarde? · ${e.title}`;
-      const intro = seg === "ausente"
+      const close = e.nps_close_at ? new Date(e.nps_close_at).toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon", day: "numeric", month: "long" }) : "";
+      const offer = e.nps_offer ? `<div style="margin:0 0 16px;padding:12px 14px;border-radius:12px;background:#FFF1CC;color:#16241C;font-size:15px;line-height:1.5"><b>Quem responder${close ? ` até ${close}` : ""}:</b> ${esc(e.nps_offer)}</div>` : "";
+      const subject = isRem ? (seg === "ausente" ? `Tiago David: o que te faria vir ao próximo episódio?` : `Tiago David: 30 segundos para o próximo episódio?`)
+        : seg === "ausente" ? `Tivemos pena de não te ver · ${e.title}` : `Como correu a tua tarde? · ${e.title}`;
+      const intro = isRem
+        ? P(`Olá ${first(t.name)},`) + P(seg === "ausente"
+          ? `Sou o Tiago David. Tivemos pena de não te ver na <b>${esc(e.title)}</b>. Diz-me em 30 segundos o que te faria vir ao próximo episódio: basta tocar num número aqui em baixo.`
+          : `Sou o Tiago David. Obrigado por teres estado connosco na <b>${esc(e.title)}</b>! Estamos a preparar o próximo episódio e queria mesmo saber o que achaste. São 30 segundos: basta tocar num número aqui em baixo.`) + offer
+        : seg === "ausente"
         ? P(`Olá ${first(t.name)},`) + P(`Hoje estreámos a <b>${esc(e.title)}</b> na Latteria Vigor e tivemos pena de não te ver por lá. Ajudas-nos com um minuto? Queremos perceber o que te impediu de vir e o que te faria vir ao próximo episódio.`)
         : P(`Olá ${first(t.name)},`) + P(`Obrigado por teres vindo à <b>${esc(e.title)}</b>!${seg === "quiz" ? " E parabéns por teres jogado o Quiz de Natal até ao fim." : ""} Estamos a preparar os próximos episódios e a tua opinião conta: são só 4 ou 5 perguntas, menos de um minuto.`);
       const cell = (n: number) => { const bg = n <= 6 ? "#FBE3DF" : n <= 8 ? "#FFF1CC" : "#DDF1E3";
@@ -84,17 +92,18 @@ Deno.serve(async (req) => {
       const btn = `<a href="${esc(url)}" style="display:inline-block;background:#E03E2D;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px;font-family:Arial,Helvetica,sans-serif;font-size:15px">Responder ao inquérito</a>`;
       const html = `<div style="background:#FFF8EF;padding:24px 12px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:20px;overflow:hidden">
         <div style="background:#65B587;padding:20px 24px;text-align:center"><img src="${SITE}/img/cookie/logo-vigor.png" alt="Latteria Vigor" height="44" style="height:44px;vertical-align:middle"><span style="color:#fff;font-size:22px;margin:0 14px;vertical-align:middle">×</span><img src="${SITE}/img/cookie/logo-funky.png" alt="Funky Chunky" height="48" style="height:48px;vertical-align:middle"></div>
-        <div style="padding:24px">${intro}${scale}${btn}<div style="height:18px"></div>${P('Obrigado! Equipa Latteria Vigor × Funky Chunky')}</div>
-        <div style="background:#1E5A3C;color:#DDEBE1;font-size:12px;padding:14px 24px">Recebes este email porque te inscreveste na ${esc(e.title)}. É um envio único sobre este evento. Dúvidas: hello@areandbe.pt</div></div></div>`;
+        <div style="padding:24px">${intro}${isRem ? "" : offer}${scale}${btn}<div style="height:18px"></div>${isRem ? P(`Obrigado e bom Natal!<br><b>Tiago David</b>${close ? `<br><span style="color:#5B6B62;font-size:13px">O inquérito fecha a ${close}.</span>` : ""}`) : P('Obrigado! Equipa Latteria Vigor × Funky Chunky')}</div>
+        <div style="background:#1E5A3C;color:#DDEBE1;font-size:12px;padding:14px 24px">Recebes este email porque te inscreveste na ${esc(e.title)}. ${isRem ? "Este é o único lembrete sobre o inquérito deste" : "É um envio único sobre este"} evento. Dúvidas: hello@areandbe.pt</div></div></div>`;
       const send = (sender: { email: string; name: string }) => fetch("https://api.brevo.com/v3/smtp/email", {
         method: "POST", headers: { "api-key": key, accept: "application/json", "content-type": "application/json" },
-        body: JSON.stringify({ sender, replyTo: { email: "hello@areandbe.pt", name: "Are&Be" }, to: [{ email: test || t.email, name: String(t.name).slice(0, 120) }], subject: (test ? "[Teste] " : "") + subject, htmlContent: html, tags: ["nps-evento", e.slug] }),
+        body: JSON.stringify({ sender, replyTo: { email: "hello@areandbe.pt", name: "Are&Be" }, to: [{ email: test || t.email, name: String(t.name).slice(0, 120) }], subject: (test ? "[Teste] " : "") + subject, htmlContent: html, tags: [isRem ? "nps-lembrete" : "nps-evento", e.slug] }),
       });
-      let r = await send({ email: "hello@areandbe.pt", name: "Vigor Ep.1 · Latteria Vigor" });
+      const from = isRem ? "Tiago David · Vigor Ep.1" : "Vigor Ep.1 · Latteria Vigor";
+      let r = await send({ email: "hello@areandbe.pt", name: from });
       let txt = await r.text();
-      if (!r.ok && /sender/i.test(txt)) { r = await send({ email: "alexandre.miguel@areandbe.pt", name: "Vigor Ep.1 · Latteria Vigor" }); txt = await r.text(); }
+      if (!r.ok && /sender/i.test(txt)) { r = await send({ email: "alexandre.miguel@areandbe.pt", name: from }); txt = await r.text(); }
       if (!r.ok) return fail(`Brevo ${r.status}: ${txt.slice(0, 250)}`);
-      if (!test) await admin.from("signup_tickets").update({ nps_sent_at: new Date().toISOString(), nps_error: null }).eq("id", t.id);
+      if (!test) await admin.from("signup_tickets").update(isRem ? { nps_remind_sent_at: new Date().toISOString(), nps_error: null } : { nps_sent_at: new Date().toISOString(), nps_error: null }).eq("id", t.id);
       return json({ ok: true, test: !!test });
     } catch (err) { return fail(String((err as Error).message || err), 500); }
   }

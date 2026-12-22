@@ -60,17 +60,21 @@ async function load(){
   if(!token){ app.innerHTML = '<div class="card">Link incompleto. Abre o link do email.</div>'; return; }
   try{ D = await rpc('signup_nps', { p_token: token }); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   if(!D){ app.innerHTML = '<div class="card">Este link não é válido.</div>'; return; }
-  if(D.done && !pre) return showThanks();
+  if(D.closed && !D.done){ app.innerHTML = '<div class="card" style="text-align:center"><img src="img/cookie/mascote.png" alt="" style="width:110px"><h2 class="sec-t">O inquérito já fechou</h2><p class="lead">Obrigado na mesma! Fica atento aos próximos episódios da Latteria Vigor.</p></div>'; return; }
+  if(D.done && (!pre || D.closed)) return showThanks();
   form();
 }
-function showThanks(){ app.innerHTML = thanks(esc(String(D.name || '').trim().split(/\s+/)[0])); document.getElementById('edit').onclick = form; }
+function showThanks(){ app.innerHTML = thanks(esc(String(D.name || '').trim().split(/\s+/)[0]));
+  const ed = document.getElementById('edit');
+  if(D.offer) ed.insertAdjacentHTML('beforebegin', `<div style="background:#FFF1CC;border-radius:16px;padding:14px 16px;margin:4px 0 16px;text-align:left"><b style="display:block;color:var(--gk);font-size:18px;margin-bottom:4px">A tua oferta</b>${esc(D.offer)}</div>`);
+  if(D.closed) ed.remove(); else ed.onclick = form; }
 function form(){
   const seg = D.segment, a = D.answers || {}, first = esc(String(D.name || '').trim().split(/\s+/)[0]);
   const score = pre !== null && /^(10|[0-9])$/.test(pre) ? +pre : D.score;
   const intro = seg === 'ausente'
     ? `Tivemos pena de não te ver na estreia. Ajudas-nos a perceber o que falhou e o que te faria vir ao próximo episódio?`
     : `Obrigado por teres vindo!${seg === 'quiz' ? ' E parabéns por teres jogado o Quiz até ao fim.' : ''} Conta-nos como foi: demora menos de um minuto.`;
-  let h = `<form class="card" id="f" novalidate><h2 class="sec-t">Olá ${first}!</h2><p class="lead">${intro}</p>
+  let h = `<form class="card" id="f" novalidate><h2 class="sec-t">Olá ${first}!</h2><p class="lead">${intro}</p>${D.offer && !D.done ? `<div style="background:#FFF1CC;border-radius:14px;padding:12px 14px;margin:0 0 18px;font-size:16px"><b>Quem responder${D.close_at ? ' até ' + esc(new Date(D.close_at).toLocaleDateString('pt-PT', { timeZone:'Europe/Lisbon', day:'numeric', month:'long' })) : ''}:</b> ${esc(D.offer)}</div>` : ''}
     <fieldset class="q"><legend>De 0 a 10, quanto recomendarias os eventos da Latteria Vigor a um amigo?</legend>
       <div class="scale">${Array.from({ length: 11 }, (_, i) => `<label><input type="radio" name="score" value="${i}" ${score === i ? 'checked' : ''} aria-label="${i}"><span>${i}</span></label>`).join('')}</div>
       <div class="ends"><span>Nada provável</span><span>Muito provável</span></div></fieldset>`;
