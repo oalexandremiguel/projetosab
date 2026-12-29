@@ -650,7 +650,7 @@ dialog.modal.propd{width:min(1360px,calc(100vw - 24px))}
 .pprev{min-height:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#e9e8e4}
 .pprev iframe{width:100%;height:100%;border:0;min-height:520px}
 .pitems{display:flex;flex-direction:column;gap:8px}
-.pit{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:6px;align-items:center}
+.pit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
 .pit input,.pit textarea{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;color:var(--text);font-size:13.5px;min-width:0}
 .pit input.num{text-align:right}.pit input:disabled{opacity:.45}
 .pkgs{display:flex;flex-direction:column;gap:10px}
@@ -658,7 +658,7 @@ dialog.modal.propd{width:min(1360px,calc(100vw - 24px))}
 .pkg textarea{width:100%;font-family:inherit;resize:vertical}
 .pkg .pkg-f{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:6px;font-size:13px}
 .lnv{grid-column:1/-1;display:grid;grid-template-columns:90px minmax(0,1fr) auto;gap:8px;align-items:end;font-size:12px;color:var(--muted);margin-bottom:8px}.lnv label{display:grid;gap:3px}.lnv span{display:grid;gap:3px;text-align:right}.lnv b{font-size:14.5px;color:var(--text);padding:7px 0;white-space:nowrap}
-.pit .det{grid-column:1 / 3;font-size:12.5px;color:var(--muted);resize:vertical;font-family:inherit;line-height:1.45}
+.pit .det{grid-column:1;font-size:12.5px;color:var(--muted);resize:vertical;font-family:inherit;line-height:1.45}
 .pkg .ro{font-size:12.5px;color:var(--muted)}
 .codet{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .codet summary{cursor:pointer;font-size:14px}
@@ -8470,7 +8470,7 @@ function proposalDialog(p, existing, deal){
           <div class="sec-title">Texto inicial</div>
           <div class="f"><textarea data-k="intro" rows="3">${esc(D.intro || '')}</textarea></div>
           <div class="sec-title">${D.options.length >= 2 ? 'Incluído em todos os pacotes <span class="faint" style="font-family:var(--font)">· opcional</span>' : 'Serviços incluídos <span class="faint" style="font-family:var(--font)">· a partir de “O que o cliente vê” no orçamento, editáveis</span>'}</div>
-          <div class="pitems">${D.items.map((it, i) => `<div class="pit"><input data-i="${i}" data-f="desc" value="${esc(it.desc)}" placeholder="Descrição"><span></span><button type="button" class="icon-btn" data-rm="${i}" title="Remover">✕</button><textarea class="det" data-i="${i}" data-f="detail" rows="${Math.min(8, Math.max(2, String(it.detail || '').split('\n').length))}" placeholder="Detalhe (opcional) · Enter para mudar de linha">${esc(it.detail || '')}</textarea>${D.show_line_prices && D.options.length < 2 ? `<div class="lnv"><label>Quantidade<input class="num" data-i="${i}" data-f="qty" inputmode="decimal" value="${qtyTxt(lnQty(it))}"></label><label>Valor unitário (€)<input class="num" data-i="${i}" data-f="unit_price" inputmode="decimal" value="${String(lnUnit(it)).replace('.', ',')}"></label><span>Total da linha<b data-lt="${i}"></b></span></div>` : ''}</div>`).join('')}
+          <div class="pitems">${D.items.map((it, i) => `<div class="pit"><input data-i="${i}" data-f="desc" value="${esc(it.desc)}" placeholder="Descrição"><button type="button" class="icon-btn" data-rm="${i}" title="Remover">✕</button><textarea class="det" data-i="${i}" data-f="detail" rows="${Math.min(8, Math.max(2, String(it.detail || '').split('\n').length))}" placeholder="Detalhe (opcional) · Enter para mudar de linha">${esc(it.detail || '')}</textarea>${D.show_line_prices && D.options.length < 2 ? `<div class="lnv"><label>Quantidade<input class="num" data-i="${i}" data-f="qty" inputmode="decimal" value="${qtyTxt(lnQty(it))}"></label><label>Valor unitário (€)<input class="num" data-i="${i}" data-f="unit_price" inputmode="decimal" value="${String(lnUnit(it)).replace('.', ',')}"></label><span>Total da linha<b data-lt="${i}"></b></span></div>` : ''}</div>`).join('')}
             <button type="button" class="btn sm ghost" data-add>${icon('plus')}Linha</button></div>
           <div class="sec-title">Pacotes à escolha <span class="faint" style="font-family:var(--font)">· se quiserem dar alternativas ao cliente</span></div>
           <div class="pkgs">${D.options.map((o, i) => `<div class="pkg"><div class="fields">
