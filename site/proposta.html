@@ -283,7 +283,7 @@ function render(d){
       <div class="box"><div class="lbl">Projeto</div><b>${esc(d.title || '—')}</b>${d.event_date ? `<br>Data: ${esc(fmt(d.event_date))}` : ''}${d.location ? `<br>Local: ${esc(d.location)}` : ''}</div></div>
     ${d.intro ? `<p class="intro">${esc(d.intro)}</p>` : ''}
     ${items.length ? `${opts ? '<div class="pk-h">Incluído em todos os pacotes</div>' : ''}<table><thead><tr><th>#</th><th>Descrição</th>${d.show_line_prices && !opts ? '<th class="r">Valor</th>' : ''}</tr></thead><tbody>
-      ${items.map((it, i) => `<tr><td class="n">${String(i + 1).padStart(2, '0')}</td><td>${esc(it.desc)}${it.detail ? `<div style="color:#666;font-size:12.5px;white-space:pre-line">${esc(it.detail)}</div>` : ''}</td>${d.show_line_prices && !opts ? `<td class="r">${Number(it.price) ? eur(it.price) : 'incluído'}</td>` : ''}</tr>`).join('')}
+      ${items.map((it, i) => `<tr><td class="n">${String(i + 1).padStart(2, '0')}</td><td>${esc(it.desc)}${it.detail ? `<div style="color:#666;font-size:12.5px;white-space:pre-line">${esc(it.detail)}</div>` : ''}</td>${d.show_line_prices && !opts ? `<td class="r">${Number(it.price) ? `${eur(it.price)}${it.qty != null && Number(it.qty) !== 1 ? `<div style="color:#777;font-size:12px">${String(it.qty).replace('.', ',')} × ${eur(it.unit_price)}</div>` : ''}` : 'incluído'}</td>` : ''}</tr>`).join('')}
     </tbody></table>` : ''}
     ${packsHTML(d)}
     <div id="ads">${addonsHTML(d)}</div>
