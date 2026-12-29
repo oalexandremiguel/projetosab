@@ -5913,7 +5913,7 @@ const suLinks = e => [
 ];
 async function suReload(){
   try{
-    const [ev, tk, qq, md, po, sc, rf, gs] = await Promise.all([
+    const [ev, tk, qq, md, po, sc, rf, gs, st, pr] = await Promise.all([
       sb.from('signup_events').select('*').is('deleted_at', null).order('starts_at', { ascending: false }),
       fetchAll(() => sb.from('signup_tickets').select('*').order('created_at').order('id')),
       sb.from('signup_quiz_questions').select('*').order('position').order('created_at'),
@@ -5922,6 +5922,8 @@ async function suReload(){
       sb.from('signup_schedule').select('*').order('starts_at'),
       sb.from('signup_refs').select('*').order('created_at'),
       sb.from('signup_script').select('*').order('position').order('created_at'),
+      sb.from('signup_stats').select('*').order('profile').order('position').order('created_at'),
+      sb.from('signup_press').select('*').order('position').order('created_at'),
     ]);
     if(!ev.error) state.signup_events = ev.data || [];
     if(!tk.error) state.signup_tickets = tk.data || [];
@@ -5931,6 +5933,8 @@ async function suReload(){
     if(!sc.error) state.signup_schedule = sc.data || [];
     if(!rf.error) state.signup_refs = rf.data || [];
     if(!gs.error) state.signup_script = gs.data || [];
+    if(!st.error) state.signup_stats = st.data || [];
+    if(!pr.error) state.signup_press = pr.data || [];
     state.su_quiz = {};
     await Promise.all((state.signup_events || []).map(async e => { const { data, error } = await sb.rpc('signup_quiz_players', { p_event: e.id }); if(!error) state.su_quiz[e.id] = data; }));
     state.su_nps = {};
@@ -5965,6 +5969,9 @@ function viewInscricoes(id){
     <div class="card" style="margin-bottom:16px"><h2 style="margin:0 0 8px;display:flex;align-items:center;gap:8px">Links${isAdmin() ? `<span style="margin-left:auto"></span>${viewsBtn('signup', e.id, e.title, 'Quem abriu o resumo' + (+e.view_count ? ' (' + e.view_count + ')' : ''))}` : ''}</h2><table class="minitbl"><tbody>${suLinks(e).map(([l, u, h]) => `<tr><td style="width:190px"><b>${esc(l)}</b><div class="faint" style="font-size:12px">${esc(h)}</div></td><td class="wrap"><a class="u" href="${esc(u)}" target="_blank" rel="noopener" style="word-break:break-all">${esc(u)}</a></td><td class="r"><button class="btn sm ghost" data-act="su-copy" data-u="${esc(u)}">${icon('copy')}Copiar</button></td></tr>`).join('')}</tbody></table></div>
     ${suRefsCard(e)}
     ${suMediaCard(e)}
+    ${suStatsCard(e)}
+    ${suPressCard(e)}
+    ${suTeamCard(e)}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin-bottom:16px">${suScheduleCard(e)}${suPostsCard(e)}</div>
     <div class="card" style="margin-bottom:16px"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px"><h2 style="margin:0">Inscritos (${all.filter(t => t.status !== 'cancelado').length})</h2><span class="sp" style="flex:1"></span>
       <label class="search">${icon('search')}<input id="suQ" data-ui="suQ" placeholder="Procurar nome, email, código" value="${esc(ui.suQ || '')}"></label>
@@ -6048,6 +6055,98 @@ function suMediaCard(e){
       <a href="${esc(suMediaUrl(m.url))}" target="_blank" rel="noopener" style="aspect-ratio:4/5;border-radius:10px;overflow:hidden;background:var(--bg2,#f1f1f1);border:1px solid var(--line,#e5e5e5);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px">${m.thumb_url ? `<img src="${esc(suMediaUrl(m.thumb_url))}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;object-position:top">` : esc((SU_MEDIA_KINDS.find(k => k[0] === m.kind) || [])[1] || 'Ficheiro')}</a>
       <div style="font-size:14px;line-height:1.3"><b>${esc(m.title)}</b><div class="faint" style="font-size:12px">${esc([m.format, suMb(m.size_bytes), m.client_visible ? '' : 'só para a equipa'].filter(Boolean).join(', '))}</div>${m.client_visible ? suApChip(m) : ''}</div>
       <div style="display:flex;gap:4px"><a class="btn sm ghost" href="${esc(suMediaDl(m))}" download="${esc(m.file_name || '')}" target="_blank" rel="noopener">${icon('download')}Descarregar</a><span style="flex:1"></span><button class="icon-btn" data-act="su-media" data-id="${m.id}" title="Editar">${icon('edit')}</button></div></div>`).join('')}</div>` : '<div class="empty">Ainda não há conteúdos. Adicionem os cartazes, stories e reels do evento.</div>'}</div>`;
+}
+/* Relatório do evento (resumo do cliente): estatísticas das redes com prints, imprensa e avaliação da Are&Be */
+const suNum = n => n == null ? '—' : String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+const suDay = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-PT', { day:'numeric', month:'short' }) : '';
+function suStatsCard(e){
+  const list = (state.signup_stats || []).filter(x => x.event_id === e.id);
+  const profs = [...new Set(list.map(x => x.profile))];
+  return `<div class="card" style="margin-bottom:16px"><div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><h2 style="margin:0">Estatísticas dos conteúdos (${list.length})</h2><span class="sp" style="flex:1"></span><button class="btn sm" data-act="su-stat" data-ev="${e.id}">${icon('plus')}Adicionar</button></div>
+    <p class="faint" style="margin:0 0 10px;font-size:13px">Números de cada publicação nas redes, com os prints. Aparecem no relatório do resumo do cliente, que pode descarregar os prints. Um post em colaboração entra uma só vez, com o perfil “Post conjunto”.</p>
+    ${list.length ? profs.map(p => `<h3 style="margin:12px 0 4px;font-size:15px">${esc(p)}</h3><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Peça</th><th>Data</th><th style="text-align:right">Visualizações</th><th style="text-align:right">Alcance</th><th style="text-align:right">Interações</th><th style="text-align:right">Cliques</th><th>Prints</th><th></th></tr></thead><tbody>${list.filter(x => x.profile === p).map(x => `<tr style="${x.client_visible ? '' : 'opacity:.55'}"><td>${esc(x.piece)}</td><td style="white-space:nowrap">${x.published_on ? suDay(x.published_on) : esc(x.notes === 'antes do evento' ? 'antes do evento' : '—')}</td><td style="text-align:right">${suNum(x.views)}</td><td style="text-align:right">${suNum(x.reach)}</td><td style="text-align:right">${suNum(x.interactions)}</td><td style="text-align:right">${x.clicks_note ? esc(x.clicks_note) : suNum(x.link_clicks)}</td><td>${(x.shots || []).length ? (x.shots || []).map((sh, i) => `<a href="${esc(sh.url)}" target="_blank" rel="noopener">${i + 1}</a>`).join(' ') : '<span class="faint">falta</span>'}</td><td><button class="icon-btn" data-act="su-stat" data-id="${x.id}" title="Editar">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>`).join('') : '<div class="empty">Ainda não há estatísticas.</div>'}</div>`;
+}
+function suStatForm(x, evId){
+  const ev = x ? x.event_id : evId;
+  const profs = [...new Set((state.signup_stats || []).filter(r => r.event_id === ev).map(r => r.profile))];
+  openForm({ title: x ? 'Estatísticas do conteúdo' : 'Adicionar estatísticas de um conteúdo',
+    fields: [
+      { name:'profile', label:'Perfil', required:true, half:true, list:'su-profs', placeholder:'Ex.: Tiago David' },
+      { name:'piece', label:'Peça', required:true, half:true, placeholder:'Ex.: Story convite' },
+      { name:'published_on', label:'Data de publicação', type:'date', half:true },
+      { name:'notes', label:'Nota', half:true, placeholder:'Ex.: antes do evento · 85 gostos, 11 comentários' },
+      { name:'views', label:'Visualizações', type:'number', step:'1', half:true },
+      { name:'reach', label:'Contas alcançadas', type:'number', step:'1', half:true },
+      { name:'interactions', label:'Interações', type:'number', step:'1', half:true },
+      { name:'link_clicks', label:'Cliques no link', type:'number', step:'1', half:true },
+      { name:'clicks_note', label:'Toques em autocolantes', placeholder:'Ex.: 2 toques em @leitevigor' },
+      { name:'files', label: (x?.shots || []).length ? `Juntar mais prints (já tem ${x.shots.length})` : 'Prints', type:'file', multiple:true, accept:'image/*,application/pdf', hint:'O cliente pode descarregá-los no relatório.' },
+      ...((x?.shots || []).length ? [{ name:'clear_shots', label:'Apagar os prints que já existem', type:'checkbox' }] : []),
+      { name:'position', label:'Ordem', type:'number', step:'1', min:'0', half:true },
+      { name:'client_visible', label:'Visível para o cliente', type:'checkbox', half:true },
+    ],
+    values: x ? { ...x } : { client_visible:true, position: (state.signup_stats || []).filter(r => r.event_id === ev).length + 1 },
+    onSubmit: async v => {
+      const dlg = [...document.querySelectorAll('dialog[open]')].pop();
+      const files = [...(dlg?.querySelector('input[type=file][name=files]')?.files || [])];
+      let shots = v.clear_shots ? [] : [...(x?.shots || [])];
+      if(v.clear_shots && (x?.shots || []).length) await sb.storage.from('promo').remove(x.shots.map(s => s.path).filter(Boolean)).catch(() => {});
+      for(const fl of files){ const safe = fl.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.\- ]+/g, '').replace(/\s+/g, '-').slice(-80) || 'print';
+        const path = `${ev}/stats/${Date.now()}-${safe}`; const up = await sb.storage.from('promo').upload(path, fl, { contentType: fl.type || 'application/octet-stream', upsert: false }); if(up.error) throw up.error;
+        shots.push({ url: sb.storage.from('promo').getPublicUrl(path).data.publicUrl, path, name: fl.name }); }
+      const n = k => v[k] === '' || v[k] == null || isNaN(v[k]) ? null : Math.round(v[k]);
+      const row = { profile: String(v.profile).trim(), piece: String(v.piece).trim(), published_on: v.published_on || null, notes: v.notes || null, views: n('views'), reach: n('reach'), interactions: n('interactions'), link_clicks: n('link_clicks'), clicks_note: v.clicks_note || null, shots, position: Math.round(v.position || 0), client_visible: !!v.client_visible };
+      await save('signup_stats', x ? row : { ...row, event_id: ev }, x?.id);
+      await suReload(); render(); },
+    onDelete: x ? async () => { await remove('signup_stats', x.id); if((x.shots || []).length) await sb.storage.from('promo').remove(x.shots.map(s => s.path).filter(Boolean)).catch(() => {}); } : null,
+    okMsg: 'Estatísticas guardadas.' });
+  setTimeout(() => { const dlg = [...document.querySelectorAll('dialog[open]')].pop(); if(dlg && !dlg.querySelector('#su-profs')){ const dl = document.createElement('datalist'); dl.id = 'su-profs'; dl.innerHTML = [...new Set(['Post conjunto', ...profs])].map(p => `<option value="${esc(p)}">`).join(''); dlg.appendChild(dl); } }, 0);
+}
+function suPressCard(e){
+  const list = (state.signup_press || []).filter(x => x.event_id === e.id);
+  return `<div class="card" style="margin-bottom:16px"><div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><h2 style="margin:0">Imprensa (${list.length})</h2><span class="sp" style="flex:1"></span><button class="btn sm" data-act="su-press" data-ev="${e.id}">${icon('plus')}Adicionar</button></div>
+    <p class="faint" style="margin:0 0 10px;font-size:13px">Notícias e peças sobre o evento. Aparecem no relatório do resumo do cliente.</p>
+    ${list.length ? `<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Meio</th><th>Formato</th><th>Data</th><th>Peça</th><th></th></tr></thead><tbody>${list.map(x => `<tr style="${x.client_visible ? '' : 'opacity:.55'}"><td><b>${esc(x.outlet)}</b></td><td>${esc(x.format || '')}</td><td style="white-space:nowrap">${suDay(x.published_on)}</td><td><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || x.url)}</a></td><td><button class="icon-btn" data-act="su-press" data-id="${x.id}" title="Editar">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Ainda não há saídas na imprensa.</div>'}</div>`;
+}
+function suPressForm(x, evId){
+  const ev = x ? x.event_id : evId;
+  openForm({ title: x ? 'Saída na imprensa' : 'Adicionar saída na imprensa',
+    fields: [
+      { name:'outlet', label:'Meio', required:true, half:true, placeholder:'Ex.: SAPO' },
+      { name:'format', label:'Formato', half:true, placeholder:'Site, Facebook, YouTube, rádio…' },
+      { name:'title', label:'Título da peça' },
+      { name:'url', label:'Link', required:true, placeholder:'https://…' },
+      { name:'published_on', label:'Data', type:'date', half:true },
+      { name:'position', label:'Ordem', type:'number', step:'1', min:'0', half:true },
+      { name:'client_visible', label:'Visível para o cliente', type:'checkbox' },
+    ],
+    values: x ? { ...x } : { client_visible:true, position: (state.signup_press || []).filter(r => r.event_id === ev).length + 1 },
+    validate: v => /^https?:\/\/\S+$/i.test(String(v.url || '').trim()) ? null : 'O link tem de começar por https://',
+    onSubmit: async v => {
+      const row = { outlet: String(v.outlet).trim(), format: v.format || null, title: v.title || null, url: String(v.url).trim(), published_on: v.published_on || null, position: Math.round(v.position || 0), client_visible: !!v.client_visible };
+      await save('signup_press', x ? row : { ...row, event_id: ev }, x?.id);
+      await suReload(); render(); },
+    onDelete: x ? async () => { await remove('signup_press', x.id); } : null,
+    okMsg: 'Saída guardada.' });
+}
+function suTeamCard(e){
+  const imp = e.team_improve || [];
+  return `<div class="card" style="margin-bottom:16px"><div style="display:flex;gap:10px;align-items:center;margin-bottom:4px"><h2 style="margin:0">Avaliação da Are&amp;Be</h2><span class="sp" style="flex:1"></span><button class="btn sm" data-act="su-team" data-id="${e.id}">${icon('edit')}${e.team_review || imp.length ? 'Editar' : 'Escrever'}</button></div>
+    <p class="faint" style="margin:0 0 10px;font-size:13px">O balanço da equipa e o que melhorar nos próximos eventos. Aparece no relatório do resumo do cliente, junto com a avaliação que o cliente deu no questionário de satisfação${e.project_id ? '' : ' (liguem o evento a um projeto para ela aparecer)'}.</p>
+    ${e.team_review ? `<p style="white-space:pre-line;margin:0 0 8px;font-size:14px">${esc(e.team_review)}</p>` : ''}${imp.length ? `<ul style="margin:0;padding-left:18px;font-size:14px">${imp.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}${!e.team_review && !imp.length ? '<div class="empty">Ainda não escreveram a avaliação.</div>' : ''}</div>`;
+}
+function suTeamForm(e){
+  openForm({ title: 'Avaliação da Are&Be',
+    fields: [
+      { name:'team_review', label:'Balanço', type:'textarea', hint:'Separem os parágrafos com uma linha em branco. O primeiro aparece a negrito.' },
+      { name:'team_improve', label:'A melhorar nos próximos eventos', type:'textarea', hint:'Um ponto por linha. O texto até ao primeiro ponto final aparece a negrito.' },
+    ],
+    values: { team_review: e.team_review || '', team_improve: (e.team_improve || []).join('\n') },
+    onSubmit: async v => {
+      const imp = String(v.team_improve || '').split('\n').map(t => t.trim()).filter(Boolean);
+      await save('signup_events', { team_review: String(v.team_review || '').trim() || null, team_improve: imp.length ? imp : null }, e.id);
+      await suReload(); render(); },
+    okMsg: 'Avaliação guardada.' });
 }
 function suMediaForm(x, evId){
   const ev = x ? x.event_id : evId;
@@ -6247,6 +6346,9 @@ const SU_ACTIONS = {
   'su-new-ticket': d => suNewTicket(d.id),
   'su-pick': d => { state.ui.suEv = d.id; if(location.hash !== '#/inscricoes/' + d.id) location.hash = '#/inscricoes/' + d.id; else render(); },
   'su-media': d => suMediaForm((state.signup_media || []).find(x => x.id === d.id), d.ev),
+  'su-stat': d => suStatForm((state.signup_stats || []).find(x => x.id === d.id), d.ev),
+  'su-press': d => suPressForm((state.signup_press || []).find(x => x.id === d.id), d.ev),
+  'su-team': d => { const e = (state.signup_events || []).find(x => x.id === d.id); if(e) suTeamForm(e); },
   'su-script': d => suScriptForm((state.signup_script || []).find(x => x.id === d.id), d.ev),
   'su-quiz-reload': () => act(async () => { await suReload(); render(); }, 'Lista do Quiz atualizada.'),
   'su-gift': d => act(async () => { await save('signup_tickets', { gift_at: d.on === '1' ? new Date().toISOString() : null }, d.id); await suReload(); render(); }, d.on === '1' ? 'Oferta marcada como entregue.' : 'Entrega anulada.'),

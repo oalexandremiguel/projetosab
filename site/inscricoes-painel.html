@@ -64,6 +64,13 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;p
 .run{list-style:none;margin:14px 0 0;padding:0;position:relative}.run>li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:1px dashed var(--line)}.run>li:last-child{border-bottom:0}
 .run .hr{white-space:nowrap;font-weight:800;font-size:18px;color:var(--gk);font-variant-numeric:tabular-nums}.run b{font-size:17px}.run .who{color:var(--ink);font-size:15px}.run .nt{color:var(--mut);font-size:14px;margin-top:4px}.run .nt p{margin:0 0 6px}.run .nt p:last-child{margin-bottom:0}.run .nt ul{margin:2px 0 6px;padding-left:18px;list-style:disc}.run .nt li{margin:2px 0}
 @media(max-width:560px){.run>li{grid-template-columns:1fr;gap:2px}.tl li.it{grid-template-columns:52px 48px minmax(0,1fr)}.tl .mini{width:48px;height:60px}}.media .dl:focus-visible{outline:3px solid var(--r);outline-offset:2px}
+.rep h3{font-size:18px;margin:18px 0 6px}.rep .kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px;margin-top:12px}
+.rep .kp div{background:#F3F8F5;border-radius:12px;padding:14px}.rep .kp span{display:block;font-size:14px;color:var(--mut)}.rep .kp b{display:block;font-weight:900;font-size:34px;line-height:1.05;color:var(--gk);font-variant-numeric:tabular-nums}.rep .kp small{font-size:13px;color:var(--mut)}
+.rep td.n,.rep th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.rep tfoot th,.rep tfoot td{font-weight:800;color:var(--ink);font-size:15px}
+.rep .pr{display:inline-block;font-size:13px;font-weight:700;color:var(--gk);margin-top:2px}.rep .snote{font-size:13px;color:var(--mut);display:block}
+.rep .q{background:#F3F8F5;border-radius:12px;padding:16px;margin-top:10px}.rep .q.r{background:#FDE7EE}.rep .q p{margin:0 0 8px;white-space:pre-line}.rep .q p:last-child{margin-bottom:0}.rep .q ul{margin:0;padding-left:18px}.rep .q li{margin:4px 0}
+.pdfb{font:inherit;font-weight:700;font-size:15px;border-radius:999px;padding:10px 16px;cursor:pointer;border:0;background:var(--r);color:#fff}.pdfb:focus-visible{outline:3px solid var(--gk);outline-offset:2px}
+@media print{body{background:#fff}.foot,.pdfb,.acts,.namef,.deco,#wv,.rej,.pr{display:none!important}.card{break-inside:avoid;box-shadow:none}.rep table{break-inside:auto}.rep tr{break-inside:avoid}a{color:inherit;text-decoration:none}}
 </style>
 </head>
 <body>
@@ -123,9 +130,30 @@ function npsCard(n){
     <ul class="nums"><li>NPS<b>${nt(n.nps)}</b></li><li>Nota média<b>${n.avg}</b></li><li>Promotores<b>${n.promoters}</b></li><li>Detratores<b>${n.detractors}</b></li>${Object.keys(SEG).filter(k => bs[k]).map(k => `<li>${SEG[k]}<b>${nt(bs[k].nps)} <small style="font-size:14px;font-weight:600;color:var(--mut)">${bs[k].n} resp.</small></b></li>`).join('')}</ul>
     ${(n.comments || []).length ? `<h3 style="font-size:17px;margin:14px 0 6px">Comentários</h3>${n.comments.slice(0, 30).map(c => `<p style="margin:0 0 8px;font-size:15px"><b>${c.score}/10</b> · <span class="muted">${esc(SEG[c.segment] || '')}</span><br>${c.improve ? esc(c.improve) : ''}${c.next ? `${c.improve ? '<br>' : ''}<span class="muted">Próximo episódio:</span> ${esc(c.next)}` : ''}</p>`).join('')}` : ''}</section>`;
 }
+const nf = n => n == null ? '—' : String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+const sum = (l, k) => l.reduce((a, x) => a + (x[k] || 0), 0);
+const shotLinks = s => (s.shots || []).map((x, i) => `<a class="pr" href="${esc(dlUrl({ url: x.url, file: x.name || ('print-' + (i + 1) + '.jpg') }))}" download>Descarregar print${s.shots.length > 1 ? ' ' + (i + 1) : ''}</a>`).join(' · ');
+const statTable = (rows, total) => `<div class="scroll"><table><thead><tr><th>Peça</th><th>Data</th><th class="n">Visualizações</th><th class="n">Contas alcançadas</th><th class="n">Interações</th><th class="n">Cliques no link</th></tr></thead><tbody>${rows.map(s => `<tr><td><b style="font-weight:600">${esc(s.piece)}</b>${s.notes && s.notes !== 'antes do evento' ? `<span class="snote">${esc(s.notes)}</span>` : ''}${(s.shots || []).length ? '<br>' + shotLinks(s) : ''}</td><td style="white-space:nowrap">${s.on ? dshort(s.on + 'T12:00:00') : s.notes === 'antes do evento' ? 'antes do evento' : '—'}</td><td class="n">${nf(s.views)}</td><td class="n">${nf(s.reach)}</td><td class="n">${nf(s.interactions)}</td><td class="n">${s.clicks_note ? esc(s.clicks_note) + (s.clicks ? ' · ' + nf(s.clicks) : '') : nf(s.clicks)}</td></tr>`).join('')}</tbody>${total ? `<tfoot><tr><th>Total</th><td></td><td class="n">${nf(sum(rows, 'views'))}</td><td class="n">—</td><td class="n">${nf(sum(rows, 'interactions'))}</td><td class="n">${nf(sum(rows, 'clicks')) }</td></tr></tfoot>` : ''}</table></div>`;
+function report(r){
+  if(!r || (!r.stats.length && !r.press.length && !r.team_review && !r.client_review)) return '';
+  const joint = r.stats.filter(s => /conjunto/i.test(s.profile)), profs = [...new Set(r.stats.filter(s => !/conjunto/i.test(s.profile)).map(s => s.profile))];
+  const kp = (l, v, sm) => `<div><span>${esc(l)}</span><b>${v}</b>${sm ? `<small>${sm}</small>` : ''}</div>`;
+  const c = r.client_review, star = n => n == null ? '—' : n + '/5';
+  return `<section class="card rep" style="margin-top:16px" aria-labelledby="h-rep"><div class="sec-h"><h2 id="h-rep">Relatório do evento</h2><button class="pdfb" type="button" data-pdf="1">Descarregar PDF</button></div>
+  ${r.stats.length ? `<h3>Conteúdos nas redes</h3><div class="kp">${joint.map(s => kp('Post conjunto', nf(s.views), `visualizações · ${nf(s.reach)} contas · ${nf(s.interactions)} interações`)).join('')}${profs.map(p => { const l = r.stats.filter(s => s.profile === p); return kp(p, nf(sum(l, 'views')), `visualizações · ${nf(sum(l, 'interactions'))} interações · ${l.length} peças`); }).join('')}</div>
+  ${joint.length ? `<h3>Post conjunto</h3>${statTable(joint, false)}<p class="muted" style="font-size:13px;margin:6px 0 0">É um só post, partilhado pelos vários perfis: conta uma vez e fica fora dos totais de cada perfil.</p>` : ''}
+  ${profs.map(p => `<h3>${esc(p)}</h3>${statTable(r.stats.filter(s => s.profile === p), true)}`).join('')}
+  <p class="muted" style="font-size:13px;margin:8px 0 0">Interações = gostos, comentários, republicações, guardados e respostas, como o Instagram as conta. “Contas alcançadas” só aparece nas peças com estatísticas detalhadas.</p>` : ''}
+  ${r.press.length ? `<h3>Imprensa</h3><div class="scroll"><table><thead><tr><th>Meio</th><th>Formato</th><th>Data</th><th>Peça</th></tr></thead><tbody>${r.press.map(x => `<tr><td><b style="font-weight:600">${esc(x.outlet)}</b></td><td>${esc(x.format || '')}</td><td style="white-space:nowrap">${x.on ? dshort(x.on + 'T12:00:00') : 'dez 2026'}</td><td><a href="${esc(x.url)}" target="_blank" rel="noopener" style="color:var(--gk);font-weight:600">${esc(x.title || x.url)}</a></td></tr>`).join('')}</tbody></table></div>` : ''}
+  ${c ? `<h3>Avaliação da Vigor</h3><p class="muted" style="margin:0;font-size:14px">Questionário de satisfação respondido por ${esc(c.name || '')}${c.role ? ' (' + esc(c.role) + ')' : ''} a ${dshort(c.at)}.</p>
+  <div class="kp">${kp('Avaliação geral', star(c.overall))}${kp('Comunicação', star(c.communication))}${kp('Qualidade', star(c.quality))}${kp('Pontualidade', star(c.punctuality))}${c.nps != null ? kp('Recomendação', c.nps + '/10') : ''}${c.again ? kp('Voltaria a trabalhar', esc(c.again[0].toUpperCase() + c.again.slice(1))) : ''}</div>
+  ${c.liked ? `<div class="q"><p style="font-weight:700">O que mais gostaram</p><p>“${esc(c.liked)}”</p></div>` : ''}${c.improve ? `<div class="q r"><p style="font-weight:700">A melhorar</p><p>“${esc(c.improve)}”</p></div>` : ''}` : ''}
+  ${r.team_review || (r.team_improve || []).length ? `<h3>Avaliação da Are&amp;Be</h3>${r.team_review ? `<div class="q">${r.team_review.split(/\n\s*\n/).map((t, i) => `<p${i ? '' : ' style="font-weight:700"'}>${esc(t)}</p>`).join('')}</div>` : ''}${(r.team_improve || []).length ? `<div class="q r"><p style="font-weight:700">A melhorar nos próximos eventos</p><ul>${r.team_improve.map(t => { const m = t.match(/^([^.]+\.)\s*(.*)$/); return `<li>${m ? `<b>${esc(m[1])}</b> ${esc(m[2])}` : esc(t)}</li>`; }).join('')}</ul></div>` : ''}` : ''}
+  </section>`;
+}
 async function load(force){
   if(!force && (busy || openRej || (document.activeElement && app.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)))) return;
-  let d, q; try{ [d, q] = await Promise.all([rpc('signup_client_panel', { p_share: tok }), rpc('signup_quiz_board', { p_token: tok })]); d.quiz = await rpc('signup_client_quiz', { p_share: tok }).catch(() => null); d.nps = await rpc('signup_client_nps', { p_share: tok }).catch(() => null); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  let d, q; try{ [d, q] = await Promise.all([rpc('signup_client_panel', { p_share: tok }), rpc('signup_quiz_board', { p_token: tok })]); d.quiz = await rpc('signup_client_quiz', { p_share: tok }).catch(() => null); d.nps = await rpc('signup_client_nps', { p_share: tok }).catch(() => null); d.report = await rpc('signup_client_report', { p_share: tok }).catch(() => null); }catch(e){ app.innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
   if(!d){ app.innerHTML = '<div class="card">Link inválido.</div>'; return; }
   if(!logged){ logged = true; logView(); }
   
@@ -135,6 +163,7 @@ async function load(force){
   app.innerHTML = `<section class="card sum" aria-label="Resumo"><div><div class="hl">${d.confirmed}<small>de ${d.capacity}</small></div><p class="hlt">${d.confirmed === 1 ? 'pessoa inscrita' : 'pessoas inscritas'}, ${free === 1 ? 'falta 1 lugar' : free ? 'faltam ' + free + ' lugares' : 'lotação esgotada'}</p><div class="meter" role="img" aria-label="${Math.round(d.confirmed / Math.max(1, d.capacity) * 100)}% da lotação"><b style="width:${Math.min(100, d.confirmed / Math.max(1, d.capacity) * 100)}%"></b></div></div>
     <ul class="nums"><li>Lista de espera<b>${d.waiting}</b></li><li>Entradas no dia do evento<b>${d.checked_in}</b></li><li>Inscritos à porta<b>${d.door}</b></li><li>Aceitam comunicações da Vigor<b>${d.marketing}</b></li>${d.quiz && d.quiz.played ? `<li>Jogaram o Quiz até ao fim<b>${d.quiz.finished} <small style="font-size:14px;font-weight:600;color:var(--mut)">de ${d.quiz.played}</small></b></li>` : ''}</ul></section>
   ${npsCard(d.nps)}
+  ${report(d.report)}
   <div class="row">${sched(d.schedule || [])}${posts(d.posts || [])}</div>
   ${media(d.media || [])}
   <div class="row">
@@ -165,6 +194,7 @@ let logged = false;
 app.addEventListener('input', e => { if(e.target.id === 'apname'){ try{ localStorage.setItem('vigor_ap_name', e.target.value.trim()); }catch(_){} } });
 app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if(!b || busy) return;
+  if(b.dataset.pdf){ window.print(); return; }
   if(b.dataset.open){ openRej = b.dataset.open; await rerender(); const t = document.getElementById('rj-' + openRej); if(t) t.focus(); return; }
   if(b.dataset.cancel){ openRej = null; await rerender(); return; }
   if(!b.dataset.ap) return;
