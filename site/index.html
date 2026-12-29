@@ -1098,7 +1098,7 @@ let me = null, booted = false, lastLoad = 0, signingUp = false;
 const UI_KEY = 'areandbe-interno-ui';
 const UI_SAVED = ['accMonth','accKind','accBank','teamTab','impPer','tkF','budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','taskKind','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
 const state = {
-  profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[],
+  profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[], feedback_private:[],
   suppliers:[], supplier_surveys:[], supplier_feedback:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], payroll_slips:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
@@ -1336,8 +1336,8 @@ async function loadAll(){
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
   state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items_deleted = (res[22].data || []).filter(x => x.status === 'apagado'); state.catalog_items = (res[22].data || []).filter(x => x.status !== 'apagado'); state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || []; state.catalog_goals = res[28].data || []; state.catalog_meetings = res[29].data || [];
   if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(30).map(r => r.data||[]);
-  if(isAdmin()){ const [sv, sf] = await Promise.all([sb.from('supplier_surveys').select('*'), sb.from('supplier_feedback').select('*').order('created_at', { ascending:false })]);
-    state.supplier_surveys = sv.data || []; state.supplier_feedback = sf.data || []; }
+  if(isAdmin()){ const [sv, sf, fp] = await Promise.all([sb.from('supplier_surveys').select('*'), sb.from('supplier_feedback').select('*').order('created_at', { ascending:false }), sb.from('feedback_private').select('*')]);
+    state.supplier_surveys = sv.data || []; state.supplier_feedback = sf.data || []; state.feedback_private = fp.data || []; }
   if(isAdmin()){ const r = await sb.from('payroll_slips').select('*').order('month').order('person'); state.payroll_slips = r.error ? [] : (r.data || []); }
   { const all = state.projects || []; state.projects_deleted = all.filter(p => p.deleted_at); state.projects = all.filter(p => !p.deleted_at);
     const gone = new Set(state.projects_deleted.map(p => p.id)); if(gone.size) state.tasks = (state.tasks || []).filter(t => !gone.has(t.project_id)); }
@@ -1556,6 +1556,14 @@ const vsDomainOf = p => { const v = p && p.venue_series_id && (state.venue_serie
 const feedbackLink = (p, name) => vsDomainOf(p) ? `${vsDomainOf(p)}/opiniao?t=${p.feedback_token}${name ? '&n=' + encodeURIComponent(String(name).trim()) : ''}` : `${location.origin}${location.pathname.replace(/[^/]*$/,'')}feedback.html?t=${p.feedback_token}${name && p.venue_series_id ? '&n=' + encodeURIComponent(String(name).trim()) : ''}`;
 // NPS = % de promotores (9–10) − % de detratores (0–6). A avaliação de sala (kind 'sala') pergunta outra coisa e fica de fora
 function npsOf(list){ const v = list.filter(x => x.kind !== 'sala' && x.nps != null).map(x => x.nps); return v.length ? { n: v.length, nps: Math.round((v.filter(x => x >= 9).length - v.filter(x => x <= 6).length) / v.length * 100) } : null; }
+// Avaliação da nossa equipa (média de todas as notas dadas); as críticas à equipa vêm de feedback_private, só para administradores
+const TEAM_RATE = [['team_care','Trato'],['team_professional','Profissionalismo'],['team_response','Imprevistos']];
+function teamAvg(list){ const v = list.flatMap(x => TEAM_RATE.map(([k]) => x[k])).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }
+const teamTxt = list => teamAvg(list) == null ? '' : ` · Equipa ${teamAvg(list).toFixed(1).replace('.', ',')}/5`;
+function teamFbHTML(r){
+  const pv = state.feedback_private.find(x => x.feedback_id === r.id), dt = TEAM_RATE.filter(([k]) => r[k]).map(([k, l]) => `${l} ${r[k]}/5`).join(' · ');
+  return `${dt ? `<b>A nossa equipa</b><p>${dt}</p>` : ''}${r.team_praise ? `<b>Destaque na equipa</b><p>${esc(r.team_praise)}</p>` : ''}${pv ? `<b>A equipa pode melhorar · só administradores</b><p>${esc(pv.team_improve)}</p>` : ''}`;
+}
 const npsLabel = o => o ? `NPS ${o.nps > 0 ? '+' : ''}${o.nps} (${o.n} resposta${o.n > 1 ? 's' : ''})` : '';
 const FB_AGAIN = { sim: 'Voltaria a trabalhar connosco', talvez: 'Talvez voltasse a trabalhar connosco', nao: 'Não voltaria a trabalhar connosco' };
 const againChip = v => v ? `<p><span class="chip ${v === 'sim' ? 'ok' : v === 'nao' ? 'danger' : 'warn'}">${FB_AGAIN[v]}</span></p>` : '';
@@ -2412,7 +2420,7 @@ function viewProjeto(id){
         </div>
         ${p.feedback_sent_at?`<div style="margin-top:10px"><span class="chip ok">Enviado a ${esc(fmtShort(p.feedback_sent_at))}</span></div>`:''}
         ${!email?'<div class="faint" style="font-size:12px;margin-top:10px">Para "Enviar por email", indica o email do contacto em Editar.</div>':''}
-        ${fb.length?`<div class="fb"><strong>${fb.length} resposta${fb.length>1?'s':''}</strong> · ${stars(avgOf(fb,'rating_overall'))} ${avgOf(fb,'rating_overall').toFixed(1)}${npsOf(fb)?` · <strong>${npsLabel(npsOf(fb))}</strong>`:''}</div>`:''}
+        ${fb.length?`<div class="fb"><strong>${fb.length} resposta${fb.length>1?'s':''}</strong> · ${stars(avgOf(fb,'rating_overall'))} ${avgOf(fb,'rating_overall').toFixed(1)}${npsOf(fb)?` · <strong>${npsLabel(npsOf(fb))}</strong>`:''}${teamTxt(fb)}</div>`:''}
         ${fb.map(r => `<div class="fb">
           <div style="display:flex;justify-content:space-between;gap:8px"><span>${stars(r.rating_overall)}</span><span class="faint" style="font-size:12px">${new Date(r.created_at).toLocaleDateString('pt-PT')}</span></div>
           ${r.project_day_id ? (() => { const dd = byId('project_days', r.project_day_id); return `<div style="margin:2px 0"><span class="chip info" style="font-size:11px">${icon('cal')}${esc(dd ? `${packName(dd)} · ${fmtShort(dd.day_date)}` : 'Avaliação de uma data')}</span></div>`; })() : isPack(p) ? '<div style="margin:2px 0"><span class="chip ok" style="font-size:11px">Avaliação geral do pack</span></div>' : ''}
@@ -2421,7 +2429,7 @@ function viewProjeto(id){
           ${r.liked_most?`<b>Gostou mais</b><p>${esc(r.liked_most)}</p>`:''}
           ${r.liked_least?`<b>Gostou menos</b><p>${esc(r.liked_least)}</p>`:''}
           ${r.improve?`<b>A melhorar</b><p>${esc(r.improve)}</p>`:''}
-          ${againChip(r.again)}
+          ${teamFbHTML(r)}${againChip(r.again)}
           ${r.testimonial_ok?'<p><span class="chip ok">Autoriza usar como testemunho</span></p>':''}
           ${admin?`<p><button class="btn sm ghost danger" data-act="del-feedback" data-id="${r.id}">Eliminar resposta</button></p>`:''}
         </div>`).join('')}
@@ -2642,7 +2650,7 @@ function viewCliente(id){
         }, 'Ainda sem projetos com este cliente.')}
       </div>
       <div class="card"><h3>${icon('star')}Satisfação</h3>
-        ${s.fb.length?`<div style="margin-bottom:6px">${stars(avgOf(s.fb,'rating_overall'))} <strong>${avgOf(s.fb,'rating_overall').toFixed(1)}</strong> <span class="faint">· ${s.fb.length} resposta${s.fb.length>1?'s':''}${npsOf(s.fb)?` · ${npsLabel(npsOf(s.fb))}`:''}</span></div>
+        ${s.fb.length?`<div style="margin-bottom:6px">${stars(avgOf(s.fb,'rating_overall'))} <strong>${avgOf(s.fb,'rating_overall').toFixed(1)}</strong> <span class="faint">· ${s.fb.length} resposta${s.fb.length>1?'s':''}${npsOf(s.fb)?` · ${npsLabel(npsOf(s.fb))}`:''}${teamTxt(s.fb)}</span></div>
           ${s.fb.slice(0,4).map(r => `<div class="fb"><span class="faint" style="font-size:12px">${esc(project(r.project_id)?.name||'')}</span>${r.liked_most?`<b>Gostou mais</b><p>${esc(r.liked_most)}</p>`:''}${r.improve?`<b>A melhorar</b><p>${esc(r.improve)}</p>`:''}</div>`).join('')}`
           : '<div class="empty">Sem respostas ao formulário de satisfação.</div>'}
       </div>

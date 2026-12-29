@@ -207,7 +207,7 @@ function wire(sb, { rpc, required, stars, extra, done }){
     for(const [n, msg] of required) if(pick(n) == null) return fail(n, msg);
     const p = { nps: pick('nps'), again: pick('again') };
     stars.forEach(n => { const v = pick(n); p[n] = v && v !== '0' ? v : null; });   // 0 = não se aplica
-    ['liked','improve','name','role'].forEach(n => { if(f.elements[n]) p[n] = f.elements[n].value.trim() || null; });
+    ['liked','improve','team_praise','team_improve','name','role'].forEach(n => { if(f.elements[n]) p[n] = f.elements[n].value.trim() || null; });
     const bad = extra && extra(f, p); if(bad) return fail(...bad);
     btn.disabled = true; btn.textContent = 'A enviar…';
     const { error } = await sb.rpc(rpc, { p_token: token, p });
@@ -227,7 +227,10 @@ function renderTeam(sb, p){
     <div class="q" data-q="overall"><span class="lbl">Avaliação geral ${REQ}</span><div class="help">De 1 a 5</div>${starsHTML('overall')}</div>
     ${ratesQ('Em detalhe', [['communication','Comunicação e acompanhamento'],['quality','Qualidade técnica'],['punctuality','Pontualidade e montagem']])}
     ${textQ('liked', 'O que correu melhor?', 'Um momento, uma pessoa, um detalhe…')}
-    ${textQ('improve', 'O que podemos melhorar?', 'Sejam francos, ajuda-nos a sério.')}
+    ${textQ('improve', 'O que podemos melhorar no serviço?', 'Sejam francos, ajuda-nos a sério.')}
+    ${ratesQ('Como avaliam a nossa equipa?', [['team_care','Simpatia e trato'],['team_professional','Profissionalismo e postura'],['team_response','Resposta a imprevistos']])}
+    ${textQ('team_praise', 'Alguém da nossa equipa merece destaque?', 'Um nome ou um gesto que vos marcou')}
+    ${textQ('team_improve', 'O que pode a nossa equipa melhorar?', 'Só a administração da Are&amp;Be lê esta resposta.')}
     ${againQ('Voltariam a trabalhar connosco?')}
     <div class="q" data-q="who"><span class="lbl">Quem responde ${OPT}</span>
       <div class="two" style="margin-top:8px"><input type="text" name="name" maxlength="200" placeholder="Nome" autocomplete="name" aria-label="Nome"><input type="text" name="role" maxlength="200" placeholder="Função / entidade" aria-label="Função ou entidade"></div>
@@ -236,7 +239,7 @@ function renderTeam(sb, p){
     <button class="btn" type="submit">Enviar opinião</button>
     <p class="err" id="err" role="alert"></p>
   </form>`;
-  wire(sb, { rpc: 'submit_team_feedback', stars: ['overall','communication','quality','punctuality'],
+  wire(sb, { rpc: 'submit_team_feedback', stars: ['overall','communication','quality','punctuality','team_care','team_professional','team_response'],
     required: [['nps','Falta a recomendação, de 0 a 10.'],['overall','Falta a avaliação geral.']],
     extra: (f, d) => { d.testimonial = f.elements.testimonial.checked; return d.testimonial && !d.name ? ['who','Para autorizar o testemunho, falta o nome.'] : null; },
     done: () => stateMsg('★','Obrigado!','Recebemos a opinião. Se mais alguém da equipa acompanhou o projeto, pode responder no mesmo link.') });
