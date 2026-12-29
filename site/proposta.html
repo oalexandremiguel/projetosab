@@ -178,7 +178,7 @@ const PLANS = d => Array.isArray(d.pay_plans) ? d.pay_plans : [];
 const isNew = d => ADDS(d).length > 0 || PLANS(d).length > 0 || d.options_multi === false; // propostas com escolhas novas (v108)
 const chosenAdds = d => d.accepted_at ? (d.chosen_addons || []) : ADDS(d).map((a, i) => ADD[i] ? { i, name: a.name, qty: ADD[i], unit: a.unit, total: r2((Number(a.price) || 0) * ADD[i]) } : null).filter(Boolean);
 const CLAUSE = 'A Are&amp;Be reserva-se o direito de não prestar o serviço em caso de falta de pagamento.';
-const PLAN_LBL = { '5050': '50% + 50%', total: 'Total na adjudicação', tres: 'Três partes', datas: 'Por sessão' };
+const PLAN_LBL = { '5050': '50% + 50%', total: 'Total na adjudicação', tres: 'Três partes', datas: 'Por sessão', outra: 'conforme indicado acima' };
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 // mesmas contas de proposal_plan_parts (a base de dados é que decide no momento da aceitação)
 function planParts(d, pl, net){
@@ -247,8 +247,9 @@ function partsHTML(d, parts){
 }
 function plansHTML(d){
   const c = calc(d, SEL);
-  if(d.accepted_at) return d.chosen_plan ? `<div class="sec"><h3>Pagamento</h3><div class="pls"><div class="pl fix"><div><b>${esc(d.chosen_plan.label)}</b>${partsHTML(d, d.chosen_plan.parts)}</div></div></div><p style="margin-top:8px">${CLAUSE}</p></div>` : '';
+  if(d.accepted_at) return d.chosen_plan ? d.chosen_plan.key === 'outra' ? `<div class="sec"><h3>Pagamento</h3><p>${esc(d.chosen_plan.label)}</p><p style="margin-top:8px">${CLAUSE}</p></div>` : `<div class="sec"><h3>Pagamento</h3><div class="pls"><div class="pl fix"><div><b>${esc(d.chosen_plan.label)}</b>${partsHTML(d, d.chosen_plan.parts)}</div></div></div><p style="margin-top:8px">${CLAUSE}</p></div>` : '';
   if(!PLANS(d).length) return '';
+  if(PLANS(d)[0].key === 'outra'){ PLAN = 'outra'; return `<div class="pk-h">Pagamento</div><p style="white-space:pre-wrap;margin:0 0 8px">${esc(PLANS(d)[0].text)}</p><p class="pk-s" style="margin:0">${CLAUSE}</p>`; }
   const p = PLANS(d)[0], parts = c && planParts(d, p, c.net), key = c && !parts ? '5050' : p.key; PLAN = key; // o plano é definido pela Are&Be
   const L = c ? parts || planParts(d, { key: '5050' }, c.net) : null;
   return `<div class="pk-h">Pagamento</div>${L ? `<p class="pk-s">Valores com IVA incluído.</p><div class="pls"><div class="pl fix"><div><b>${PLAN_LBL[key]}</b>${partsHTML(d, L)}</div></div></div>` : `<p class="pk-s">Os valores aparecem depois de escolherem o pacote.</p>`}<p class="pk-s" style="margin:10px 0 0">${CLAUSE}</p>`;
