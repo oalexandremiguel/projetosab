@@ -658,6 +658,8 @@ dialog.modal.propd{width:min(1360px,calc(100vw - 24px))}
 .pkg textarea{width:100%;font-family:inherit;resize:vertical}
 .pkg .pkg-f{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:6px;font-size:13px}
 .pit .det{grid-column:1 / 3;font-size:12.5px;color:var(--muted);resize:vertical;font-family:inherit;line-height:1.45}
+.pkg .ro{font-size:12.5px;color:var(--muted)}
+.plk{display:grid;gap:8px}.plk label{display:flex;gap:8px;align-items:flex-start;font-size:13.5px}.plk label small{display:block;color:var(--muted)}.plk .sub-in{display:flex;gap:8px;align-items:center;margin:2px 0 4px 26px;font-size:13px;color:var(--muted)}.plk .sub-in input{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 9px;color:var(--text)}
 .codet{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .codet summary{cursor:pointer;font-size:14px}
 @media (max-width:980px){.psplit{grid-template-columns:minmax(0,1fr)}.pprev iframe{min-height:640px}dialog.modal.propd{height:auto}dialog.modal.propd .body{display:block}}
@@ -2333,7 +2335,7 @@ function budgetCard(p, f, mode){
       <div class="bc-res ${tkSum(p).arebe - (f.bCost - tkSum(p).clientCosts) < 0 ? 'bad' : ''}"><div class="cr"><span>Resultado da Are&amp;Be até agora</span><strong>${eur(tkSum(p).arebe - (f.bCost - tkSum(p).clientCosts))}</strong></div></div>
       <div class="faint" style="font-size:12px;margin-top:6px">Espetáculo com bilheteira: a receita vem das vendas de bilhetes (em cima), não de faturação ao cliente.</div></div>` : calcBox}
     ${tkd ? '' : clientLinesBox(p, T, lines)}
-    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row prow"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button> ${approvalChip(x)}<div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <button type="button" class="chip ok" data-act="prop-accepted" data-id="${x.id}" title="Ver o que o cliente preencheu">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}${x.chosen_name ? ` · pacote ${esc(x.chosen_name)}` : ''}</button>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : +x.view_count ? ` · <button type="button" class="chip" data-act="views-proposal" data-id="${x.id}" title="Ver quem abriu: aparelho, local e rede">${icon('eye')}${esc(propViews(x))}</button>` : x.viewed_at ? ` · <button type="button" class="chip" data-act="views-proposal" data-id="${x.id}" title="Ver quem abriu">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</button>` : ''}</div></div><span class="money">${propNetTxt(x)}</span><span class="faint tsm">${propOpts(x) && !x.accepted_at ? `${propOpts(x).length} pacotes` : `${eur(x.total)} c/ IVA`}</span>${x.accept_token && propOk(x) ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}${x.draft && (!canApprove() || mineProp(x)) ? `<button class="btn sm primary" data-act="prop-submit" data-id="${x.id}">${icon('send')}Enviar para validação</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
+    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row prow"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button> ${approvalChip(x)}<div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <button type="button" class="chip ok" data-act="prop-accepted" data-id="${x.id}" title="Ver o que o cliente preencheu">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}${chosenTxt(x) ? ` · ${esc(chosenTxt(x))}` : ''}</button>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : +x.view_count ? ` · <button type="button" class="chip" data-act="views-proposal" data-id="${x.id}" title="Ver quem abriu: aparelho, local e rede">${icon('eye')}${esc(propViews(x))}</button>` : x.viewed_at ? ` · <button type="button" class="chip" data-act="views-proposal" data-id="${x.id}" title="Ver quem abriu">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</button>` : ''}</div></div><span class="money">${propNetTxt(x)}</span><span class="faint tsm">${propOpts(x) && !x.accepted_at ? `${propOpts(x).length} pacotes` : `${eur(x.total)} c/ IVA`}</span>${x.accept_token && propOk(x) ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}${x.draft && (!canApprove() || mineProp(x)) ? `<button class="btn sm primary" data-act="prop-submit" data-id="${x.id}">${icon('send')}Enviar para validação</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
     ${isDeal ? '' : `    <div class="subhead">Fornecedores a pagar <span class="faint">${f.sp.length?eur(f.payable)+' por pagar':''}</span><button class="btn sm" data-act="new-spay" data-project="${p.id}">${icon('plus')}Pagamento</button></div>
     ${f.sp.length?`<div style="overflow-x:auto"><table class="minitbl">${spRows}</table></div>`:'<div class="empty">Sem pagamentos. Cria-os a partir das linhas do orçamento ou com "+ Pagamento".</div>'}
     ${tkd ? '' : `<div class="subhead">Faturação ao cliente <span class="faint">${f.bPrice?`${eur(f.rev)} de ${eur(f.bPrice)} orçamentado`:''}</span><button class="btn sm" data-act="bill-client" data-project="${p.id}" data-amount="${toBill}">${icon('plus')}Faturar ao cliente</button></div>
@@ -8099,13 +8101,15 @@ function propAcceptedDialog(id){
       <dl class="kv">
         <dt>Aceite por</dt><dd>${x.accepted_at ? `<b>${esc(x.accepted_name || '—')}</b>` : '<span class="faint">Ainda não foi aceite</span>'}</dd>
         <dt>Quando</dt><dd>${dt(x.accepted_at)}</dd>
+        ${chosenTxt(x) ? `<dt>Escolhas</dt><dd>${esc(chosenTxt(x))}</dd>` : ''}
+        ${x.chosen_plan ? `<dt>Pagamentos</dt><dd>${x.chosen_plan.parts.length > 6 ? `${x.chosen_plan.parts.length} sessões de ${eur(x.chosen_plan.parts[0].net)} sem IVA` : x.chosen_plan.parts.map(q => `${esc(q.label)}: <b>${eur(q.net)}</b> sem IVA${q.due ? ` · ${esc(fmtShort(q.due))}` : ''}`).join('<br>')}</dd>` : ''}
         <dt>Comentário do cliente</dt><dd style="white-space:pre-wrap">${x.accepted_note ? esc(x.accepted_note) : '<span class="faint">Não escreveu nenhum comentário</span>'}</dd>
         <dt>Vista pela primeira vez</dt><dd>${dt(x.viewed_at)}</dd>
         <dt>Aberturas do cliente</dt><dd>${+x.view_count ? `<b>${x.view_count}</b> · última a ${dt(x.last_viewed_at)}${x.last_view_device ? ' (' + esc(x.last_view_device) + ')' : ''} <button type="button" class="btn sm ghost" data-a="views-proposal" data-id="${x.id}">${icon('eye')}Quem abriu</button>` : '<span class="faint">Ainda nenhuma registada</span>'}</dd>
         <dt>Validada</dt><dd>${x.approved_at ? dt(x.approved_at) + (x.approved_by ? ' · ' + esc(firstName(pname(x.approved_by))) : '') : '—'}</dd>
         ${d ? `<dt>Oportunidade</dt><dd>${esc(d.name)} · <b>${esc(STAGE_LBL(d.stage))}</b></dd>` : ''}
       </dl>
-      <p class="faint" style="font-size:12.5px;margin:12px 0 0">Ao aceitar, o cliente escreve o nome e, se quiser, um comentário. Mais nada é pedido.</p>
+      <p class="faint" style="font-size:12.5px;margin:12px 0 0">Ao aceitar, o cliente escreve o nome, os dados de faturação e, se quiser, um comentário.</p>
     </div>
     <footer style="flex-wrap:wrap;gap:8px"><button type="button" class="btn ghost" data-open>${icon('doc')}Ver a proposta</button><span class="sp"></span>${pj ? `<a class="btn primary" href="#/projeto/${pj.id}" data-closedlg>${icon('folder')}Abrir o projeto</a>` : d ? `<a class="btn primary" href="#/oportunidade/${d.id}" data-closedlg>${icon('funnel')}Abrir a oportunidade</a>` : ''}</footer></form>`;
   document.body.append(dlg); dlg.showModal();
@@ -8172,6 +8176,10 @@ async function notifDialog(){
 const r2c = n => Math.round(num(n) * 100) / 100;
 // pacotes à escolha do cliente (2 ou mais): o cliente escolhe um na proposta online
 const propOpts = d => Array.isArray(d?.options) && d.options.filter(o => o && (o.name || '').trim()).length >= 2 ? d.options.filter(o => o && (o.name || '').trim()) : null;
+// opcionais e planos de pagamento (v108): o cliente escolhe na proposta online; as contas do plano são as de proposal_plan_parts
+const propAdds = d => (Array.isArray(d?.addons) ? d.addons : []).filter(a => a && (a.name || '').trim());
+const PAY_PLANS = [['5050', '50% + 50%', '50% na adjudicação e 50% até ao dia do evento'], ['total', 'Total na adjudicação', '100% na adjudicação'], ['tres', 'Três partes', 'Um terço na adjudicação, um terço a meio do caminho e um terço até ao dia do evento'], ['datas', 'Por sessão', 'Cada sessão é paga até ao próprio dia']];
+const chosenTxt = x => [x.chosen_name ? `pacote ${x.chosen_name}` : '', ...(x.chosen_addons || []).map(a => `+ ${a.name}${a.qty > 1 ? ` (${a.qty})` : ''}`), x.chosen_plan ? `pagamento ${x.chosen_plan.label}` : ''].filter(Boolean).join(' · ');
 const propNetTxt = x => (propOpts(x) && !x.accepted_at ? 'desde ' : '') + eur(x.net);
 function nextProposalNumber(){
   const y = new Date().getFullYear(), pre = `PROP-${y}-`;
@@ -8194,9 +8202,10 @@ function proposalHTML(d, co, inPreview){
   const chs = opts ? (Array.isArray(d.chosen_options) && d.chosen_options.length ? d.chosen_options : d.chosen_option != null ? [d.chosen_option] : []).filter(i => opts[i]) : [];
   const ch = chs.length ? chs[0] : null;
   const pkCalc = o => { const z = optDisc(d, o), b = num(o.price), dd = discOf(b, z.type, z.value), n = r2c(b - dd); return { b, dd, n, z, t: r2c(n + r2c(n * num(d.vat_rate) / 100)) }; };
-  const base = opts ? r2c(chs.reduce((s, i) => s + num(opts[i].price), 0)) : d.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : num(d.gross ?? d.net);
+  const base = opts ? r2c(chs.reduce((s, i) => s + num(opts[i].price), 0)) : d.show_line_prices ? items.reduce((s, it) => s + num(it.price), 0) : r2c(num(d.gross ?? d.net) - (d.accepted_at ? sum(d.chosen_addons || [], 'total') : 0));
+  const adds = propAdds(d), chA = d.accepted_at ? d.chosen_addons || [] : [], addT = r2c(sum(chA, 'total')), plans = Array.isArray(d.pay_plans) ? d.pay_plans : [];
   const DZ = opts ? (chs.length === 1 ? optDisc(d, opts[ch]) : { type: 'eur', value: r2c(chs.reduce((s, i) => s + pkCalc(opts[i]).dd, 0)), label: 'Desconto' }) : { type: d.discount_type, value: d.discount_value, label: d.discount_label || '' };
-  const disc = discOf(base, DZ.type, DZ.value), net = r2c(base - disc);
+  const disc = discOf(base, DZ.type, DZ.value), net = r2c(base - disc + addT);
   const vat = r2c(net * num(d.vat_rate) / 100), total = r2c(net + vat);
   const cl = d.client_block || {};
   return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><title>${e(d.number)} · ${e(d.title || 'Proposta')}</title>
@@ -8261,9 +8270,11 @@ ${inPreview ? '' : `<div class="bar noprint"><span>Proposta ${e(d.number)}</span
   ${items.length ? `${opts ? '<div class="pk-h">Incluído em todos os pacotes</div>' : ''}<table><thead><tr><th>#</th><th>Descrição</th>${d.show_line_prices && !opts ? '<th class="r">Valor</th>' : ''}</tr></thead><tbody>
     ${items.map((it, i) => `<tr><td class="n">${String(i + 1).padStart(2, '0')}</td><td>${e(it.desc)}${it.detail ? `<div style="color:#666;font-size:12px;white-space:pre-line">${e(it.detail)}</div>` : ''}</td>${d.show_line_prices && !opts ? `<td class="r">${num(it.price) ? money(it.price) : '<span style="color:#888">incluído</span>'}</td>` : ''}</tr>`).join('')}
   </tbody></table>` : ''}
-  ${opts ? `<div class="pk-h">${ch != null ? (chs.length > 1 ? 'Pacotes escolhidos pelo cliente' : 'Pacote escolhido pelo cliente') : 'Pacotes à escolha (pode escolher-se mais do que um)'}</div><div class="pks">${opts.map((o, i) => { const c = pkCalc(o); return `<div class="pk${chs.includes(i) ? ' on' : ch != null ? ' off' : ''}">${o.recommended ? '<span class="badge">Recomendado</span>' : ''}<h3>${e(o.name)}</h3><ul>${(o.items || []).filter(it => (it.desc || '').trim()).map(it => `<li>${e(it.desc)}</li>`).join('')}</ul><div class="pr">${c.dd ? `<span class="pdsc">${e(c.z.label || 'Desconto')}${discPctTxt(c.z.type, c.z.value)}</span><s>${money(c.b)}</s>` : ''}<b>${money(c.n)}</b> + IVA<br>${money(c.t)} com IVA</div></div>`; }).join('')}</div>` : ''}
-  ${opts && ch == null ? `<div class="tot"><div class="g"><span>Total</span><span style="background:none;font-family:'Work Sans',Arial,sans-serif;font-size:12.5px;font-weight:500;color:#666">Conforme o pacote escolhido</span></div></div>` : `<div class="tot">${opts ? `<div><span>${chs.length > 1 ? 'Pacotes' : 'Pacote'}</span><span><b>${e(chs.map(i => opts[i].name).join(' + '))}</b></span></div>` : ''}${disc ? `<div><span>Valor dos serviços (sem IVA)</span><span>${money(base)}</span></div><div class="dsc"><span>${e(DZ.label || 'Desconto')}${discPctTxt(DZ.type, DZ.value)}</span><span>− ${money(disc)}</span></div>` : ''}<div><span>Subtotal (sem IVA)</span><span>${money(net)}</span></div><div><span>IVA ${num(d.vat_rate) ? num(d.vat_rate) + '%' : '(isento)'}</span><span>${money(vat)}</span></div><div class="g"><span>Total</span><span>${money(total)}</span></div></div>`}
-  ${d.payment_terms ? `<div class="sec"><h3>Condições de pagamento</h3><p>${e(d.payment_terms)}</p>${co.iban ? `<p style="margin-top:4px">IBAN: ${e(co.iban)}</p>` : ''}</div>` : ''}
+  ${opts ? `<div class="pk-h">${ch != null ? (chs.length > 1 ? 'Pacotes escolhidos pelo cliente' : 'Pacote escolhido pelo cliente') : d.options_multi === false ? 'Pacotes à escolha (um só)' : 'Pacotes à escolha (pode escolher-se mais do que um)'}</div><div class="pks">${opts.map((o, i) => { const c = pkCalc(o); return `<div class="pk${chs.includes(i) ? ' on' : ch != null ? ' off' : ''}">${o.recommended ? '<span class="badge">Recomendado</span>' : ''}<h3>${e(o.name)}</h3><ul>${(o.items || []).filter(it => (it.desc || '').trim()).map(it => `<li>${e(it.desc)}</li>`).join('')}</ul><div class="pr">${c.dd ? `<span class="pdsc">${e(c.z.label || 'Desconto')}${discPctTxt(c.z.type, c.z.value)}</span><s>${money(c.b)}</s>` : ''}<b>${money(c.n)}</b> + IVA<br>${money(c.t)} com IVA</div></div>`; }).join('')}</div>` : ''}
+  ${adds.length ? `<div class="pk-h">Opcionais${d.accepted_at ? '' : ' à escolha'}</div><table><tbody>${adds.map((a, i) => { const c = chA.find(x => x.i === i); return `<tr${d.accepted_at && !c ? ' style="opacity:.45"' : ''}><td>${c ? '✓ ' : ''}<b>${e(a.name)}</b>${c && c.qty > 1 ? ` (${c.qty})` : ''}${a.detail ? `<div style="color:#666;font-size:12px;white-space:pre-line">${e(a.detail)}</div>` : ''}</td><td class="r">+ ${money(a.price)}${a.unit ? ` / ${e(a.unit)}` : ''}${num(a.max) > 1 ? `<div style="color:#888;font-size:11.5px">até ${num(a.max)}</div>` : ''}</td></tr>`; }).join('')}</tbody></table>` : ''}
+  ${opts && ch == null ? `<div class="tot"><div class="g"><span>Total</span><span style="background:none;font-family:'Work Sans',Arial,sans-serif;font-size:12.5px;font-weight:500;color:#666">Conforme o pacote escolhido</span></div></div>` : `<div class="tot">${opts ? `<div><span>${chs.length > 1 ? 'Pacotes' : 'Pacote'}</span><span><b>${e(chs.map(i => opts[i].name).join(' + '))}</b></span></div>` : ''}${disc || chA.length ? `<div><span>Valor dos serviços (sem IVA)</span><span>${money(base)}</span></div>` : ''}${disc ? `<div class="dsc"><span>${e(DZ.label || 'Desconto')}${discPctTxt(DZ.type, DZ.value)}</span><span>− ${money(disc)}</span></div>` : ''}${chA.map(a => `<div><span>+ ${e(a.name)}${a.qty > 1 ? ` (${a.qty})` : ''}</span><span>${money(a.total)}</span></div>`).join('')}<div><span>Subtotal (sem IVA)</span><span>${money(net)}</span></div><div><span>IVA ${num(d.vat_rate) ? num(d.vat_rate) + '%' : '(isento)'}</span><span>${money(vat)}</span></div><div class="g"><span>Total</span><span>${money(total)}</span></div></div>`}
+  ${plans.length ? `<div class="sec"><h3>${d.chosen_plan ? 'Pagamento escolhido' : plans.length > 1 ? 'Pagamento, à escolha' : 'Pagamento'}</h3>${d.chosen_plan ? `<p><b>${e(d.chosen_plan.label)}</b></p>${d.chosen_plan.parts.map(p => `<p>${e(p.label)}${p.due ? ` (${e(fmtDate(p.due))})` : ''}: ${money(r2c(num(p.net) + r2c(num(p.net) * num(d.vat_rate) / 100)))} com IVA</p>`).join('')}` : plans.map(p => { const t = PAY_PLANS.find(x => x[0] === p.key); return t ? `<p><b>${t[1]}</b>: ${t[2]}</p>` : ''; }).join('')}${!d.payment_terms && co.iban ? `<p style="margin-top:4px">IBAN: ${e(co.iban)}</p>` : ''}</div>` : ''}
+  ${d.payment_terms ? `<div class="sec"><h3>${plans.length ? 'Outras condições' : 'Condições de pagamento'}</h3><p>${e(d.payment_terms)}</p>${co.iban ? `<p style="margin-top:4px">IBAN: ${e(co.iban)}</p>` : ''}</div>` : ''}
   ${d.notes ? `<div class="sec"><h3>Observações</h3><p>${e(d.notes)}</p></div>` : ''}
   <div class="sign"><div>Pela ${e(co.name || 'Are&Be, LDA')}</div><div>Aceitação do cliente (data e assinatura)</div></div>
   <div class="foot"><span>${e(co.footer_note || '')}</span><span>${e(d.number)}</span></div>
@@ -8414,13 +8425,20 @@ function proposalDialog(p, existing, deal){
     items: (() => { const src = deal && !p.id ? deal : p, cl = clLines(src); if(!cl.length) return [{ desc: p.name, detail: '', price: clientPrice }]; const pr = spreadPrice(cl.map(() => ({ cost_total: 0 })), clientPrice); return cl.map((x, i) => ({ desc: x.desc, detail: x.detail || '', price: pr[i] })); })(),
     show_line_prices: false, vat_rate: num(p.budget_vat_rate ?? 23), net: clientPrice, gross: clientPrice,
     discount_type: p.budget_discount_type || '', discount_value: p.budget_discount_value ?? null, discount_label: p.budget_discount_label || '',
-    payment_terms: sheetTerms || co.payment_terms || '', notes: '',
+    // sem ficha: o plano 50/50 substitui o texto padrão. Com ficha: fica o texto da ficha e os planos escolhem-se à mão, para não se contradizerem
+    payment_terms: sheetTerms, notes: '', options_multi: false, pay_plans: sheetTerms ? [] : [{ key: '5050' }],
+    addons: [...new Set(lines.filter(l => l.sheet_id && !l.excluded).map(l => l.sheet_id))].flatMap(i => propAdds(byId('service_sheets', i))).map(a => ({ ...a })),
   };
   const dlg = document.createElement('dialog'); dlg.className = 'modal mailed propd';
   document.body.append(dlg);
   const CO = { ...co };
   if(existing && D.gross == null) D.gross = D.net;
   if(!Array.isArray(D.options)) D.options = [];
+  if(!Array.isArray(D.addons)) D.addons = [];
+  if(!Array.isArray(D.pay_plans)) D.pay_plans = [];
+  if(D.options.length < 2 && !existing?.accepted_at) D.options_multi = false; // propostas antigas com pacotes mantêm "vários" (null)
+  const planOf = k => D.pay_plans.find(x => x.key === k);
+  const evDays = () => p.event_date ? Math.round((Date.parse(p.event_date) - Date.parse(todayISO())) / 864e5) : null;
   // Com pacotes, o desconto é de cada pacote. Propostas antigas: o desconto da proposta passa para os pacotes sem desconto próprio.
   const moveDiscToPkgs = () => { if(D.options.length < 2) return; if(D.discount_type) D.options.forEach(o => { if(!Object.prototype.hasOwnProperty.call(o, 'discount_type')) Object.assign(o, { discount_type: D.discount_type, discount_value: D.discount_value ?? null, discount_label: D.discount_label || '' }); }); Object.assign(D, { discount_type: '', discount_value: null, discount_label: '' }); };
   moveDiscToPkgs();
@@ -8448,9 +8466,9 @@ function proposalDialog(p, existing, deal){
           <div class="sec-title">${D.options.length >= 2 ? 'Incluído em todos os pacotes <span class="faint" style="font-family:var(--font)">· opcional</span>' : 'Serviços incluídos <span class="faint" style="font-family:var(--font)">· a partir de “O que o cliente vê” no orçamento, editáveis</span>'}</div>
           <div class="pitems">${D.items.map((it, i) => `<div class="pit"><input data-i="${i}" data-f="desc" value="${esc(it.desc)}" placeholder="Descrição"><input class="num" data-i="${i}" data-f="price" inputmode="decimal" value="${String(r2c(it.price)).replace('.', ',')}" ${D.show_line_prices ? '' : 'disabled title="Ative “mostrar valores por linha” para editar"'}><button type="button" class="icon-btn" data-rm="${i}" title="Remover">✕</button><textarea class="det" data-i="${i}" data-f="detail" rows="${Math.min(8, Math.max(2, String(it.detail || '').split('\n').length))}" placeholder="Detalhe (opcional) · Enter para mudar de linha">${esc(it.detail || '')}</textarea></div>`).join('')}
             <button type="button" class="btn sm ghost" data-add>${icon('plus')}Linha</button></div>
-          <div class="sec-title">Pacotes à escolha <span class="faint" style="font-family:var(--font)">· opcional: o cliente escolhe um na proposta online e aceita</span></div>
+          <div class="sec-title">Pacotes à escolha <span class="faint" style="font-family:var(--font)">· se quiserem dar alternativas ao cliente</span></div>
           <div class="pkgs">${D.options.map((o, i) => `<div class="pkg"><div class="fields">
-              <div class="f half"><label>Nome do pacote</label><input data-o="${i}" data-of="name" value="${esc(o.name || '')}" placeholder="Ex.: Essencial"></div>
+              <div class="f half"><label>Nome do pacote</label><input data-o="${i}" data-of="name" value="${esc(o.name || '')}" placeholder="Ex.: Essencial"></div>${planOf('datas') ? `<div class="f half"><label>N.º de sessões do pacote</label><input data-o="${i}" data-of="sessions" inputmode="numeric" value="${o.sessions || ''}" placeholder="Ex.: 4"></div>` : ''}
               <div class="f half"><label>Valor sem IVA (€)</label><input data-o="${i}" data-of="price" inputmode="decimal" value="${o.price == null || o.price === '' ? '' : String(r2c(o.price)).replace('.', ',')}"></div>
               <div class="f"><label>O que inclui <span class="faint" style="font-weight:400">(um serviço por linha)</span></label><textarea data-o="${i}" data-of="items" rows="${Math.max(3, (o.items || []).length + 1)}">${esc((o.items || []).map(it => it.desc).join(NL))}</textarea></div>
               <div class="f half"><label>Desconto comercial</label><select data-o="${i}" data-of="discount_type"><option value="">Sem desconto</option><option value="pct" ${o.discount_type === 'pct' ? 'selected' : ''}>Em %</option><option value="eur" ${o.discount_type === 'eur' ? 'selected' : ''}>Em €</option></select></div>
@@ -8459,7 +8477,18 @@ function proposalDialog(p, existing, deal){
               <div class="f"><span class="hint" data-odhint="${i}"></span></div>` : ''}</div>
               <div class="pkg-f"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-o="${i}" data-of="recommended" ${o.recommended ? 'checked' : ''}>Recomendado</label><button type="button" class="link u" data-orm="${i}">Remover pacote</button></div></div>`).join('')}
             ${D.options.length === 1 ? '<span class="hint">Acrescentem pelo menos mais um pacote para o cliente poder escolher.</span>' : ''}
-            <button type="button" class="btn sm ghost" data-oadd style="align-self:flex-start">${icon('plus')}Pacote</button></div>
+            <button type="button" class="btn sm ghost" data-oadd style="align-self:flex-start">${icon('plus')}Pacote</button>
+            ${D.options.length >= 2 ? `<div class="f"><label>O cliente pode escolher</label><select data-k="options_multi"><option value="0" ${D.options_multi === false ? 'selected' : ''}>Só um pacote</option><option value="1" ${D.options_multi === false ? '' : 'selected'}>Vários pacotes (o total soma)</option></select></div>` : ''}</div>
+          <div class="sec-title">Opcionais <span class="faint" style="font-family:var(--font)">· extras que o cliente junta com um toque</span></div>
+          <div class="pkgs">${D.addons.map((a, i) => `<div class="pkg"><div class="fields">
+              <div class="f"><label>Opcional</label><input data-a="${i}" data-af="name" value="${esc(a.name || '')}" placeholder="Ex.: Captação com drone"></div>
+              <div class="f"><label>Detalhe <span class="faint" style="font-weight:400">(facultativo)</span></label><input data-a="${i}" data-af="detail" value="${esc(a.detail || '')}" placeholder="Ex.: até 1 hora de voo, sujeito a autorização"></div>
+              <div class="f half"><label>Preço sem IVA (€)</label><input data-a="${i}" data-af="price" inputmode="decimal" value="${a.price == null ? '' : String(r2c(a.price)).replace('.', ',')}"></div>
+              <div class="f half"><label>Custo para nós (€)</label><input data-a="${i}" data-af="cost" inputmode="decimal" value="${a.cost == null ? '' : String(r2c(a.cost)).replace('.', ',')}"></div>
+              <div class="f half"><label>Unidade <span class="faint" style="font-weight:400">(facultativo)</span></label><input data-a="${i}" data-af="unit" value="${esc(a.unit || '')}" placeholder="Ex.: hora, técnico"></div>
+              <div class="f half"><label>Quantidade máxima</label><input data-a="${i}" data-af="max" inputmode="numeric" value="${a.max || 1}"></div></div>
+              <div class="pkg-f"><span class="ro" data-ahint="${i}"></span><button type="button" class="link u" data-arm="${i}">Remover</button></div></div>`).join('')}
+            <button type="button" class="btn sm ghost" data-aadd style="align-self:flex-start">${icon('plus')}Opcional</button>${D.addons.length ? '<span class="hint">O custo nunca aparece ao cliente. Quando ele aceitar, só entram no orçamento os custos dos opcionais escolhidos.</span>' : ''}</div>
           <div class="fields" style="margin-top:8px">
             ${D.options.length >= 2 ? '' : `<div class="f half"><label>Valores na proposta</label><select data-k="show_line_prices"><option value="0" ${D.show_line_prices ? '' : 'selected'}>Só o valor total</option><option value="1" ${D.show_line_prices ? 'selected' : ''}>Mostrar valor por linha</option></select></div>`}
             <div class="f half"><label>IVA</label><select data-k="vat_rate">${[23, 13, 6, 0].map(r => `<option value="${r}" ${num(D.vat_rate) === r ? 'selected' : ''}>${r ? r + '%' : 'Isento'}</option>`).join('')}</select></div>
@@ -8467,8 +8496,12 @@ function proposalDialog(p, existing, deal){
             ${D.options.length >= 2 ? '' : `<div class="f half"><label>Desconto ao cliente</label><select data-k="discount_type"><option value="">Sem desconto</option><option value="pct" ${D.discount_type === 'pct' ? 'selected' : ''}>Em %</option><option value="eur" ${D.discount_type === 'eur' ? 'selected' : ''}>Em €</option></select></div>
             ${D.discount_type ? field('discount_value', D.discount_type === 'pct' ? 'Desconto (%)' : 'Desconto (€)', D.discount_value == null ? '' : String(D.discount_value).replace('.', ','), 'text', 'half') + field('discount_label', 'Motivo (aparece na proposta)', D.discount_label, 'text', '') + `<div class="f"><span class="hint" data-dhint></span></div>` : ''}`}
           </div>
+          <div class="sec-title">Pagamento <span class="faint" style="font-family:var(--font)">· o cliente escolhe entre os planos ativos</span></div>
+          <div class="plk">${PAY_PLANS.map(([k, l, t]) => { const pl = planOf(k); return `<label><input type="checkbox" data-plan="${k}" ${pl ? 'checked' : ''}><span>${l}<small>${t}</small></span></label>${pl && k === 'tres' ? `<div class="sub-in">Data da 2.ª parte <input type="date" data-pl="mid" value="${esc(pl.mid || '')}"> vazio = a meio do caminho</div>` : ''}${pl && k === 'datas' && D.options.length < 2 ? `<div class="sub-in">N.º de sessões <input data-pl="n" inputmode="numeric" style="width:70px" value="${pl.n || ''}"></div>` : ''}`; }).join('')}
+            ${planOf('tres') && !(evDays() >= 14) ? `<span class="hint">"Três partes" só aparece ao cliente se faltarem pelo menos 14 dias para o evento. ${p.event_date ? 'Agora já não falta tanto.' : 'Falta a data do evento.'}</span>` : ''}
+            <span class="hint">${D.pay_plans.length ? 'Ao aceitar, os recebimentos são criados sozinhos, por faturar. Nenhum plano passa do dia do evento.' : 'Sem planos ativos, vale só o texto das condições e os recebimentos criam-se à mão.'}</span></div>
           <div class="sec-title">Condições e observações</div>
-          <div class="f"><label>Condições de pagamento</label><textarea data-k="payment_terms" rows="${Math.min(10, Math.max(2, String(D.payment_terms || '').split(NL).length))}">${esc(D.payment_terms || '')}</textarea>${sheetTerms && sheetTerms !== String(D.payment_terms || '').trim() ? `<button type="button" class="link u" data-sheetterms style="align-self:flex-start;margin-top:4px">Usar as condições da ficha técnica</button>` : ''}</div>
+          <div class="f"><label>${D.pay_plans.length ? 'Outras condições' : 'Condições de pagamento'}</label>${D.pay_plans.length && /\d+ ?%|adjudica|liquida|pag[ao]/i.test(D.payment_terms || '') ? '<span class="hint" style="color:var(--warn,#e0a800)">Este texto também fala de pagamento. Confirmem que não contradiz os planos ativos.</span>' : ''}<textarea data-k="payment_terms" rows="${Math.min(10, Math.max(2, String(D.payment_terms || '').split(NL).length))}">${esc(D.payment_terms || '')}</textarea>${sheetTerms && sheetTerms !== String(D.payment_terms || '').trim() ? `<button type="button" class="link u" data-sheetterms style="align-self:flex-start;margin-top:4px">Usar as condições da ficha técnica</button>` : ''}</div>
           <div class="f"><label>Observações</label><textarea data-k="notes" rows="2" placeholder="Ex.: inclui montagem e desmontagem; não inclui alojamento da equipa">${esc(D.notes || '')}</textarea></div>
           <details class="codet"><summary>Dados da Are&amp;Be na proposta${!CO.nif ? ' <span class="chip warn">falta o NIF</span>' : ''}</summary>
             <div class="fields">${field('co.name', 'Nome', CO.name)}${field('co.nif', 'NIF', CO.nif, 'text', 'half')}${field('co.phone', 'Telefone', CO.phone, 'text', 'half')}${field('co.address', 'Morada', CO.address)}${field('co.email', 'Email', CO.email, 'text', 'half')}${field('co.website', 'Site', CO.website, 'text', 'half')}${field('co.iban', 'IBAN (aparece nas condições de pagamento)', CO.iban)}${field('co.footer_note', 'Nota de rodapé', CO.footer_note)}</div>
@@ -8487,6 +8520,7 @@ function proposalDialog(p, existing, deal){
       if(k.startsWith('c.')) D.client_block[k.slice(2)] = v;
       else if(k.startsWith('co.')) CO[k.slice(3)] = v;
       else if(k === 'show_line_prices'){ D.show_line_prices = v === '1'; draw(); return; }
+      else if(k === 'options_multi') D.options_multi = v === '1';
       else if(k === 'vat_rate') D.vat_rate = +v;
       else if(k === 'net') D.gross = parseNum(v);
       else if(k === 'discount_type'){ D.discount_type = v; if(v === 'pct' && num(D.discount_value) > 100) D.discount_value = null; draw(); return; }
@@ -8502,12 +8536,18 @@ function proposalDialog(p, existing, deal){
     dlg.querySelectorAll('[data-o]').forEach(el => el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => { const o = D.options[+el.dataset.o], f = el.dataset.of;
       if(f === 'recommended'){ D.options.forEach(x => x.recommended = false); o.recommended = el.checked; draw(); return; }
       if(f === 'discount_type'){ o.discount_type = el.value || null; if(el.value === 'pct' && num(o.discount_value) > 100) o.discount_value = null; if(!el.value) Object.assign(o, { discount_value: null, discount_label: '' }); draw(); return; }
-      if(f === 'price' || f === 'discount_value') o[f] = el.value.trim() === '' ? null : parseNum(el.value);
+      if(f === 'sessions') o.sessions = parseInt(el.value, 10) || null;
+      else if(f === 'price' || f === 'discount_value') o[f] = el.value.trim() === '' ? null : parseNum(el.value);
       else if(f === 'items') o.items = el.value.split(NL).map(x => x.trim()).filter(Boolean).map(x => ({ desc: x, detail: '' }));
       else o[f] = el.value;
       preview(); }));
     dlg.querySelectorAll('[data-orm]').forEach(b => b.addEventListener('click', () => { D.options.splice(+b.dataset.orm, 1); draw(); }));
     dlg.querySelector('[data-oadd]').addEventListener('click', () => { D.options.push({ name: '', price: null, items: [], recommended: false, discount_type: null, discount_value: null, discount_label: '' }); if(D.options.length >= 2) D.show_line_prices = false; moveDiscToPkgs(); draw(); });
+    dlg.querySelectorAll('[data-a]').forEach(el => el.addEventListener('input', () => { const a = D.addons[+el.dataset.a], k = el.dataset.af; a[k] = k === 'price' || k === 'cost' ? (el.value.trim() === '' ? null : parseNum(el.value)) : k === 'max' ? Math.max(1, parseInt(el.value, 10) || 1) : el.value; preview(); }));
+    dlg.querySelectorAll('[data-arm]').forEach(b => b.addEventListener('click', () => { D.addons.splice(+b.dataset.arm, 1); draw(); }));
+    dlg.querySelector('[data-aadd]').addEventListener('click', () => { D.addons.push({ name: '', detail: '', price: null, cost: null, unit: '', max: 1 }); draw(); });
+    dlg.querySelectorAll('[data-plan]').forEach(el => el.addEventListener('change', () => { D.pay_plans = PAY_PLANS.map(([k]) => k === el.dataset.plan ? (el.checked ? { key: k } : null) : planOf(k)).filter(Boolean); if(!D.pay_plans.length && !String(D.payment_terms || '').trim()) D.payment_terms = co.payment_terms || ''; draw(); }));
+    dlg.querySelectorAll('[data-pl]').forEach(el => el.addEventListener('input', () => { if(el.dataset.pl === 'mid') planOf('tres').mid = el.value || null; else planOf('datas').n = parseInt(el.value, 10) || null; preview(); }));
     dlg.querySelector('[data-save]').addEventListener('click', () => doSave(false));
     dlg.querySelector('[data-print]')?.addEventListener('click', () => doSave(true));
     dlg.querySelector('[data-draft]')?.addEventListener('click', () => doSave('draft'));
@@ -8518,16 +8558,21 @@ function proposalDialog(p, existing, deal){
   const propBase = () => D.show_line_prices ? D.items.filter(it => (it.desc || '').trim()).reduce((s, it) => s + num(it.price), 0) : num(D.gross);
   const preview = () => { clearTimeout(pt); pt = setTimeout(() => { const fr = dlg.querySelector('[data-prev]'); if(fr) fr.srcdoc = proposalHTML(D, CO, true);
     const h = dlg.querySelector('[data-dhint]'); if(h){ const b = propBase(), dd = discOf(b, D.discount_type, D.discount_value); h.innerHTML = dd ? `${eur(b)} − ${eur(dd)} = <b>${eur(b - dd)}</b> sem IVA` : 'Indica o valor do desconto.'; }
+    dlg.querySelectorAll('[data-ahint]').forEach(h => { const a = D.addons[+h.dataset.ahint] || {}, v = num(a.price), c = num(a.cost); h.innerHTML = v > 0 && a.cost != null ? `Margem <b>${eur(v - c)}</b> (${pct((v - c) / v * 100)})` : v > 0 ? 'Indiquem o custo para ver a margem.' : ''; });
     dlg.querySelectorAll('[data-odhint]').forEach(h => { const o = D.options[+h.dataset.odhint] || {}, b = num(o.price), dd = discOf(b, o.discount_type, o.discount_value); h.innerHTML = dd ? `${eur(b)} − ${eur(dd)} = <b>${eur(b - dd)}</b> sem IVA` : b > 0 ? 'Indica o valor do desconto.' : 'Indica primeiro o valor do pacote.'; }); }, 150); };
   const doSave = async print => {
     const err = dlg.querySelector('[data-err]'); err.textContent = '';
     const items = D.items.filter(it => (it.desc || '').trim());
     const opts = D.options.map(o => { const t = o.discount_type && num(o.discount_value) > 0 ? o.discount_type : null;
-      return { name: String(o.name || '').trim(), price: r2c(o.price), items: (o.items || []).filter(it => (it.desc || '').trim()), recommended: !!o.recommended,
+      return { name: String(o.name || '').trim(), price: r2c(o.price), items: (o.items || []).filter(it => (it.desc || '').trim()), recommended: !!o.recommended, sessions: o.sessions || null,
         discount_type: t, discount_value: t ? num(o.discount_value) : null, discount_label: t ? String(o.discount_label || '').trim() || null : null }; });
     if(opts.length === 1){ err.textContent = 'Acrescenta um segundo pacote ou remove o pacote.'; return; }
     if(opts.length >= 2){ const bad = opts.findIndex(o => !o.name || !(o.price > 0) || !o.items.length); if(bad >= 0){ err.textContent = `Pacote ${bad + 1}: indica o nome, o valor e o que inclui.`; return; }
       const bd = opts.findIndex(o => o.discount_type && !(r2c(o.price - discOf(o.price, o.discount_type, o.discount_value)) > 0)); if(bd >= 0){ err.textContent = `Pacote ${bd + 1}: o desconto não pode ser igual ou superior ao valor do pacote.`; return; } }
+    const adds = D.addons.map(a => ({ name: String(a.name || '').trim(), detail: String(a.detail || '').trim(), price: r2c(a.price), cost: a.cost == null ? null : r2c(a.cost), unit: String(a.unit || '').trim(), max: Math.max(1, a.max || 1) }));
+    { const bad = adds.findIndex(a => !a.name || !(a.price > 0)); if(bad >= 0){ err.textContent = `Opcional ${bad + 1}: indica o nome e o preço.`; return; } }
+    if(planOf('tres') && D.pay_plans.length === 1){ err.textContent = 'O plano "Três partes" precisa de outro plano ativo, para quando faltar pouco tempo para o evento.'; return; }
+    if(planOf('datas') && (opts.length >= 2 ? opts.some(o => !(o.sessions > 0)) : !(planOf('datas').n > 0))){ err.textContent = opts.length >= 2 ? 'Pagamento por sessão: indica o n.º de sessões de cada pacote.' : 'Pagamento por sessão: indica o n.º de sessões.'; return; }
     if(!items.length && opts.length < 2){ err.textContent = 'Acrescenta pelo menos um serviço.'; return; }
     // Com pacotes: o valor de referência ("desde") é o pacote mais barato depois do desconto dele; não há desconto da proposta
     const pkNet = o => r2c(o.price - discOf(o.price, o.discount_type, o.discount_value));
@@ -8543,7 +8588,7 @@ function proposalDialog(p, existing, deal){
       if(changedCo){ const { data, error } = await sb.from('company_settings').update({ name: CO.name, nif: CO.nif || null, address: CO.address, email: CO.email, phone: CO.phone || null, website: CO.website, iban: CO.iban || null, footer_note: CO.footer_note }).eq('id', 1).select().single(); if(error) throw error; state.company = data; }
       const row = { project_id: p.id || existing?.project_id || null, deal_id: deal?.id || existing?.deal_id || null, number: D.number, issue_date: D.issue_date, valid_until: D.valid_until || null, title: D.title, client_block: D.client_block, intro: D.intro,
         items: items.map(it => ({ desc: it.desc, detail: it.detail || '', price: r2c(it.price) })), show_line_prices: opts.length >= 2 ? false : D.show_line_prices, vat_rate: num(D.vat_rate),
-        options: opts.length >= 2 ? opts : null,
+        options: opts.length >= 2 ? opts : null, options_multi: opts.length >= 2 ? D.options_multi ?? null : null, addons: adds.length ? adds : null, pay_plans: D.pay_plans.length ? D.pay_plans : null,
         net, vat: r2c(net * num(D.vat_rate) / 100), total: r2c(net * (1 + num(D.vat_rate) / 100)), payment_terms: D.payment_terms, notes: D.notes,
         gross, discount_type: dType, discount_value: dType ? num(D.discount_value) : null, discount_label: dType ? (D.discount_label || '').trim() || null : null, discount_amount: dType ? disc : null, owner_id: D.owner_id || me.id };
       if(!canApprove()) row.draft = print === 'draft';
@@ -12105,6 +12150,8 @@ function viewSheet(id){
             <tfoot><tr class="trow"><td colspan="3">Total de custos</td><td class="r"><span class="money">${eur(c)}</span></td>${admin ? '<td></td>' : ''}</tr></tfoot></table></div>` : '<div class="empty">Sem linhas de custo. Acrescentem o que pagamos para entregar este serviço (fornecedores, técnicos, deslocações…).</div>'}</div>
         <div class="card" style="margin-bottom:16px"><h3>${icon('send')}O que o cliente vê <span class="faint" style="font-weight:500">na proposta</span>${admin ? `<button class="btn sm" data-act="sh-cl" data-id="${s.id}" data-i="-1" style="margin-left:auto">${icon('plus')}Linha</button>` : ''}</h3>
           ${kl.length ? `<div class="rows cl-rows">${kl.map((x, i) => `<div class="row"><span class="cl-n">${String(i + 1).padStart(2, '0')}</span><div class="t">${admin ? `<button class="link" data-act="sh-cl" data-id="${s.id}" data-i="${i}">${esc(x.desc)}</button>` : `<b>${esc(x.desc)}</b>`}${x.detail ? `<div class="s">${esc(x.detail)}</div>` : ''}</div>${admin && i ? `<button class="icon-btn" data-act="sh-cl-up" data-id="${s.id}" data-i="${i}" title="Subir">↑</button>` : ''}</div>`).join('')}</div>` : '<div class="empty">Sem linhas para o cliente. São os textos que aparecem na proposta (ex.: “Sonorização e operação técnica”).</div>'}</div>
+        <div class="card" style="margin-bottom:16px"><h3>${icon('plus')}Opcionais habituais${admin ? `<button class="btn sm" data-act="sh-ad" data-id="${s.id}" data-i="-1" style="margin-left:auto">${icon('plus')}Opcional</button>` : ''}</h3>
+          ${propAdds(s).length ? `<div class="rows">${propAdds(s).map((a, i) => `<div class="row"><div class="t">${admin ? `<button class="link" data-act="sh-ad" data-id="${s.id}" data-i="${i}">${esc(a.name)}</button>` : `<b>${esc(a.name)}</b>`}<div class="s">${esc([a.detail, num(a.max) > 1 ? `até ${a.max}` : '', a.cost != null ? `custo ${eur(a.cost)}` : ''].filter(Boolean).join(' · '))}</div></div><span class="money">${eur(a.price)}${a.unit ? ` / ${esc(a.unit)}` : ''}</span></div>`).join('')}</div>` : '<div class="empty">Extras que costumam oferecer com este serviço (ex.: hora extra, mais um técnico). Entram sozinhos nas propostas novas.</div>'}</div>
         <div class="card"><h3>${icon('star')}Notas internas${eb('internal_notes', 'notas internas')}</h3>${s.internal_notes ? `<div class="sh-txt">${mdLite(s.internal_notes)}</div>` : '<p class="faint" style="margin:0">—</p>'}</div>
       </div>
     </div>`;
@@ -12192,6 +12239,23 @@ function sheetClForm(s, i){
     },
     onDelete: cur ? async () => { const fresh = await shFresh(s.id), list = [...(fresh.client_lines || [])], j = list.findIndex(l => JSON.stringify(l) === JSON.stringify(cur)); list.splice(j >= 0 ? j : i, 1); await shSave({ client_lines: list }, s.id); } : null,
     okMsg: 'Linha guardada.',
+  });
+}
+function sheetAddonForm(s, i){
+  const cur = i >= 0 ? propAdds(s)[i] : null, same = l => JSON.stringify(l) === JSON.stringify(cur);
+  openForm({
+    title: cur ? 'Opcional' : 'Novo opcional', submitLabel: cur ? 'Guardar' : 'Adicionar',
+    intro: 'Entra nas propostas novas que usem esta ficha. Em cada proposta podem mudá-lo ou tirá-lo. O custo nunca aparece ao cliente.',
+    values: cur ? { ...cur } : { max: 1 },
+    fields: [ { name: 'name', label: 'Nome', required: true, placeholder: 'Ex.: Hora extra' }, { name: 'detail', label: 'Detalhe (facultativo)' },
+      { name: 'price', label: 'Preço sem IVA (€)', type: 'number', required: true, half: true }, { name: 'cost', label: 'Custo para nós (€)', type: 'number', half: true },
+      { name: 'unit', label: 'Unidade (facultativo)', half: true, placeholder: 'Ex.: hora, técnico' }, { name: 'max', label: 'Quantidade máxima', type: 'number', step: '1', half: true } ],
+    validate: v => !(num(v.price) > 0) ? 'Indica o preço.' : null,
+    onSubmit: async v => { const fresh = await shFresh(s.id), list = propAdds(fresh), j = cur ? list.findIndex(same) : -1;
+      const ln = { name: v.name.trim(), detail: v.detail || '', price: num(v.price), cost: v.cost === '' || v.cost == null ? null : num(v.cost), unit: v.unit || '', max: Math.max(1, Math.round(num(v.max)) || 1) };
+      if(j >= 0) list[j] = ln; else list.push(ln); await shSave({ addons: list }, s.id); },
+    onDelete: cur ? async () => { const fresh = await shFresh(s.id), list = propAdds(fresh), j = list.findIndex(same); if(j >= 0) list.splice(j, 1); await shSave({ addons: list }, s.id); } : null,
+    okMsg: 'Opcional guardado.',
   });
 }
 async function sheetMove(id, key, i){ const fresh = await shFresh(id), list = [...(fresh[key] || [])]; if(i < 1 || i >= list.length) return; [list[i - 1], list[i]] = [list[i], list[i - 1]]; await shSave({ [key]: list }, id); }
@@ -16650,6 +16714,7 @@ const ACTIONS = {
   'sh-all': () => { state.ui.shAll = state.ui.shAll === '1' ? '' : '1'; render(); },
   'sh-edit': d => act(async () => sheetForm(await shFresh(d.id), d.g)),
   'sh-cost': d => act(async () => sheetCostForm(await shFresh(d.id), +d.i)),
+  'sh-ad': d => act(async () => sheetAddonForm(await shFresh(d.id), +d.i)),
   'sh-cl': d => act(async () => sheetClForm(await shFresh(d.id), +d.i)),
   'sh-cost-up': d => act(() => sheetMove(d.id, 'cost_lines', +d.i)),
   'sh-cl-up': d => act(() => sheetMove(d.id, 'client_lines', +d.i)),

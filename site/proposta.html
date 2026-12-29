@@ -55,6 +55,7 @@ td.n{width:28px;color:#999;font-family:"JetBrains Mono",monospace;font-size:11px
 .accept textarea{min-height:70px;resize:vertical}
 .accept input:focus,.accept textarea:focus{outline:2px solid #FCCB00;outline-offset:1px}
 .chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:14px;color:#F7F5F0;cursor:pointer}
+.accept .chk{display:flex;font-size:14px;color:#F7F5F0;margin-top:14px}
 .chk input{width:20px;height:20px;accent-color:#FCCB00;flex:none;margin-top:1px}
 .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 .btn{border:0;background:#FCCB00;color:#08080a;font-family:Unbounded,Arial,sans-serif;font-weight:600;font-size:14px;padding:15px 24px;cursor:pointer;border-radius:99px}
@@ -96,6 +97,23 @@ td.n{width:28px;color:#999;font-family:"JetBrains Mono",monospace;font-size:11px
 .pk.off{opacity:.45;cursor:default}.pk.off:hover{border-color:#e0ded6}
 .tot .pick{font-family:"Work Sans",Arial,sans-serif;font-size:13px;font-weight:500;background:none!important;color:#777}
 @media print{.pk .rb{display:none}.pk{break-inside:avoid}}
+.pks.one .rb{border-radius:50%}
+/* opcionais e planos de pagamento */
+.ads{border:1.5px solid #e0ded6;border-radius:12px;overflow:hidden;margin-bottom:12px}
+.ad{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:14px 16px;cursor:pointer}
+.ad+.ad{border-top:1px solid #e6e4dd}.ad.on{background:#fffbea}.ad.off{opacity:.45;cursor:default}
+.ad input[type=checkbox]{width:22px;height:22px;accent-color:#141414;margin:0}
+.ad b{font-size:14.5px}.ad .dt{display:block;color:#666;font-size:13px;white-space:pre-line}
+.ad .ap{text-align:right;white-space:nowrap;font-weight:600}.ad .ap small{display:block;font-weight:400;color:#777;font-size:12px}
+.qty{grid-column:2/-1;display:flex;align-items:center;gap:10px;font-size:13px;color:#444;margin-top:6px}
+.qty button{width:40px;height:40px;border:1.5px solid #141414;background:#fff;border-radius:8px;font-size:20px;line-height:1;cursor:pointer;color:#141414}.qty button:disabled{opacity:.3;cursor:default}
+.qty output{min-width:22px;text-align:center;font-weight:600;font-size:15px;color:#141414}
+.pls{display:grid;gap:10px}
+.pl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 14px;border:1.5px solid #e0ded6;border-radius:12px;padding:14px 16px;cursor:pointer}
+.pl.on{border-color:#141414;box-shadow:0 0 0 3px #FCCB00}.pl.fix{cursor:default;grid-template-columns:minmax(0,1fr)}
+.pl input{width:20px;height:20px;accent-color:#141414;margin:2px 0 0}
+.pl b{font-size:14.5px}.pl .pp{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#444;padding:3px 0}.pl .pp span:last-child{white-space:nowrap;font-weight:600;color:#141414}
+@media print{.qty button{display:none}.ad,.pl{break-inside:avoid}}
 </style>
 </head>
 <body>
@@ -121,7 +139,7 @@ function billFields(v, opts = {}){
     <div class="two"><div><label for="b_pc">Código postal e localidade</label><input type="text" id="b_pc" autocomplete="postal-code" value="${esc(v.postal_city || '')}" placeholder="Ex.: 2955-192 Pinhal Novo"></div>
       <div><label for="b_po">N.º de compromisso / requisição <span style="opacity:.6">(se tiver)</span></label><input type="text" id="b_po" value="${esc(v.po_number || '')}"></div></div>
     <p class="hint">As entidades públicas indicam normalmente o número de compromisso, que tem de constar na fatura.</p>
-    <label for="b_notes">Observações para a fatura <span style="opacity:.6">(opcional)</span></label><textarea id="b_notes" placeholder="Ex.: faturar 50% agora e 50% depois do evento">${esc(v.notes || '')}</textarea>
+    <label for="b_notes">Observações para a fatura <span style="opacity:.6">(opcional)</span></label><textarea id="b_notes" placeholder="Ex.: indicar o nome do evento na descrição da fatura">${esc(v.notes || '')}</textarea>
     ${opts.who ? `<label for="b_by">O seu nome <span style="opacity:.6">(opcional)</span></label><input type="text" id="b_by" autocomplete="name" value="${esc(v.filled_by || '')}">` : ''}</div>`;
 }
 function billRead(){
@@ -152,11 +170,31 @@ async function rpc(fn, args){
   return j;
 }
 const OPTS = d => Array.isArray(d.options) && d.options.filter(o => o && (o.name || '').trim()).length >= 2 ? d.options : null;
-let SEL = null; // pacotes escolhidos (lista de índices); podem escolher mais do que um
+let SEL = null; // pacotes escolhidos (lista de índices); um só quando options_multi é false
+let ADD = {};   // opcionais escolhidos: índice → quantidade
+let PLAN = null; // plano de pagamento escolhido
+const r2 = n => Math.round(n * 100) / 100;
+const ADDS = d => Array.isArray(d.addons) ? d.addons : [];
+const PLANS = d => Array.isArray(d.pay_plans) ? d.pay_plans : [];
+const isNew = d => ADDS(d).length > 0 || PLANS(d).length > 0 || d.options_multi === false; // propostas com escolhas novas (v108)
+const chosenAdds = d => d.accepted_at ? (d.chosen_addons || []) : ADDS(d).map((a, i) => ADD[i] ? { i, name: a.name, qty: ADD[i], unit: a.unit, total: r2((Number(a.price) || 0) * ADD[i]) } : null).filter(Boolean);
+const PLAN_LBL = { '5050': '50% + 50%', total: 'Total na adjudicação', tres: 'Três partes', datas: 'Por sessão' };
+const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+// mesmas contas de proposal_plan_parts (a base de dados é que decide no momento da aceitação)
+function planParts(d, pl, net){
+  const t = d.today, e = d.event_date ? (d.event_date > t ? d.event_date : t) : null, days = e ? Math.round((Date.parse(e) - Date.parse(t)) / 864e5) : 0;
+  if(pl.key === '5050'){ const a = r2(net / 2); return [{ label: '50% na adjudicação', net: a, now: 1 }, { label: '50% até ao dia do evento', net: r2(net - a), due: e }]; }
+  if(pl.key === 'total') return [{ label: 'Total na adjudicação', net, now: 1 }];
+  if(pl.key === 'tres'){ if(!e || days < 14) return null; const m = pl.mid && pl.mid > t && pl.mid < e ? pl.mid : addDays(t, Math.floor(days / 2)), a = r2(net / 3);
+    return [{ label: '1.ª parte, na adjudicação', net: a, now: 1 }, { label: '2.ª parte', net: a, due: m }, { label: '3.ª parte, até ao dia do evento', net: r2(net - 2 * a), due: e }]; }
+  if(pl.key === 'datas'){ const o = OPTS(d), ses = o && Array.isArray(SEL) ? SEL.reduce((s, i) => s + (Number(o[i]?.sessions) || 0), 0) : 0, n = ses || Number(pl.n) || 0; if(n < 1) return null; const b = r2(net / n);
+    return Array.from({ length: n }, (_, i) => ({ label: `Sessão ${i + 1} de ${n}`, net: i === n - 1 ? r2(net - b * (n - 1)) : b })); }
+  return null;
+}
 // Desconto: com pacotes, o de cada pacote (propostas antigas sem o campo no pacote usam o da proposta)
 const discFor = (d, o) => o && Object.prototype.hasOwnProperty.call(o, 'discount_type') ? { t: o.discount_type || null, v: Number(o.discount_value) || 0, l: o.discount_label || '' } : { t: d.discount_type || null, v: Number(d.discount_value) || 0, l: d.discount_label || '' };
 const discOf = (z, base) => z.t && z.v > 0 && base > 0 ? Math.round(Math.min(base, z.t === 'pct' ? base * Math.min(z.v, 100) / 100 : z.v) * 100) / 100 : 0;
-function calc(d, sel){
+function calcBase(d, sel){
   const opts = OPTS(d), items = (d.items || []).filter(it => (it.desc || '').trim());
   if(opts){
     const L = (Array.isArray(sel) ? sel : sel >= 0 ? [sel] : []).filter(i => opts[i]).sort((a, b) => a - b);
@@ -168,27 +206,56 @@ function calc(d, sel){
     const one = L.length === 1 ? zs[0] : { t: disc ? 'eur' : null, v: disc, l: 'Desconto' };
     return { base, disc, net, vat, total: Math.round((net + vat) * 100) / 100, name: L.map(i => opts[i].name).join(' + '), many: L.length > 1, dt: one.t, dv: one.v, dl: one.l };
   }
-  const base = d.show_line_prices ? items.reduce((s, it) => s + (Number(it.price) || 0), 0) : Number(d.gross ?? d.net) || 0;
+  const base = d.show_line_prices ? items.reduce((s, it) => s + (Number(it.price) || 0), 0) : r2((Number(d.gross ?? d.net) || 0) - (d.accepted_at ? (d.chosen_addons || []).reduce((s, a) => s + Number(a.total), 0) : 0));
   const z = discFor(d, null), disc = discOf(z, base);
   const net = Math.round((base - disc) * 100) / 100, vat = Math.round(net * (Number(d.vat_rate) || 0)) / 100;
   return { base, disc, net, vat, total: Math.round((net + vat) * 100) / 100, name: '', dt: z.t, dv: z.v, dl: z.l };
 }
+// total com os opcionais escolhidos
+function calc(d, sel){
+  const c = calcBase(d, sel); if(!c) return null;
+  const adds = chosenAdds(d), at = r2(adds.reduce((s, a) => s + Number(a.total), 0)); if(!adds.length) return { ...c, adds };
+  const net = r2(c.net + at), vat = r2(net * (Number(d.vat_rate) || 0) / 100);
+  return { ...c, adds, net, vat, total: r2(net + vat) };
+}
 function totHTML(d, c){
-  if(!c) return `<div class="g"><span>Total</span><span class="pick">Escolham um ou mais pacotes</span></div>`;
+  if(!c) return `<div class="g"><span>Total</span><span class="pick">${d.options_multi === false ? 'Escolham um pacote' : 'Escolham um ou mais pacotes'}</span></div>`;
   const dLbl = c => `${esc(c.dl || 'Desconto')}${c.dt === 'pct' ? ` (${String(c.dv).replace('.', ',')}%)` : ''}`;
-  return `${c.disc ? `<div><span>Valor dos serviços (sem IVA)</span><span>${eur(c.base)}</span></div><div class="dsc"><span>${dLbl(c)}</span><span>− ${eur(c.disc)}</span></div>` : ''}${c.name ? `<div><span>${c.many ? 'Pacotes' : 'Pacote'}</span><span><b>${esc(c.name)}</b></span></div>` : ''}<div><span>Subtotal (sem IVA)</span><span>${eur(c.net)}</span></div><div><span>IVA ${Number(d.vat_rate) ? Number(d.vat_rate) + '%' : '(isento)'}</span><span>${eur(c.vat)}</span></div><div class="g"><span>Total</span><span>${eur(c.total)}</span></div>`;
+  return `${c.disc || c.adds.length ? `<div><span>Valor dos serviços (sem IVA)</span><span>${eur(c.base)}</span></div>` : ''}${c.disc ? `<div class="dsc"><span>${dLbl(c)}</span><span>− ${eur(c.disc)}</span></div>` : ''}${c.adds.map(a => `<div><span>+ ${esc(a.name)}${a.qty > 1 ? ` (${a.qty})` : ''}</span><span>${eur(a.total)}</span></div>`).join('')}${c.name ? `<div><span>${c.many ? 'Pacotes' : 'Pacote'}</span><span><b>${esc(c.name)}</b></span></div>` : ''}<div><span>Subtotal (sem IVA)</span><span>${eur(c.net)}</span></div><div><span>IVA ${Number(d.vat_rate) ? Number(d.vat_rate) + '%' : '(isento)'}</span><span>${eur(c.vat)}</span></div><div class="g"><span>Total</span><span>${eur(c.total)}</span></div>`;
 }
 function packsHTML(d){
   const opts = OPTS(d); if(!opts) return '';
   const locked = !!d.accepted_at || d.superseded || d.closed;
   const sel = Array.isArray(SEL) ? SEL : [];
-  return `<div class="pk-h">${d.accepted_at ? (sel.length > 1 ? 'Pacotes escolhidos' : 'Pacote escolhido') : 'Escolham o que querem'}</div><p class="pk-s">${d.accepted_at ? `Os restantes ficam aqui para consulta.` : `Toquem num ou em mais pacotes (podem juntar, por exemplo, um pacote e o opcional). O total soma o que escolherem. Os valores não incluem IVA.`}</p>
-    <div class="pks" role="group" aria-label="Pacotes">${opts.map((o, i) => { const c = calc(d, [i]), on = sel.includes(i);
-      return `<button type="button" class="pk${on ? ' on' : ''}${locked && !on ? ' off' : ''}" data-pk="${i}" role="checkbox" aria-checked="${on}"${locked ? ' disabled' : ''}><span class="rb"></span>${o.recommended ? '<span class="badge">Recomendado</span>' : ''}<h3>${esc(o.name)}</h3>
+  return `<div class="pk-h">${d.accepted_at ? (sel.length > 1 ? 'Pacotes escolhidos' : 'Pacote escolhido') : d.options_multi === false ? 'Escolham um pacote' : 'Escolham o que querem'}</div><p class="pk-s">${d.accepted_at ? `Os restantes ficam aqui para consulta.` : d.options_multi === false ? `Toquem no pacote que preferem. Os valores não incluem IVA.` : `Toquem num ou em mais pacotes (podem juntar, por exemplo, um pacote e o opcional). O total soma o que escolherem. Os valores não incluem IVA.`}</p>
+    <div class="pks${d.options_multi === false ? ' one' : ''}" role="${d.options_multi === false ? 'radiogroup' : 'group'}" aria-label="Pacotes">${opts.map((o, i) => { const c = calcBase(d, [i]), on = sel.includes(i);
+      return `<button type="button" class="pk${on ? ' on' : ''}${locked && !on ? ' off' : ''}" data-pk="${i}" role="${d.options_multi === false ? 'radio' : 'checkbox'}" aria-checked="${on}"${locked ? ' disabled' : ''}><span class="rb"></span>${o.recommended ? '<span class="badge">Recomendado</span>' : ''}<h3>${esc(o.name)}</h3>
         <ul>${(o.items || []).filter(it => (it.desc || '').trim()).map(it => `<li>${esc(it.desc)}${it.detail ? `<small>${esc(it.detail)}</small>` : ''}</li>`).join('')}</ul>
         <div class="pr">${c.disc ? `<span class="pdsc">${esc(c.dl || 'Desconto')}${c.dt === 'pct' ? ` (${String(c.dv).replace('.', ',')}%)` : ''}</span><s>${eur(c.base)}</s>` : ''}<b>${eur(c.net)}</b> + IVA<small>${eur(c.total)} com IVA</small></div></button>`; }).join('')}</div>`;
 }
-const okText = (d, c) => c ? `Li e aceito a proposta ${esc(d.number)}${c.name ? `, ${c.many ? 'pacotes' : 'pacote'} «${esc(c.name)}»,` : ''} no valor de ${esc(eur(c.total))} (IVA incluído) e as condições indicadas.` : `Escolham primeiro um ou mais pacotes acima.`;
+function addonsHTML(d){
+  const L = ADDS(d); if(!L.length) return '';
+  const locked = !!d.accepted_at || d.superseded || d.closed, got = new Map(chosenAdds(d).map(a => [a.i, a.qty]));
+  return `<div class="pk-h">${d.accepted_at ? 'Opcionais' : 'Querem acrescentar alguma coisa?'}</div><p class="pk-s">${d.accepted_at ? (got.size ? 'Os escolhidos estão assinalados.' : 'Não foi escolhido nenhum.') : 'São opcionais. Os valores não incluem IVA.'}</p>
+    <div class="ads">${L.map((a, i) => { const q = got.get(i) || 0, mx = Math.max(1, Number(a.max) || 1), u = a.unit ? ' / ' + esc(a.unit) : '';
+      return `<label class="ad${q ? ' on' : locked ? ' off' : ''}"><input type="checkbox" data-ad="${i}" ${q ? 'checked' : ''} ${locked ? 'disabled' : ''}><span><b>${esc(a.name)}</b>${a.detail ? `<span class="dt">${esc(a.detail)}</span>` : ''}</span><span class="ap">+ ${eur(a.price)}${u ? `<small>${u}</small>` : ''}</span>${mx > 1 && q ? `<span class="qty"><button type="button" data-q="${i}" data-s="-1" aria-label="Menos" ${locked || q <= 1 ? 'disabled' : ''}>−</button><output>${q}</output><button type="button" data-q="${i}" data-s="1" aria-label="Mais" ${locked || q >= mx ? 'disabled' : ''}>+</button>${q > 1 ? `<span>${eur(r2(a.price * q))}</span>` : `<span>até ${mx}</span>`}</span>` : ''}</label>`; }).join('')}</div>`;
+}
+const withVat = (d, n) => r2(n + r2(n * (Number(d.vat_rate) || 0) / 100));
+function partsHTML(d, parts){
+  if(parts.length > 6 && parts.every(p => !p.due)) return `<div class="pp"><span>${parts.length} sessões, cada uma paga até ao próprio dia</span><span>${eur(withVat(d, Number(parts[0].net)))} cada</span></div>`;
+  return parts.map(p => `<div class="pp"><span>${esc(p.label)}${/^Sessão/.test(p.label) ? ', até ao próprio dia' : p.due && !p.now ? ` (${esc(fmt(p.due))})` : ''}</span><span>${eur(withVat(d, Number(p.net)))}</span></div>`).join('');
+}
+function plansHTML(d){
+  const c = calc(d, SEL);
+  if(d.accepted_at) return d.chosen_plan ? `<div class="sec"><h3>Pagamento escolhido</h3><div class="pls"><div class="pl fix"><div><b>${esc(d.chosen_plan.label)}</b>${partsHTML(d, d.chosen_plan.parts)}</div></div></div></div>` : '';
+  if(!PLANS(d).length || !c) return '';
+  const L = PLANS(d).map(p => ({ p, parts: planParts(d, p, c.net) })).filter(x => x.parts); if(!L.length) return '';
+  if(!L.some(x => x.p.key === PLAN)) PLAN = L[0].p.key;
+  const locked = d.superseded || d.closed;
+  return `<div class="pk-h">${L.length > 1 ? 'Como preferem pagar?' : 'Pagamento'}</div><p class="pk-s">Valores com IVA incluído.</p><div class="pls"${L.length > 1 ? ' role="radiogroup" aria-label="Plano de pagamento"' : ''}>${L.map(({ p, parts }) => L.length > 1
+    ? `<label class="pl${p.key === PLAN ? ' on' : ''}"><input type="radio" name="plan" value="${p.key}" ${p.key === PLAN ? 'checked' : ''} ${locked ? 'disabled' : ''}><div><b>${PLAN_LBL[p.key]}</b>${partsHTML(d, parts)}</div></label>` : `<div class="pl fix"><div><b>${PLAN_LBL[p.key]}</b>${partsHTML(d, parts)}</div></div>`).join('')}</div>`;
+}
+const okText = (d, c) => c ? `Li e aceito a proposta ${esc(d.number)}${c.name ? `, ${c.many ? 'pacotes' : 'pacote'} «${esc(c.name)}»,` : ''} no valor de ${esc(eur(c.total))} (IVA incluído)${PLANS(d).length && PLAN ? `, o pagamento «${PLAN_LBL[PLAN]}»` : ''} e as condições indicadas.` : `Escolham primeiro ${d.options_multi === false ? 'um pacote' : 'um ou mais pacotes'} acima.`;
 function acceptBox(d){
   if(d.accepted_at) return `<div class="accept"><div class="done"><b>✓</b><div><h2>Proposta aceite</h2><p style="margin:0">${d.chosen_name ? `${/ \+ /.test(d.chosen_name) ? 'Pacotes' : 'Pacote'} «${esc(d.chosen_name)}». ` : ''}Aceite por ${esc(d.accepted_name || '')} a ${esc(fmt(d.accepted_at))}. Obrigado! Vamos entrar em contacto para os próximos passos.</p></div></div>
     ${d.bill && !d.bill.done ? `<form id="billf" novalidate style="margin-top:8px">${billFields(d.bill, { title: 'Falta-nos só os dados de faturação', who: true })}<div class="err" id="berr" role="alert"></div><div class="btns"><button class="btn" type="submit">Enviar dados de faturação</button></div></form>` : d.bill?.done ? `<p style="margin:14px 0 0">✓ Dados de faturação recebidos.</p>` : ''}
@@ -219,19 +286,31 @@ function render(d){
       ${items.map((it, i) => `<tr><td class="n">${String(i + 1).padStart(2, '0')}</td><td>${esc(it.desc)}${it.detail ? `<div style="color:#666;font-size:12.5px;white-space:pre-line">${esc(it.detail)}</div>` : ''}</td>${d.show_line_prices && !opts ? `<td class="r">${Number(it.price) ? eur(it.price) : 'incluído'}</td>` : ''}</tr>`).join('')}
     </tbody></table>` : ''}
     ${packsHTML(d)}
+    <div id="ads">${addonsHTML(d)}</div>
     <div class="tot" id="tot">${totHTML(d, C)}</div>
-    ${d.payment_terms ? `<div class="sec"><h3>Condições de pagamento</h3><p>${esc(d.payment_terms)}</p>${co.iban ? `<p style="margin-top:4px">IBAN: ${esc(co.iban)}</p>` : ''}</div>` : ''}
+    <div id="pls">${plansHTML(d)}</div>
+    ${PLANS(d).length && !d.payment_terms && co.iban ? `<p style="margin:12px 0 0;color:#333">IBAN: ${esc(co.iban)}</p>` : ''}
+    ${d.payment_terms ? `<div class="sec"><h3>${PLANS(d).length ? 'Outras condições' : 'Condições de pagamento'}</h3><p>${esc(d.payment_terms)}</p>${co.iban ? `<p style="margin-top:4px">IBAN: ${esc(co.iban)}</p>` : ''}</div>` : ''}
     ${d.notes ? `<div class="sec"><h3>Observações</h3><p>${esc(d.notes)}</p></div>` : ''}
     <div class="foot"><span>${esc(co.footer_note || '')}</span><span>${esc(d.number)}</span></div>
   </div>${acceptBox({ ...d, total })}`;
+  const refresh = () => {
+    app.querySelectorAll('[data-pk]').forEach(x => { const on = (SEL || []).includes(+x.dataset.pk); x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
+    document.getElementById('ads').innerHTML = addonsHTML(d);
+    document.getElementById('pls').innerHTML = plansHTML(d); // antes do texto de aceitação: pode mudar o plano
+    document.getElementById('tot').innerHTML = totHTML(d, calc(d, SEL));
+    const ol = document.getElementById('oklbl'); if(ol) ol.innerHTML = okText(d, calc(d, SEL));
+    const ok = document.getElementById('ok'); if(ok) ok.checked = false; // mudou o valor: volta a confirmar
+    const er = document.getElementById('err'); if(er) er.textContent = '';
+  };
   app.querySelectorAll('[data-pk]').forEach(b => b.addEventListener('click', () => {
     if(b.disabled) return; const i = +b.dataset.pk; SEL = Array.isArray(SEL) ? SEL : [];
-    SEL = SEL.includes(i) ? SEL.filter(x => x !== i) : [...SEL, i].sort((a, c) => a - c); const c = calc(d, SEL);
-    app.querySelectorAll('[data-pk]').forEach(x => { const on = SEL.includes(+x.dataset.pk); x.classList.toggle('on', on); x.setAttribute('aria-checked', on); });
-    document.getElementById('tot').innerHTML = totHTML(d, c);
-    const ol = document.getElementById('oklbl'); if(ol) ol.innerHTML = okText(d, c);
-    const er = document.getElementById('err'); if(er) er.textContent = '';
+    SEL = d.options_multi === false ? [i] : SEL.includes(i) ? SEL.filter(x => x !== i) : [...SEL, i].sort((a, c) => a - c); refresh();
   }));
+  const ads = document.getElementById('ads'), pls = document.getElementById('pls');
+  ads.addEventListener('change', e => { const i = e.target.dataset.ad; if(i == null) return; if(e.target.checked) ADD[i] = 1; else delete ADD[i]; refresh(); ads.querySelector(`[data-ad="${i}"]`)?.focus({ preventScroll: true }); });
+  ads.addEventListener('click', e => { const b = e.target.closest('[data-q]'); if(e.target.closest('.qty')) e.preventDefault(); if(!b || b.disabled) return; const i = b.dataset.q, s = b.dataset.s; ADD[i] = Math.min(Math.max(1, Number(ADDS(d)[i].max) || 1), Math.max(1, (ADD[i] || 1) + Number(s))); refresh(); ads.querySelector(`[data-q="${i}"][data-s="${s}"]`)?.focus({ preventScroll: true }); });
+  pls.addEventListener('change', e => { if(e.target.name === 'plan'){ PLAN = e.target.value; refresh(); pls.querySelector('input:checked')?.focus({ preventScroll: true }); } });
   const f = document.getElementById('acc');
   if(f) f.addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -239,13 +318,14 @@ function render(d){
     const name = document.getElementById('nm').value.trim();
     if(name.length < 3){ err.textContent = 'Indique o seu nome.'; document.getElementById('nm').focus(); return; }
     const { v, miss } = billRead(); if(miss){ err.textContent = miss[1]; document.getElementById(miss[0]).focus(); return; }
-    if(opts && !(Array.isArray(SEL) && SEL.length)){ err.textContent = 'Escolham pelo menos um pacote.'; app.querySelector('.pks')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if(opts && !(Array.isArray(SEL) && SEL.length)){ err.textContent = d.options_multi === false ? 'Escolham um pacote.' : 'Escolham pelo menos um pacote.'; app.querySelector('.pks')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if(!document.getElementById('ok').checked){ err.textContent = 'Confirme que aceita a proposta.'; return; }
     btn.disabled = true; btn.textContent = 'A enviar…';
     try{
-      const r = opts ? await rpc('accept_proposal_options', { p_token: token, p_name: name, p_note: document.getElementById('nt').value, p_billing: v, p_options: SEL })
+      const r = isNew(d) ? await rpc('accept_proposal_choices', { p_token: token, p_name: name, p_note: document.getElementById('nt').value, p_billing: v, p_options: opts ? SEL : null, p_addons: chosenAdds(d).map(a => ({ i: a.i, qty: a.qty })), p_plan: PLANS(d).length ? PLAN : null })
+        : opts ? await rpc('accept_proposal_options', { p_token: token, p_name: name, p_note: document.getElementById('nt').value, p_billing: v, p_options: SEL })
         : await rpc('accept_proposal_billing', { p_token: token, p_name: name, p_note: document.getElementById('nt').value, p_billing: v });
-      render({ ...d, accepted_at: r.accepted_at || new Date().toISOString(), accepted_name: r.accepted_name || name, chosen_option: opts ? SEL[0] : null, chosen_options: opts ? SEL : null, chosen_name: r.chosen_name || (opts ? SEL.map(i => opts[i].name).join(' + ') : null), bill: { ...(d.bill || {}), done: true } });
+      render({ ...d, accepted_at: r.accepted_at || new Date().toISOString(), accepted_name: r.accepted_name || name, chosen_option: opts ? SEL[0] : null, chosen_options: opts ? SEL : null, ...(isNew(d) ? { chosen_addons: r.chosen_addons || [], chosen_plan: r.chosen_plan || null, gross: r.gross ?? d.gross } : {}), chosen_name: r.chosen_name || (opts ? SEL.map(i => opts[i].name).join(' + ') : null), bill: { ...(d.bill || {}), done: true } });
       document.querySelector('.accept')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }catch(e){ err.textContent = e.message || 'Não foi possível registar. Tente de novo.'; btn.disabled = false; btn.textContent = 'Aceitar proposta'; }
   });
