@@ -110,8 +110,7 @@ td.n{width:28px;color:#999;font-family:"JetBrains Mono",monospace;font-size:11px
 .qty output{min-width:22px;text-align:center;font-weight:600;font-size:15px;color:#141414}
 .pls{display:grid;gap:10px}
 .pl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 14px;border:1.5px solid #e0ded6;border-radius:12px;padding:14px 16px;cursor:pointer}
-.pl.on{border-color:#141414;box-shadow:0 0 0 3px #FCCB00}.pl.fix{cursor:default;grid-template-columns:minmax(0,1fr)}
-.pl input{width:20px;height:20px;accent-color:#141414;margin:2px 0 0}
+.pl.fix{cursor:default;grid-template-columns:minmax(0,1fr)}
 .pl b{font-size:14.5px}.pl .pp{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:#444;padding:3px 0}.pl .pp span:last-child{white-space:nowrap;font-weight:600;color:#141414}
 @media print{.qty button{display:none}.ad,.pl{break-inside:avoid}}
 </style>
@@ -172,12 +171,13 @@ async function rpc(fn, args){
 const OPTS = d => Array.isArray(d.options) && d.options.filter(o => o && (o.name || '').trim()).length >= 2 ? d.options : null;
 let SEL = null; // pacotes escolhidos (lista de índices); um só quando options_multi é false
 let ADD = {};   // opcionais escolhidos: índice → quantidade
-let PLAN = null; // plano de pagamento escolhido
+let PLAN = null; // plano de pagamento da proposta
 const r2 = n => Math.round(n * 100) / 100;
 const ADDS = d => Array.isArray(d.addons) ? d.addons : [];
 const PLANS = d => Array.isArray(d.pay_plans) ? d.pay_plans : [];
 const isNew = d => ADDS(d).length > 0 || PLANS(d).length > 0 || d.options_multi === false; // propostas com escolhas novas (v108)
 const chosenAdds = d => d.accepted_at ? (d.chosen_addons || []) : ADDS(d).map((a, i) => ADD[i] ? { i, name: a.name, qty: ADD[i], unit: a.unit, total: r2((Number(a.price) || 0) * ADD[i]) } : null).filter(Boolean);
+const CLAUSE = 'A Are&amp;Be reserva-se o direito de não prestar o serviço em caso de falta de pagamento.';
 const PLAN_LBL = { '5050': '50% + 50%', total: 'Total na adjudicação', tres: 'Três partes', datas: 'Por sessão' };
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 // mesmas contas de proposal_plan_parts (a base de dados é que decide no momento da aceitação)
@@ -247,15 +247,13 @@ function partsHTML(d, parts){
 }
 function plansHTML(d){
   const c = calc(d, SEL);
-  if(d.accepted_at) return d.chosen_plan ? `<div class="sec"><h3>Pagamento escolhido</h3><div class="pls"><div class="pl fix"><div><b>${esc(d.chosen_plan.label)}</b>${partsHTML(d, d.chosen_plan.parts)}</div></div></div></div>` : '';
-  if(!PLANS(d).length || !c) return '';
-  const L = PLANS(d).map(p => ({ p, parts: planParts(d, p, c.net) })).filter(x => x.parts); if(!L.length) return '';
-  if(!L.some(x => x.p.key === PLAN)) PLAN = L[0].p.key;
-  const locked = d.superseded || d.closed;
-  return `<div class="pk-h">${L.length > 1 ? 'Como preferem pagar?' : 'Pagamento'}</div><p class="pk-s">Valores com IVA incluído.</p><div class="pls"${L.length > 1 ? ' role="radiogroup" aria-label="Plano de pagamento"' : ''}>${L.map(({ p, parts }) => L.length > 1
-    ? `<label class="pl${p.key === PLAN ? ' on' : ''}"><input type="radio" name="plan" value="${p.key}" ${p.key === PLAN ? 'checked' : ''} ${locked ? 'disabled' : ''}><div><b>${PLAN_LBL[p.key]}</b>${partsHTML(d, parts)}</div></label>` : `<div class="pl fix"><div><b>${PLAN_LBL[p.key]}</b>${partsHTML(d, parts)}</div></div>`).join('')}</div>`;
+  if(d.accepted_at) return d.chosen_plan ? `<div class="sec"><h3>Pagamento</h3><div class="pls"><div class="pl fix"><div><b>${esc(d.chosen_plan.label)}</b>${partsHTML(d, d.chosen_plan.parts)}</div></div></div><p style="margin-top:8px">${CLAUSE}</p></div>` : '';
+  if(!PLANS(d).length) return '';
+  const p = PLANS(d)[0], parts = c && planParts(d, p, c.net), key = c && !parts ? '5050' : p.key; PLAN = key; // o plano é definido pela Are&Be
+  const L = c ? parts || planParts(d, { key: '5050' }, c.net) : null;
+  return `<div class="pk-h">Pagamento</div>${L ? `<p class="pk-s">Valores com IVA incluído.</p><div class="pls"><div class="pl fix"><div><b>${PLAN_LBL[key]}</b>${partsHTML(d, L)}</div></div></div>` : `<p class="pk-s">Os valores aparecem depois de escolherem o pacote.</p>`}<p class="pk-s" style="margin:10px 0 0">${CLAUSE}</p>`;
 }
-const okText = (d, c) => c ? `Li e aceito a proposta ${esc(d.number)}${c.name ? `, ${c.many ? 'pacotes' : 'pacote'} «${esc(c.name)}»,` : ''} no valor de ${esc(eur(c.total))} (IVA incluído)${PLANS(d).length && PLAN ? `, o pagamento «${PLAN_LBL[PLAN]}»` : ''} e as condições indicadas.` : `Escolham primeiro ${d.options_multi === false ? 'um pacote' : 'um ou mais pacotes'} acima.`;
+const okText = (d, c) => c ? `Li e aceito a proposta ${esc(d.number)}${c.name ? `, ${c.many ? 'pacotes' : 'pacote'} «${esc(c.name)}»,` : ''} no valor de ${esc(eur(c.total))} (IVA incluído)${PLANS(d).length && PLAN ? `, o pagamento (${PLAN_LBL[PLAN]})` : ''} e as condições indicadas.` : `Escolham primeiro ${d.options_multi === false ? 'um pacote' : 'um ou mais pacotes'} acima.`;
 function acceptBox(d){
   if(d.accepted_at) return `<div class="accept"><div class="done"><b>✓</b><div><h2>Proposta aceite</h2><p style="margin:0">${d.chosen_name ? `${/ \+ /.test(d.chosen_name) ? 'Pacotes' : 'Pacote'} «${esc(d.chosen_name)}». ` : ''}Aceite por ${esc(d.accepted_name || '')} a ${esc(fmt(d.accepted_at))}. Obrigado! Vamos entrar em contacto para os próximos passos.</p></div></div>
     ${d.bill && !d.bill.done ? `<form id="billf" novalidate style="margin-top:8px">${billFields(d.bill, { title: 'Falta-nos só os dados de faturação', who: true })}<div class="err" id="berr" role="alert"></div><div class="btns"><button class="btn" type="submit">Enviar dados de faturação</button></div></form>` : d.bill?.done ? `<p style="margin:14px 0 0">✓ Dados de faturação recebidos.</p>` : ''}
@@ -273,6 +271,7 @@ function acceptBox(d){
 function render(d){
   const co = d.company || {}, cl = d.client_block || {}, items = (d.items || []).filter(it => (it.desc || '').trim()), opts = OPTS(d);
   if(opts){ if(d.accepted_at && (d.chosen_options?.length || d.chosen_option != null)) SEL = d.chosen_options?.length ? d.chosen_options.slice() : [d.chosen_option]; else if(SEL == null){ const r = opts.findIndex(o => o.recommended); SEL = r >= 0 ? [r] : []; } }
+  if(PLANS(d).length && !d.accepted_at) plansHTML(d);
   const C = calc(d, SEL), total = C ? C.total : 0;
   document.title = `${d.number} · ${d.title || 'Proposta'} · Are&Be`;
   app.innerHTML = `<div class="page">
@@ -307,10 +306,9 @@ function render(d){
     if(b.disabled) return; const i = +b.dataset.pk; SEL = Array.isArray(SEL) ? SEL : [];
     SEL = d.options_multi === false ? [i] : SEL.includes(i) ? SEL.filter(x => x !== i) : [...SEL, i].sort((a, c) => a - c); refresh();
   }));
-  const ads = document.getElementById('ads'), pls = document.getElementById('pls');
+  const ads = document.getElementById('ads');
   ads.addEventListener('change', e => { const i = e.target.dataset.ad; if(i == null) return; if(e.target.checked) ADD[i] = 1; else delete ADD[i]; refresh(); ads.querySelector(`[data-ad="${i}"]`)?.focus({ preventScroll: true }); });
   ads.addEventListener('click', e => { const b = e.target.closest('[data-q]'); if(e.target.closest('.qty')) e.preventDefault(); if(!b || b.disabled) return; const i = b.dataset.q, s = b.dataset.s; ADD[i] = Math.min(Math.max(1, Number(ADDS(d)[i].max) || 1), Math.max(1, (ADD[i] || 1) + Number(s))); refresh(); ads.querySelector(`[data-q="${i}"][data-s="${s}"]`)?.focus({ preventScroll: true }); });
-  pls.addEventListener('change', e => { if(e.target.name === 'plan'){ PLAN = e.target.value; refresh(); pls.querySelector('input:checked')?.focus({ preventScroll: true }); } });
   const f = document.getElementById('acc');
   if(f) f.addEventListener('submit', async ev => {
     ev.preventDefault();
