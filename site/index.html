@@ -2989,7 +2989,7 @@ async function supFbSend(s, p){
     <div class="body"><p class="intro">Sobre o projeto "${esc(p.name)}". Revejam o texto e enviem por email ou WhatsApp.${last ? ` O último inquérito a este fornecedor foi enviado a ${esc(fmtShort(last))}.` : ''}</p>
       <div class="fields"><div class="f half"><label for="sfTo">Para</label><input id="sfTo" type="email" value="${esc(s.email || '')}" placeholder="email do fornecedor"></div>
         <div class="f half"><label for="sfSub">Assunto</label><input id="sfSub" value="${esc(`Como foi trabalhar connosco em ${p.name}?`)}"></div>
-        <div class="f"><label for="sfBody">Mensagem</label><textarea id="sfBody" rows="11">${esc(`Olá ${s.name},\n\nObrigado por ter feito parte de "${p.name}". Gostávamos de saber como foi trabalhar com a Are&Be e o que podemos melhorar. São 2 minutos:\n\n${supFbLink(v)}\n\nObrigado!\n${me.full_name || ''}\nAre&Be`)}</textarea></div></div><div class="ferr" data-err></div></div>
+        <div class="f"><label for="sfBody">Mensagem</label><textarea id="sfBody" rows="11">${esc(`Olá ${s.name},\n\nObrigado por terem feito parte de "${p.name}". Gostávamos de saber como foi trabalhar com a Are&Be e o que podemos melhorar. São 2 minutos:\n\n${supFbLink(v)}\n\nObrigado!\n${me.full_name || ''}\nAre&Be`)}</textarea></div></div><div class="ferr" data-err></div></div>
     <footer style="flex-wrap:wrap;gap:8px"><a class="btn ghost" href="${esc(supFbLink(v))}" target="_blank" rel="noopener">${icon('ext')}Ver formulário</a><span class="sp"></span><button type="button" class="btn" data-how="copy">${icon('copy')}Copiar mensagem</button><button type="button" class="btn" data-how="wa">WhatsApp</button><button type="button" class="btn primary" data-how="mail">${icon('mail')}Abrir no email</button></footer></form>`;
   document.body.append(dlg); dlg.showModal();
   dlg.addEventListener('close', () => dlg.remove());
@@ -3967,12 +3967,12 @@ async function spayRequest(x){
   const bst = await zohoMail({ action: 'shared_status' }).catch(() => null), viaBilling = !!bst?.connected;
   const lines = [
     `Olá ${firstName(s?.name || '')},`, '',
-    `Para avançarmos com o pagamento referente a ${p ? `"${p.name}"` : 'o serviço prestado'}${x.description?` (${x.description})`:''}, pedimos que nos envies a fatura com os seguintes dados:`, '',
+    `Para avançarmos com o pagamento referente a ${p ? `"${p.name}"` : 'o serviço prestado'}${x.description?` (${x.description})`:''}, pedimos que nos enviem a fatura com os seguintes dados:`, '',
     `Valor: ${eur(x.amount_net)} + IVA${num(x.vat_rate)?` (${num(x.vat_rate)}%)`:' (isento)'}${num(x.withholding_rate)?`, com retenção na fonte de ${num(x.withholding_rate)}%`:''}`,
     `Entidade: ${EMPRESA.nome||'Are&Be, LDA'}`,
     EMPRESA.nif ? `NIF: ${EMPRESA.nif}` : null,
     EMPRESA.morada ? `Morada: ${EMPRESA.morada}` : null,
-    '', `Podes enviar a fatura para ${EMPRESA.email_faturas||'billing@areandbe.pt'}.`, '',
+    '', `Podem enviar a fatura para ${EMPRESA.email_faturas||'billing@areandbe.pt'}.`, '',
     ...(viaBilling ? ['Obrigado!'] : ['Obrigado!', me.full_name||'', 'Are&Be'])
   ].filter(l => l !== null);
   const dlg = document.createElement('dialog'); dlg.className = 'modal';
@@ -5805,7 +5805,7 @@ function billSendDialog(id){
   const cl = client(r.client_id || p?.client_id || d?.client_id);
   const to = p ? projectEmail(p) : (d?.client_email || cl?.email || '');
   const who = greetJoin(greetList(p?.client_contact || d?.client_contact || '')), title = p?.name || d?.name || '';
-  const body = `Olá${who ? ' ' + who : ''},\n\nObrigado pela confiança${title ? ` em "${title}"` : ''}! Para emitirmos a fatura, pedimos que confirme os dados de faturação neste link (demora menos de um minuto):\n\n[Indicar dados de faturação](${billLink(r)})\n\nSe tiverem n.º de compromisso ou de requisição, indiquem-no também, por favor.\n\nCom os melhores cumprimentos,\n${me.full_name || ''}\nAre&Be`;
+  const body = `Olá${who ? ' ' + who : ''},\n\nObrigado pela confiança${title ? ` em "${title}"` : ''}! Para emitirmos a fatura, pedimos que confirmem os dados de faturação neste link (demora menos de um minuto):\n\n[Indicar dados de faturação](${billLink(r)})\n\nSe tiverem n.º de compromisso ou de requisição, indiquem-no também, por favor.\n\nCom os melhores cumprimentos,\n${me.full_name || ''}\nAre&Be`;
   openForm({
     title: 'Pedir dados de faturação', submitLabel: 'Copiar mensagem',
     intro: `O link fica ativo até o cliente responder. Quando preencher, recebem uma notificação e os dados aparecem no ${p ? 'projeto' : 'cartão da oportunidade'} e na ficha do cliente.`,
@@ -8568,10 +8568,10 @@ async function zohoMail(body){
 }
 function proposalMailDialog(x){
   const deal = x.deal_id ? byId('deals', x.deal_id) : null, pj = x.project_id ? project(x.project_id) : null, cb = x.client_block || {};
-  const tpl = state.email_templates.find(t => t.kind === 'proposta') || { subject: 'Proposta {numero} · {oportunidade}', body: `Olá {nome},${NL}${NL}Envio em anexo a nossa proposta para {oportunidade}.${NL}${NL}Fico a aguardar o vosso feedback.${NL}${NL}Com os melhores cumprimentos,${NL}{assinatura}` };
+  const tpl = state.email_templates.find(t => t.kind === 'proposta') || { subject: 'Proposta {numero} · {oportunidade}', body: `Olá {nome},${NL}${NL}Enviamos em anexo a nossa proposta para {oportunidade}.${NL}${NL}Ficamos a aguardar o vosso feedback.${NL}${NL}Com os melhores cumprimentos,${NL}{assinatura}` };
   const vars = { ...tplVars({ deal, project: pj }), numero: x.number, oportunidade: x.title || deal?.name || pj?.name || '', link_proposta: x.accept_token ? proposalLink(x) : '' };
   let tbody = tpl.body;
-  if(x.accept_token && !/link_proposta/.test(tbody)){ const i = tbody.lastIndexOf(NL + NL); const add = `${NL}${NL}Pode também ver e aceitar a proposta online: {link_proposta}`; tbody = i > 0 ? tbody.slice(0, i) + add + tbody.slice(i) : tbody + add; }
+  if(x.accept_token && !/link_proposta/.test(tbody)){ const i = tbody.lastIndexOf(NL + NL); const add = `${NL}${NL}Podem também ver e aceitar a proposta online: {link_proposta}`; tbody = i > 0 ? tbody.slice(0, i) + add + tbody.slice(i) : tbody + add; }
   const first = String(cb.contact || '').trim().split(' ')[0]; if(first) vars.nome = first;
   const V = { to: cb.email || deal?.client_email || (pj ? projectEmail(pj) : '') || '', subject: fillTpl(tpl.subject, vars), body: fillTpl(tbody, vars) };
   const fname = proposalFileName(x);
@@ -9299,7 +9299,7 @@ const OR_STATUS = [['pendente','Pendente','var(--muted)'],['a_enviar','A enviar'
 const OC_CHIP = { rascunho:'', a_enviar:'info', pausado:'warn', concluido:'ok', cancelado:'' };
 const OC_ONGOING = ['follow_up','em_conversa','reuniao_agendada','proposta','negociacao'];
 const OC_OPTOUT = 'Se preferirem não voltar a receber emails nossos, basta responder a este email com «Remover».';
-const OC_FU_BODY = `Olá {nome}, como está?${'\n'}${'\n'}Volto ao email que vos enviei há uns dias, para saber se tiveram oportunidade de ver.${'\n'}${'\n'}Se fizer sentido, podemos falar **30 minutos esta semana**. [Podem escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)${'\n'}${'\n'}{assinatura}`;
+const OC_FU_BODY = `Olá {nome}, como estão?${'\n'}${'\n'}Voltamos ao email que vos enviámos há uns dias, para saber se tiveram oportunidade de ver.${'\n'}${'\n'}Se fizer sentido, podemos falar **30 minutos esta semana**. [Podem escolher aqui o horário](https://projetosab.areandbe.pt/reuniao?origem=follow-up)${'\n'}${'\n'}{assinatura}`;
 const OUT_CHIP = { respondeu: ['Respondeu', 'ok'], reuniao: ['Reunião marcada', 'ok'], saiu: ['Pediu para sair', ''] };
 const oc = { list: null, counts: {}, recips: {}, zm: null, zmLoading: false, show: 200 };
 const ocById = id => (oc.list || []).find(c => c.id === id);
@@ -9902,8 +9902,8 @@ const prLongDate = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-PT'
 function prDefaultBody(kind, show){
   const when = show ? prLongDate(show.show_date) : '[dia]', where = show ? [show.venue, show.city].filter(Boolean).join(', ') : '[local]';
   return kind === 'promocao'
-    ? `Olá {nome}, como está?${NL}${NL}A ${when}, apresentamos [espetáculo] em ${where} e gostávamos muito de contar convosco na divulgação.${NL}${NL}Podemos oferecer [convites para passatempo / entrevista com o artista / conteúdos para as vossas redes].${NL}${NL}Materiais para divulgação:${NL}{ficheiros}${NL}${NL}Fico ao dispor para combinarmos o que fizer mais sentido.${NL}${NL}{assinatura}`
-    : `Olá {nome}, como está?${NL}${NL}Partilho o comunicado de imprensa sobre [o quê], a ${when}, em ${where}.${NL}${NL}[Duas ou três frases com o essencial: quem, o quê, quando, onde e porque é notícia.]${NL}${NL}Comunicado e fotografias em alta resolução:${NL}{ficheiros}${NL}${NL}Fico ao dispor para entrevistas, acreditações ou qualquer informação adicional.${NL}${NL}{assinatura}`;
+    ? `Olá {nome}, como estão?${NL}${NL}A ${when}, apresentamos [espetáculo] em ${where} e gostávamos muito de contar convosco na divulgação.${NL}${NL}Podemos oferecer [convites para passatempo / entrevista com o artista / conteúdos para as vossas redes].${NL}${NL}Materiais para divulgação:${NL}{ficheiros}${NL}${NL}Ficamos ao dispor para combinarmos o que fizer mais sentido.${NL}${NL}{assinatura}`
+    : `Olá {nome}, como estão?${NL}${NL}Partilhamos o comunicado de imprensa sobre [o quê], a ${when}, em ${where}.${NL}${NL}[Duas ou três frases com o essencial: quem, o quê, quando, onde e porque é notícia.]${NL}${NL}Comunicado e fotografias em alta resolução:${NL}{ficheiros}${NL}${NL}Ficamos ao dispor para entrevistas, acreditações ou qualquer informação adicional.${NL}${NL}{assinatura}`;
 }
 async function prNewForm(){
   await prLoad();
@@ -10915,7 +10915,7 @@ function ocReview(list, v, summary, keep){
     try{
       const tpl = v.template_id ? state.email_templates.find(t => t.id === v.template_id) : null;
       const { template_id, ...flt } = v;
-      const { data: c, error } = await sb.from('outreach_campaigns').insert({ name: v.name, subject: tpl?.subject || '', body: tpl?.body || `Olá {nome}, como está?${NL}${NL}${NL}${NL}{assinatura}`, filters: { ...flt, template: tpl?.name || null, summary: summary + (off.size ? ` · ${off.size} retirado${off.size > 1 ? 's' : ''} à mão` : ''), kept_current: keep } }).select().single();
+      const { data: c, error } = await sb.from('outreach_campaigns').insert({ name: v.name, subject: tpl?.subject || '', body: tpl?.body || `Olá {nome}, como estão?${NL}${NL}${NL}${NL}{assinatura}`, filters: { ...flt, template: tpl?.name || null, summary: summary + (off.size ? ` · ${off.size} retirado${off.size > 1 ? 's' : ''} à mão` : ''), kept_current: keep } }).select().single();
       if(error) throw error;
       try{
         for(let i = 0; i < chosen.length; i += 500){
@@ -15955,7 +15955,7 @@ function catLinkDialog(it, which){
   const draw = () => {
     const x = byId('catalog_items', it.id), up = which === 'upload', on = up ? x.upload_enabled : x.share_enabled, link = up ? catUploadLink(x) : catLink(x);
     const first = String(x.contact_name || x.name).split(' ')[0];
-    const msg = !up && x.kind !== 'criador' ? `Olá! Partilho a apresentação de ${x.name}: ${link}` : up ? `Olá ${first}! Este é o teu portal na Are&Be: aqui vês os teus projetos e datas, respondes às propostas, envias ${x.kind === 'criador' ? 'rascunhos, estatísticas' : 'as tuas indisponibilidades'} e faturas. O link é só teu: ${link}` : `Olá! Partilho o media kit de ${x.name}: ${link}`;
+    const msg = !up && x.kind !== 'criador' ? `Olá! Partilhamos a apresentação de ${x.name}: ${link}` : up ? `Olá ${first}! Este é o teu portal na Are&Be: aqui vês os teus projetos e datas, respondes às propostas, envias ${x.kind === 'criador' ? 'rascunhos, estatísticas' : 'as tuas indisponibilidades'} e faturas. O link é só teu: ${link}` : `Olá! Partilhamos o media kit de ${x.name}: ${link}`;
     dlg.innerHTML = `<form novalidate><header><h2>${up ? `Portal ${x.kind === 'criador' ? 'do criador' : 'do artista'}` : x.kind === 'criador' ? 'Partilhar media kit' : 'Partilhar ficha'}</h2><button type="button" class="icon-btn" data-close aria-label="Fechar">✕</button></header>
       <div class="body"><p class="intro">${up ? `Link privado de ${esc(x.name)}: vê os projetos com a Are&amp;Be${x.kind === 'artista' ? ', confirma ou recusa datas, marca indisponibilidades e liga o calendário' : ', as peças a entregar, envia rascunhos e estatísticas'}, anexa faturas e aceita documentos. Também carrega fotografias${x.kind === 'criador' ? ' e estatísticas gerais' : ''} para o ${x.kind === 'criador' ? 'media kit' : 'perfil'} (ficam à espera da vossa aprovação). <b>Nunca vê valores do cliente, margens nem outros talentos.</b>`
         : x.kind === 'criador' ? `O link mostra o media kit com o design da Are&amp;Be: apresentação, redes, visão geral, estatísticas aprovadas, fotografias e marcas. <b>Preços só ${x.show_prices ? 'aparecem porque estão visíveis' : 'se os tornarem visíveis'}; contactos e notas internas nunca.</b> Também dá para guardar em PDF.<br><br>Media kit ainda incompleto? Deixem o link <b>desativado</b>: o media kit não abre e, nos boards de criadores, ${esc(x.name)} aparece só com nome, área e seguidores, sem estatísticas nem botão para o media kit.`

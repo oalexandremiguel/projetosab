@@ -285,26 +285,26 @@ async function mailClient(kind: "recebido" | "aceite" | "recusado" | "proposto" 
   const note = r.response_note ? `<i>“${esc(r.response_note)}”</i>` : "";
   let subject = "", html = "", att: any;
   if (kind === "recebido") {
-    subject = "Recebemos o seu pedido de reunião";
-    html = mailHtml("Pedido de reunião recebido", [`Olá ${first(r.name)},`, `Recebemos o seu pedido para <b>${when}</b> (${dur} min). Vamos confirmar a disponibilidade e respondemos-lhe por email muito em breve.`, "O horário fica reservado para si enquanto confirmamos."], { href: manage(r), label: "Ver ou alterar o pedido" });
+    subject = "Recebemos o vosso pedido de reunião";
+    html = mailHtml("Pedido de reunião recebido", [`Olá ${first(r.name)},`, `Recebemos o vosso pedido para <b>${when}</b> (${dur} min). Vamos confirmar a disponibilidade e respondemos-vos por email muito em breve.`, "O horário fica reservado para vocês enquanto confirmamos."], { href: manage(r), label: "Ver ou alterar o pedido" });
   } else if (kind === "aceite") {
     subject = "Reunião confirmada · Are&Be";
-    html = mailHtml("A reunião está confirmada", [`Olá ${first(r.name)},`, `Está combinado: <b>${when}</b> (${dur} min).`, `Formato: ${fmtLabel(r, cfg)}`, note, "Juntámos o convite em anexo para o adicionar ao seu calendário. Até breve!"].filter(Boolean), { href: manage(r), label: "Ver detalhes ou cancelar" });
+    html = mailHtml("A reunião está confirmada", [`Olá ${first(r.name)},`, `Está combinado: <b>${when}</b> (${dur} min).`, `Formato: ${fmtLabel(r, cfg)}`, note, "Juntámos o convite em anexo para o adicionarem ao vosso calendário. Até breve!"].filter(Boolean), { href: manage(r), label: "Ver detalhes ou cancelar" });
     att = { name: "reuniao-areandbe.ics", content: b64(ics(r, cfg)) };
   } else if (kind === "link") {
     const L = linkOf(r, cfg);
     subject = "Link da videochamada · Are&Be";
-    html = mailHtml("Link da videochamada", [`Olá ${first(r.name)},`, `Deixamos-lhe o link para a nossa reunião de <b>${when}</b> (${dur} min):`, `<a href="${esc(L)}" style="color:#1a5fb4;font-weight:bold">${esc(L)}</a>`, "O convite em anexo já tem o link, para o atualizar no seu calendário. Até breve!"].filter(Boolean), { href: manage(r), label: "Ver detalhes ou cancelar" });
+    html = mailHtml("Link da videochamada", [`Olá ${first(r.name)},`, `Deixamos-vos o link para a nossa reunião de <b>${when}</b> (${dur} min):`, `<a href="${esc(L)}" style="color:#1a5fb4;font-weight:bold">${esc(L)}</a>`, "O convite em anexo já tem o link, para o atualizarem no vosso calendário. Até breve!"].filter(Boolean), { href: manage(r), label: "Ver detalhes ou cancelar" });
     att = { name: "reuniao-areandbe.ics", content: b64(ics(r, cfg)) };
   } else if (kind === "recusado") {
-    subject = "O seu pedido de reunião · Are&Be";
-    html = mailHtml("Não conseguimos neste horário", [`Olá ${first(r.name)},`, `Infelizmente não nos é possível reunir em <b>${when}</b>.`, note, "Pode escolher outro horário que lhe dê jeito:"].filter(Boolean), { href: `${PAGE}?t=${r.token}&outro=1`, label: "Escolher outro horário" });
+    subject = "O vosso pedido de reunião · Are&Be";
+    html = mailHtml("Não conseguimos neste horário", [`Olá ${first(r.name)},`, `Infelizmente não nos é possível reunir em <b>${when}</b>.`, note, "Podem escolher outro horário que vos dê jeito:"].filter(Boolean), { href: `${PAGE}?t=${r.token}&outro=1`, label: "Escolher outro horário" });
   } else if (kind === "proposto") {
     subject = "Propomos outro horário para a reunião · Are&Be";
-    html = mailHtml("Pode ser noutro horário?", [`Olá ${first(r.name)},`, `O horário que escolheu já não está disponível. Propomos <b>${when}</b> (${dur} min).`, note, "Confirme com um clique, ou escolha outro horário que lhe dê mais jeito."].filter(Boolean), { href: `${PAGE}?t=${r.token}&confirmar=1`, label: "Confirmar este horário" }, { href: `${PAGE}?t=${r.token}&outro=1`, label: "Escolher outro" });
+    html = mailHtml("Pode ser noutro horário?", [`Olá ${first(r.name)},`, `O horário que escolheram já não está disponível. Propomos <b>${when}</b> (${dur} min).`, note, "Confirmem com um clique, ou escolham outro horário que vos dê mais jeito."].filter(Boolean), { href: `${PAGE}?t=${r.token}&confirmar=1`, label: "Confirmar este horário" }, { href: `${PAGE}?t=${r.token}&outro=1`, label: "Escolher outro" });
   } else {
     subject = "Reunião cancelada · Are&Be";
-    html = mailHtml("A reunião foi cancelada", [`Olá ${first(r.name)},`, `A reunião de <b>${when}</b> foi cancelada.`, note, "Se quiser, pode marcar outro horário:"].filter(Boolean), { href: PAGE + `?nome=${encodeURIComponent(r.name)}&email=${encodeURIComponent(r.email)}`, label: "Marcar outro horário" });
+    html = mailHtml("A reunião foi cancelada", [`Olá ${first(r.name)},`, `A reunião de <b>${when}</b> foi cancelada.`, note, "Se quiserem, podem marcar outro horário:"].filter(Boolean), { href: PAGE + `?nome=${encodeURIComponent(r.name)}&email=${encodeURIComponent(r.email)}`, label: "Marcar outro horário" });
     att = { name: "reuniao-areandbe.ics", content: b64(ics(r, cfg, "CANCEL")) };
   }
   await sendMail(cfg, [{ email: r.email, name: r.name }], subject, html, att);
