@@ -282,35 +282,36 @@ footer{padding:0}
   <!-- 7 · Pedir reunião -->
   <section id="reuniao" aria-labelledby="h-form" style="scroll-margin-top:10px">
     <div class="wrap" style="max-width:860px">
-      <div class="titulo"><span class="risca"></span><h2 id="h-form">Pedir reunião ou data</h2>
+      <div class="titulo"><span class="risca"></span><h2 id="h-form">Pedir reunião, sala ou data</h2>
         <p class="sub">Conte-nos o que tem em mente. Entramos em contacto em até 2 dias úteis para marcar a reunião (presencial com visita às salas, por videochamada ou por telefone) ou para lhe dar a disponibilidade da data.</p></div>
       <div id="form-area">
         <form id="f" novalidate>
           <div class="form-grid">
             <div class="campo full"><span class="lbl" id="l-mode">O que procura?</span><div class="opcoes" role="radiogroup" aria-labelledby="l-mode">
-              <label><input type="radio" name="mode" value="empresa" checked>Um evento da minha empresa ou entidade</label><label><input type="radio" name="mode" value="artista">Uma data para um espetáculo (sou artista ou banda)</label></div></div>
+              <label><input type="radio" name="mode" value="empresa" checked>Falar sobre um evento da minha empresa ou entidade</label><label><input type="radio" name="mode" value="aluguer">Alugar uma sala numa data concreta</label><label><input type="radio" name="mode" value="artista">Uma data para um espetáculo (sou artista ou banda)</label></div></div>
             <div class="campo"><label for="f-name">Nome <i>*</i></label><input id="f-name" name="name" autocomplete="name" required></div>
-            <div class="campo" data-m="empresa"><label for="f-company">Empresa <i>*</i></label><input id="f-company" name="company" autocomplete="organization"></div>
+            <div class="campo" data-m="empresa aluguer"><label for="f-company" id="l-company">Empresa <i>*</i></label><input id="f-company" name="company" autocomplete="organization"></div>
             <div class="campo" data-m="artista" hidden><label for="f-artist">Artista ou banda <i>*</i></label><input id="f-artist" name="artist"></div>
             <div class="campo" data-m="empresa"><label for="f-role">Cargo</label><input id="f-role" name="role" autocomplete="organization-title"></div>
             <div class="campo" data-m="artista" hidden><label for="f-title">Nome do espetáculo</label><input id="f-title" name="title"></div>
             <div class="campo"><label for="f-email">Email <i>*</i></label><input id="f-email" name="email" type="email" autocomplete="email" inputmode="email" required></div>
             <div class="campo"><label for="f-phone">Telefone <i>*</i></label><input id="f-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" required></div>
-            <div class="campo" data-m="empresa"><label for="f-type">Tipo de evento</label><select id="f-type" name="event_type"><option value="">Escolha uma opção</option><option>Conferência</option><option>Formação</option><option>Lançamento</option><option>Jantar / festa de empresa</option><option>Gala</option><option>Outro</option></select></div>
+            <div class="campo" data-m="empresa aluguer"><label for="f-type">Tipo de evento</label><select id="f-type" name="event_type"><option value="">Escolha uma opção</option><option>Conferência</option><option>Formação</option><option>Lançamento</option><option>Jantar / festa de empresa</option><option>Gala</option><option>Assembleia</option><option>Festa particular</option><option>Outro</option></select></div>
             <div class="campo full" data-m="empresa"><span class="lbl" id="l-room">Sala de interesse</span><div class="opcoes" role="radiogroup" aria-labelledby="l-room">
               <label><input type="radio" name="room" value="Auditório">Auditório</label><label><input type="radio" name="room" value="Salão Nobre">Salão Nobre</label><label><input type="radio" name="room" value="Ainda não sei">Ainda não sei</label></div></div>
             <div class="campo" data-m="empresa"><label for="f-people">N.º aproximado de participantes</label><input id="f-people" name="people" inputmode="numeric" placeholder="Ex.: 80"></div>
             <div class="campo" data-m="empresa"><label for="f-when">Data ou mês previsto</label><input id="f-when" name="when" placeholder="Ex.: 12 de dezembro ou março"></div>
             <div class="campo full" data-m="empresa"><label class="chk"><input type="checkbox" name="check_date">Quero saber se esta data está livre</label></div>
             <div class="campo" data-m="artista" hidden><label for="f-genre">Género</label><input id="f-genre" name="genre" placeholder="Comédia, rock, fado…"></div>
-            <div class="campo full" data-m="artista" hidden><label for="f-sroom">Sala e formato</label><select id="f-sroom" name="sroom"><option value="">A carregar…</option></select></div>
-            <div class="campo" data-m="artista" hidden><label for="f-date">Data pretendida <i>*</i></label><input id="f-date" name="date" type="date"></div>
-            <div class="campo" data-m="artista" hidden><label for="f-date2">Data alternativa</label><input id="f-date2" name="date_alt" type="date"></div>
-            <div class="campo full" data-m="artista" hidden><p class="nota" id="f-busy"></p></div>
-            <div class="campo" data-m="artista" hidden><label for="f-aud">Público esperado</label><input id="f-aud" name="audience" inputmode="numeric" placeholder="N.º de pessoas"></div>
+            <div class="campo full" data-m="artista aluguer" hidden><label for="f-sroom">Sala e formato</label><select id="f-sroom" name="sroom"><option value="">A carregar…</option></select></div>
+            <div class="campo" data-m="artista aluguer" hidden><label for="f-date">Data pretendida <i>*</i></label><input id="f-date" name="date" type="date"></div>
+            <div class="campo" data-m="artista aluguer" hidden><label for="f-date2">Data alternativa</label><input id="f-date2" name="date_alt" type="date"></div>
+            <div class="campo full" data-m="aluguer" hidden><label for="f-sched">Horário previsto</label><input id="f-sched" name="schedule" placeholder="Ex.: das 14h às 19h, com montagem de manhã"></div>
+            <div class="campo full" data-m="artista aluguer" hidden><p class="nota" id="f-busy"></p></div>
+            <div class="campo" data-m="artista aluguer" hidden><label for="f-aud">Público esperado</label><input id="f-aud" name="audience" inputmode="numeric" placeholder="N.º de pessoas"></div>
             <div class="campo" data-m="artista" hidden><label for="f-price">Preço de bilhete que imagina (€)</label><input id="f-price" name="price" inputmode="decimal"></div>
             <div class="campo full" data-m="artista" hidden><label for="f-links">Links (Instagram, YouTube, Spotify, site…)</label><input id="f-links" name="links"></div>
-            <div class="campo full" data-m="artista" hidden><label for="f-tech">Necessidades técnicas</label><input id="f-tech" name="tech" placeholder="Som, luz, palco…"></div>
+            <div class="campo full" data-m="artista aluguer" hidden><label for="f-tech">Necessidades técnicas</label><input id="f-tech" name="tech" placeholder="Som, luz, palco…"></div>
             <div class="campo full" data-m="empresa"><span class="lbl" id="l-meet">Preferência de reunião</span><div class="opcoes" role="radiogroup" aria-labelledby="l-meet">
               <label><input type="radio" name="meeting" value="Presencial com visita às salas">Presencial, com visita às salas</label><label><input type="radio" name="meeting" value="Videochamada">Videochamada</label><label><input type="radio" name="meeting" value="Telefone">Telefone</label></div></div>
             <div class="campo full"><label for="f-msg" id="l-msg">Mensagem</label><textarea id="f-msg" name="message" placeholder="O que gostaria de fazer, horários, necessidades técnicas…"></textarea></div>
@@ -377,32 +378,42 @@ const CONTACTO = { email: 'hello@areandbe.pt', telefone: '+351 913 332 607' };
     const today = String(info.today || new Date().toISOString()).slice(0, 10); f.elements.date.min = today; f.elements.date_alt.min = today;
   };
   const setMode = m => {
-    f.querySelectorAll('[data-m]').forEach(el => { el.hidden = el.dataset.m !== m; });
-    btn.textContent = m === 'artista' ? 'Pedir data' : 'Marcar reunião';
+    f.querySelectorAll('[data-m]').forEach(el => { el.hidden = !el.dataset.m.split(' ').includes(m); });
+    document.getElementById('l-company').innerHTML = m === 'aluguer' ? 'Empresa ou entidade (se aplicável)' : 'Empresa <i>*</i>';
+    f.elements.tech.placeholder = m === 'aluguer' ? 'Som, luz, projeção, streaming, técnicos… ou só a sala' : 'Som, luz, palco…';
+    btn.textContent = m === 'artista' ? 'Pedir data' : m === 'aluguer' ? 'Pedir sala' : 'Marcar reunião';
     document.getElementById('l-msg').textContent = m === 'artista' ? 'Sobre o espetáculo' : 'Mensagem';
     f.elements.message.placeholder = m === 'artista' ? 'O que é, duração, para que público…' : 'O que gostaria de fazer, horários, necessidades técnicas…';
-    if(m === 'artista') loadInfo();
+    if(m !== 'empresa') loadInfo();
   };
   f.addEventListener('change', e => {
     if(e.target.name === 'mode') setMode(e.target.value);
     if(e.target.name === 'date') document.getElementById('f-busy').textContent = busy.has(e.target.value) ? 'Esta data já está ocupada. Pode pedir na mesma, mas indique uma alternativa.' : reg[e.target.value] ? `Nesse dia há uma atividade regular no espaço (${reg[e.target.value].join(', ')}). Indique a hora pretendida na descrição.` : '';
   });
   if(qs.get('pedido') === 'data' || qs.get('tipo') === 'artista'){ f.elements.mode.value = 'artista'; setMode('artista'); }
+  if(['sala', 'aluguer'].includes(qs.get('pedido'))){ f.elements.mode.value = 'aluguer'; setMode('aluguer'); }
   f.addEventListener('input', e => { const c = e.target.closest('.campo'); if(c) c.classList.remove('erro'); erro.textContent = ''; });
   f.addEventListener('submit', async e => {
     e.preventDefault(); erro.textContent = '';
     const m = val('mode') || 'empresa';
     const checks = [['name', val('name').length >= 2, 'Indique o seu nome.'],
-      ...(m === 'empresa' ? [['company', val('company').length >= 2, 'Indique a empresa.']] : [['artist', val('artist').length >= 2, 'Indique o nome do artista ou da banda.']]),
+      ...(m === 'empresa' ? [['company', val('company').length >= 2, 'Indique a empresa.']] : m === 'aluguer' ? [] : [['artist', val('artist').length >= 2, 'Indique o nome do artista ou da banda.']]),
       ['email', /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email')), 'Indique um email válido.'], ['phone', val('phone').replace(/\D/g, '').length >= 9, 'Indique um telefone válido.'],
-      ...(m === 'artista' ? [['date', !!val('date'), 'Escolha a data pretendida.']] : []),
+      ...(m !== 'empresa' ? [['date', !!val('date'), 'Escolha a data pretendida.']] : []),
       ['consent', val('consent') === true, 'Falta autorizar o tratamento dos dados.']];
     let first = null; checks.forEach(([n, ok, msg]) => { mark(n, !ok); if(!ok && !first) first = [n, msg]; });
     if(first){ erro.textContent = first[1]; const el = f.elements[first[0]]; (el.focus ? el : el[0]).focus(); return; }
     const label = btn.textContent; btn.disabled = true; btn.textContent = 'A enviar…';
     const nome = val('name'), primeiro = esc(nome.split(/\s+/)[0]);
     try{
-      if(m === 'artista'){
+      if(m === 'aluguer'){
+        await rpc('venue_rental_request', { p_slug: SLUG, p: { company: val('company'), event_type: val('event_type'), room: val('sroom'), date: val('date'), date_alt: val('date_alt'), schedule: val('schedule'),
+          audience: val('audience'), tech: val('tech'), description: val('message'), contact: nome, email: val('email'), phone: val('phone'), consent: val('consent'), website: val('website') } });
+        area.innerHTML = `<div class="sucesso" role="status" tabindex="-1"><h3>Obrigado, ${primeiro}!</h3>
+          <p>Recebemos o seu pedido de sala. Entramos em contacto em até 2 dias úteis com a disponibilidade e os valores.</p>
+          <p class="alt">Enviámos uma confirmação para ${esc(val('email'))}.</p></div>`;
+        if(window.abTrack) abTrack('Lead', { content_name: 'Pedido de aluguer de sala' });
+      } else if(m === 'artista'){
         await rpc('venue_request', { p_slug: SLUG, p: { artist: val('artist'), title: val('title'), genre: val('genre'), audience: val('audience'), date: val('date'), date_alt: val('date_alt'),
           room: val('sroom'), description: val('message'), links: val('links'), price: val('price'), tech: val('tech'), contact: nome, email: val('email'), phone: val('phone'), website: val('website') } });
         area.innerHTML = `<div class="sucesso" role="status" tabindex="-1"><h3>Obrigado, ${primeiro}!</h3>

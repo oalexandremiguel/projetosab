@@ -161,24 +161,24 @@ async function rpc(fn, args){
 }
 function render(x){
   document.title = `Aprovação · ${x.name} · Are&Be`;
-  const rq = x.request || {}, types = x.types || [];
+  const rent = x.deal === 'aluguer', rq = x.request || {}, types = x.types || [];
   const row = (l, v) => v ? `<tr><td style="color:var(--muted)">${l}</td><td style="white-space:pre-wrap">${v}</td></tr>` : '';
   const head = `<div class="eyebrow">Aprovação · ${esc(x.venue)}</div><h1>${esc(x.name)}</h1>
     <p class="lead" style="margin-bottom:22px">${esc(fmtL(x.date))}<br><span style="font-size:15px;color:var(--muted)">${esc([x.room, x.format].filter(Boolean).join(' · '))}${x.capacity ? ` · ${Number(x.capacity).toLocaleString('pt-PT')} lugares` : ''}</span></p>
-    <div class="card"><h2>O espetáculo</h2><div class="tw"><table class="st"><tbody>
-      ${row('Artista / banda', esc(rq.artist || ''))}${row('Espetáculo', esc(rq.title || ''))}${row('Género', esc(rq.genre || ''))}${row('Público esperado', esc(rq.audience || ''))}
+    <div class="card"><h2>${rent ? 'O aluguer' : 'O espetáculo'}</h2><div class="tw"><table class="st"><tbody>
+      ${row('Quem aluga', esc(rq.renter || ''))}${row('Tipo de evento', esc(rq.event_type || ''))}${row('Horário', esc(rq.schedule || ''))}${row('Valor da sala', x.rental != null ? eur(x.rental) : '')}${row('Artista / banda', esc(rq.artist || ''))}${row('Espetáculo', esc(rq.title || ''))}${row('Género', esc(rq.genre || ''))}${row('Público esperado', esc(rq.audience || ''))}
       ${row('Bilhetes', types.length ? types.map(t => `${esc(t.name)} ${Number(t.price) ? eur(t.price) : 'grátis'}`).join(' · ') : '')}${row('Links', esc(rq.links || ''))}${row('Descrição', esc(rq.description || ''))}${row('Necessidades técnicas', esc(rq.tech || ''))}
     </tbody></table></div>
-    <p class="note2">Como combinado: a Are&amp;Be faz a produção, a bilheteira, a frente de sala e o som e luz, e fica com ${x.arebe_pct != null ? esc(String(x.arebe_pct).replace('.', ',')) + '%' : 'a sua percentagem'}${x.base === 'bruto' ? ' do total das vendas' : ' da receita'}. O IVA, as comissões da bilheteira e os custos combinados saem da vossa parte.</p></div>`;
+    <p class="note2">${rent ? `O valor da sala é o da vossa tabela e é pago diretamente a vocês. A Are&amp;Be trata à parte, com o cliente, dos audiovisuais e dos técnicos.` : x.deal === 'arebe' ? `Espetáculo marcado pela Are&amp;Be: vocês ficam com ${esc(String(100 - Number(x.arebe_pct)).replace('.', ','))}% da receita sem IVA. As comissões da bilheteira e os custos do espetáculo são nossos.` : `Como combinado: a Are&amp;Be faz a produção, a bilheteira, a frente de sala e o som e luz, e fica com ${x.arebe_pct != null ? esc(String(x.arebe_pct).replace('.', ',')) + '%' : 'a sua percentagem'}${x.base === 'bruto' ? ' do total das vendas' : ' da receita'}. O IVA, as comissões da bilheteira e os custos combinados saem da vossa parte.`}</p></div>`;
   if(!x.pending){
     const ok = x.decision === 'aprovado' || ['execucao', 'preparacao', 'concluido', 'fechado'].includes(x.status);
-    app.innerHTML = head + `<div class="card"><h2>${ok ? 'Espetáculo aprovado' : x.decision === 'recusado' || x.status === 'cancelado' ? 'Espetáculo recusado' : 'Pedido em atualização'}</h2><p class="empty" style="margin:0">${x.decided_by ? `Decisão de ${esc(x.decided_by)}${x.decided_at ? ' a ' + esc(new Date(x.decided_at).toLocaleString('pt-PT', { day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' })) : ''}.` : 'Este pedido já não está à espera de aprovação.'} Dúvidas? Falem connosco.</p></div>`;
+    app.innerHTML = head + `<div class="card"><h2>${ok ? (rent ? 'Aluguer aprovado' : 'Espetáculo aprovado') : x.decision === 'recusado' || x.status === 'cancelado' ? (rent ? 'Aluguer recusado' : 'Espetáculo recusado') : 'Pedido em atualização'}</h2><p class="empty" style="margin:0">${x.decided_by ? `Decisão de ${esc(x.decided_by)}${x.decided_at ? ' a ' + esc(new Date(x.decided_at).toLocaleString('pt-PT', { day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' })) : ''}.` : 'Este pedido já não está à espera de aprovação.'} Dúvidas? Falem connosco.</p></div>`;
     return;
   }
-  app.innerHTML = head + `<form id="ap" novalidate class="card"><h2>A vossa decisão</h2><p class="sub">Aprovam este espetáculo nesta data?</p>
+  app.innerHTML = head + `<form id="ap" novalidate class="card"><h2>A vossa decisão</h2><p class="sub">Aprovam ${rent ? 'este aluguer' : 'este espetáculo'} nesta data?</p>
     <div class="q" style="padding:0;border:0;background:none"><input type="text" name="name" placeholder="O vosso nome" autocomplete="name" aria-label="Nome" style="margin-bottom:10px">
       <textarea name="note" placeholder="Nota (opcional): condições, horários, outra data…" aria-label="Nota"></textarea></div>
-    <div class="two" style="margin-top:6px"><button class="btn" type="button" data-d="aprovado">Aprovar espetáculo e data</button><button class="btn" type="button" data-d="recusado" style="background:var(--card-2);color:var(--text);border:1px solid var(--line-strong)">Recusar</button></div>
+    <div class="two" style="margin-top:6px"><button class="btn" type="button" data-d="aprovado">Aprovar ${rent ? "aluguer" : "espetáculo"} e data</button><button class="btn" type="button" data-d="recusado" style="background:var(--card-2);color:var(--text);border:1px solid var(--line-strong)">Recusar</button></div>
     <p class="err" id="err" role="alert"></p></form>`;
   const f = app.querySelector('#ap');
   f.querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', async () => {
@@ -188,7 +188,7 @@ function render(x){
     f.querySelectorAll('button').forEach(x => x.disabled = true); b.textContent = 'A enviar…';
     try{ await rpc('venue_approval_decide', { p_token: token, p_decision: b.dataset.d, p_name: name, p_note: f.elements.note.value.trim() || null });
       stateMsg(b.dataset.d === 'aprovado' ? '✓' : '✕', b.dataset.d === 'aprovado' ? 'Aprovado. Obrigado!' : 'Recusado', b.dataset.d === 'aprovado' ? 'Avançamos com a marcação e a divulgação. Vão ver esta data no vosso resumo.' : 'Obrigado pela resposta. Vamos falar com o artista.'); }
-    catch(ex){ f.querySelectorAll('button').forEach(x => x.disabled = false); b.textContent = b.dataset.d === 'aprovado' ? 'Aprovar espetáculo e data' : 'Recusar'; err.textContent = ex.message; }
+    catch(ex){ f.querySelectorAll('button').forEach(x => x.disabled = false); b.textContent = b.dataset.d === 'aprovado' ? (rent ? 'Aprovar aluguer e data' : 'Aprovar espetáculo e data') : 'Recusar'; err.textContent = ex.message; }
   }));
 }
 (async () => {

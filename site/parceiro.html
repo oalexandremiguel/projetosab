@@ -239,7 +239,7 @@ const hrs = b => b.start_time ? `${b.start_time}${b.end_time ? '–' + b.end_tim
 /* tudo o que acontece num dia: espetáculos, pedidos e eventos do espaço */
 function dayItems(k){
   const out = [];
-  (V.dates || []).filter(d => String(d.date || '').slice(0, 10) === k).forEach(d => out.push({ kind: d.status === 'por_aprovar' ? 'req' : 'show', title: d.name, room: d.room, sub: roomOf(d.room, d.format), d }));
+  (V.dates || []).filter(d => String(d.date || '').slice(0, 10) === k).forEach(d => out.push({ kind: d.status === 'por_aprovar' ? 'req' : 'show', title: d.name, room: d.room, sub: (d.deal === 'aluguer' ? 'Aluguer · ' : '') + roomOf(d.room, d.format), d }));
   (V.analysis || []).filter(d => String(d.date || '').slice(0, 10) === k).forEach(d => out.push({ kind: 'ana', title: 'Pedido em análise', room: d.room, sub: roomOf(d.room) + ' · a Are&Be ainda está a avaliar', d }));
   (V.bookings || []).forEach(b => { if(occurs(b, k)) out.push({ kind: 'own', title: b.title, room: b.room, sub: [roomOf(b.room), hrs(b), b.kind === 'semanal' ? 'regular' : ''].filter(Boolean).join(' · '), b }); });
   return out;
@@ -275,24 +275,24 @@ async function reload(){ const v = await load(); if(v) render(v); }
 function renderPedidos(root){
   const A = (V.dates || []).filter(d => d.status === 'por_aprovar'), AN = V.analysis || [], DC = V.declined || [];
   const lastName = (() => { try{ return localStorage.getItem('ab_venue_name') || ''; }catch(e){ return ''; } })();
-  const L = { artist: 'Artista / banda', title: 'Espetáculo', genre: 'Género', audience: 'Público previsto', price: 'Preço sugerido', date_alt: 'Data alternativa', description: 'Descrição', tech: 'Necessidades técnicas', links: 'Links' };
+  const L = { renter: 'Quem aluga', event_type: 'Tipo de evento', schedule: 'Horário', artist: 'Artista / banda', title: 'Espetáculo', genre: 'Género', audience: 'Público previsto', price: 'Preço sugerido', date_alt: 'Data alternativa', description: 'Descrição', tech: 'Necessidades técnicas', links: 'Links' };
   const reqHTML = d => { const q = d.request || {}, k = String(d.date || '').slice(0, 10), items = k ? dayItems(k) : [], me = items.find(x => x.d === d), cl = me ? clash(items, me) : [];
     const rows = Object.keys(L).filter(x => q[x]).map(x => `<dt>${L[x]}</dt><dd>${x === 'date_alt' ? esc(fmtL(q[x])) : x === 'links' ? esc(q[x]).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener" style="color:var(--accent)">$1</a>') : esc(q[x])}</dd>`).join('');
-    return `<div class="card req" data-ap="${esc(d.approval)}"><h3>${esc(d.name)}</h3>
+    return `<div class="card req" data-ap="${esc(d.approval)}">${d.deal === 'aluguer' ? '<div class="eyebrow" style="margin-bottom:6px">Aluguer de sala</div>' : ''}<h3>${esc(d.name)}</h3>
       <div class="meta">${d.date ? esc(fmtL(d.date)) : 'Sem data'} · ${esc(roomOf(d.room, d.format))}${d.capacity ? ` · até ${intf(d.capacity)} pessoas` : ''}${(d.types || []).length ? ' · bilhetes ' + d.types.map(t => esc(t.name) + ' ' + eur(t.price)).join(', ') : ''}</div>
       ${cl.length ? `<div class="warn">Atenção: nesse dia já têm ${cl.map(x => `<b>${esc(x.title)}</b>${x.b && hrs(x.b) ? ' (' + esc(hrs(x.b)) + ')' : ''}`).join(', ')} no calendário.</div>` : ''}
-      ${rows ? `<dl>${rows}</dl>` : ''}
+      ${rows || d.rental != null ? `<dl>${rows}${d.rental != null ? `<dt>Valor da sala</dt><dd><b>${eur(d.rental)}</b> · recebido por vocês</dd>` : ''}</dl>` : ''}
       <label class="fld"><span>O vosso nome</span><input type="text" name="nm" value="${esc(lastName)}" autocomplete="name"></label>
       <label class="fld"><span>Nota para a Are&amp;Be (opcional)</span><textarea name="nt" placeholder="Ex.: aprovado, mas a montagem só a partir das 15h."></textarea></label>
       <div class="acts"><button class="btn" data-dec="aprovado">Aprovar</button><button class="btn no" data-dec="recusado">Recusar</button></div><p class="err" role="alert"></p></div>`; };
-  root.innerHTML = (A.length ? `<p class="note2" style="margin:-6px 0 14px">Espetáculos que a Are&amp;Be quer marcar no vosso espaço. Ao aprovar, a data fica marcada no calendário e avançamos com a bilheteira e a divulgação.</p>${A.map(reqHTML).join('')}`
+  root.innerHTML = (A.length ? `<p class="note2" style="margin:-6px 0 14px">Espetáculos e alugueres que a Are&amp;Be quer marcar no vosso espaço. Ao aprovar, a data fica marcada no calendário e avançamos com a preparação.</p>${A.map(reqHTML).join('')}`
       : `<div class="card"><h2>Sem pedidos à espera</h2><p class="empty" style="margin:0">Quando a Are&amp;Be propuser um espetáculo para o vosso espaço, aparece aqui para aprovarem ou recusarem. Também recebem um email.</p></div>`)
     + (AN.length ? `<div class="card"><h2>Em análise pela Are&amp;Be</h2><p class="sub">Pedidos que recebemos e ainda estamos a avaliar. Se avançarmos, aparecem acima para aprovarem.</p>${AN.map(d => `<div class="it"><i class="bar2 k-ana"></i><div class="tx">${d.date ? esc(fmtL(d.date)) : 'Sem data'}<small>${esc(roomOf(d.room))}</small></div></div>`).join('')}</div>` : '')
     + (DC.length ? `<div class="card"><h2>Recusados recentemente</h2>${DC.map(d => `<div class="it"><i class="bar2" style="background:var(--danger)"></i><div class="tx">${esc(d.name)}<small>${d.date ? esc(fmtD(d.date)) + ' · ' : ''}recusado por ${esc(d.decided_by || '—')}${d.note ? ' · “' + esc(d.note) + '”' : ''}</small></div></div>`).join('')}</div>` : '');
   root.querySelectorAll('[data-dec]').forEach(b => b.onclick = async () => {
     const card = b.closest('.req'), err = card.querySelector('.err'), nm = card.querySelector('[name=nm]').value.trim(), nt = card.querySelector('[name=nt]').value.trim(), dec = b.dataset.dec;
     err.textContent = ''; if(nm.length < 2){ err.textContent = 'Indiquem o vosso nome, para sabermos quem decidiu.'; card.querySelector('[name=nm]').focus(); return; }
-    if(dec === 'recusado' && !confirm('Recusar este espetáculo?')) return;
+    if(dec === 'recusado' && !confirm('Recusar este pedido?')) return;
     card.querySelectorAll('button').forEach(x => x.disabled = true);
     try{ localStorage.setItem('ab_venue_name', nm); }catch(e){}
     try{ await rpc('venue_decide_from_share', { p_token: token, p_approval: card.dataset.ap, p_decision: dec, p_name: nm, p_note: nt || null });
@@ -314,7 +314,7 @@ function renderCal(root){
   root.innerHTML = `<div class="card"><div class="calh"><button type="button" data-m="-1" aria-label="Mês anterior">‹</button><h2>${esc(cap(CAL.toLocaleDateString('pt-PT', { month: 'long', year: 'numeric' })))}</h2><button type="button" data-m="1" aria-label="Mês seguinte">›</button></div>
     <div class="cg">${WD.map(x => `<div class="wh">${x}</div>`).join('')}${cells.map(k => { const it = dayItems(k);
       return `<button type="button" class="c${mk(k) ? '' : ' out'}${k === today ? ' today' : ''}${k === SEL ? ' sel' : ''}" data-d="${k}"><b>${+k.slice(8)}</b>${it.slice(0, 3).map(x => `<span class="chip k-${x.kind}">${esc(x.title)}</span>`).join('')}${it.length > 3 ? `<span style="font-size:10px;color:var(--muted)">+${it.length - 3}</span>` : ''}</button>`; }).join('')}</div>
-    <div class="lg2"><span><i class="k-show"></i>Espetáculo Are&amp;Be</span><span><i class="k-req"></i>Por aprovar</span><span><i class="k-ana"></i>Pedido em análise</span><span><i class="k-own"></i>Eventos do espaço</span></div>
+    <div class="lg2"><span><i class="k-show"></i>Espetáculos e alugueres</span><span><i class="k-req"></i>Por aprovar</span><span><i class="k-ana"></i>Pedido em análise</span><span><i class="k-own"></i>Eventos do espaço</span></div>
     <div class="acts"><button class="btn sm" data-add="">+ Adicionar evento do espaço</button><button class="btn sm ghost" data-m="0">Hoje</button></div></div>
     <div id="day"></div>
     <div class="card"><h2>Eventos do espaço</h2><p class="sub">Tudo o que já acontece na sala sem a Are&amp;Be: aulas, ensaios, assembleias, jantares… Assim não marcamos nada por cima.</p>
@@ -400,7 +400,8 @@ function renderResumo(v, root){
   const MV = v.reserve_moves || [], usado = sum(MV, 'amount'), livreRes = r2(res - usado);
   // acertos por espetáculo: o que é vosso (com o fundo de reserva) − bilhetes físicos que venderam (o dinheiro ficou convosco) − pagamentos da Are&Be
   const PC = v.partner_cash || [], PY = v.payments || [], kOf = (n, d) => n + '|' + String(d || '').slice(0, 10);
-  const AR = D.filter(d => Number(d.to_client) || PC.some(c => kOf(c.name, c.date) === kOf(d.name, d.date)) || PY.some(p => kOf(p.project, p.project_date) === kOf(d.name, d.date))).map(d => {
+  const RT = D.filter(d => d.deal === 'aluguer'), toShows = r2(toCli - sum(RT, 'to_client'));
+  const AR = D.filter(d => d.deal !== 'aluguer').filter(d => Number(d.to_client) || PC.some(c => kOf(c.name, c.date) === kOf(d.name, d.date)) || PY.some(p => kOf(p.project, p.project_date) === kOf(d.name, d.date))).map(d => {
     const k = kOf(d.name, d.date), c = PC.find(x => kOf(x.name, x.date) === k), held = c ? Number(c.amount) : 0, paid = sum(PY.filter(p => kOf(p.project, p.project_date) === k), 'amount');
     return { d, owed: Number(d.to_client) || 0, held, heldQty: c ? c.qty : 0, paid, due: r2((Number(d.to_client) || 0) - held - paid) }; });
   const loosePaid = sum(PY.filter(p => !p.project || !D.some(d => kOf(d.name, d.date) === kOf(p.project, p.project_date))), 'amount');
@@ -411,10 +412,11 @@ function renderResumo(v, root){
       <tfoot><tr><td>Total</td><td class="r">${eur(sum(AR, 'owed'))}</td><td class="r">${eur(held)}</td><td class="r">${eur(paid)}</td><td class="r">${eur(due)}</td></tr></tfoot></table></div>
     ${PY.length ? `<div class="tw" style="margin-top:14px"><table class="st"><thead><tr><th>Data</th><th>Pagamento da Are&amp;Be</th><th class="r">Valor</th></tr></thead><tbody>${PY.map(p => `<tr><td>${esc(fmtD(p.date))}</td><td>${esc(p.project || '—')}${p.description ? `<div style="color:var(--muted);font-size:12px">${esc(p.description)}</div>` : ''}</td><td class="r">${eur(p.amount)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
   root.innerHTML = `<div class="kp">
-      <div class="hl"><span>${due < 0 ? 'A acertar com a Are&amp;Be' : 'Por receber'}</span><strong>${eur(Math.abs(due))}</strong><small>de ${eur(toCli)} para vocês · já convosco ${eur(r2(held + paid))} (bilhetes físicos e pagamentos)</small></div>
+      <div class="hl"><span>${due < 0 ? 'A acertar com a Are&amp;Be' : 'Por receber'}</span><strong>${eur(Math.abs(due))}</strong><small>de ${eur(toShows)} para vocês · já convosco ${eur(r2(held + paid))} (bilhetes físicos e pagamentos)</small></div>
       <div><span>Fundo de reserva · ${pctf(v.reserve_pct)}</span><strong>${eur(livreRes)}</strong><small>disponível · acumulado ${eur(res)}${usado ? ` · gasto ${eur(usado)}` : ''} · para alterações e material</small></div>
       <div><span>Participantes</span><strong>${intf(part)}</strong><small>nas datas realizadas · ${eur(sum(D, 'gross'))} vendidos com IVA</small></div></div>
     ${acertos}
+    ${RT.length ? `<div class="card"><h2>Alugueres de sala</h2><p class="sub">Pagos diretamente a vocês, pela vossa tabela. O que o cliente contrata à Are&amp;Be em audiovisuais e técnicos é tratado à parte.</p><div class="tw"><table class="st"><tbody>${RT.map(d => `<tr><td>${esc(fmtD(d.date))}</td><td>${esc(d.name)}<div style="color:var(--muted);font-size:12px">${esc(roomName(d))}</div></td><td class="r"><b>${d.rental == null ? 'por definir' : eur(d.rental)}</b></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td></td><td class="r">${eur(sum(RT, 'to_client'))}</td></tr></tfoot></table></div></div>` : ''}
     ${MV.length ? `<div class="card"><h2>Fundo de reserva · gastos</h2><div class="tw"><table class="st"><tbody>${MV.map(m => `<tr><td>${esc(fmtD(m.date))}</td><td>${esc(m.description)}</td><td class="r">${eur(m.amount)}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td>Total gasto</td><td></td><td class="r">${eur(usado)}</td></tr></tfoot></table></div></div>` : ''}
     <div class="card"><h2>Por sala</h2><div class="tw"><table><thead><tr><th>Sala</th><th class="r">Realizadas</th><th class="r">Por realizar</th><th class="r">Participantes</th></tr></thead><tbody>
@@ -422,11 +424,11 @@ function renderResumo(v, root){
       </tbody><tfoot><tr><td>Total</td><td class="r">${D1.length}</td><td class="r">${D.length - D1.length}</td><td class="r">${intf(part)}</td></tr></tfoot></table></div></div>
     <div class="card"><h2>Datas</h2><p class="sub">Valores atualizados sempre que a Are&amp;Be regista vendas. Nas datas por realizar, o valor vai mudando até ao fecho da bilheteira.</p>
       ${D.length ? `<div class="tw"><table class="st"><thead><tr><th>Data</th><th>Espetáculo</th><th class="r">Bilhetes</th><th class="r">Vendido c/ IVA</th><th class="r">Para vocês</th><th class="r">Reserva</th></tr></thead><tbody>
-      ${D.map(d => `<tr><td>${esc(fmtD(d.date))}${done(d) ? '' : '<div style="color:var(--accent);font-size:12px">por realizar</div>'}</td><td>${d.link ? `<a href="${location.hostname === 'auditoriobombeiros.online' ? '/data' : 'upload.html'}?t=${encodeURIComponent(d.link)}" style="color:var(--text)">${esc(d.name)}</a>` : esc(d.name)}<div style="color:var(--muted);font-size:12px">${esc(roomName(d))}</div></td>
-        <td class="r">${intf(d.qty)}${d.capacity ? `<span style="color:var(--muted)"> / ${intf(d.capacity)}</span>` : ''}</td><td class="r">${eur(d.gross)}</td><td class="r"><b>${eur(d.to_client)}</b></td><td class="r">${eur(d.reserve)}</td></tr>`).join('')}
+      ${D.map(d => `<tr><td>${esc(fmtD(d.date))}${done(d) ? '' : '<div style="color:var(--accent);font-size:12px">por realizar</div>'}</td><td>${d.link ? `<a href="${location.hostname === 'auditoriobombeiros.online' ? '/data' : 'upload.html'}?t=${encodeURIComponent(d.link)}" style="color:var(--text)">${esc(d.name)}</a>` : esc(d.name)}<div style="color:var(--muted);font-size:12px">${d.deal === 'aluguer' ? 'Aluguer · ' : ''}${esc(roomName(d))}</div></td>
+        <td class="r">${d.deal === 'aluguer' ? '—' : intf(d.qty)}${d.capacity && d.deal !== 'aluguer' ? `<span style="color:var(--muted)"> / ${intf(d.capacity)}</span>` : ''}</td><td class="r">${d.deal === 'aluguer' ? '—' : eur(d.gross)}</td><td class="r"><b>${eur(d.to_client)}</b></td><td class="r">${eur(d.reserve)}</td></tr>`).join('')}
       </tbody><tfoot><tr><td>Total</td><td></td><td class="r">${intf(sum(D, 'qty'))}</td><td class="r">${eur(sum(D, 'gross'))}</td><td class="r">${eur(toCli)}</td><td class="r">${eur(res)}</td></tr></tfoot></table></div>` : '<p class="empty">Ainda não há datas.</p>'}
       <p class="note2">Toquem no nome de um espetáculo (quando tiver link) para ver as vendas por dia e o detalhe das contas dessa data.</p></div>
-    <p class="note2">A Are&amp;Be fica com a sua percentagem do total das vendas; o IVA dos bilhetes, as comissões da bilheteira e os custos combinados a vosso cargo saem da vossa parte. Dúvidas? Falem connosco.</p>`;
+    <p class="note2">Nos espetáculos marcados por vocês, a Are&amp;Be fica com a sua percentagem do total das vendas; o IVA dos bilhetes, as comissões da bilheteira e os custos combinados a vosso cargo saem da vossa parte. Nos espetáculos marcados pela Are&amp;Be, ficam com a vossa percentagem da receita sem IVA. Nos alugueres, o valor da sala é todo vosso. Dúvidas? Falem connosco.</p>`;
 }
 
 
