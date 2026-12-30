@@ -1,6 +1,6 @@
 -- v119 · Modelos de email: sempre no plural (nós → vocês)
 update public.email_templates set updated_at = now(), body =
-  replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(body,
+  replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(body,
     'como está?', 'como estão?'),
     'envio em anexo', 'enviamos em anexo'),
     'Fico a aguardar', 'Ficamos a aguardar'),
@@ -15,6 +15,5 @@ update public.email_templates set updated_at = now(), body =
     'Deixo-vos', 'Deixamos-vos'),
     'Não quero ser insistente', 'Não queremos ser insistentes'),
     'é o meu último email', 'é o nosso último email'),
-    'fico a aguardar', 'ficamos a aguardar'),
-    'escrevemos-vos', 'escrevemo-vos')
+    'fico a aguardar', 'ficamos a aguardar')
 where true;
