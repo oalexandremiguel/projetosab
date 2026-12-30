@@ -49,13 +49,13 @@ Deno.serve(async (req) => {
     } else if (b.kind === "avaliacao") {
       const quando = b.date ? longDate(String(b.date)) : "";
       subject = `Como correu? · ${String(b.title || "Espetáculo").slice(0, 80)}`;
-      body = P(`Olá ${first(b.name)},`) + P(`Obrigado por receberem <b>${esc(b.title || "o espetáculo")}</b>${quando ? ` (${esc(quando)})` : ""}. Gostávamos muito de saber como correu do vosso lado: horários, estado da sala, público e comunicação.`)
-        + (b.link ? P(`São 2 minutos: <a href="${esc(b.link)}" style="color:#00285A;font-weight:bold">deixar a avaliação</a>.`) : "") + P("Obrigado,");
+      body = P(`Olá ${first(b.name)},`) + P(`Obrigado por receberem <b>${esc(b.title || "o espetáculo")}</b>${quando ? ` (${esc(quando)})` : ""}. Gostávamos muito de saber como correu do vosso lado: horários, estado da sala, público, comunicação e a nossa equipa.`)
+        + (b.link ? P(`São 2 minutos: <a href="${esc(b.link)}" style="color:#00285A;font-weight:bold">deixar a avaliação</a>.`) + P("O link é o mesmo para toda a equipa: cada pessoa pode responder.") : "") + P("Obrigado,");
     } else if (b.kind === "opiniao") {
       const quando = b.date ? longDate(String(b.date)) : "";
       subject = `Como correu? · ${String(b.title || "O seu espetáculo").slice(0, 80)}`;
-      body = P(`Olá ${first(b.name)},`) + P(`Obrigado por ter escolhido o Auditório Bombeiros Pinhal Novo para <b>${esc(b.title || "o seu espetáculo")}</b>${quando ? ` (${esc(quando)})` : ""}. Gostávamos muito de saber como correu do seu lado.`)
-        + (b.link ? P(`São 2 minutos: <a href="${esc(b.link)}" style="color:#00285A;font-weight:bold">dar a sua opinião</a>.`) : "") + P("Obrigado e até à próxima,");
+      body = P(`Olá ${first(b.name)},`) + P(`Obrigado por terem escolhido o Auditório Bombeiros Pinhal Novo para <b>${esc(b.title || "o seu espetáculo")}</b>${quando ? ` (${esc(quando)})` : ""}. Gostávamos muito de saber como correu do vosso lado.`)
+        + (b.link ? P(`São 2 minutos: <a href="${esc(b.link)}" style="color:#00285A;font-weight:bold">dar a vossa opinião</a>.`) + P("O link é o mesmo para toda a equipa: cada pessoa pode responder.") : "") + P("Obrigado e até à próxima,");
     } else if (b.kind === "data") {
       subject = "Recebemos o seu pedido de data · Auditório Bombeiros Pinhal Novo";
       const det = rows([["Artista / banda", b.artist], ["Espetáculo", b.title], ["Sala", b.room], ["Data pretendida", b.date ? longDate(String(b.date)) : ""]]);

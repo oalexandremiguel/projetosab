@@ -1555,9 +1555,9 @@ const feedbackOf = pid => state.feedback.filter(f => f.project_id === pid);
 function avgOf(list, k){ const v = list.map(x=>x[k]).filter(x=>x!=null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; }
 // Espaços parceiros com domínio próprio (venue_series.brand): os links públicos usam esse domínio
 const vsDomainOf = p => { const v = p && p.venue_series_id && (state.venue_series || []).find(x => x.id === p.venue_series_id); return v && v.public_domain || null; };
-// O link do cliente é o mesmo para toda a equipa e nunca leva nomes; só os espaços parceiros continuam a cumprimentar quem organizou
-const feedbackLink = (p, name) => vsDomainOf(p) ? `${vsDomainOf(p)}/opiniao?t=${p.feedback_token}${name ? '&n=' + encodeURIComponent(String(name).trim()) : ''}` : `${location.origin}${location.pathname.replace(/[^/]*$/,'')}feedback.html?t=${p.feedback_token}${name && p.venue_series_id ? '&n=' + encodeURIComponent(String(name).trim()) : ''}`;
-// NPS = % de promotores (9–10) − % de detratores (0–6). A avaliação de sala (kind 'sala') pergunta outra coisa e fica de fora
+// O link é o mesmo para toda a equipa e nunca leva nomes (cliente ou quem organizou no espaço parceiro)
+const feedbackLink = p => vsDomainOf(p) ? `${vsDomainOf(p)}/opiniao?t=${p.feedback_token}` : `${location.origin}${location.pathname.replace(/[^/]*$/,'')}feedback.html?t=${p.feedback_token}`;
+// NPS = % de promotores (9–10) − % de detratores (0–6). A avaliação do espaço parceiro (kind 'sala') repete-se em cada data e fica à parte, para não pesar no NPS dos clientes
 function npsOf(list){ const v = list.filter(x => x.kind !== 'sala' && x.nps != null).map(x => x.nps); return v.length ? { n: v.length, nps: Math.round((v.filter(x => x >= 9).length - v.filter(x => x <= 6).length) / v.length * 100) } : null; }
 // Avaliação da nossa equipa (média de todas as notas dadas); as críticas à equipa vêm de feedback_private, só para administradores
 const TEAM_RATE = [['team_care','Trato'],['team_professional','Profissionalismo'],['team_response','Imprevistos']];
@@ -1569,20 +1569,16 @@ function teamFbHTML(r){
 }
 const npsLabel = o => o ? `NPS ${o.nps > 0 ? '+' : ''}${o.nps} (${o.n} resposta${o.n > 1 ? 's' : ''})` : '';
 const FB_AGAIN = { sim: 'Voltaria a trabalhar connosco', talvez: 'Talvez voltasse a trabalhar connosco', nao: 'Não voltaria a trabalhar connosco' };
-const againChip = v => v ? `<p><span class="chip ${v === 'sim' ? 'ok' : v === 'nao' ? 'danger' : 'warn'}">${FB_AGAIN[v]}</span></p>` : '';
+const againChip = (v, venue) => v ? `<p><span class="chip ${v === 'sim' ? 'ok' : v === 'nao' ? 'danger' : 'warn'}">${venue ? FB_AGAIN[v].replace('trabalhar connosco', 'escolher o espaço') : FB_AGAIN[v]}</span></p>` : '';
 const projectEmail = p => p.client_email || contact(p.contact_id)?.email || '';
 // "Lídia Costa e Margarida Reis" → ["Lídia", "Margarida"]
 const greetList = s => String(s || '').split(/\s*(?:,|&|\/|\s+e\s+)\s*/i).map(x => x.trim().split(/\s+/)[0]).filter(Boolean);
 const greetJoin = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1] : (a[0] || '');
-function feedbackMessage(p, name){
-  if(!p.venue_series_id) return {
-    subject: `Como correu ${p.name}?`,
-    body: `Olá${greetJoin(greetList(p.client_contact || '')) ? ' ' + greetJoin(greetList(p.client_contact || '')) : ''},\n\nObrigado por terem trabalhado connosco em "${p.name}". Gostávamos de saber como correu do vosso lado. São 2 minutos:\n\n[Avaliem-nos aqui](${feedbackLink(p)})\n\nO link é o mesmo para toda a equipa. Pedimos que o partilhem com quem acompanhou o projeto, para cada pessoa poder responder.\n\nCom os melhores cumprimentos,\n${me.full_name||''}\nAre&Be`
-  };
-  const names = greetList(name || p.client_contact || ''), pl = names.length > 1, who = greetJoin(names);
+function feedbackMessage(p){
+  const who = greetJoin(greetList(p.client_contact || '')), v = p.venue_series_id ? vsOf(p) : null;
   return {
-    subject: `A ${pl ? 'vossa' : 'sua'} opinião sobre ${p.name}`,
-    body: `Olá${who?' '+who:''},\n\nObrigado por ${pl ? 'terem' : 'ter'} trabalhado connosco em "${p.name}". Gostávamos muito de saber como correu do ${pl ? 'vosso' : 'seu'} lado. Demora menos de 2 minutos${pl ? ' e cada pessoa pode responder no mesmo link' : ''}:\n\n[Avalie-nos aqui](${feedbackLink(p, name)})\n\nA ${pl ? 'vossa' : 'sua'} opinião ajuda-nos a fazer melhor no próximo projeto.\n\nCom os melhores cumprimentos,\n${me.full_name||''}\nAre&Be`
+    subject: `Como correu ${p.name}?`,
+    body: `Olá${who ? ' ' + who : ''},\n\n${v ? `Obrigado por terem escolhido o ${v.public_name || v.name} para "${p.name}"` : `Obrigado por terem trabalhado connosco em "${p.name}"`}. Gostávamos de saber como correu do vosso lado. São 2 minutos:\n\n[Avaliem-nos aqui](${feedbackLink(p)})\n\nO link é o mesmo para toda a equipa. Pedimos que o partilhem com quem ${v ? 'esteve presente' : 'acompanhou o projeto'}, para cada pessoa poder responder.\n\nCom os melhores cumprimentos,\n${me.full_name||''}\nAre&Be`
   };
 }
 
@@ -2414,12 +2410,11 @@ function viewProjeto(id){
       </div>`:''}
       ${postsaleCard(p)}
       <div class="card"><h3>${icon('star')}${isPack(p) ? 'Avaliação geral do pack' : 'Satisfação do cliente'}</h3>
-        <div class="muted" style="font-size:13px">${isPack(p) ? 'Para enviar no fim do pack, sobre o pack todo. Cada data tem a sua avaliação curta no cartão das datas; as respostas aparecem todas aqui em baixo.' : p.venue_series_id ? 'Link único deste projeto, para enviar ao cliente no fim:' : 'Um só link para toda a equipa do cliente. Cada pessoa responde por si:'}</div>
+        <div class="muted" style="font-size:13px">${isPack(p) ? 'Para enviar no fim do pack, sobre o pack todo. Cada data tem a sua avaliação curta no cartão das datas; as respostas aparecem todas aqui em baixo.' : p.venue_series_id ? 'Para quem organizou: um só link para toda a equipa. O espaço avalia no link dele. As respostas aparecem todas aqui:' : 'Um só link para toda a equipa do cliente. Cada pessoa responde por si:'}</div>
         <div class="linkbox"><input readonly value="${esc(link)}" aria-label="Link do formulário"><button class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           ${email?`<button class="btn sm primary" data-act="fb-mail" data-id="${p.id}">${icon('mail')}Enviar por email</button>`:''}
           <button class="btn sm" data-act="fb-copy" data-id="${p.id}">${icon('copy')}Copiar mensagem</button>
-          ${p.venue_series_id ? `<button class="btn sm" data-act="fb-other" data-id="${p.id}">${icon('user')}Link para outras pessoas</button>` : ''}
           <a class="btn sm ghost" href="${esc(link)}" target="_blank" rel="noopener">${icon('ext')}Pré-visualizar</a>
         </div>
         ${p.feedback_sent_at?`<div style="margin-top:10px"><span class="chip ok">Enviado a ${esc(fmtShort(p.feedback_sent_at))}</span></div>`:''}
@@ -2429,11 +2424,11 @@ function viewProjeto(id){
           <div style="display:flex;justify-content:space-between;gap:8px"><span>${stars(r.rating_overall)}</span><span class="faint" style="font-size:12px">${new Date(r.created_at).toLocaleDateString('pt-PT')}</span></div>
           ${r.project_day_id ? (() => { const dd = byId('project_days', r.project_day_id); return `<div style="margin:2px 0"><span class="chip info" style="font-size:11px">${icon('cal')}${esc(dd ? `${packName(dd)} · ${fmtShort(dd.day_date)}` : 'Avaliação de uma data')}</span></div>`; })() : isPack(p) ? '<div style="margin:2px 0"><span class="chip ok" style="font-size:11px">Avaliação geral do pack</span></div>' : ''}
           ${r.respondent_name?`<div class="muted" style="font-size:13px">${esc(r.respondent_name)}${r.respondent_role?` · ${esc(r.respondent_role)}`:''}</div>`:''}
-          <div class="faint" style="font-size:12px;margin-top:4px">${[r.rating_communication?`Comunicação ${r.rating_communication}/5`:'', r.rating_quality?`Qualidade ${r.rating_quality}/5`:'', r.rating_punctuality?`Pontualidade ${r.rating_punctuality}/5`:'', r.nps!=null?`${r.kind === 'sala' ? 'Voltar a receber' : 'Recomenda'} ${r.nps}/10`:''].filter(Boolean).join(' · ')}${r.kind === 'sala' ? `<div>${icon('building')}Avaliação do espaço · ${vsFbAnswers(r)}</div>` : ''}</div>
+          <div class="faint" style="font-size:12px;margin-top:4px">${[r.rating_communication?`Comunicação ${r.rating_communication}/5`:'', r.rating_quality?`Qualidade ${r.rating_quality}/5`:'', r.rating_punctuality?`Pontualidade ${r.rating_punctuality}/5`:'', r.nps!=null?`${r.kind === 'sala' ? 'Recomenda a Are&Be' : 'Recomenda'} ${r.nps}/10`:''].filter(Boolean).join(' · ')}${r.kind === 'sala' ? `<div>${icon('building')}Avaliação do espaço · ${vsFbAnswers(r)}</div>` : ''}</div>
           ${r.liked_most?`<b>Gostou mais</b><p>${esc(r.liked_most)}</p>`:''}
-          ${r.liked_least?`<b>Gostou menos</b><p>${esc(r.liked_least)}</p>`:''}
+          ${r.liked_least?`<b>${r.kind === 'sala' ? 'Problemas na sala' : 'Gostou menos'}</b><p>${esc(r.liked_least)}</p>`:''}
           ${r.improve?`<b>A melhorar</b><p>${esc(r.improve)}</p>`:''}
-          ${teamFbHTML(r)}${againChip(r.again)}
+          ${teamFbHTML(r)}${againChip(r.again, p.venue_series_id)}
           ${r.testimonial_ok?'<p><span class="chip ok">Autoriza usar como testemunho</span></p>':''}
           ${admin?`<p><button class="btn sm ghost danger" data-act="del-feedback" data-id="${r.id}">Eliminar resposta</button></p>`:''}
         </div>`).join('')}
@@ -17095,25 +17090,6 @@ const ACTIONS = {
     const p = byId('projects', d.id), m = feedbackMessage(p);
     const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(projectEmail(p))}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(textOfMd(m.body))}`; a.click();
     act(() => markFeedbackSent(p));
-  },
-  'fb-other': d => {
-    const p = byId('projects', d.id); if(!p) return;
-    openForm({
-      title: 'Link de satisfação para outras pessoas', submitLabel: 'Copiar mensagem',
-      intro: `Para quem também trabalhou em "${esc(p.name)}". Podem escrever uma ou várias pessoas (ex.: "Lídia e Margarida"): o formulário abre a cumprimentá-las e cada uma pode responder no mesmo link. As respostas ficam todas neste projeto.`,
-      values: {},
-      fields: [
-        { name: 'name', label: 'Nome ou nomes', required: true, half: true, placeholder: 'Ex.: Lídia e Margarida' },
-        { name: 'email', label: 'Email (opcional)', type: 'email', half: true, hint: 'Com email, abre também o email já escrito.' },
-      ],
-      calc: v => v.name ? `<div class="faint" style="font-size:12px;margin-bottom:4px">Link para ${esc(greetJoin(greetList(v.name)))}</div><div class="linkbox" style="margin:0"><input readonly value="${esc(feedbackLink(p, v.name))}" aria-label="Link"><button type="button" class="btn sm" data-act="copy" data-text="${esc(feedbackLink(p, v.name))}">${icon('copy')}Copiar link</button></div>` : '<span class="faint">Escrevam o nome para gerar o link.</span>',
-      onSubmit: async v => {
-        const m = feedbackMessage(p, v.name);
-        copyRich(m.body);
-        if(v.email){ const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(v.email)}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(textOfMd(m.body))}`; a.click(); }
-        await markFeedbackSent(p);
-      },
-    });
   },
   'fb-copy': d => { const p = byId('projects', d.id), m = feedbackMessage(p); copyRich(m.body); act(() => markFeedbackSent(p)); },
   'del-feedback': (d, el) => {

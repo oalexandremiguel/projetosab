@@ -268,61 +268,41 @@ function renderSupplier(sb, v){
     done: () => stateMsg('★','Obrigado!','Recebemos a sua resposta. Vamos lê-la com atenção.') });
 }
 
-// Espaços parceiros (ex.: Auditório): opinião de quem organizou, com o nome do organizador e a identidade do espaço
+// Espaços parceiros (ex.: Auditório): opinião de quem organizou, com a identidade do espaço. Um link para toda a equipa, sem nomes
 function renderVenue(sb, p){
-  const who = (new URLSearchParams(location.search).get('n') || '').trim().slice(0, 120);
-  const names = who.split(/\s*(?:,|&|\/|\s+e\s+)\s*/i).map(x => x.trim().split(/\s+/)[0]).filter(Boolean), pl = names.length > 1;
-  const V = p.venue_name, org = (p.organizer || '').trim().split(/\s+/)[0];
-  document.title = `A sua opinião · ${V}`; document.body.classList.add('venue');
+  const V = p.venue_name;
+  document.title = `A vossa opinião · ${V}`; document.body.classList.add('venue');
   const lg = document.querySelector('.brand img'); lg.src = '/img/auditorio/logo-auditorio.jpg'; lg.alt = V;
   document.querySelector('footer').innerHTML = `${esc(V)} · Programação Are&amp;Be · <a href="https://auditoriobombeiros.online/eventos" target="_blank" rel="noopener">auditoriobombeiros.online</a>`;
-  const first = names.length ? (pl ? names.slice(0, -1).join(', ') + ' e ' + names[names.length - 1] : names[0]) : org;
   app.innerHTML = `
-  <div class="eyebrow">A sua opinião conta · ${esc(V)}</div>
+  <div class="eyebrow">A vossa opinião conta · ${esc(V)}</div>
   <h1>Como correu ${esc(p.project_name)}?</h1>
-  <p class="lead">Obrigado por ter escolhido o ${esc(V)}${p.venue_room && !V.includes(p.venue_room) ? ` (${esc(p.venue_room)})` : ''}${first?`, ${esc(first)}`:''}. São 2 minutos e ajudam-nos a receber ainda melhor o próximo espetáculo.</p>
+  <p class="lead">Obrigado por terem escolhido o ${esc(V)}${p.venue_room && !V.includes(p.venue_room) ? ` (${esc(p.venue_room)})` : ''}. Cada pessoa da equipa pode responder, em 2 minutos, e ajuda-nos a receber ainda melhor o próximo evento.</p>
   <form id="fb" novalidate>
-    <div class="q" data-q="overall"><span class="lbl">Avaliação geral</span><div class="help">De 1 a 5, como correu a experiência no espaço?</div>${starsHTML('overall')}</div>
-    <div class="q"><div class="mini">
-      <div><span class="lbl">Comunicação e acompanhamento <span class="opt">opcional</span></span>${starsHTML('comm')}</div>
-      <div><span class="lbl">Sala e condições técnicas <span class="opt">opcional</span></span>${starsHTML('qual')}</div>
-    </div></div>
-    <div class="q"><span class="lbl">Recomendaria o espaço a outro artista ou promotor? <span class="opt">opcional</span></span><div class="help">0 = de certeza que não · 10 = de certeza que sim</div>
-      <div class="nps">${Array.from({length:11},(_,n)=>`<input type="radio" id="nps${n}" name="nps" value="${n}"><label for="nps${n}">${n}</label>`).join('')}</div>
-      <div class="nps-ends"><span>Nada provável</span><span>Muito provável</span></div></div>
-    <div class="q"><label for="most">O que mais gostou?</label><textarea id="most" name="most" placeholder="Um momento, uma pessoa, um detalhe…"></textarea></div>
-    <div class="q"><label for="least">O que menos gostou?</label><textarea id="least" name="least" placeholder="Seja franco/a, ajuda-nos a sério."></textarea></div>
-    <div class="q"><label for="improve">O que podemos melhorar da próxima vez?</label><textarea id="improve" name="improve"></textarea></div>
-    <div class="q"><span class="lbl">Sobre si <span class="opt">opcional</span></span>
-      <div class="two" style="margin-top:8px"><input type="text" name="name" placeholder="Nome" autocomplete="name" aria-label="Nome" value="${pl ? '' : esc(who)}"><input type="text" name="role" placeholder="Cargo / entidade" aria-label="Cargo ou entidade"></div>
-      <label class="chk"><input type="checkbox" name="testimonial"><span style="font-size:14px;color:var(--body)">Autorizo o espaço e a Are&amp;Be a usar as minhas respostas como testemunho (com o meu nome, se o indiquei).</span></label>
+    ${npsQ('Recomendariam o espaço a outra pessoa ou entidade?')}
+    <div class="q" data-q="overall"><span class="lbl">Avaliação geral ${REQ}</span><div class="help">De 1 a 5, como correu a experiência no espaço?</div>${starsHTML('overall')}</div>
+    ${ratesQ('Em detalhe', [['communication','Comunicação e acompanhamento'],['quality','Sala e condições técnicas'],['punctuality','Pontualidade e montagem']])}
+    ${textQ('liked', 'O que correu melhor?', 'Um momento, uma pessoa, um detalhe…')}
+    ${textQ('improve', 'O que podemos melhorar no espaço ou no serviço?', 'Sejam francos, ajuda-nos a sério.')}
+    ${ratesQ('Como avaliam a equipa que vos recebeu?', [['team_care','Simpatia e trato'],['team_professional','Profissionalismo e postura'],['team_response','Resposta a imprevistos']])}
+    ${textQ('team_praise', 'Alguém da equipa merece destaque?', 'Um nome ou um gesto que vos marcou')}
+    ${textQ('team_improve', 'O que pode a equipa melhorar?', 'Só a administração da Are&amp;Be lê esta resposta.')}
+    ${againQ('Voltariam a escolher este espaço?')}
+    <div class="q" data-q="who"><span class="lbl">Quem responde ${OPT}</span>
+      <div class="two" style="margin-top:8px"><input type="text" name="name" maxlength="200" placeholder="Nome" autocomplete="name" aria-label="Nome"><input type="text" name="role" maxlength="200" placeholder="Função / entidade" aria-label="Função ou entidade"></div>
+      <label class="chk"><input type="checkbox" name="testimonial"><span style="font-size:14px;color:var(--body)">Autorizo o espaço e a Are&amp;Be a usar as minhas respostas como testemunho, com o meu nome.</span></label>
     </div>
     <button class="btn" type="submit">Enviar opinião</button>
     <p class="err" id="err" role="alert"></p>
   </form>`;
-
-  const f = document.getElementById('fb');
-  const val = n => { const el = f.querySelector(`input[name="${n}"]:checked`); return el ? parseInt(el.value,10) : null; };
-  f.addEventListener('change', () => { if(val('overall')) f.querySelector('[data-q=overall]').classList.remove('bad'); });
-  f.addEventListener('submit', async e => {
-    e.preventDefault();
-    const err = document.getElementById('err'); err.textContent = '';
-    const overall = val('overall');
-    if(!overall){ f.querySelector('[data-q=overall]').classList.add('bad'); err.textContent = 'Falta a avaliação geral (as estrelas no topo).'; f.querySelector('[data-q=overall]').scrollIntoView({behavior:'smooth',block:'center'}); return; }
-    const t = s => (f.elements[s].value||'').trim() || null;
-    const btn = f.querySelector('.btn'); btn.disabled = true; btn.textContent = 'A enviar…';
-    const { error } = await sb.rpc('submit_feedback', {
-      p_token: token, p_rating_overall: overall, p_rating_communication: val('comm'), p_rating_quality: val('qual'), p_nps: val('nps'),
-      p_liked_most: t('most'), p_liked_least: t('least'), p_improve: t('improve'),
-      p_respondent_name: t('name'), p_respondent_role: t('role'), p_testimonial_ok: f.elements.testimonial.checked
-    });
-    if(error){ btn.disabled = false; btn.textContent = 'Enviar opinião'; err.textContent = /máximo/.test(error.message) ? error.message : 'Não foi possível enviar. Tenta novamente.'; return; }
-    window.scrollTo({top:0,behavior:'smooth'});
-    stateMsg('★', 'Obrigado!', 'Recebemos a sua opinião. Vamos lê-la com atenção e esperamos recebê-lo de novo em breve.');
-    if(/^https:\/\/(g\.page|maps\.app\.goo\.gl|(www\.)?google\.[a-z.]+|search\.google\.com)\//.test(p.google_review_url || '')){
-      app.querySelector('.state').insertAdjacentHTML('beforeend', `<div class="g-rev"><p>Tem mais um minuto? Uma avaliação no Google ajuda outros artistas e o público a conhecer o ${esc(V)}.</p><a class="btn" href="${esc(p.google_review_url)}" target="_blank" rel="noopener">Avaliar no Google</a></div>`);
-    }
-  });
+  wire(sb, { rpc: 'submit_team_feedback', stars: ['overall','communication','quality','punctuality','team_care','team_professional','team_response'],
+    required: [['nps','Falta a recomendação, de 0 a 10.'],['overall','Falta a avaliação geral.']],
+    extra: (f, d) => { d.testimonial = f.elements.testimonial.checked; return d.testimonial && !d.name ? ['who','Para autorizar o testemunho, falta o nome.'] : null; },
+    done: () => {
+      stateMsg('★', 'Obrigado!', 'Recebemos a opinião. Se mais alguém da equipa esteve presente, pode responder no mesmo link.');
+      if(/^https:\/\/(g\.page|maps\.app\.goo\.gl|(www\.)?google\.[a-z.]+|search\.google\.com)\//.test(p.google_review_url || ''))
+        app.querySelector('.state').insertAdjacentHTML('beforeend', `<div class="g-rev"><p>Têm mais um minuto? Uma avaliação no Google ajuda outras pessoas a conhecer o ${esc(V)}.</p><a class="btn" href="${esc(p.google_review_url)}" target="_blank" rel="noopener">Avaliar no Google</a></div>`);
+    } });
 }
 </script>
 <script src="/js/views.js" data-page="feedback" defer></script>

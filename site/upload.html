@@ -133,6 +133,21 @@ td.bc{width:40%;min-width:90px}
 .empty{color:var(--muted);font-size:14px}
 .note2{color:var(--muted);font-size:12.5px;margin-top:10px}
 @media (max-width:640px){.dy th:nth-child(2),.dy td:nth-child(2),.dy th:nth-child(4),.dy td:nth-child(4){display:none}.kp{grid-template-columns:1fr}.split{grid-template-columns:1fr}.card{padding:18px}}
+.rates{display:grid;gap:16px;margin-top:14px}
+.rate{display:grid;grid-template-columns:1fr auto auto;gap:6px 16px;align-items:center}
+.rate .rl{font-size:16px;line-height:1.35}
+.rate .stars{gap:3px}.rate .stars label{font-size:28px;padding:4px 1px}
+.na,.pick{position:relative}
+.na input,.pick input{position:absolute;opacity:0;pointer-events:none}
+.na label{display:block;cursor:pointer;font-family:var(--mono);font-size:12px;color:var(--muted);border:1px solid var(--line-strong);padding:9px 10px;white-space:nowrap}
+.pick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.pick label{cursor:pointer;text-align:center;border:1px solid var(--line-strong);background:var(--bg);padding:13px 8px}
+.na label:hover,.pick label:hover{border-color:var(--accent)}
+.na input:checked+label{color:var(--text);border-color:var(--text)}
+.pick input:checked+label{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.na input:focus-visible+label,.pick input:focus-visible+label{outline:2px solid var(--accent);outline-offset:2px}
+.req{color:var(--accent);font-family:var(--mono);font-weight:400;font-size:11.5px;margin-left:4px}
+@media (max-width:540px){.rate{grid-template-columns:1fr auto}.rate .rl{grid-column:1/-1}.rate+.rate{border-top:1px solid var(--line);padding-top:14px}}
 </style>
 </head>
 <body>
@@ -178,8 +193,14 @@ function logView(kind){
       body: JSON.stringify({ p_kind: kind, p_token: token, p_ua: navigator.userAgent, p_vid: vid || null }) }).catch(() => {});
   }catch(e){}
 }
-function render(p){
+async function render(p){
   if(p.tickets){ logView('data'); return renderTickets(p); }
+  // data de aluguer num espaço parceiro (sem bilheteira): o email ao espaço abre com #avaliacao e mostra só a avaliação
+  if(location.hash === '#avaliacao' && !window.__UPLOAD_MOCK){
+    const fs = await rpc('venue_feedback_status', { p_token: token }).catch(() => null);
+    if(fs){ if(window.abTheme) abTheme(fs.brand, fs.public_name, token); logView('data');
+      app.innerHTML = `<div class="eyebrow">Avaliação · ${esc(fs.public_name || fs.venue)}</div><h1>${esc(p.project)}</h1><div id="pa" style="margin-top:22px"></div>`; renderFeedback(document.getElementById('pa'), p, fs, true); return; }
+  }
   renderUpload(p, app, true);
 }
 
@@ -259,44 +280,47 @@ const rpc = async (fn, args) => {
   return j;
 };
 const starsFb = name => `<div class="stars" role="radiogroup">${[5,4,3,2,1].map(n => `<input type="radio" id="${name}${n}" name="${name}" value="${n}"><label for="${name}${n}" title="${n} de 5" aria-label="${n} de 5">★</label>`).join('')}</div>`;
-function renderFeedback(root, p, fs){
-  if(!fs.open){ root.innerHTML = `<div class="card"><h2>Avaliação</h2><p class="empty">A avaliação abre no dia do espetáculo${fs.date ? ` (${esc(fmtL(fs.date))})` : ''}. Aí contamos com a vossa opinião sobre como correu.</p></div>`; return; }
+const fbRates = (title, rows) => `<div class="q"><span class="lbl">${title} <span class="opt">opcional</span></span><div class="rates">${rows.map(([k, l]) => `<div class="rate"><span class="rl">${l}</span>${starsFb(k)}<div class="na"><input type="radio" id="${k}0" name="${k}" value="0"><label for="${k}0" aria-label="${l}: não se aplica">Não se aplica</label></div></div>`).join('')}</div></div>`;
+function renderFeedback(root, p, fs, rent){
+  const ev = rent ? 'evento' : 'espetáculo'; // rent: data de aluguer de sala
+  if(!fs.open){ root.innerHTML = `<div class="card"><h2>Avaliação</h2><p class="empty">A avaliação abre no dia do ${ev}${fs.date ? ` (${esc(fmtL(fs.date))})` : ''}. Aí contamos com a vossa opinião sobre como correu.</p></div>`; return; }
   root.innerHTML = `${fs.answers ? `<div class="card"><p class="empty" style="margin:0">Já recebemos ${fs.answers} avaliaç${fs.answers === 1 ? 'ão' : 'ões'} desta data. Obrigado! Se mais alguém da equipa quiser responder, pode fazê-lo abaixo.</p></div>` : ''}
   <form id="vfb" novalidate>
-    <div class="q" data-q="overall"><span class="lbl">Como correu o espetáculo no vosso espaço?</span><div class="help">Avaliação geral, de 1 a 5.</div>${starsFb('overall')}</div>
-    <div class="q"><div class="mini">
-      <div><span class="lbl">Comunicação com a Are&amp;Be <span class="opt">opcional</span></span>${starsFb('comm')}</div>
-      <div><span class="lbl">Qualidade do espetáculo <span class="opt">opcional</span></span>${starsFb('qual')}</div>
-      <div><span class="lbl">Horários de montagem e desmontagem <span class="opt">opcional</span></span>${starsFb('schedule')}</div>
-      <div><span class="lbl">Estado em que a sala ficou <span class="opt">opcional</span></span>${starsFb('room')}</div>
-      <div><span class="lbl">Frente de sala e público <span class="opt">opcional</span></span>${starsFb('front')}</div>
-      <div><span class="lbl">Divulgação do espetáculo <span class="opt">opcional</span></span>${starsFb('promo')}</div>
-    </div></div>
-    <div class="q"><span class="lbl">Voltariam a receber este espetáculo? <span class="opt">opcional</span></span>
-      <div class="nps" style="grid-template-columns:repeat(3,1fr)">${['Sim', 'Talvez', 'Não'].map((x, i) => `<input type="radio" id="ag${i}" name="again" value="${x}"><label for="ag${i}">${x}</label>`).join('')}</div></div>
-    <div class="q"><span class="lbl">Recomendariam a Are&amp;Be a outro espaço? <span class="opt">opcional</span></span><div class="help">0 = de certeza que não · 10 = de certeza que sim</div>
+    <p style="margin:0 0 18px;color:var(--body)">Cada pessoa da equipa pode responder, em 2 minutos.</p>
+    <div class="q" data-q="nps"><span class="lbl">Recomendariam a Are&amp;Be a outro espaço? <span class="req">obrigatória</span></span><div class="help">0 = de certeza que não · 10 = de certeza que sim</div>
       <div class="nps">${Array.from({length:11},(_,n)=>`<input type="radio" id="vnps${n}" name="nps" value="${n}"><label for="vnps${n}">${n}</label>`).join('')}</div>
       <div class="nps-ends"><span>Nada provável</span><span>Muito provável</span></div></div>
-    <div class="q"><label for="most">O que correu melhor?</label><textarea id="most" name="most"></textarea></div>
-    <div class="q"><label for="least">Houve algum problema na sala (danos, atrasos, limpeza, ruído…)?</label><textarea id="least" name="least"></textarea></div>
-    <div class="q"><label for="improve">O que devemos melhorar na próxima vez?</label><textarea id="improve" name="improve"></textarea></div>
-    <div class="q"><span class="lbl">Quem responde <span class="opt">opcional</span></span>
-      <div class="two" style="margin-top:8px"><input type="text" name="name" placeholder="Nome" autocomplete="name" aria-label="Nome"><input type="text" name="role" placeholder="Cargo na associação" aria-label="Cargo"></div>
-      <label class="chk"><input type="checkbox" name="testimonial"><span style="font-size:14px;color:var(--body)">Autorizo a Are&amp;Be a usar a opinião como testemunho.</span></label></div>
+    <div class="q" data-q="overall"><span class="lbl">Como correu o ${ev} no vosso espaço? <span class="req">obrigatória</span></span><div class="help">Avaliação geral, de 1 a 5.</div>${starsFb('overall')}</div>
+    ${fbRates('Em detalhe', [['communication','Comunicação com a Are&amp;Be'], ...(rent ? [] : [['quality','Qualidade do espetáculo']]), ['schedule','Horários de montagem e desmontagem'],['room','Estado em que a sala ficou'],['front','Frente de sala e público'], ...(rent ? [] : [['promo','Divulgação do espetáculo']])])}
+    <div class="q"><label for="liked">O que correu melhor? <span class="opt">opcional</span></label><textarea id="liked" name="liked" maxlength="4000"></textarea></div>
+    <div class="q"><label for="problem">Houve algum problema na sala (danos, atrasos, limpeza, ruído…)? <span class="opt">opcional</span></label><textarea id="problem" name="problem" maxlength="4000"></textarea></div>
+    <div class="q"><label for="improve">O que devemos melhorar na próxima vez? <span class="opt">opcional</span></label><textarea id="improve" name="improve" maxlength="4000"></textarea></div>
+    ${fbRates('Como avaliam a equipa da Are&amp;Be?', [['team_care','Simpatia e trato'],['team_professional','Profissionalismo e postura'],['team_response','Resposta a imprevistos']])}
+    <div class="q"><label for="team_praise">Alguém da equipa merece destaque? <span class="opt">opcional</span></label><textarea id="team_praise" name="team_praise" maxlength="1000"></textarea></div>
+    <div class="q"><label for="team_improve">O que pode a equipa melhorar? <span class="opt">opcional</span></label><textarea id="team_improve" name="team_improve" maxlength="4000" placeholder="Só a administração da Are&amp;Be lê esta resposta."></textarea></div>
+    <div class="q"><span class="lbl">Voltariam a receber este ${ev}? <span class="opt">opcional</span></span>
+      <div class="nps" style="grid-template-columns:repeat(3,1fr)">${['Sim', 'Talvez', 'Não'].map((x, i) => `<input type="radio" id="ag${i}" name="again" value="${x}"><label for="ag${i}">${x}</label>`).join('')}</div></div>
+    <div class="q" data-q="who"><span class="lbl">Quem responde <span class="opt">opcional</span></span>
+      <div class="two" style="margin-top:8px"><input type="text" name="name" maxlength="200" placeholder="Nome" autocomplete="name" aria-label="Nome"><input type="text" name="role" maxlength="200" placeholder="Cargo na associação" aria-label="Cargo"></div>
+      <label class="chk"><input type="checkbox" name="testimonial"><span style="font-size:14px;color:var(--body)">Autorizo a Are&amp;Be a usar a minha opinião como testemunho, com o meu nome.</span></label></div>
     <button class="btn" type="submit">Enviar avaliação</button><p class="err" id="ferr" role="alert"></p>
   </form>`;
   const f = root.querySelector('#vfb');
-  const val = n => { const el = f.querySelector(`input[name="${n}"]:checked`); return el ? (isNaN(+el.value) ? el.value : +el.value) : null; };
-  f.addEventListener('change', () => { if(val('overall')) f.querySelector('[data-q=overall]').classList.remove('bad'); });
+  const val = n => f.querySelector(`input[name="${n}"]:checked`)?.value ?? null, err = root.querySelector('#ferr');
+  const fail = (q, m) => { const el = f.querySelector(`[data-q=${q}]`); el.classList.add('bad'); err.textContent = m; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  f.addEventListener('input', e => { e.target.closest('.q')?.classList.remove('bad'); err.textContent = ''; });
   f.addEventListener('submit', async e => {
-    e.preventDefault(); const err = root.querySelector('#ferr'); err.textContent = '';
-    if(!val('overall')){ f.querySelector('[data-q=overall]').classList.add('bad'); err.textContent = 'Falta a avaliação geral (as estrelas no topo).'; return; }
-    const t = n => (f.elements[n].value || '').trim() || null, btn = f.querySelector('.btn'); btn.disabled = true; btn.textContent = 'A enviar…';
+    e.preventDefault(); err.textContent = '';
+    if(val('nps') == null) return fail('nps', 'Falta a recomendação, de 0 a 10.');
+    if(val('overall') == null) return fail('overall', 'Falta a avaliação geral.');
+    const d = { nps: val('nps'), overall: val('overall'), again: val('again'), testimonial: f.elements.testimonial.checked };
+    ['communication', 'quality', 'schedule', 'room', 'front', 'promo', 'team_care', 'team_professional', 'team_response'].forEach(k => { const v = val(k); d[k] = v && v !== '0' ? v : null; }); // 0 = não se aplica
+    ['liked', 'problem', 'improve', 'team_praise', 'team_improve', 'name', 'role'].forEach(k => { d[k] = f.elements[k].value.trim() || null; });
+    if(d.testimonial && !d.name) return fail('who', 'Para autorizar o testemunho, falta o nome.');
+    const btn = f.querySelector('.btn'); btn.disabled = true; btn.textContent = 'A enviar…';
     try{
-      await rpc('submit_venue_feedback', { p_token: token, p_overall: val('overall'), p_communication: val('comm'), p_quality: val('qual'), p_nps: val('nps'),
-        p_answers: { schedule: val('schedule'), room: val('room'), front: val('front'), promo: val('promo'), again: val('again') },
-        p_liked_most: t('most'), p_liked_least: t('least'), p_improve: t('improve'), p_name: t('name'), p_role: t('role'), p_testimonial: f.elements.testimonial.checked });
-      root.innerHTML = `<div class="state"><div class="big">★</div><h1>Obrigado!</h1><p>Recebemos a vossa avaliação. Vamos lê-la com atenção.</p></div>`;
+      await rpc('submit_venue_team_feedback', { p_token: token, p: d });
+      root.innerHTML = `<div class="state"><div class="big">★</div><h1>Obrigado!</h1><p>Recebemos a vossa avaliação. Se mais alguém da equipa quiser responder, pode fazê-lo no mesmo link.</p></div>`;
     }catch(ex){ btn.disabled = false; btn.textContent = 'Enviar avaliação'; err.textContent = ex.message; }
   });
 }
