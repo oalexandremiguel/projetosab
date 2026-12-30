@@ -6077,7 +6077,7 @@ function siReview(id){
 document.addEventListener('change', e => {
   const t = e.target; if(!t?.dataset || t.dataset.sinv == null || !t.files?.length) return;
   const files = [...t.files], pid = t.dataset.sinv || null; t.value = '';
-  act(() => siUpload(files, pid));
+  act(async () => { await siUpload(files, pid); Object.keys(accReadyCache).forEach(k => delete accReadyCache[k]); Object.keys(accBusy).filter(k => k.startsWith('rd')).forEach(k => delete accBusy[k]); });
 });
 /* =====================================================================
    INSCRIÇÕES EM EVENTOS (v82): eventos gratuitos com bilhete QR, check-in e Quiz
@@ -6741,6 +6741,65 @@ const accAttN = (m, kinds) => accDocs(m).filter(d => d.attach && kinds.includes(
 const accCc = () => ['mariana.morado@areandbe.pt', 'alexandre.miguel@areandbe.pt'].filter(e => e.toLowerCase() !== String(me.email || '').toLowerCase()).join(', ');
 
 const ACC_FIRST_MONTH = '2026-01';
+/* ---------- prontidão do mês: está tudo para enviar à contabilista? ----------
+   Email 1 (vendas, até dia 5): SAF-T, listagem, extratos das 2 contas e o PDF de cada fatura emitida no Moloni.
+   Email 2 (despesas, dia 11): cada despesa do mês (e-Fatura e lançadas à mão) com o documento na plataforma —
+   fatura carregada (Faturas de fornecedores), fatura do pagamento ao fornecedor no projeto, ou documento do mês. */
+const accReadyCache = {};
+async function accReadyLoad(m){
+  const [y, mm] = m.split('-').map(Number), from = `${m}-01`, to = mm === 12 ? `${y + 1}-01-01` : `${y}-${String(mm + 1).padStart(2, '0')}-01`;
+  const [si, md] = await Promise.all([
+    sb.from('supplier_invoices').select('id,status,invoice_number,supplier_nif,supplier_name,fin_entry_id,supplier_payment_id,path,total,invoice_date,month').or(`month.eq.${m},and(invoice_date.gte.${from},invoice_date.lt.${to})`),
+    sb.from('moloni_documents').select('id,kind,status,number,doc_date,pdf_path,total').gte('doc_date', from).lt('doc_date', to),
+  ]);
+  if(si.error) throw si.error; if(md.error) throw md.error;
+  accReadyCache[m] = { si: si.data || [], md: (md.data || []).filter(d => !['rascunho', 'por_criar', 'erro', 'anulado'].includes(d.status) && d.number) };
+}
+function accReady(m){
+  const c = accReadyCache[m]; if(!c) return null;
+  const docs = accDocs(m), invKey = x => accInvNo(x).replace(/[^A-Z0-9]/g, '');
+  const sales = [
+    ['SAF-T', docs.some(d => d.kind === 'saft' && d.attach)],
+    ['Listagem de faturas', docs.some(d => d.kind === 'listagem' && d.attach)],
+    ...ACC_BANKS.map(([k, l]) => [`Extrato · ${l.toLowerCase()}`, docs.some(d => d.kind === 'extrato' && accBank(d) === k)]),
+  ];
+  const noPdf = c.md.filter(d => !d.pdf_path);
+  if(c.md.length) sales.push([`PDF das faturas emitidas (${c.md.length - noPdf.length}/${c.md.length})`, !noPdf.length]);
+  // despesas do mês e respetivo documento
+  const exp = (state.fin_entries || []).filter(e => e.kind === 'despesa' && String(e.entry_date).startsWith(m));
+  const siBy = new Set(c.si.filter(x => x.path && x.fin_entry_id).map(x => x.fin_entry_id));
+  const siNo = new Set(c.si.filter(x => x.path && x.invoice_number).map(x => invKey(x.invoice_number)));
+  const spOk = new Map((state.supplier_payments || []).filter(x => x.invoice_path || x.invoice_file_id || x.invoice_url).map(x => [x.id, x]));
+  const spNo = new Set([...spOk.values()].filter(x => x.invoice_number).map(x => invKey(x.invoice_number)));
+  const docNo = new Set(docs.filter(d => ['fatura_fornecedor', 'outro'].includes(d.kind)).map(d => invKey(d.meta?.invoice_number || '')).filter(Boolean));
+  const hasDoc = e => siBy.has(e.id) || (e.supplier_payment_id && spOk.has(e.supplier_payment_id)) || (e.invoice_number && [siNo, spNo, docNo].some(S => S.has(invKey(e.invoice_number))));
+  const missing = exp.filter(e => !hasDoc(e)).sort((a, b) => num(b.total) - num(a.total));
+  const notLaunched = (accRow(m).check_result?.recebidas?.only_efatura || []);
+  return { sales, salesOk: sales.every(x => x[1]), noPdf, exp, missing, notLaunched, efOk: !!accRow(m).check_result?.recebidas };
+}
+function accReadyCard(m){
+  if(!accReadyCache[m]){ const k = 'rd' + m; if(!accBusy[k]){ accBusy[k] = true; accReadyLoad(m).then(render, e => { accBusy[k + 'e'] = errMsg(e); render(); }); }
+    return `<div class="card" style="margin-bottom:16px"><h3 style="margin:0">${icon('check')}Pronto para enviar?</h3><div class="faint" style="margin-top:6px">${accBusy['rd' + m + 'e'] ? esc(accBusy['rd' + m + 'e']) : 'A verificar…'}</div></div>`; }
+  const R = accReady(m), done = R.exp.length - R.missing.length, pct = R.exp.length ? Math.round(done / R.exp.length * 100) : 100;
+  const col = v => v >= 100 ? 'var(--ok)' : v >= 80 ? 'var(--accent)' : 'var(--danger)';
+  const sDone = R.sales.filter(x => x[1]).length, sPct = Math.round(sDone / R.sales.length * 100);
+  const bar = (v) => `<div style="height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:6px 0 4px"><i style="display:block;height:100%;width:${v}%;background:${col(v)}"></i></div>`;
+  const tick = ok => ok ? '✅' : '⚠️';
+  return `<div class="card" style="margin-bottom:16px"><div class="bar" style="margin-bottom:6px"><h3 style="margin:0">${icon('check')}Pronto para enviar?</h3><span class="sp"></span><button class="btn ghost sm" data-act="acc-ready-refresh">${icon('refresh')}Verificar de novo</button></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px">
+      <div><b>Email 1 · vendas</b> <span class="faint" style="font-size:12px">· até dia 5</span>${bar(sPct)}
+        <div style="font-size:13.5px;line-height:1.8">${R.sales.map(([l, ok]) => `<div>${tick(ok)} ${esc(l)}</div>`).join('')}</div>
+        ${R.noPdf.length ? `<div class="faint" style="font-size:12px;margin-top:4px">Sem PDF: ${R.noPdf.slice(0, 8).map(d => esc(d.number)).join(', ')}${R.noPdf.length > 8 ? '…' : ''}</div>` : ''}
+        <div style="margin-top:6px;font-weight:600;color:${col(sPct)}">${R.salesOk ? 'Pronto a enviar.' : `Falta${R.sales.length - sDone > 1 ? 'm' : ''} ${R.sales.length - sDone}.`}</div></div>
+      <div><b>Email 2 · despesas</b> <span class="faint" style="font-size:12px">· dia 11</span>${bar(pct)}
+        <div style="font-size:13.5px">${R.exp.length ? `<b>${done}</b> de <b>${R.exp.length}</b> despesas com a fatura na plataforma · <b style="color:${col(pct)}">${pct} %</b>` : 'Ainda não há despesas lançadas neste mês.'}</div>
+        <div style="font-size:13px;margin-top:4px">${tick(R.efOk)} ${R.efOk ? 'Conferido com o e-Fatura' : 'Falta carregar o ficheiro do e-Fatura (depois do dia 10)'}${R.notLaunched.length ? ` · ${R.notLaunched.length} no e-Fatura por lançar` : ''}</div>
+        ${R.missing.length ? `<details style="margin-top:8px"${R.missing.length <= 8 ? ' open' : ''}><summary style="cursor:pointer;font-size:13px"><b>${R.missing.length}</b> sem fatura na plataforma</summary>
+          <div class="rows" style="margin-top:6px">${R.missing.slice(0, 60).map(e => `<div class="row"><div class="t"><b>${esc(String(e.party || e.description || 'Fornecedor').replace(/^\d{9}\s*-\s*/, ''))}</b><div class="s">${esc([e.invoice_number || '', fmtShort(e.entry_date), eur(e.total)].filter(Boolean).join(' · '))}${e.project_id && project(e.project_id) ? ' · ' + esc(project(e.project_id).name) : ''}</div></div>
+            <label class="btn sm" style="cursor:pointer" title="Carregar o PDF ou a fotografia desta fatura">${icon('plus')}Carregar<input type="file" accept="application/pdf,image/*" hidden data-sinv="${e.project_id || ''}"></label></div>`).join('')}</div>
+          <div class="faint" style="font-size:12px;margin-top:6px">Ao carregar, a fatura fica em "Faturas de fornecedores" para rever; depois de confirmada, sai desta lista.</div></details>` : R.exp.length ? '<div style="margin-top:6px;font-weight:600;color:var(--ok)">Todas as despesas têm a fatura. Pronto a enviar.</div>' : ''}</div>
+    </div></div>`;
+}
 function finAccountingTab(){
   if(!state.acc){
     if(!accBusy.load){ accBusy.load = true; accLoad().then(render, e => { accBusy.loadErr = errMsg(e); render(); }).finally(() => { accBusy.load = false; }); }
@@ -6777,6 +6836,7 @@ function finAccountingTab(){
       ${c.anulados ? `<div class="faint" style="margin-top:6px;font-size:12px">${c.anulados} anulado${c.anulados > 1 ? 's' : ''} pelo emitente no e-Fatura (fica${c.anulados > 1 ? 'm' : ''} de fora).</div>` : ''}</div></div>`; };
 
   return `
+  ${accReadyCard(m)}
   <div class="card" style="margin-bottom:16px">
     <div class="bar" style="margin-bottom:8px"><h3 style="margin:0">${icon('calc')}Contabilidade de ${esc(accMonthName(m).toLowerCase())} ${m.slice(0, 4)}</h3><span class="chip" style="color:${st[1]}">${st[0]}</span><span class="sp"></span>${monthSel}</div>
     ${missing.length ? `<div class="note" style="margin:0 0 10px">⚠️ Ainda por enviar à contabilista: ${missing.map(k => `<button class="link u" data-act="ui" data-k="accMonth" data-v="${k}">${esc(accMonthName(k).toLowerCase())}</button>`).join(', ')}.</div>` : ''}
@@ -17281,6 +17341,7 @@ const ACTIONS = {
   'rep-link': d => { const p = project(d.id); if(!p) return;
     if(p.report_token){ copyText(reportLink(p), 'Link do relatório copiado.'); if(d.done) act(() => save('projects', { postsale: { ...(p.postsale || {}), stats_report_at: todayISO() } }, p.id)); return; }
     act(async () => { const q = await reportEnsure(p); copyText(reportLink(q), 'Link do relatório copiado.'); if(d.done) await save('projects', { postsale: { ...(p.postsale || {}), stats_report_at: todayISO() } }, p.id); }); },
+  'acc-ready-refresh': () => { const m = state.ui.accMonth; delete accReadyCache[m]; delete accBusy['rd' + m]; delete accBusy['rd' + m + 'e']; render(); },
   'auto-done': d => { const p = project(d.id); if(!p) return; const ps = { ...(p.postsale || {}) }, now = todayISO();
     if(d.d) ps[d.k] = { ...(ps[d.k] || {}), [d.d]: now }; else ps[d.k] = now;
     act(() => save('projects', { postsale: ps }, p.id), 'Entrega registada.'); },
