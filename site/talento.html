@@ -198,7 +198,7 @@ const CI = { por_produzir: ['Por produzir', ''], em_producao: ['Em produção', 
 const ciChip = x => { const [l, c] = CI[x.status] || [x.status, '']; return `<span class="chip ${c}">${l}</span>`; };
 const payState = x => x.status === 'pago' ? ['Paga', 'ok'] : x.status === 'a_pagamento' ? ['Validada', 'info'] : x.invoice ? ['Recebida', 'info'] : ['Por faturar', 'warn'];
 const allItems = () => D.projects.filter(p => p.role === 'conteudo' && active(p)).flatMap(p => p.items.map(i => ({ ...i, _p: p })));
-const allPays = () => D.projects.filter(p => p.status === 'confirmada').flatMap(p => p.payments.map(x => ({ ...x, _p: p })));
+const allPays = () => D.projects.filter(p => p.status === 'confirmada').flatMap(p => p.payments.filter(x => x.status !== 'cancelado').map(x => ({ ...x, _p: p })));
 const needsDraft = i => ['por_produzir', 'em_producao'].includes(i.status) || (i.drafts[0] && i.drafts[0].status === 'alteracoes' && i.status !== 'publicado');
 const needsStats = i => (i.status === 'publicado' || (i.date && i.date < todayISO() && i.status === 'aprovado')) && !i.stats.some(s => s.status !== 'recusada');
 

@@ -1347,6 +1347,7 @@ async function loadAll(){
   [state.profiles, state.projects, state.tasks, state.feedback, state.clients, state.client_contacts, state.newsletters, state.nl_categories, state.newsletter_stats, state.deals, state.project_files, state.mkt_posts, state.mkt_campaigns, state.mkt_metrics] = res.slice(0,14).map(r => r.data||[]);
   state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items_deleted = (res[22].data || []).filter(x => x.status === 'apagado'); state.catalog_items = (res[22].data || []).filter(x => x.status !== 'apagado'); state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || []; state.catalog_goals = res[28].data || []; state.catalog_meetings = res[29].data || [];
   if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(30).map(r => r.data||[]);
+  splitCancelled();
   if(isAdmin()){ const [sv, sf, fp] = await Promise.all([sb.from('supplier_surveys').select('*'), sb.from('supplier_feedback').select('*').order('created_at', { ascending:false }), sb.from('feedback_private').select('*')]);
     state.audience_feedback = (await fetchAll(() => sb.from('audience_feedback').select('*').order('id'))).data || [];
     state.supplier_surveys = sv.data || []; state.supplier_feedback = sf.data || []; state.feedback_private = fp.data || []; }
@@ -1414,6 +1415,32 @@ window.addEventListener('focus', async () => {
   try{ await loadAll(); render(); loadUnread(); }catch(e){}
 });
 
+/* ---------- projetos cancelados: pagamentos ----------
+   Ao cancelar um projeto, a base de dados passa a "cancelado" o que ainda não tem fatura (v118). Esses valores saem das listas
+   normais (Financeiro, avisos, totais) e só aparecem no projeto. Se o projeto voltar a ficar ativo, voltam ao estado anterior. */
+function splitCancelled(){
+  state.pay_cancelled = { cp: state.client_payments.filter(x => x.status === 'cancelado'), sp: state.supplier_payments.filter(x => x.status === 'cancelado') };
+  state.client_payments = state.client_payments.filter(x => x.status !== 'cancelado'); state.supplier_payments = state.supplier_payments.filter(x => x.status !== 'cancelado');
+}
+async function reloadPays(){
+  const [a, b] = await Promise.all([sb.from('client_payments').select('*').order('due_date', { ascending:true, nullsFirst:false }), sb.from('supplier_payments').select('*').order('due_date', { ascending:true, nullsFirst:false })]);
+  if(a.error || b.error) throw a.error || b.error;
+  state.client_payments = a.data || []; state.supplier_payments = b.data || []; splitCancelled(); DATA_REV++; render();
+}
+// depois de cancelar: diz o que saiu e avisa do que já tem fatura (a decisão fica com a equipa)
+function cancelledNotice(pid){
+  const p = project(pid), cp = state.pay_cancelled.cp.filter(x => x.project_id === pid), sp = state.pay_cancelled.sp.filter(x => x.project_id === pid);
+  const inv = state.client_payments.filter(x => x.project_id === pid && x.status === 'faturado'), rec = state.client_payments.filter(x => x.project_id === pid && x.status === 'recebido');
+  const draft = state.client_payments.filter(x => x.project_id === pid && x.status === 'por_faturar'), pay = state.supplier_payments.filter(x => x.project_id === pid && x.status !== 'pago'), paid = state.supplier_payments.filter(x => x.project_id === pid && x.status === 'pago');
+  if(![cp, sp, inv, rec, draft, pay, paid].some(a => a.length)) return;
+  const nn = (a, s, pl) => `${a.length} ${a.length === 1 ? s : pl} (${eur(sum(a, 'total'))})`, li = t => `<li>${t}</li>`;
+  const warn = [inv.length ? `<b>${nn(inv, 'fatura emitida por receber', 'faturas emitidas por receber')}</b>: ${esc(inv.map(x => x.invoice_number).join(', '))}. Decidam se é preciso emitir nota de crédito.` : '',
+    draft.length ? `<b>${nn(draft, 'recebimento que continua por faturar', 'recebimentos que continuam por faturar')}</b>. Se tiver um rascunho no Moloni, descartem-no em "Emitir fatura".` : '',
+    pay.length ? `<b>${nn(pay, 'fatura de fornecedor por pagar', 'faturas de fornecedores por pagar')}</b>: ${esc([...new Set(pay.map(x => supplier(x.supplier_id)?.name || 'fornecedor'))].join(', '))}.` : '',
+    rec.length ? `${nn(rec, 'valor já recebido', 'valores já recebidos')} do cliente. Vejam se há algo a devolver.` : '', paid.length ? `${nn(paid, 'pagamento já feito', 'pagamentos já feitos')} a fornecedores.` : ''].filter(Boolean);
+  openForm({ title: 'Projeto cancelado', submitLabel: 'Percebi', fields: [], onSubmit: () => {},
+    intro: `<p><b>${esc(p?.name || '')}</b></p>${cp.length || sp.length ? `<p>Passou a cancelado, por ainda não ter fatura:</p><ul style="margin:4px 0 12px 18px">${cp.length ? li(nn(cp, 'valor a faturar ao cliente', 'valores a faturar ao cliente')) : ''}${sp.length ? li(nn(sp, 'pedido de fatura a fornecedor', 'pedidos de fatura a fornecedores')) : ''}</ul>` : ''}${warn.length ? `<p>Não mexemos no que já tem documento:</p><ul style="margin:4px 0 12px 18px">${warn.map(li).join('')}</ul>` : ''}<div class="faint">O orçamento fica igual. Se o projeto voltar a ficar ativo, os valores cancelados voltam ao estado anterior.</div>` });
+}
 /* ---------- gravar / eliminar ---------- */
 let DATA_REV = 0;
 async function save(table, values, id){
@@ -1421,8 +1448,10 @@ async function save(table, values, id){
                : sb.from(table).insert(values).select().single();
   const { data, error } = await q;
   if(error) throw error;
-  const arr = state[table]; const i = arr.findIndex(r => r.id === data.id);
+  const arr = state[table]; const i = arr.findIndex(r => r.id === data.id), was = i >= 0 ? arr[i].status : null;
   if(i >= 0) arr[i] = data; else arr.push(data);
+  if(table === 'projects' && id && isAdmin() && was !== data.status && [was, data.status].includes('cancelado'))
+    reloadPays().then(() => { if(data.status === 'cancelado') setTimeout(() => cancelledNotice(data.id), 60); }).catch(e => toast(errMsg(e), 'error'));
   if((table === 'client_payments' || table === 'supplier_payments') && data.project_id) refreshPayDates(data.project_id);
   if(table === 'project_days' && data.project_id) packSync(data.project_id);
   DATA_REV++; render(); return data;
@@ -2351,6 +2380,8 @@ function budgetCard(p, f, mode){
       <td>${statusChip(CPAY, x.status)}</td>
       <td class="r"><span class="money">${eur(x.amount_net)}</span><div class="tsm">${eur(x.total)} c/ IVA</div></td>
       <td class="r">${cpAction(x)}</td></tr>`).join('');
+  const cx = isDeal ? [] : [...(state.pay_cancelled?.cp || []).filter(x => x.project_id === p.id).map(x => [x.description || 'Fatura ao cliente', 'A faturar ao cliente', x]), ...(state.pay_cancelled?.sp || []).filter(x => x.project_id === p.id).map(x => [supplier(x.supplier_id)?.name || 'Fornecedor', x.description || 'Pedido de fatura', x])];
+  const cxBox = cx.length ? `<div class="subhead">Cancelados com o projeto <span class="faint">${cx.length}</span></div><div class="rows">${cx.map(([a, b, x]) => `<div class="row" style="opacity:.7"><div class="t">${esc(a)}<div class="s">${esc(b)}</div></div><span class="chip">Cancelado</span><span class="money" style="text-decoration:line-through">${eur(x.amount_net)}</span></div>`).join('')}</div>` : '';
   const toBill = Math.max(0, f.bPrice - f.rev);
   const bc = budgetCalc(p, f.bCost), legacy = sum(lines, 'price_total');
   const numv = v => v == null ? '' : String(Math.round(num(v) * 100) / 100).replace('.', ',');
@@ -2402,6 +2433,7 @@ function budgetCard(p, f, mode){
     ${f.sp.length?`<div style="overflow-x:auto"><table class="minitbl">${spRows}</table></div>`:'<div class="empty">Sem pagamentos. Cria-os a partir das linhas do orçamento ou com "+ Pagamento".</div>'}
     ${tkd ? '' : `<div class="subhead">Faturação ao cliente <span class="faint">${f.bPrice?`${eur(f.rev)} de ${eur(f.bPrice)} orçamentado`:''}</span><button class="btn sm" data-act="bill-client" data-project="${p.id}" data-amount="${toBill}">${icon('plus')}Faturar ao cliente</button></div>
     ${f.cp.length?`<div style="overflow-x:auto"><table class="minitbl">${cpRows}</table></div>`:'<div class="empty">Ainda sem valores a faturar ao cliente.</div>'}`}
+    ${cxBox}
 `}
   </div>`;
 }
@@ -6538,7 +6570,7 @@ async function accReceipts(){
   const { data, error } = await sb.functions.invoke('recebimentos', { body: { action: 'apply' } }); if(error) return;
   if(data?.sales_marked?.length || data?.project_payments_marked?.length){
     const [a, b] = await Promise.all([fetchAll(() => sb.from('fin_entries').select('*').order('entry_date').order('id')), sb.from('client_payments').select('*').order('due_date', { ascending: true, nullsFirst: false })]);
-    if(!a.error) state.fin_entries = a.data || []; if(!b.error) state.client_payments = b.data || []; DATA_REV++;
+    if(!a.error) state.fin_entries = a.data || []; if(!b.error) state.client_payments = (b.data || []).filter(x => x.status !== 'cancelado'); DATA_REV++;
   }
 }
 async function accFn(body){
