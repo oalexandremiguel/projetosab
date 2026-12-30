@@ -281,7 +281,7 @@ function renderPedidos(root){
     return `<div class="card req" data-ap="${esc(d.approval)}">${d.deal === 'aluguer' ? '<div class="eyebrow" style="margin-bottom:6px">Aluguer de sala</div>' : ''}<h3>${esc(d.name)}</h3>
       <div class="meta">${d.date ? esc(fmtL(d.date)) : 'Sem data'} · ${esc(roomOf(d.room, d.format))}${d.capacity ? ` · até ${intf(d.capacity)} pessoas` : ''}${(d.types || []).length ? ' · bilhetes ' + d.types.map(t => esc(t.name) + ' ' + eur(t.price)).join(', ') : ''}</div>
       ${cl.length ? `<div class="warn">Atenção: nesse dia já têm ${cl.map(x => `<b>${esc(x.title)}</b>${x.b && hrs(x.b) ? ' (' + esc(hrs(x.b)) + ')' : ''}`).join(', ')} no calendário.</div>` : ''}
-      ${rows || d.rental != null ? `<dl>${rows}${d.rental != null ? `<dt>Valor da sala</dt><dd><b>${eur(d.rental)}</b> · recebido por vocês</dd>` : ''}</dl>` : ''}
+      ${rows || d.rental != null ? `<dl>${rows}${d.rental != null ? `<dt>Valor da sala</dt><dd><b>${eur(d.rental)}</b> · pago pela Are&amp;Be</dd>` : ''}</dl>` : ''}
       <label class="fld"><span>O vosso nome</span><input type="text" name="nm" value="${esc(lastName)}" autocomplete="name"></label>
       <label class="fld"><span>Nota para a Are&amp;Be (opcional)</span><textarea name="nt" placeholder="Ex.: aprovado, mas a montagem só a partir das 15h."></textarea></label>
       <div class="acts"><button class="btn" data-dec="aprovado">Aprovar</button><button class="btn no" data-dec="recusado">Recusar</button></div><p class="err" role="alert"></p></div>`; };
@@ -400,23 +400,21 @@ function renderResumo(v, root){
   const MV = v.reserve_moves || [], usado = sum(MV, 'amount'), livreRes = r2(res - usado);
   // acertos por espetáculo: o que é vosso (com o fundo de reserva) − bilhetes físicos que venderam (o dinheiro ficou convosco) − pagamentos da Are&Be
   const PC = v.partner_cash || [], PY = v.payments || [], kOf = (n, d) => n + '|' + String(d || '').slice(0, 10);
-  const RT = D.filter(d => d.deal === 'aluguer'), toShows = r2(toCli - sum(RT, 'to_client'));
-  const AR = D.filter(d => d.deal !== 'aluguer').filter(d => Number(d.to_client) || PC.some(c => kOf(c.name, c.date) === kOf(d.name, d.date)) || PY.some(p => kOf(p.project, p.project_date) === kOf(d.name, d.date))).map(d => {
+  const AR = D.filter(d => Number(d.to_client) || PC.some(c => kOf(c.name, c.date) === kOf(d.name, d.date)) || PY.some(p => kOf(p.project, p.project_date) === kOf(d.name, d.date))).map(d => {
     const k = kOf(d.name, d.date), c = PC.find(x => kOf(x.name, x.date) === k), held = c ? Number(c.amount) : 0, paid = sum(PY.filter(p => kOf(p.project, p.project_date) === k), 'amount');
     return { d, owed: Number(d.to_client) || 0, held, heldQty: c ? c.qty : 0, paid, due: r2((Number(d.to_client) || 0) - held - paid) }; });
   const loosePaid = sum(PY.filter(p => !p.project || !D.some(d => kOf(d.name, d.date) === kOf(p.project, p.project_date))), 'amount');
   const held = sum(AR, 'held'), paid = r2(sum(AR, 'paid') + loosePaid), due = r2(sum(AR, 'due') - loosePaid);
-  const acertos = `<div class="card"><h2>Acertos por espetáculo</h2><p class="sub">O que é vosso, menos o que já está convosco: os bilhetes físicos que venderam (o dinheiro ficou do vosso lado) e os pagamentos da Are&amp;Be.</p>
+  const acertos = `<div class="card"><h2>Acertos por data</h2><p class="sub">O que é vosso, menos o que já está convosco: os bilhetes físicos que venderam (o dinheiro ficou do vosso lado) e os pagamentos da Are&amp;Be.</p>
     <div class="tw"><table class="st"><thead><tr><th>Espetáculo</th><th class="r">Para vocês</th><th class="r">Físicos</th><th class="r">Pago</th><th class="r">Por receber</th></tr></thead><tbody>
-      ${AR.map(a => `<tr><td>${esc(a.d.name)}<div style="color:var(--muted);font-size:12px">${esc(fmtD(a.d.date))}</div></td><td class="r">${eur(a.owed)}</td><td class="r">${a.held ? eur(a.held) : '—'}</td><td class="r">${a.paid ? eur(a.paid) : '—'}</td><td class="r"><b>${eur(a.due)}</b></td></tr>`).join('')}</tbody>
+      ${AR.map(a => `<tr><td>${esc(a.d.name)}<div style="color:var(--muted);font-size:12px">${a.d.deal === 'aluguer' ? 'Aluguer · ' : ''}${esc(fmtD(a.d.date))}</div></td><td class="r">${eur(a.owed)}</td><td class="r">${a.held ? eur(a.held) : '—'}</td><td class="r">${a.paid ? eur(a.paid) : '—'}</td><td class="r"><b>${eur(a.due)}</b></td></tr>`).join('')}</tbody>
       <tfoot><tr><td>Total</td><td class="r">${eur(sum(AR, 'owed'))}</td><td class="r">${eur(held)}</td><td class="r">${eur(paid)}</td><td class="r">${eur(due)}</td></tr></tfoot></table></div>
     ${PY.length ? `<div class="tw" style="margin-top:14px"><table class="st"><thead><tr><th>Data</th><th>Pagamento da Are&amp;Be</th><th class="r">Valor</th></tr></thead><tbody>${PY.map(p => `<tr><td>${esc(fmtD(p.date))}</td><td>${esc(p.project || '—')}${p.description ? `<div style="color:var(--muted);font-size:12px">${esc(p.description)}</div>` : ''}</td><td class="r">${eur(p.amount)}</td></tr>`).join('')}</tbody></table></div>` : ''}</div>`;
   root.innerHTML = `<div class="kp">
-      <div class="hl"><span>${due < 0 ? 'A acertar com a Are&amp;Be' : 'Por receber'}</span><strong>${eur(Math.abs(due))}</strong><small>de ${eur(toShows)} para vocês · já convosco ${eur(r2(held + paid))} (bilhetes físicos e pagamentos)</small></div>
+      <div class="hl"><span>${due < 0 ? 'A acertar com a Are&amp;Be' : 'Por receber'}</span><strong>${eur(Math.abs(due))}</strong><small>de ${eur(toCli)} para vocês · já convosco ${eur(r2(held + paid))} (bilhetes físicos e pagamentos)</small></div>
       <div><span>Fundo de reserva · ${pctf(v.reserve_pct)}</span><strong>${eur(livreRes)}</strong><small>disponível · acumulado ${eur(res)}${usado ? ` · gasto ${eur(usado)}` : ''} · para alterações e material</small></div>
       <div><span>Participantes</span><strong>${intf(part)}</strong><small>nas datas realizadas · ${eur(sum(D, 'gross'))} vendidos com IVA</small></div></div>
     ${acertos}
-    ${RT.length ? `<div class="card"><h2>Alugueres de sala</h2><p class="sub">Pagos diretamente a vocês, pela vossa tabela. O que o cliente contrata à Are&amp;Be em audiovisuais e técnicos é tratado à parte.</p><div class="tw"><table class="st"><tbody>${RT.map(d => `<tr><td>${esc(fmtD(d.date))}</td><td>${esc(d.name)}<div style="color:var(--muted);font-size:12px">${esc(roomName(d))}</div></td><td class="r"><b>${d.rental == null ? 'por definir' : eur(d.rental)}</b></td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td></td><td class="r">${eur(sum(RT, 'to_client'))}</td></tr></tfoot></table></div></div>` : ''}
     ${MV.length ? `<div class="card"><h2>Fundo de reserva · gastos</h2><div class="tw"><table class="st"><tbody>${MV.map(m => `<tr><td>${esc(fmtD(m.date))}</td><td>${esc(m.description)}</td><td class="r">${eur(m.amount)}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td>Total gasto</td><td></td><td class="r">${eur(usado)}</td></tr></tfoot></table></div></div>` : ''}
     <div class="card"><h2>Por sala</h2><div class="tw"><table><thead><tr><th>Sala</th><th class="r">Realizadas</th><th class="r">Por realizar</th><th class="r">Participantes</th></tr></thead><tbody>
@@ -428,7 +426,7 @@ function renderResumo(v, root){
         <td class="r">${d.deal === 'aluguer' ? '—' : intf(d.qty)}${d.capacity && d.deal !== 'aluguer' ? `<span style="color:var(--muted)"> / ${intf(d.capacity)}</span>` : ''}</td><td class="r">${d.deal === 'aluguer' ? '—' : eur(d.gross)}</td><td class="r"><b>${eur(d.to_client)}</b></td><td class="r">${eur(d.reserve)}</td></tr>`).join('')}
       </tbody><tfoot><tr><td>Total</td><td></td><td class="r">${intf(sum(D, 'qty'))}</td><td class="r">${eur(sum(D, 'gross'))}</td><td class="r">${eur(toCli)}</td><td class="r">${eur(res)}</td></tr></tfoot></table></div>` : '<p class="empty">Ainda não há datas.</p>'}
       <p class="note2">Toquem no nome de um espetáculo (quando tiver link) para ver as vendas por dia e o detalhe das contas dessa data.</p></div>
-    <p class="note2">Nos espetáculos marcados por vocês, a Are&amp;Be fica com a sua percentagem do total das vendas; o IVA dos bilhetes, as comissões da bilheteira e os custos combinados a vosso cargo saem da vossa parte. Nos espetáculos marcados pela Are&amp;Be, ficam com a vossa percentagem da receita sem IVA. Nos alugueres, o valor da sala é todo vosso. Dúvidas? Falem connosco.</p>`;
+    <p class="note2">Nos espetáculos marcados por vocês, a Are&amp;Be fica com a sua percentagem do total das vendas; o IVA dos bilhetes, as comissões da bilheteira e os custos combinados a vosso cargo saem da vossa parte. Nos espetáculos marcados pela Are&amp;Be, ficam com a vossa percentagem do total das vendas, sem descontos. Nos alugueres, o valor da sala é todo vosso. É sempre a Are&amp;Be que vos paga, contra recibo. Dúvidas? Falem connosco.</p>`;
 }
 
 

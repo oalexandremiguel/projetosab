@@ -1,7 +1,7 @@
 // Are&Be · Plataforma interna — email automático de confirmação aos pedidos da landing do Auditório Bombeiros Pinhal Novo
 // Chamado apenas pelo servidor (zm_call, a partir de submit_venue_lead / venue_request), com a chave interna de app_secrets ('mail_draft_key').
 // Envia pelo Brevo (segredo BREVO_API_KEY) com remetente e resposta para o Alexandre Miguel, e junta a assinatura dele (profiles.mail_signature).
-// POST { key, deal?: 'aluguer' (pedido de sala, muda o texto de data/decisao), kind: 'reuniao' | 'data' | 'decisao' | 'avaliacao' | 'opiniao', to, name, company?, event_type?, room?, when?, artist?, title?, date?, agenda?, decision?, link? }
+// POST { key, deal?: 'aluguer' (pedido de data para um evento, ou data de aluguer: textos sem artista nem bilheteira), kind: 'reuniao' | 'data' | 'decisao' | 'avaliacao' | 'opiniao', to, name, company?, event_type?, room?, when?, artist?, title?, date?, agenda?, decision?, link? }
 // decisao: o espaço aprovou/recusou o pedido de data (para o artista) · avaliacao: lembrete ao espaço no dia seguinte ao espetáculo · opiniao: pedido de opinião a quem organizou (só o formulário; o Google aparece no fim)
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -34,9 +34,9 @@ Deno.serve(async (req) => {
         : P(`Obrigado pelo seu pedido de sala${quando ? ` para ${esc(quando)}` : ""}. Desta vez não nos é possível receber o evento nesta data.`) + P("Se tiver outra data em mente, responda a este email e vemos as alternativas consigo."))
         + P("Até breve,");
     } else if (rent && b.kind === "data") {
-      subject = "Recebemos o seu pedido de sala · Auditório Bombeiros Pinhal Novo";
+      subject = "Recebemos o seu pedido de data para um evento · Auditório Bombeiros Pinhal Novo";
       const det = rows([["Empresa ou entidade", b.company], ["Tipo de evento", b.event_type], ["Sala", b.room], ["Data pretendida", b.date ? longDate(String(b.date)) : ""]]);
-      body = P(`Olá ${first(b.name)},`) + P("Recebemos o seu pedido de aluguer de sala no Auditório Bombeiros Pinhal Novo. Vamos confirmar a disponibilidade e entramos em contacto em até 2 dias úteis com o valor da sala e, se precisar, o orçamento para som, luz, vídeo e técnicos.")
+      body = P(`Olá ${first(b.name)},`) + P("Recebemos o seu pedido de data no Auditório Bombeiros Pinhal Novo. Vamos analisá-lo e entramos em contacto em até 2 dias úteis com a disponibilidade e as condições.")
         + (det ? P(det) : "") + P("Obrigado pelo interesse e até breve,");
     } else if (b.kind === "decisao") {
       const ok = b.decision === "aprovado", quando = b.date ? longDate(String(b.date)) : "";

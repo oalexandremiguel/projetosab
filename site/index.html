@@ -1491,11 +1491,12 @@ function projFin(pid){
   const cp = state.client_payments.filter(x => x.project_id === pid);
   const bi = state.budget_items.filter(x => x.project_id === pid);
   const pr = project(pid), legacyPrice = sum(bi,'price_total');
-  const bCost = sum(bi.filter(x => !x.excluded),'cost_total'), bPrice = pr?.budget_client_price != null ? budFinal(pr) : legacyPrice;
+  const bCost = sum(bi.filter(x => !x.excluded),'cost_total') + vsRoomCost(pr), bPrice = pr?.budget_client_price != null ? budFinal(pr) : legacyPrice;
   const lv = state.fin_entries.filter(e => e.kind === 'venda' && entryProjId(e) === pid), ld = state.fin_entries.filter(e => e.kind === 'despesa' && e.project_id === pid);
+  const room = vsRoomCost(pr); // aluguer de sala: o valor que pagamos ao espaço
   const repl = new Set(ld.map(e => e.supplier_payment_id).filter(Boolean));
   const tk = isTicketed(pr) ? tkSum(pr) : null;
-  const rev = tk ? tk.net + (lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net')) : lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net'), cost = sum(sp.filter(x => !repl.has(x.id)),'amount_net') + sum(ld,'amount_net') + (tk ? tk.fees + tk.clientPart - tk.clientCosts : 0);
+  const rev = tk ? tk.net + (lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net')) : lv.length ? sum(lv,'amount_net') : sum(cp,'amount_net'), cost = sum(sp.filter(x => !repl.has(x.id)),'amount_net') + sum(ld,'amount_net') + (tk ? tk.fees + tk.clientPart - tk.clientCosts : 0) + room;
   return { sp, cp, bi, bPrice, bCost, bMargin:bPrice-bCost, bPct: bPrice ? (bPrice-bCost)/bPrice*100 : null, lv, ld, repl,
     rev, cost, margin:rev-cost, pct: rev ? (rev-cost)/rev*100 : null,
     received: sum(cp.filter(x=>x.status==='recebido'),'total'), receivable: sum(cp.filter(x=>x.status!=='recebido'),'total'),
@@ -2279,6 +2280,7 @@ function budgetCard(p, f, mode){
   const tkAuto = tkd ? tkSum(p) : null;
   const autoRows = tkAuto && tkAuto.gross ? [[`IVA dos bilhetes (${tkPct(tkAuto.vat)})`, tkAuto.gross - tkAuto.net, `${eur(tkAuto.gross)} vendidos com IVA`], [`Comissão BOL (${tkPct(TK_FEE_PCT)})`, tkAuto.fees, `${tkAuto.paidQty} bilhetes · + IVA 23% na fatura da BOL`]]
     .map(([d, v, sub]) => `<tr class="auto"><td class="bx"><span class="faint" title="Automático">${icon('calc')}</span></td><td>${esc(d)} <span class="chip info" style="font-size:11px">automático</span><div class="tsm">${esc(sub)} · já descontado da receita de bilheteira</div></td><td></td><td></td><td class="r"><span class="money">${eur(Math.round(v * 100) / 100)}</span></td>${isDeal ? '' : '<td class="r"><span class="faint tsm">—</span></td>'}</tr>`).join('') : '';
+  const roomRow = vsRoomCost(p) ? `<tr class="auto"><td class="bx"><span class="faint" title="Automático">${icon('calc')}</span></td><td>Aluguer da sala <span class="chip info" style="font-size:11px">automático</span><div class="tsm">a pagar a ${esc(vsOf(p)?.client_name || 'espaço')} · sem margem</div></td><td></td><td></td><td class="r"><span class="money">${eur(vsRoomCost(p))}</span></td><td></td></tr>` : '';
   const spRows = f.sp.map(x => `<tr>
       <td><button class="link" data-act="edit-spay" data-id="${x.id}">${esc(supplier(x.supplier_id)?.name||'—')}</button><div class="tsm">${esc(x.description||'')}</div>${planPayChip(x) ? `<div style="margin-top:4px">${planPayChip(x)}</div>` : ''}${x.invoice_file_id && byId('project_files', x.invoice_file_id) ? `<div style="margin-top:4px"><button class="chip info" data-act="file-open" data-id="${x.invoice_file_id}">${icon('doc')}Fatura do talento</button></div>` : ''}${x.invoice_path ? `<div style="margin-top:4px"><button class="chip info" data-act="spay-file" data-id="${x.id}">${icon('doc')}Fatura (PDF)</button></div>` : ''}</td>
       <td>${statusChip(SPAY, x.status)}</td>
@@ -2323,7 +2325,7 @@ function budgetCard(p, f, mode){
       ${tkd ? '' : `<button class="btn sm" data-act="${isDeal ? 'deal-proposal' : 'new-proposal'}" data-id="${p.id}">${icon('doc')}Gerar proposta</button>`}
       ${(state.service_sheets || []).some(s => s.status === 'ativo') ? `<button class="btn sm" data-act="sh-apply" data-tbl="${T}" data-id="${p.id}">${icon('list')}Ficha técnica</button>` : ''}
       ${hide ? '' : `<button class="btn sm" data-act="new-budget" ${isDeal ? 'data-deal' : 'data-project'}="${p.id}">${icon('plus')}Custo</button>`}</span></h3>
-    ${hide ? `<div class="empty" style="padding:14px">${lines.length} custo${lines.length === 1 ? '' : 's'} oculto${lines.length === 1 ? '' : 's'}. Só são mostrados os valores de venda.</div>` : (lines.length || autoRows) ? `<div style="overflow-x:auto"><table class="minitbl bud"><thead><tr><th></th><th>Custo</th><th class="r">Qtd</th><th class="r">Unitário</th><th class="r">Total</th>${isDeal ? '' : '<th class="r">Pagamento</th>'}</tr></thead><tbody>${autoRows}${lineRows}</tbody></table></div>
+    ${hide ? `<div class="empty" style="padding:14px">${lines.length} custo${lines.length === 1 ? '' : 's'} oculto${lines.length === 1 ? '' : 's'}. Só são mostrados os valores de venda.</div>` : (lines.length || autoRows || roomRow) ? `<div style="overflow-x:auto"><table class="minitbl bud"><thead><tr><th></th><th>Custo</th><th class="r">Qtd</th><th class="r">Unitário</th><th class="r">Total</th>${isDeal ? '' : '<th class="r">Pagamento</th>'}</tr></thead><tbody>${autoRows}${lineRows}${roomRow}</tbody></table></div>
       <div class="faint" style="font-size:12px;margin-top:6px">${icon('eye')} Clica no olho de um custo para o tirar ou voltar a pôr no cálculo, e comparar opções. ${lines.some(l => l.excluded) ? `<b>${lines.filter(l => l.excluded).length} fora do cálculo (${eur(sum(lines.filter(l => l.excluded), 'cost_total'))}).</b>` : ''}</div>
       ${needPay.length?`<div class="note">${needPay.length} linha${needPay.length>1?'s':''} com fornecedor ainda sem pagamento criado.<button class="btn sm primary" data-act="budget-pay-all" data-project="${p.id}">Criar pagamento${needPay.length>1?'s':''}</button></div>`:''}`
     : '<div class="empty">Ainda sem custos. Adiciona uma linha por cada custo do projeto (fornecedores, equipa, materiais, deslocações…). O preço ao cliente é calculado em baixo, com a vossa margem.</div>'}
@@ -4272,14 +4274,15 @@ const discPctTxt = (type, value) => type === 'pct' ? ` (${String(num(value)).rep
 const optDisc = (d, o) => o && Object.prototype.hasOwnProperty.call(o, 'discount_type') ? { type: o.discount_type || null, value: o.discount_value, label: o.discount_label || '' } : { type: d?.discount_type || null, value: d?.discount_value, label: d?.discount_label || '' };
 function budgetCalc(p, cost){
   const safety = num(p.budget_safety_pct), m = p.budget_margin_pct == null ? null : num(p.budget_margin_pct);
-  const base = cost * (1 + safety / 100);
+  const room = vsRoomCost(p); // o valor da sala passa ao cliente sem margem
+  const base = (cost - room) * (1 + safety / 100);
   let rec = null;
-  if(m != null){ rec = p.budget_margin_mode === 'custo' ? base * (1 + m / 100) : (m < 100 ? base / (1 - m / 100) : null); }
+  if(m != null){ rec = p.budget_margin_mode === 'custo' ? base * (1 + m / 100) : (m < 100 ? base / (1 - m / 100) : null); if(rec != null) rec += room; }
   const listed = p.budget_client_price == null ? null : num(p.budget_client_price);
   const disc = listed == null ? 0 : discOf(listed, p.budget_discount_type, p.budget_discount_value);
   const client = listed == null ? null : Math.round((listed - disc) * 100) / 100;
   const gm = client == null ? null : client - cost;
-  return { safety, m, safetyVal: base - cost, base, rec, listed, disc, client, gm, gmPct: client ? gm / client * 100 : null, diff: client != null && rec != null ? client - rec : null };
+  return { safety, m, safetyVal: base - (cost - room), base: base + room, rec, listed, disc, client, gm, gmPct: client ? gm / client * 100 : null, diff: client != null && rec != null ? client - rec : null };
 }
 const p_margin_bad = v => v >= 100 && document.querySelector('[data-bud="budget_margin_mode"]')?.value !== 'custo';
 const lastMargin = () => { const xs = state.projects.filter(x => x.budget_margin_pct != null).sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at))); return xs.length ? num(xs[0].budget_margin_pct) : 30; };
@@ -4766,6 +4769,11 @@ function tkFinItems(year){
     const d = p.event_date || (tkSales(p.id)[0]?.sale_date) || String(p.created_at || '').slice(0, 10);
     if(!String(d).startsWith(y)) return;
     out.push({ kind: 'despesa', id: p.id + ':custos-cliente', part: true, date: d, net: -cc, vat: 0, total: -cc, desc: `Custos a cargo de ${tkParty(p)} (descontados da parte dele)`, party: tkParty(p), p });
+  });
+  // v113: aluguer de sala: o valor da sala entra como custo na data do evento (o cliente paga-nos e nós pagamos ao espaço)
+  (state.projects || []).filter(p => vsRoomCost(p) > 0 && !vsPending(p) && p.status !== 'cancelado' && String(p.event_date || '').startsWith(y)).forEach(p => {
+    const rc = vsRoomCost(p), who = vsOf(p)?.client_name || 'espaço';
+    out.push({ kind: 'despesa', id: p.id + ':sala', part: true, date: p.event_date, net: rc, vat: 0, total: rc, desc: `Aluguer da sala · ${who}`, party: who, p });
   });
   return out;
 }
@@ -13033,6 +13041,8 @@ const tkFeesBy = p => ['arebe', 'cliente'].includes(p?.ticket_fees_by) ? p.ticke
 const tkBase = p => p?.ticket_share_base === 'bruto' ? 'bruto' : 'liquido';
 // parte do cliente de uma receita (sem IVA) com estas comissões (gross = valor com IVA; se faltar, calcula-se do IVA dos bilhetes)
 const tkClientPart = (p, net, fees, gross) => { const sh = tkShare(p); if(sh >= 100) return 0; const by = tkFeesBy(p);
+  // v113: espetáculo marcado por nós num espaço parceiro: o espaço fica com a percentagem dele sobre as vendas com IVA; o resto sai da nossa parte
+  if(p?.venue_deal === 'arebe') return Math.round((gross ?? net * (1 + num(p?.ticket_vat_rate ?? 6) / 100)) * (100 - sh)) / 100;
   if(tkBase(p) === 'bruto'){ const g = gross ?? net * (1 + num(p?.ticket_vat_rate ?? 6) / 100), a = Math.round(g * sh) / 100;
     return Math.round((net - a - (by === 'arebe' ? 0 : fees)) * 100) / 100; }
   const v = by === 'arebe' ? net * (100 - sh) / 100 : by === 'cliente' ? net * (100 - sh) / 100 - fees : (net - fees) * (100 - sh) / 100;
@@ -13106,7 +13116,7 @@ function vsCosts(p){
 function vsFig(p){
   const t = tkSum(p), c = vsCosts(p), v = vsOf(p), resPct = v ? num(v.reserve_pct ?? 10) : 0;
   // aluguer: o valor da sala é deles; a nossa parte é o que faturámos (ou, até lá, o orçamento)
-  if(vsIsRental(p)){ const f = projFin(p.id), av = vsR(f.rev || f.bPrice), rt = vsR(p.venue_rental_price); Object.assign(t, { arebe: av, clientPart: rt, clientCosts: 0, toClient: rt }); }
+  if(vsIsRental(p)){ const f = projFin(p.id), val = f.rev || f.bPrice, rt = vsRoomCost(p), av = val ? vsR(val - rt) : 0; Object.assign(t, { arebe: av, clientPart: rt, clientCosts: 0, toClient: rt }); }
   const reserve = t.toClient > 0 ? vsR(t.toClient * resPct / 100) : 0;
   return { t, c, resPct, reserve, free: vsR(t.toClient - reserve), arebeRes: vsR(t.arebe - c.areT) };
 }
@@ -13223,7 +13233,6 @@ function vsReserveCard(v, accrued){
 // v78/v79: acertos com o parceiro, por projeto. Por receber = o que é dele (com o fundo de reserva, que fica do lado dele) − bilhetes físicos que ele vendeu (o dinheiro já ficou com ele) − pagamentos da Are&Be
 const vsIsPartnerCash = ch => /parceiro/i.test(String(ch || ''));
 function vsBalance(v, F){
-  F = F.filter(x => !vsIsRental(x.p)); // nos alugueres o espaço recebe a sala diretamente: não há nada a acertar
   const P = (state.venue_payments || []).filter(m => m.venue_series_id === v.id && !m.deleted_at).sort((a, b) => String(b.pay_date).localeCompare(String(a.pay_date)));
   const rows = F.map(x => { const L = tkSales(x.p.id).filter(s => vsIsPartnerCash(s.channel)), pp = P.filter(m => m.project_id === x.p.id);
     const owed = vsR(num(x.t.toClient)), held = vsR(L.reduce((t, s) => t + num(s.amount), 0)), heldQty = L.reduce((t, s) => t + num(s.qty), 0), paid = vsR(pp.reduce((t, m) => t + num(m.amount), 0));
@@ -13237,13 +13246,13 @@ function vsPayCard(v, F){
   const neg = x => `<span class="${x < 0 ? 'neg' : ''}">${eur(x)}</span>`;
   return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('out')}Acertos com ${party}<button class="btn sm ghost" style="margin-left:auto" data-act="vs-commission" data-id="${v.id}">${icon('doc')}Fatura da comissão</button><button class="btn sm ghost" data-act="vs-pay-new" data-id="${v.id}">${icon('plus')}Registar pagamento</button></h3>
     <div class="kpis" style="margin-bottom:12px">
-      <div class="kpi"><span>Para ${party}</span><strong>${eur(b.owed)}</strong><small class="fk">das vendas, com o fundo de reserva</small></div>
+      <div class="kpi"><span>Para ${party}</span><strong>${eur(b.owed)}</strong><small class="fk">vendas e alugueres, com o fundo de reserva</small></div>
       <div class="kpi"><span>Já com eles</span><strong>${eur(vsR(b.held + b.paid))}</strong><small class="fk">bilhetes físicos ${eur(b.held)} · pagamentos ${eur(b.paid)}</small></div>
       <div class="kpi hl"><span>${b.due < 0 ? `${party} deve à Are&amp;Be` : 'Por pagar'}</span><strong>${neg(Math.abs(b.due))}</strong><small class="fk">${b.due === 0 ? 'contas certas' : 'muda sempre que se registam vendas'}</small></div></div>
     ${b.rows.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Projeto</th><th class="r">Para eles</th><th class="r">Bilhetes físicos</th><th class="r">Pago</th><th class="r">Por pagar</th><th></th></tr></thead><tbody>
       ${b.rows.map(r => `<tr><td><a href="#/projeto/${r.p.id}">${esc(r.p.name)}</a><div class="tsm">${esc(fmtShort(r.p.event_date))}</div></td><td class="r">${eur(r.owed)}</td><td class="r">${r.held ? `${eur(r.held)}<div class="tsm">${r.heldQty} bilhetes</div>` : '—'}</td><td class="r">${r.paid ? eur(r.paid) : '—'}</td><td class="r"><b>${neg(r.due)}</b></td><td class="r">${r.due > 0 ? `<button class="btn sm ghost" data-act="vs-pay-new" data-id="${v.id}" data-pid="${r.p.id}">Pagar</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div>` : ''}
-    ${b.P.length ? `<div class="sec-title">Pagamentos registados</div><div style="overflow-x:auto"><table class="minitbl"><tbody>${b.P.map(m => `<tr><td>${esc(fmtShort(m.pay_date))}</td><td>${esc(pn(m.project_id))}${m.description ? `<div class="tsm">${esc(m.description)}</div>` : ''}</td><td class="r">${eur(m.amount)}</td><td class="r"><button class="btn sm ghost" data-act="vs-pay-edit" data-id="${m.id}">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${b.P.length ? `<div class="sec-title">Pagamentos registados</div><div style="overflow-x:auto"><table class="minitbl"><tbody>${b.P.map(m => `<tr><td>${esc(fmtShort(m.pay_date))}</td><td>${esc(pn(m.project_id))}${m.description ? `<div class="tsm">${esc(m.description)}</div>` : ''}</td><td>${m.receipt_ref ? `<span class="tsm">Recibo ${esc(m.receipt_ref)}</span>` : '<span class="chip warn" style="font-size:11px">falta recibo</span>'}</td><td class="r">${eur(m.amount)}</td><td class="r"><button class="btn sm ghost" data-act="vs-pay-edit" data-id="${m.id}">${icon('edit')}</button></td></tr>`).join('')}</tbody></table></div>` : ''}
     <div class="faint" style="font-size:12px;margin-top:8px">As vendas com canal “BOL · Bilhetes físicos (parceiro)” contam como já pagas: o dinheiro ficou com ${party}. ${party} vê estes acertos no painel.</div></div>`;
 }
 function vsPayForm(v, m, pid){
@@ -13257,11 +13266,12 @@ function vsPayForm(v, m, pid){
       { name: 'pay_date', label: 'Data', type: 'date', required: true, half: true },
       { name: 'amount', label: 'Valor (€)', type: 'number', required: true, half: true },
       { name: 'description', label: 'Descrição', placeholder: 'Ex.: Transferência bancária' },
+      { name: 'receipt_ref', label: 'N.º do recibo deles', hint: 'Pode ficar vazio até o recibo chegar. O PDF anexa-se nos Documentos do projeto.' },
       ...(m ? [{ name: 'remove', label: 'Anular este pagamento', type: 'checkbox' }] : []),
     ],
     onChange: (form, x, e) => { if(!m && e?.target?.name === 'project_id'){ const d = dueOf(x.project_id); form.elements.amount.value = d > 0 ? d : ''; } },
     validate: x => !x.project_id ? 'Escolhe o projeto.' : !(num(x.amount) > 0) ? 'Indica um valor maior que zero.' : null,
-    onSubmit: async x => { await save('venue_payments', x.remove ? { deleted_at: new Date().toISOString() } : { venue_series_id: v.id, project_id: x.project_id, pay_date: x.pay_date, amount: num(x.amount), description: (x.description || '').trim() || null }, m?.id); },
+    onSubmit: async x => { await save('venue_payments', x.remove ? { deleted_at: new Date().toISOString() } : { venue_series_id: v.id, project_id: x.project_id, pay_date: x.pay_date, amount: num(x.amount), description: (x.description || '').trim() || null, receipt_ref: (x.receipt_ref || '').trim() || null }, m?.id); },
     okMsg: 'Pagamento registado.',
   });
 }
@@ -13327,8 +13337,8 @@ function viewSala(id){
     ${adm ? vsPayCard(v, F) : ''}
     ${adm ? vsReserveCard(v, reserve) : ''}
     ${adm ? (() => { const R = vsRequests(v); return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('flag')}Pedidos de data${R.length ? ` <span class="faint">${R.length}</span>` : ''}${v.request_slug ? `<span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm ghost" data-act="copy" data-text="${esc(vsRequestLink(v))}">${icon('copy')}Link da landing (pedidos)</button><a class="btn sm ghost" href="${esc(vsRequestLink(v))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a></span>` : ''}</h3>
-      ${R.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Pedido</th><th>Sala</th><th>Estado</th><th></th></tr></thead><tbody>${R.map(p => { const c = vsClash(p); return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '—'}${c.length ? ' <span class="chip danger" style="font-size:11px" title="Já há outra data marcada neste dia">conflito</span>' : ''}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a>${vsIsRental(p) ? ' <span class="chip info" style="font-size:11px">Aluguer</span>' : ''}${p.venue_request?.contact || p.venue_request?.email ? `<div class="tsm">${esc([p.venue_request.contact, p.venue_request.email].filter(Boolean).join(' · '))}</div>` : ''}</td><td class="tsm">${esc(vsRoomTxt(v, p))}</td><td><span class="chip ${PS_CHIP[p.status] || ''}">${esc(label(PROJECT_STATUS, p.status))}</span></td>
-        <td class="r" style="white-space:nowrap">${p.status === 'em_analise' ? `<button class="btn sm primary" data-act="vs-req-approve" data-id="${p.id}">Pedir aprovação</button>` : `<button class="btn sm ghost" data-act="vs-req-mail" data-id="${p.id}">${icon('mail')}Email</button>`} <button class="btn sm ghost danger" data-act="vs-req-reject" data-id="${p.id}" title="Recusar">✕</button></td></tr>`; }).join('')}</tbody></table></div>`
+      ${R.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Pedido</th><th>Sala</th><th>Estado</th><th></th></tr></thead><tbody>${R.map(p => { const c = vsClash(p); return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '—'}${c.length ? ' <span class="chip danger" style="font-size:11px" title="Já há outra data marcada neste dia">conflito</span>' : ''}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a><div class="tsm">${esc(vsDealTxt(p))}</div>${p.venue_request?.contact || p.venue_request?.email ? `<div class="tsm">${esc([p.venue_request.contact, p.venue_request.email].filter(Boolean).join(' · '))}</div>` : ''}</td><td class="tsm">${esc(vsRoomTxt(v, p))}</td><td><span class="chip ${PS_CHIP[p.status] || ''}">${esc(label(PROJECT_STATUS, p.status))}</span></td>
+        <td class="r" style="white-space:nowrap">${p.status === 'em_analise' ? `<button class="btn sm primary" data-act="vs-req-approve" data-id="${p.id}">${vsDeal(p) ? 'Pedir aprovação' : 'Definir formato'}</button>` : `<button class="btn sm ghost" data-act="vs-req-mail" data-id="${p.id}">${icon('mail')}Email</button>`} <button class="btn sm ghost danger" data-act="vs-req-reject" data-id="${p.id}" title="Recusar">✕</button></td></tr>`; }).join('')}</tbody></table></div>`
         : '<div class="empty">Sem pedidos por tratar. Os pedidos feitos no formulário público entram aqui “Em análise”.</div>'}</div>`; })() : ''}
     <div class="card"><h3>${icon('cal')}Datas</h3>${D.length ? `<div style="overflow-x:auto"><table class="minitbl"><thead><tr><th>Data</th><th>Espetáculo</th><th>Sala</th><th class="r">Bilhetes</th>${adm ? `<th class="r">Faturado c/ IVA</th><th class="r">Are&amp;Be</th><th class="r">${party}</th><th></th>` : ''}</tr></thead><tbody>
       ${F.map(x => { const p = x.p, t = x.t; return `<tr><td>${p.event_date ? esc(fmtShort(p.event_date)) : '<span class="faint">sem data</span>'}</td><td><a class="u" href="#/projeto/${p.id}"><b>${esc(p.name)}</b></a><div class="tsm">${esc(vsDealTxt(p))} · ${esc(st(p.status))}${adm && p.upload_enabled ? ` · ${+p.link_view_count ? `link aberto ${p.link_view_count}×` : 'link por abrir'}` : ''}</div></td><td class="tsm">${esc(vsRoomTxt(v, p))}</td>
@@ -13370,32 +13380,38 @@ function vsEditForm(v){
     okMsg: v ? 'Definições guardadas.' : 'Espaço criado.',
   });
 }
-/* v112 · três formatos por data: espetáculo marcado pelo espaço (20% Are&Be), marcado por nós (80% Are&Be) e aluguer de sala
-   (valor tabelado do espaço, recebido por ele, + orçamento da Are&Be à parte para audiovisuais e técnicos) */
-const vsDeal = p => p?.venue_deal || (p?.venue_series_id && tkShare(p) >= 50 && tkShare(p) < 100 ? 'arebe' : 'parceiro');
+/* v112/v113 · três formatos por data: espetáculo marcado pelo espaço (20% Are&Be), marcado por nós (80% Are&Be; eles ficam com 20% das vendas com IVA)
+   e aluguer de sala (valor tabelado do espaço + audiovisuais e técnicos da Are&Be). O cliente paga sempre à Are&Be, que paga ao espaço e recebe dele um recibo.
+   Um pedido entra sem formato: é a equipa que o define, antes de seguir para aprovação do espaço. */
+const vsDeal = p => p?.venue_deal || (p?.venue_request && (vsPending(p) || p.venue_request.kind === 'evento') ? null : p?.venue_series_id && tkShare(p) >= 50 && tkShare(p) < 100 ? 'arebe' : 'parceiro');
 const vsIsRental = p => p?.venue_deal === 'aluguer' && !!p.venue_series_id;
-const vsDealTxt = p => ({ parceiro: 'Marcado por eles', arebe: 'Marcado por nós', aluguer: 'Aluguer de sala' })[vsDeal(p)];
+const vsRoomCost = p => vsIsRental(p) ? vsR(p.venue_rental_price) : 0;
+const vsDealTxt = p => ({ parceiro: 'Marcado por eles', arebe: 'Marcado por nós', aluguer: 'Aluguer de sala' })[vsDeal(p)] || 'Formato por definir';
 const vsDealOpts = v => { const sh = num(v?.default_share_pct ?? 20), who = v?.client_name || 'o parceiro'; return [
   ['parceiro', `Espetáculo marcado por ${who}: ${tkPct(100 - sh)} para eles, ${tkPct(sh)} para nós`],
   ['arebe', `Espetáculo marcado por nós: ${tkPct(100 - sh)} para nós, ${tkPct(sh)} para eles`],
-  ['aluguer', 'Aluguer de sala: valor da tabela deles + o nosso orçamento à parte']]; };
+  ['aluguer', 'Aluguer de sala: valor da tabela deles + audiovisuais e técnicos']]; };
 const vsRates = v => Array.isArray(v?.rental_rates) ? v.rental_rates : [];
 const vsRateOpts = v => [['', vsRates(v).length ? 'Outro valor' : 'Tabela por preencher (em Definições)'], ...vsRates(v).map((r, i) => [String(i), `${vsRoom(v, r.room)?.name || r.room}${r.label ? ' · ' + r.label : ''}: ${eur(r.price)}`])];
 const vsRentalFields = v => [
   { name: 'rate', label: 'Preço da tabela', type: 'select', options: vsRateOpts(v), half: true, showIf: x => x.deal === 'aluguer' },
-  { name: 'venue_rental_price', label: 'Valor da sala (€)', type: 'number', step: '0.01', half: true, hint: 'Recebido diretamente pelo espaço. Não entra na nossa faturação.', showIf: x => x.deal === 'aluguer' },
+  { name: 'venue_rental_price', label: 'Valor da sala (€)', type: 'number', step: '0.01', half: true, hint: 'O que pagamos ao espaço, sem margem nossa.', showIf: x => x.deal === 'aluguer' },
+  { name: 'av', label: 'Audiovisuais e técnicos, sem IVA (€)', type: 'number', step: '0.01', hint: 'O nosso valor, à parte da sala. Pode ficar vazio e ser feito no orçamento do projeto.', showIf: x => x.deal === 'aluguer' },
 ];
+// valor ao cliente = sala + a nossa parte (vazio enquanto não houver orçamento)
+const vsClientPrice = x => x.av == null ? null : vsR(num(x.venue_rental_price) + num(x.av));
+const vsRentalCalc = (v, x) => `O cliente paga-nos tudo e nós pagamos a sala a ${esc(v.client_name || 'o parceiro')}, que nos passa recibo.${x.venue_rental_price != null || x.av != null ? `<br>Sala <b>${eur(x.venue_rental_price)}</b> + Are&amp;Be <b>${eur(x.av)}</b> = <b>${eur(num(x.venue_rental_price) + num(x.av))}</b> ao cliente, sem IVA` : ''}`;
 const vsRateChange = v => (form, x, e) => { if(e?.target?.name === 'rate' && x.rate != null){ const r = vsRates(v)[+x.rate]; if(r) form.elements.venue_rental_price.value = r.price; } };
 const vsRateCheck = (v, x) => { if(x.deal !== 'aluguer') return null; if(num(x.venue_rental_price) < 0) return 'O valor da sala não pode ser negativo.';
   const r = x.rate != null ? vsRates(v)[+x.rate] : null; return r && r.room !== String(x.room || '').split('|')[1] ? 'O preço escolhido na tabela é de outra sala.' : null; };
 // campos do projeto para cada formato (a divisão da bilheteira só é reposta quando o formato muda)
 function vsDealPatch(v, deal, p){
-  if(deal === 'aluguer') return { venue_deal: 'aluguer', project_type: 'evento', business_line: p?.business_line || 'Audiovisual', ticket_share_pct: null, ticket_share_party: null };
+  if(deal === 'aluguer') return { venue_deal: 'aluguer', project_type: 'evento', business_line: p?.business_line || 'Eventos', ticket_share_pct: null, ticket_share_party: null };
   const sh = num(v.default_share_pct ?? 20), out = { venue_deal: deal, project_type: 'bilheteira', venue_rental_price: null };
   if(p && !vsIsRental(p) && p.venue_series_id === v.id && p.ticket_share_pct != null && vsDeal(p) === deal) return out;
   const pct = deal === 'arebe' ? 100 - sh : sh;
   return Object.assign(out, { ticket_share_pct: pct >= 100 ? null : pct, ticket_share_party: v.client_name || null,
-    // marcado por nós: 20% da receita sem IVA para eles, e as comissões da bilheteira são nossas
+    // marcado por nós: 20% das vendas com IVA para eles (conta em tkClientPart); IVA, comissões e custos são nossos
     ticket_fees_by: deal === 'arebe' ? 'arebe' : 'cliente', ticket_share_base: deal === 'arebe' ? 'liquido' : 'bruto' });
 }
 // aplica sala/formato (e lotação) a um projeto
@@ -13408,35 +13424,37 @@ function vsRoomPatch(p, val, updCap){
   if(r?.location && (!p?.location || locs.includes(p.location))) patch.location = r.location;
   return patch;
 }
-function vsRoomForm(p){
+// next = depois de guardar, segue para o pedido de aprovação
+function vsRoomForm(p, next){
   const L = vsList(), v0 = vsOf(p) || L[0], cur = p.venue_series_id && p.venue_room ? `${p.venue_series_id}|${p.venue_room}|${p.venue_format || ''}` : '';
   const opts = vsRoomOpts(L), sold = tkSales(p.id).length > 0;
   openForm({
-    title: `Sala e formato · ${p.name}`, submitLabel: 'Guardar',
-    values: { room: opts.some(o => o[0] === cur) ? cur : (p.venue_series_id ? opts.find(o => o[0].startsWith(p.venue_series_id + '|'))?.[0] || '' : opts[0]?.[0] || ''), upd_cap: true, deal: vsDeal(p), venue_rental_price: p.venue_rental_price ?? '' },
+    title: `${next ? 'Definir o formato' : 'Sala e formato'} · ${p.name}`, submitLabel: next ? 'Guardar e pedir aprovação' : 'Guardar',
+    values: { room: opts.some(o => o[0] === cur) ? cur : (p.venue_series_id ? opts.find(o => o[0].startsWith(p.venue_series_id + '|'))?.[0] || '' : opts[0]?.[0] || ''), upd_cap: true, deal: vsDeal(p) || '', venue_rental_price: p.venue_rental_price ?? '', av: vsIsRental(p) && p.budget_client_price != null ? vsR(num(p.budget_client_price) - vsRoomCost(p)) : '' },
     fields: [
-      { name: 'deal', label: 'Formato do acordo', type: 'select', options: vsDealOpts(v0), showIf: v => !!v.room },
+      { name: 'deal', label: 'Formato do acordo', type: 'select', required: true, options: [...(vsDeal(p) ? [] : [['', 'Escolham o formato…']]), ...vsDealOpts(v0)], showIf: v => !!v.room },
       { name: 'room', label: 'Espaço, sala e formato', type: 'select', options: [...opts, ['', 'Nenhum (a data volta a aparecer só em Projetos)']] },
       { name: 'upd_cap', label: 'Atualizar a lotação com a do formato escolhido', type: 'checkbox', showIf: v => !!v.room },
       ...vsRentalFields(v0),
     ],
     onChange: vsRateChange(v0),
-    validate: x => x.room && x.deal === 'aluguer' && sold ? 'Esta data já tem bilhetes vendidos: não pode passar a aluguer de sala.' : x.room ? vsRateCheck(v0, x) : null,
-    calc: v => { if(!v.room) return 'A data deixa de estar no separador do espaço parceiro.'; const [sid, rk, fk] = v.room.split('|'), f = vsFormat(vsById(sid), rk, fk); return f?.capacity ? `Lotação deste formato: <b>${num(f.capacity).toLocaleString('pt-PT')}</b>${p.ticket_capacity ? ` · atual: ${num(p.ticket_capacity).toLocaleString('pt-PT')}` : ''}` : ''; },
+    validate: x => x.room && x.deal === 'aluguer' && sold ? 'Esta data já tem bilhetes vendidos: não pode passar a aluguer de sala.' : next && !x.room ? 'Escolham a sala.' : next && x.deal === 'aluguer' && x.venue_rental_price == null ? 'Falta o valor da sala, que o espaço vai validar.' : x.room ? vsRateCheck(v0, x) : null,
+    calc: v => { if(!v.room) return 'A data deixa de estar no separador do espaço parceiro.'; const [sid, rk, fk] = v.room.split('|'), f = vsFormat(vsById(sid), rk, fk); return (v.deal === 'aluguer' ? vsRentalCalc(v0, v) + '<br>' : '') + (f?.capacity ? `Lotação deste formato: <b>${num(f.capacity).toLocaleString('pt-PT')}</b>${p.ticket_capacity ? ` · atual: ${num(p.ticket_capacity).toLocaleString('pt-PT')}` : ''}` : ''); },
     onSubmit: async x => {
       const patch = vsRoomPatch(p, x.room, !!x.upd_cap);
       if(x.room){
         const v = vsById(x.room.split('|')[0]), rq = p.venue_request || {};
         Object.assign(patch, vsDealPatch(v, x.deal, p));
         if(x.deal === 'aluguer'){
-          patch.venue_rental_price = x.venue_rental_price;
+          patch.venue_rental_price = x.venue_rental_price; patch.budget_client_price = vsClientPrice(x);
           // num aluguer o cliente é quem aluga, não o espaço
           if(!vsIsRental(p) && p.client_id && p.client_id === v.client_id) Object.assign(patch, { client_id: null, contact_id: null, client_name: rq.renter || rq.artist || rq.contact || '', client_contact: rq.contact || null, client_email: rq.email || null, client_phone: rq.phone || null });
-        } else if(vsIsRental(p)) Object.assign(patch, { client_id: v.client_id || null, contact_id: null, client_name: v.client_name || '', client_contact: null, client_email: null, client_phone: null });
+        } else if(p.client_id !== v.client_id || vsIsRental(p)) Object.assign(patch, { ...(vsIsRental(p) ? { budget_client_price: null } : {}), client_id: v.client_id || null, contact_id: null, client_name: v.client_name || '', client_contact: null, client_email: null, client_phone: null });
       }
       await save('projects', { ...patch, updated_at: new Date().toISOString() }, p.id);
+      if(next) setTimeout(() => act(() => vsRequestApproval(project(p.id)), 'Passou a “Por aprovar”. Envia o email ao cliente.'), 30);
     },
-    okMsg: 'Sala e formato guardados.',
+    okMsg: next ? null : 'Sala e formato guardados.',
   });
 }
 function vsNewDate(v){
@@ -13453,18 +13471,17 @@ function vsNewDate(v){
       { name: 'room', label: 'Sala e formato', type: 'select', options: opts },
       { name: 'types', label: 'Tipos de bilhete e preço com IVA', type: 'textarea', hint: 'Um por linha: nome | preço.', showIf: show },
       ...vsRentalFields(v),
-      { name: 'budget_client_price', label: 'O nosso orçamento, sem IVA (€)', type: 'number', step: '0.01', hint: 'Audiovisuais e técnicos. Pode ficar vazio e ser feito no orçamento do projeto.', showIf: rent },
     ],
     onChange: vsRateChange(v),
-    calc: x => x.deal === 'aluguer' ? `${who} recebe o valor da sala diretamente; nós faturamos só audiovisuais e técnicos.${x.venue_rental_price != null || x.budget_client_price != null ? `<br>Sala <b>${eur(x.venue_rental_price)}</b> + Are&amp;Be <b>${eur(x.budget_client_price)}</b> sem IVA` : ''}`
-      : x.deal === 'arebe' ? `${who} fica com ${tkPct(v.default_share_pct ?? 20)} da receita sem IVA. As comissões da bilheteira e os custos são nossos.`
+    calc: x => x.deal === 'aluguer' ? vsRentalCalc(v, x)
+      : x.deal === 'arebe' ? `${who} fica com ${tkPct(v.default_share_pct ?? 20)} do total das vendas com IVA, que lhe pagamos contra recibo. O IVA, as comissões da bilheteira e os custos são nossos.`
       : x.deal === 'parceiro' ? `Ficamos com ${tkPct(v.default_share_pct ?? 20)} do total das vendas com IVA. O IVA, as comissões BOL e os custos a cargo deles saem da parte deles.` : 'O formato define como se divide o dinheiro.',
     validate: x => vsRateCheck(v, x),
     onSubmit: async x => {
       const base = { name: x.name.trim(), status: x.status || 'preparacao', event_date: x.event_date || null, owner_id: me.id, owner_all: false, ...vsRoomPatch(null, x.room, true), ...vsDealPatch(v, x.deal, null) };
       if(x.deal === 'aluguer'){
         const cl = await ensureClient(x.client_id, x.client_name);
-        Object.assign(base, { client_id: cl?.id || null, client_name: cl?.name || x.client_name, venue_rental_price: x.venue_rental_price, budget_client_price: x.budget_client_price });
+        Object.assign(base, { client_id: cl?.id || null, client_name: cl?.name || x.client_name, venue_rental_price: x.venue_rental_price, budget_client_price: vsClientPrice(x) });
       } else {
         const types = String(x.types || '').split(NL).map(l => l.trim()).filter(Boolean).map(l => { const [n, pr] = l.split('|').map(y => (y || '').trim()); return { name: n, price: num(String(pr || '0').replace(',', '.').replace(/[€\s]/g, '')) }; }).filter(y => y.name);
         Object.assign(base, { client_id: v.client_id || null, client_name: v.client_name || null, ticket_types: types, ticket_vat_rate: 6 });
@@ -13478,12 +13495,13 @@ function vsNewDate(v){
 // cartão do aluguer no projeto: o valor da sala (do espaço) ao lado do nosso orçamento
 function vsRentalCard(p){
   const v = vsOf(p); if(!v || !vsIsRental(p) || !isAdmin()) return '';
-  const f = projFin(p.id), av = p.budget_client_price != null || f.bPrice ? f.bPrice : null, room = p.venue_rental_price, who = esc(v.client_name || 'o espaço');
+  const f = projFin(p.id), av = f.bPrice ? vsR(f.bPrice - vsRoomCost(p)) : null, room = p.venue_rental_price, who = esc(v.client_name || 'o espaço');
   return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('building')}Aluguer de sala<button class="btn sm ghost" style="margin-left:auto" data-act="vs-room" data-id="${p.id}">${icon('edit')}Sala e valor</button></h3>
     <div class="kpis" style="margin-bottom:10px">
-      <div class="kpi"><span>Sala · ${who}</span><strong>${room == null ? '—' : eur(room)}</strong><small class="fk">${room == null ? 'falta o valor da tabela' : 'recebido diretamente por eles'}</small></div>
-      <div class="kpi hl"><span>Are&amp;Be · sem IVA</span><strong>${av == null ? '—' : eur(av)}</strong><small class="fk">${av == null ? 'façam o orçamento em baixo' : 'audiovisuais e técnicos'}</small></div></div>
-    <div class="faint" style="font-size:12px"><a class="u" href="#/sala/${v.id}">${esc(v.name)}</a> · ${esc(vsRoomTxt(v, p))}. O valor da sala não entra no nosso orçamento, na proposta nem no Financeiro: digam-no ao cliente à parte.</div></div>`;
+      <div class="kpi"><span>Sala · ${who}</span><strong>${room == null ? '—' : eur(room)}</strong><small class="fk">${room == null ? 'falta o valor da tabela' : 'a pagar por nós, contra recibo'}</small></div>
+      <div class="kpi hl"><span>Are&amp;Be · sem IVA</span><strong>${av == null ? '—' : eur(av)}</strong><small class="fk">${av == null ? 'façam o orçamento em baixo' : 'audiovisuais e técnicos'}</small></div>
+      <div class="kpi"><span>Total ao cliente · sem IVA</span><strong>${av == null ? '—' : eur(f.bPrice)}</strong><small class="fk">faturado por nós</small></div></div>
+    <div class="faint" style="font-size:12px"><a class="u" href="#/sala/${v.id}">${esc(v.name)}</a> · ${esc(vsRoomTxt(v, p))}. O cliente paga-nos o total; o valor da sala é pago a ${who} nos Acertos do espaço, contra recibo.</div></div>`;
 }
 /* ---------- v54 · pedidos de data (landing), aprovação pelo cliente e avaliação de sala ---------- */
 const VS_PENDING = ['em_analise', 'por_aprovar'];
@@ -13507,7 +13525,7 @@ function vsRequestCard(p){
   const row = (l, val) => val ? `<div class="row"><div class="t"><span class="faint">${l}</span></div><span style="text-align:right;white-space:pre-wrap">${val}</span></div>` : '';
   const dealBtn = `<button class="btn sm ghost" data-act="vs-room" data-id="${p.id}">${icon('edit')}Formato: ${esc(vsDealTxt(p))}</button>`;
   const steps = stp === 'em_analise'
-    ? `<button class="btn sm primary" data-act="vs-req-approve" data-id="${p.id}">${icon('check')}Avançar: pedir aprovação a ${esc(v.client_name || 'o cliente')}</button><button class="btn sm ghost danger" data-act="vs-req-reject" data-id="${p.id}">Recusar pedido</button>${dealBtn}`
+    ? `<button class="btn sm primary" data-act="vs-req-approve" data-id="${p.id}">${icon('check')}${vsDeal(p) ? `Avançar: pedir aprovação a ${esc(v.client_name || 'o cliente')}` : 'Definir formato e pedir aprovação'}</button><button class="btn sm ghost danger" data-act="vs-req-reject" data-id="${p.id}">Recusar pedido</button>${vsDeal(p) ? dealBtn : ''}`
     : stp === 'por_aprovar'
     ? `<button class="btn sm primary" data-act="vs-req-mail" data-id="${p.id}">${icon('mail')}Email a pedir aprovação</button><button class="btn sm ghost" data-act="copy" data-text="${esc(vsApprovalLink(p))}">${icon('copy')}Copiar link de aprovação</button><button class="btn sm ghost" data-act="vs-req-manual" data-id="${p.id}">Aprovado por outra via</button><button class="btn sm ghost danger" data-act="vs-req-reject" data-id="${p.id}">Recusar</button>`
     : '';
@@ -13516,9 +13534,10 @@ function vsRequestCard(p){
     ${rq ? `<div class="rows">${row('Empresa / entidade', esc(rq.renter || ''))}${row('Tipo de evento', esc(rq.event_type || ''))}${row('Horário', esc(rq.schedule || ''))}${row('Artista / banda', esc(rq.artist || ''))}${row('Espetáculo', esc(rq.title || ''))}${row('Contacto', esc([rq.contact, rq.email, rq.phone].filter(Boolean).join(' · ')))}${row('Data alternativa', rq.date_alt ? esc(fmtShort(rq.date_alt)) : '')}${row('Género', esc(rq.genre || ''))}${row('Público esperado', esc(rq.audience || ''))}${row('Preço pensado', esc(rq.price || ''))}${row('Links', esc(rq.links || ''))}${row('Descrição', esc(rq.description || ''))}${row('Necessidades técnicas', esc(rq.tech || ''))}${row('Recebido', rq.received_at ? esc(new Date(rq.received_at).toLocaleString('pt-PT')) : '')}</div>` : ''}
     ${p.approval_requested_at ? `<div class="tsm" style="margin-top:8px">Aprovação pedida a ${esc(new Date(p.approval_requested_at).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}${p.approval_decision ? ` · <b>${p.approval_decision === 'aprovado' ? 'Aprovado' : 'Recusado'}</b> por ${esc(p.approval_name || '—')}${p.approval_decided_at ? ' a ' + esc(new Date(p.approval_decided_at).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}${p.approval_note ? ` · “${esc(p.approval_note)}”` : ''}` : ''}</div>` : ''}
     ${steps ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">${steps}</div>` : ''}
-    <div class="faint" style="font-size:12px;margin-top:8px">Em análise: avaliamos internamente. Por aprovar: ${esc(v.client_name || 'o cliente')} recebe o link para aprovar o espetáculo e a data. Ao aprovar, a data passa a Em execução e entra no calendário; no dia seguinte ao espetáculo é arquivada sozinha.</div></div>`;
+    <div class="faint" style="font-size:12px;margin-top:8px">Em análise: avaliamos internamente e definimos o formato. Por aprovar: ${esc(v.client_name || 'o cliente')} recebe o link para aprovar o espetáculo e a data. Ao aprovar, a data passa a Em execução e entra no calendário; no dia seguinte ao espetáculo é arquivada sozinha.</div></div>`;
 }
 async function vsRequestApproval(p){
+  if(!vsDeal(p)) throw new Error('Definam primeiro o formato do acordo.');
   if(vsIsRental(p) && p.venue_rental_price == null) throw new Error('Falta o valor da sala. Preencham-no em “Sala e valor” antes de pedir aprovação.');
   if(p.status !== 'por_aprovar' || !p.approval_requested_at) await save('projects', { status: 'por_aprovar', approval_requested_at: new Date().toISOString(), approval_decision: null, approval_decided_at: null, approval_name: null, approval_note: null }, p.id);
   vsApprovalMail(project(p.id));
@@ -16887,7 +16906,7 @@ const ACTIONS = {
   'vs-pay-new': d => { const v = vsById(d.id); if(v) vsPayForm(v, null, d.pid); },
   'vs-pay-edit': d => { const m = (state.venue_payments || []).find(x => x.id === d.id); const v = m && vsById(m.venue_series_id); if(v) vsPayForm(v, m); },
   'vs-res-edit': d => { const m = (state.venue_reserve_moves || []).find(x => x.id === d.id); const v = m && vsById(m.venue_series_id); if(v) vsReserveForm(v, m); },
-  'vs-req-approve': d => { const p = project(d.id); if(p) act(() => vsRequestApproval(p), 'Passou a “Por aprovar”. Envia o email ao cliente.'); },
+  'vs-req-approve': d => { const p = project(d.id); if(p && (!vsDeal(p) || (vsIsRental(p) && p.venue_rental_price == null))) return vsRoomForm(p, true); if(p) act(() => vsRequestApproval(p), 'Passou a “Por aprovar”. Envia o email ao cliente.'); },
   'vs-req-mail': d => { const p = project(d.id); if(p) vsApprovalMail(p); },
   'vs-req-reject': d => { const p = project(d.id); if(p && confirm(`Recusar “${p.name}”? Fica como Cancelado.`)) act(() => save('projects', { status: 'cancelado', approval_decision: p.status === 'por_aprovar' ? 'recusado' : p.approval_decision }, p.id), 'Pedido recusado.'); },
   'vs-req-manual': d => { const p = project(d.id); if(!p) return; const who = prompt('Quem aprovou (nome)?', ''); if(who == null) return; act(() => save('projects', { status: 'execucao', approval_decision: 'aprovado', approval_decided_at: new Date().toISOString(), approval_name: (who.trim() || 'Aprovado por outra via').slice(0, 120), approval_note: 'Registado na plataforma' }, p.id), 'Aprovado: passou a Em execução e entra no calendário.'); },
