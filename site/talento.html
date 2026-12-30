@@ -111,6 +111,8 @@ table.mt tr.tot td{font-weight:700;border-top:1px solid var(--line-strong)}
 .cal .day.busy{background:rgba(143,193,255,.12);border-color:var(--info-line)}
 .cal .day.ab{background:var(--accent);color:var(--accent-ink);font-weight:700;border-color:var(--accent)}
 .cal .day.ab.opt{background:transparent;color:var(--accent);border:2px dashed var(--accent)}
+.pfilt{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 6px}.pfilt button{font:inherit;font-size:14px;padding:7px 12px;border:1px solid var(--line-strong);background:transparent;color:var(--body);cursor:pointer}.pfilt button i{font-style:normal;font-family:var(--mono);font-size:12px;opacity:.7}.pfilt button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.pgrp{display:flex;justify-content:space-between;gap:12px;font-size:15px;margin:22px 0 10px}.pgrp span{font-family:var(--mono);font-size:13px;color:var(--muted);font-weight:400}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:8px}
 .legend i{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin-right:4px;border:1px solid var(--line-strong)}
 dialog{background:var(--card);color:var(--text);border:1px solid var(--line-strong);padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 24px)}
@@ -186,7 +188,7 @@ async function upload(fd){
   return j;
 }
 
-let D = null, calMonth = null;
+let D = null, SV = [], calMonth = null, payF = '';
 const isArt = () => D.talent.kind === 'artista' || D.projects.some(p => p.role === 'atuacao');
 const isCre = () => D.projects.some(p => p.role === 'conteudo');
 const active = p => !['recusada', 'cancelada'].includes(p.status) && p.project_status !== 'cancelado';
@@ -211,6 +213,8 @@ function todos(){
   const st = allItems().filter(needsStats);
   if(st.length) L.push(['conteudos', st.length, `Estatísticas de ${st.length === 1 ? 'um conteúdo' : st.length + ' conteúdos'}`, st.map(i => i.title).join(' · ')]);
   const dc = D.documents.filter(d => !d.accepted_at);
+  const qs = SV.filter(s => !s.answered);
+  if(qs.length) L.push(['questionarios', qs.length, `Responder a ${qs.length === 1 ? 'um questionário' : qs.length + ' questionários'}`, qs.map(s => s.project).join(' · ')]);
   if(dc.length) L.push(['documentos', dc.length, `${dc.length === 1 ? 'Um documento' : dc.length + ' documentos'} para aceitar`, dc.map(d => d.title).join(' · ')]);
   return L;
 }
@@ -218,7 +222,7 @@ function todos(){
 function tabsList(){
   const t = todos(), n = k => t.filter(x => x[0] === k).reduce((a, x) => a + x[1], 0);
   return [['inicio', 'Início', 0], ['agenda', 'Agenda', n('agenda')], ...(isCre() ? [['conteudos', 'Conteúdos', n('conteudos')]] : []),
-    ['faturas', 'Faturas', n('faturas')], ['documentos', 'Documentos', n('documentos')], ['historico', 'Histórico', 0]];
+    ['faturas', 'Faturas', n('faturas')], ...(SV.length ? [['questionarios', 'Questionários', n('questionarios')]] : []), ['documentos', 'Documentos', n('documentos')], ['historico', 'Histórico', 0]];
 }
 const curTab = () => { const h = (location.hash || '').slice(1); return tabsList().some(t => t[0] === h) ? h : 'inicio'; };
 
@@ -227,8 +231,9 @@ function render(){
   app.innerHTML = `<div class="eyebrow">// Portal do talento</div><h1>Olá, ${esc(D.talent.first)}</h1>
     <p class="lead">Aqui tens os teus projetos com a Are&amp;Be: datas, conteúdos, faturas e documentos.</p>
     <nav class="tabs">${tabsList().map(([k, l, n]) => `<a href="#${k}" class="${k === tab ? 'on' : ''}">${l}${n ? `<i>${n}</i>` : ''}</a>`).join('')}</nav>
-    <div id="sec">${({ inicio: secInicio, agenda: secAgenda, conteudos: secConteudos, faturas: secFaturas, documentos: secDocs, historico: secHist })[tab]()}</div>`;
+    <div id="sec">${({ inicio: secInicio, agenda: secAgenda, conteudos: secConteudos, faturas: secFaturas, questionarios: secQuest, documentos: secDocs, historico: secHist })[tab]()}</div>`;
   bind();
+  const nav = app.querySelector('.tabs'), on = nav?.querySelector('.on'); if(on) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - 16; // no telemóvel, mostra o separador ativo
 }
 
 /* ---------- Início ---------- */
@@ -345,18 +350,34 @@ function secConteudos(){
 }
 
 /* ---------- Faturas ---------- */
+// grupos pela ordem do que há a fazer: enviar → em validação → a aguardar pagamento → pagas
+const PAY_G = [['enviar', 'Por enviar', x => !x.invoice && !['pago', 'a_pagamento'].includes(x.status)], ['validar', 'Em validação', x => x.invoice && !['pago', 'a_pagamento'].includes(x.status)],
+  ['pagar', 'Validadas, a aguardar pagamento', x => x.status === 'a_pagamento'], ['pagas', 'Pagas', x => x.status === 'pago']];
 function secFaturas(){
   const c = D.company || {}, pays = allPays();
+  const G = PAY_G.map(([k, l, f]) => ({ k, l, xs: pays.filter(f) })).filter(g => g.xs.length);
+  if(!G.some(g => g.k === payF)) payF = '';
+  const filt = G.length > 1 ? `<div class="pfilt" role="group" aria-label="Filtrar pagamentos">${[['', 'Todas', pays.length], ...G.map(g => [g.k, g.k === 'pagar' ? 'A aguardar pagamento' : g.l, g.xs.length])].map(([k, l, n]) => `<button type="button" data-payf="${k}" aria-pressed="${payF === k}">${l} <i>${n}</i></button>`).join('')}</div>` : '';
   const data = [['Nome', c.name], ['NIF', c.nif], ['Morada', c.address], ['Email', c.email]].filter(x => x[1]);
   return `<h2>Dados para a fatura</h2><div class="card">${data.length ? `<dl class="kv">${data.map(([l, v]) => `<dt>${l}</dt><dd>${esc(v)} <button class="btn ghost sm" style="padding:2px 8px;margin-left:4px" data-copy="${esc(v)}">Copiar</button></dd>`).join('')}</dl>` : '<div class="empty">Pede os dados de faturação à Are&amp;Be.</div>'}
       <div class="help">Na descrição da fatura indica o projeto e o serviço que aparece em cada pagamento abaixo.</div></div>
     <h2>Os teus pagamentos</h2>
-    ${pays.length ? pays.map(x => { const [l, cl] = payState(x); return `<div class="card ${!x.invoice && x.status !== 'pago' ? 'hl' : ''}"><div class="head"><div><h3>${esc(x._p.project)}</h3><div class="meta">${esc(x.description || (x._p.role === 'conteudo' ? 'Conteúdos' : 'Atuação'))}</div></div><span class="chip ${cl}">${l}</span></div>
+    ${filt}${pays.length ? G.filter(g => !payF || g.k === payF).map(g => `<h3 class="pgrp">${g.l}<span>${eur(g.xs.reduce((a, x) => a + (Number(x.total) || 0), 0))}</span></h3>` + g.xs.map(x => { const [l, cl] = payState(x); return `<div class="card ${!x.invoice && x.status !== 'pago' ? 'hl' : ''}"><div class="head"><div><h3>${esc(x._p.project)}</h3><div class="meta">${esc(x.description || (x._p.role === 'conteudo' ? 'Conteúdos' : 'Atuação'))}</div></div><span class="chip ${cl}">${l}</span></div>
       <table class="mt"><tr><td>Valor</td><td class="r money">${eur(x.net)}</td></tr>${Number(x.vat_rate) ? `<tr><td>IVA (${intf(x.vat_rate)}%)</td><td class="r money">${eur(x.vat)}</td></tr>` : '<tr><td>IVA</td><td class="r money">isento / 0%</td></tr>'}
         ${Number(x.withholding_rate) ? `<tr><td>Retenção na fonte (${intf(x.withholding_rate)}%)</td><td class="r money">− ${eur(x.withholding)}</td></tr>` : ''}<tr class="tot"><td>A receber</td><td class="r money">${eur(x.total)}</td></tr></table>
       <div class="help">${x.status === 'pago' ? `Pago${x.paid_at ? ' a ' + esc(fmtLong(x.paid_at)) : ''}.` : x.status === 'a_pagamento' ? `Fatura validada.${x.planned ? ' Pagamento previsto para ' + esc(fmtLong(x.planned)) + '.' : ''}` : x.invoice ? `Recebemos a tua fatura${x.invoice_uploaded_at ? ' a ' + esc(fmtD(x.invoice_uploaded_at.slice(0, 10), { day:'numeric', month:'short' })) : ''}. Vamos validá-la.` : 'Emite a fatura com os dados acima e anexa-a aqui.'}</div>
-      ${x.status !== 'pago' && x.status !== 'a_pagamento' ? `<div class="btns"><button class="btn ${x.invoice ? 'ghost' : ''} sm" data-inv="${x.id}">${x.invoice ? 'Substituir a fatura' : 'Anexar fatura'}</button></div>` : ''}</div>`; }).join('')
+      ${x.status !== 'pago' && x.status !== 'a_pagamento' ? `<div class="btns"><button class="btn ${x.invoice ? 'ghost' : ''} sm" data-inv="${x.id}">${x.invoice ? 'Substituir a fatura' : 'Anexar fatura'}</button></div>` : ''}</div>`; }).join('')).join('')
       : '<div class="card"><div class="empty">Ainda não há pagamentos. Aparecem aqui quando a Are&amp;Be fechar o valor de um projeto contigo.</div></div>'}`;
+}
+
+/* ---------- Questionários ---------- */
+function secQuest(){
+  const left = SV.filter(s => !s.answered), ok = SV.filter(s => s.answered);
+  const row = s => `<div class="card ${s.answered ? '' : 'hl'}"><div class="head"><div><h3>${esc(s.project)}</h3><div class="meta">${esc([s.client, s.date ? fmtD(s.date, { day:'numeric', month:'short', year:'numeric' }) : ''].filter(Boolean).join(' · '))}</div></div>${s.answered ? '<span class="chip ok">Respondido</span>' : '<span class="chip warn">Por responder</span>'}</div>
+    ${s.answered ? '' : `<div class="btns"><a class="btn sm" href="feedback.html?f=${encodeURIComponent(s.token)}" target="_blank" rel="noopener">Responder (2 minutos)</a></div>`}</div>`;
+  return `<h2>Questionários</h2><div class="card"><b>${ok.length} de ${SV.length} respondido${SV.length === 1 ? '' : 's'}</b>
+      <div class="help">Depois de cada ação queremos saber como foi trabalhar connosco. ${left.length ? `Falta${left.length === 1 ? '' : 'm'} ${left.length}.` : 'Está tudo respondido. Obrigado!'}</div></div>
+    ${left.length ? `<h3 class="pgrp">Por responder</h3>${left.map(row).join('')}` : ''}${ok.length ? `<h3 class="pgrp">Respondidos</h3>${ok.map(row).join('')}` : ''}`;
 }
 
 /* ---------- Documentos ---------- */
@@ -451,13 +472,17 @@ function bind(){
   app.querySelectorAll('[data-unrm]').forEach(b => b.onclick = async () => { b.disabled = true; try{ await rpc('talent_unavail_remove', { p_token: token, p_id: b.dataset.unrm }); toast('Retirado.'); await reload(); }catch(e){ toast(e.message); b.disabled = false; } });
   app.querySelectorAll('[data-ical]').forEach(b => b.onclick = icalForm);
   app.querySelectorAll('[data-icaloff]').forEach(b => b.onclick = async () => { if(!confirm('Desligar o teu calendário? Deixamos de ver quando estás ocupado.')) return; try{ await rpc('talent_set_ical', { p_token: token, p_url: '' }); toast('Calendário desligado.'); await reload(); }catch(e){ toast(e.message); } });
+  app.querySelectorAll('[data-payf]').forEach(b => b.onclick = () => { payF = b.dataset.payf; render(); });
   app.querySelectorAll('[data-inv]').forEach(b => b.onclick = () => invForm(b.dataset.inv));
   app.querySelectorAll('[data-draft]').forEach(b => b.onclick = () => draftForm(b.dataset.draft));
   app.querySelectorAll('[data-stats]').forEach(b => b.onclick = () => statsForm(b.dataset.stats));
   app.querySelectorAll('[data-accept]').forEach(b => b.onclick = () => acceptForm(b.dataset.accept));
 }
 
-async function reload(){ D = await rpc('talent_portal', { p_token: token }); if(!D) return stateMsg('?', 'Link inativo', 'Este link já não está ativo. Pede um novo à Are&amp;Be.'); render(); }
+async function loadSurveys(){ try{ SV = (await rpc('talent_surveys', { p_token: token })) || []; }catch(e){ SV = []; } }
+async function reload(){ [D] = await Promise.all([rpc('talent_portal', { p_token: token }), loadSurveys()]); if(!D) return stateMsg('?', 'Link inativo', 'Este link já não está ativo. Pede um novo à Are&amp;Be.'); render(); }
+// ao voltar do questionário (abre noutro separador), atualiza o que falta
+document.addEventListener('visibilitychange', async () => { if(document.visibilityState !== 'visible' || !D || !SV.some(s => !s.answered) || document.querySelector('dialog[open]')) return; const b = JSON.stringify(SV); await loadSurveys(); if(JSON.stringify(SV) !== b) render(); });
 window.addEventListener('hashchange', () => { if(D){ render(); window.scrollTo({ top: document.querySelector('.tabs')?.offsetTop || 0 }); } });
 if(!/^[0-9a-f-]{36}$/i.test(token)) stateMsg('?', 'Link incompleto', 'Confirma que abriste o link completo que a Are&amp;Be te enviou.');
 else reload().catch(e => stateMsg('!', 'Não foi possível abrir', esc(e.message)));

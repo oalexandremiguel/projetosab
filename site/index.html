@@ -281,7 +281,8 @@ dialog.gsdlg{width:min(640px,calc(100vw - 24px));padding:0;margin-top:10vh;align
 .row:first-child{border-top:0}
 .row .t{flex:1;min-width:0}
 /* propostas enviadas: no telemóvel o título ocupa a linha toda e os valores e botões passam para baixo */
-@media (max-width:760px){.row.prow{flex-wrap:wrap;row-gap:6px}.row.prow .t{flex:1 1 100%}.row.prow .money{margin-left:auto}}
+.proprow .chip{white-space:normal;text-align:left}
+@media (max-width:760px){.row.proprow{flex-wrap:wrap;row-gap:6px}.row.proprow .t{flex:1 1 100%}.row.proprow .money{margin-left:auto}}
 .row .t a,.row .t button.link{font-weight:600}
 .row .t .s{font-size:13px;color:var(--muted);display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
 .row.done .t>*:first-child{text-decoration:line-through;color:var(--faint)}
@@ -2300,8 +2301,11 @@ function cpAction(x){
   const nc = x.moloni_invoice_id && x.status === 'faturado' && !(num(x.received_amount) > 0) ? `<button class="btn sm ghost" data-act="cpay-nc" data-id="${x.id}">Emitir Nota de Crédito</button>` : '';
   const mail = x.moloni_invoice_id ? `<button class="btn sm ghost" data-act="cpay-mail" data-id="${x.id}" title="Enviar a fatura ao cliente por email">${icon('mail')}Enviar</button>` : '';
   if(x.status === 'faturado') return `${pdf}${mail}${nc}<button class="btn sm primary" data-act="cpay-received" data-id="${x.id}">Marcar recebido</button>`;
-  return pdf + mail + (x.received_at ? `<span class="chip ok">Recebido ${esc(fmtShort(x.received_at))}</span>` : '');
+  return pdf + mail + (x.received_at ? `<span class="chip ok">Recebido ${esc(fmtShort(x.received_at))}</span>` : '') + (cpNeedsReceipt(x) ? `<button class="btn sm" data-act="cpay-received" data-id="${x.id}" title="Recebido, mas sem recibo registado na plataforma">${icon('doc')}Passar recibo no Moloni</button>` : '');
 }
+// recebido sem recibo passado pela plataforma (received_amount só é preenchido pelos recibos); só com n.º de uma série do Moloni
+const molNo = v => /^(FT|FR)?\s*\d{2}\s*[A-Z]{1,3}\s*\/\s*\d+$/i.test(String(v || '').trim());
+const cpNeedsReceipt = x => x.status === 'recebido' && !(num(x.received_amount) > 0) && (!!x.moloni_invoice_id || molNo(x.invoice_number));
 const statusChip = (list, s) => `<span class="chip" style="color:${list.find(x=>x[0]===s)?.[2]}">${esc(label(list,s))}</span>`;
 
 function budgetCard(p, f, mode){
@@ -2393,7 +2397,7 @@ function budgetCard(p, f, mode){
       <div class="bc-res ${tkSum(p).arebe - (f.bCost - tkSum(p).clientCosts) < 0 ? 'bad' : ''}"><div class="cr"><span>Resultado da Are&amp;Be até agora</span><strong>${eur(tkSum(p).arebe - (f.bCost - tkSum(p).clientCosts))}</strong></div></div>
       <div class="faint" style="font-size:12px;margin-top:6px">Espetáculo com bilheteira: a receita vem das vendas de bilhetes (em cima), não de faturação ao cliente.</div></div>` : calcBox}
     ${tkd ? '' : clientLinesBox(p, T, lines)}
-    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row prow"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button> ${approvalChip(x)}<div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <button type="button" class="chip ok" data-act="prop-accepted" data-id="${x.id}" title="Ver o que o cliente preencheu">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}${chosenTxt(x) ? ` · ${esc(chosenTxt(x))}` : ''}</button>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : +x.view_count ? ` · <button type="button" class="chip" data-act="views-proposal" data-id="${x.id}" title="Ver quem abriu: aparelho, local e rede">${icon('eye')}${esc(propViews(x))}</button>` : x.viewed_at ? ` · <button type="button" class="chip" data-act="views-proposal" data-id="${x.id}" title="Ver quem abriu">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</button>` : ''}</div></div><span class="money">${propNetTxt(x)}</span><span class="faint tsm">${propOpts(x) && !x.accepted_at ? `${propOpts(x).length} pacotes` : `${eur(x.total)} c/ IVA`}</span>${x.accept_token && propOk(x) ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}${x.draft && (!canApprove() || mineProp(x)) ? `<button class="btn sm primary" data-act="prop-submit" data-id="${x.id}">${icon('send')}Enviar para validação</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
+    ${props.length ? `<div class="subhead">Propostas enviadas <span class="faint">${props.length}</span></div><div class="rows">${props.map(x => `<div class="row proprow"><div class="t"><button class="link" data-act="open-proposal" data-id="${x.id}">${esc(x.number)} · ${esc(x.title || '')}</button> ${approvalChip(x)}<div class="s">${esc(fmtDate(x.issue_date))}${x.valid_until ? ` · válida até ${esc(fmtShort(x.valid_until))}` : ''}${x.accepted_at ? ` · <button type="button" class="chip ok" data-act="prop-accepted" data-id="${x.id}" title="Ver o que o cliente preencheu">${icon('check')}Aceite por ${esc(x.accepted_name || 'cliente')} a ${esc(fmtShort(String(x.accepted_at).slice(0, 10)))}${chosenTxt(x) ? ` · ${esc(chosenTxt(x))}` : ''}</button>${x.accepted_note ? `<div class="faint" style="margin-top:4px">“${esc(x.accepted_note)}”</div>` : ''}` : +x.view_count ? ` · <button type="button" class="chip" data-act="views-proposal" data-id="${x.id}" title="Ver quem abriu: aparelho, local e rede">${icon('eye')}${esc(propViews(x))}</button>` : x.viewed_at ? ` · <button type="button" class="chip" data-act="views-proposal" data-id="${x.id}" title="Ver quem abriu">Vista pelo cliente a ${esc(fmtShort(String(x.viewed_at).slice(0, 10)))}</button>` : ''}</div></div><span class="money">${propNetTxt(x)}</span><span class="faint tsm">${propOpts(x) && !x.accepted_at ? `${propOpts(x).length} pacotes` : `${eur(x.total)} c/ IVA`}</span>${x.accept_token && propOk(x) ? `<button class="icon-btn" data-act="copy" data-text="${esc(proposalLink(x))}" title="Copiar o link para o cliente ver e aceitar">${icon('copy')}</button>` : ''}${x.draft && (!canApprove() || mineProp(x)) ? `<button class="btn sm primary" data-act="prop-submit" data-id="${x.id}">${icon('send')}Enviar para validação</button>` : ''}<button class="icon-btn" data-act="mail-proposal" data-id="${x.id}" title="Preparar email com a proposta">${icon('mail')}</button><button class="icon-btn" data-act="print-proposal" data-id="${x.id}" title="Imprimir / PDF">${icon('download')}</button><button class="icon-btn" data-act="del-proposal" data-id="${x.id}" title="Apagar">✕</button></div>`).join('')}</div>` : ''}
     ${isDeal ? '' : `    <div class="subhead">Fornecedores a pagar <span class="faint">${f.sp.length?eur(f.payable)+' por pagar':''}</span><button class="btn sm" data-act="new-spay" data-project="${p.id}">${icon('plus')}Pagamento</button></div>
     ${f.sp.length?`<div style="overflow-x:auto"><table class="minitbl">${spRows}</table></div>`:'<div class="empty">Sem pagamentos. Cria-os a partir das linhas do orçamento ou com "+ Pagamento".</div>'}
     ${tkd ? '' : `<div class="subhead">Faturação ao cliente <span class="faint">${f.bPrice?`${eur(f.rev)} de ${eur(f.bPrice)} orçamentado`:''}</span><button class="btn sm" data-act="bill-client" data-project="${p.id}" data-amount="${toBill}">${icon('plus')}Faturar ao cliente</button></div>
@@ -2925,7 +2929,7 @@ function supFbCard(p){
   return `<div class="card"><h3>${icon('truck')}Avaliação dos fornecedores</h3>
     <div class="muted" style="font-size:13px;margin-bottom:8px">Como foi trabalhar connosco neste projeto. Um link por fornecedor; só os administradores veem as respostas.</div>
     ${rowsOrEmpty(list, s => { const v = supSurvey(s.id, p.id), mine = fb.filter(f => f.supplier_id === s.id);
-      return `<div class="row"><div class="t"><strong>${esc(s.name)}</strong><div class="s">${mine.length ? esc(npsLabel(npsOf(mine))) : v?.sent_at ? `Enviado a ${esc(fmtShort(v.sent_at))}, à espera de resposta` : 'Por enviar'}</div></div>
+      return `<div class="row"><div class="t"><strong>${esc(s.name)}</strong><div class="s">${mine.length ? esc(npsLabel(npsOf(mine)))  : v?.sent_at ? `Enviado a ${esc(fmtShort(v.sent_at))}, à espera de resposta` : v && state.catalog_items.some(c => c.supplier_id === s.id && c.upload_enabled && !c.deleted_at) ? 'No portal do talento, à espera de resposta' : 'Por enviar'}</div></div>
         <button class="btn sm${mine.length ? ' ghost' : ''}" data-act="sup-fb-send" data-id="${s.id}" data-project="${p.id}">${icon('send')}${v?.sent_at ? 'Reenviar' : 'Enviar'}</button></div>`; }, 'Sem fornecedores no orçamento nem nos pagamentos deste projeto.')}
     <p><button class="btn sm ghost" data-act="sup-fb-other" data-project="${p.id}">${icon('plus')}Outro fornecedor</button></p>
     ${fb.map(r => supFbRow(r, true)).join('')}</div>`;
@@ -4077,6 +4081,13 @@ async function molCall(body){
   if(data?.error) throw new Error(data.error);
   return data;
 }
+// faturas emitidas diretamente no Moloni: 'find' só procura, 'link' liga a fatura ao recebimento (função moloni-link)
+async function molLink(action, cpId){
+  const { data, error } = await sb.functions.invoke('moloni-link', { body: { action, client_payment_id: cpId } });
+  if(error){ let m = error.message; try{ m = (await error.context.json()).error || m; }catch(_){ } throw new Error(m); }
+  if(data?.error) throw new Error(data.error);
+  return data;
+}
 async function molDocsOf(cpId){
   const { data: lk } = await sb.from('moloni_document_links').select('document_id').eq('client_payment_id', cpId);
   if(!lk?.length) return [];
@@ -4150,26 +4161,38 @@ function moloniDraftForm(x, d){
 }
 async function cpayReceivedStart(x){
   if(!x) return;
-  if(!x.moloni_invoice_id) return cpayReceivedForm(x);
-  let inv = null, pms = [];
-  try{ [inv, pms] = await Promise.all([sb.from('moloni_documents').select('*').eq('id', x.moloni_invoice_id).maybeSingle().then(r => r.data), sb.from('moloni_payment_methods').select('*').eq('active', true).order('name').then(r => r.data || [])]); }catch(e){ console.warn(e); }
-  if(!inv || inv.status !== 'emitido') return cpayReceivedForm(x);
-  const left = Math.round((num(x.total) - num(x.received_amount)) * 100) / 100;
+  const done = x.status === 'recebido'; // já marcado como recebido: só falta o recibo
+  let ext = null, inv = null, pms = [];
+  if(!x.moloni_invoice_id){
+    // fatura emitida diretamente no Moloni: procura-a pelo n.º (só leitura; só fica ligada quando se confirma)
+    if(!molNo(x.invoice_number)) return done ? toast('Este recebimento não tem um n.º de fatura do Moloni.', 'error') : cpayReceivedForm(x);
+    toast('A procurar a fatura no Moloni…');
+    try{ ext = await molLink('find', x.id); }
+    catch(e){ toast(errMsg(e), 'error'); return done ? undefined : cpayReceivedForm(x); }
+    if(ext.settled){
+      if(!done){ toast(`A fatura ${ext.number} já tem recibo no Moloni. Falta só marcar como recebida.`); return cpayReceivedForm(x); }
+      return act(async () => { await molLink('link', x.id); await loadAll(); render(); }, `A fatura ${ext.number} já tem recibo no Moloni. Ficou ligada.`);
+    }
+  }
+  try{ [inv, pms] = await Promise.all([ext ? { status: 'emitido', number: ext.number } : sb.from('moloni_documents').select('*').eq('id', x.moloni_invoice_id).maybeSingle().then(r => r.data), sb.from('moloni_payment_methods').select('*').eq('active', true).order('name').then(r => r.data || [])]); }catch(e){ console.warn(e); }
+  if(!inv || inv.status !== 'emitido') return done ? toast('A fatura deste recebimento não está emitida no Moloni.', 'error') : cpayReceivedForm(x);
+  const left = Math.min(Math.round((num(x.total) - num(x.received_amount)) * 100) / 100, ext ? num(ext.open) : Infinity);
   const tr = pms.find(p => /transfer/i.test(p.name));
   openForm({
-    title: 'Registar recebimento', submitLabel: 'Confirmar',
-    intro: `${esc(project(x.project_id)?.client_name || '')} · Fatura ${esc(inv.number || x.invoice_number || '')} · <strong>${eur(x.total)}</strong>${num(x.received_amount) > 0 ? ` · já recebido ${eur(x.received_amount)}` : ''}`,
-    values: { mode: 'recibo', received_at: todayISO(), amount: left, pm: tr ? String(tr.moloni_payment_method_id) : '' },
+    title: done ? 'Passar recibo no Moloni' : 'Registar recebimento', submitLabel: done ? 'Emitir recibo' : 'Confirmar',
+    intro: `${esc(project(x.project_id)?.client_name || '')} · Fatura ${esc(inv.number || x.invoice_number || '')} · <strong>${eur(x.total)}</strong>${num(x.received_amount) > 0 ? ` · já recebido ${eur(x.received_amount)}` : ''}${ext ? `<div class="faint" style="margin-top:6px">No Moloni: ${esc(ext.client_name || '')}${ext.nif ? ` · NIF ${esc(ext.nif)}` : ''} · ${eur(ext.total)}, de ${esc(fmtShort(ext.doc_date))}. Por regularizar: ${eur(ext.open)}.</div>` : ''}<div class="faint" style="margin-top:6px">O recibo é comunicado à AT e não se apaga.</div>`,
+    values: { mode: 'recibo', received_at: (done && x.received_at) || todayISO(), amount: left, pm: tr ? String(tr.moloni_payment_method_id) : '' },
     fields: [
-      { name:'mode', label:'Como', type:'select', options:[['recibo', 'Emitir o recibo no Moloni'], ['manual', 'Só marcar como recebido (sem recibo)']] },
-      { name:'received_at', label:'Data em que o valor entrou', type:'date', required:true, half:true, showIf: v => v.mode === 'recibo' },
-      { name:'amount', label:'Valor recebido, com IVA (€)', type:'number', required:true, half:true, showIf: v => v.mode === 'recibo' },
-      { name:'pm', label:'Forma de pagamento', type:'select', empty:'—', options: pms.map(p => [String(p.moloni_payment_method_id), p.name]), showIf: v => v.mode === 'recibo' },
+      ...(done ? [] : [{ name:'mode', label:'Como', type:'select', options:[['recibo', 'Emitir o recibo no Moloni'], ['manual', 'Só marcar como recebido (sem recibo)']] }]),
+      { name:'received_at', label:'Data em que o valor entrou', type:'date', required:true, half:true, showIf: v => v.mode !== 'manual' },
+      { name:'amount', label:'Valor recebido, com IVA (€)', type:'number', required:true, half:true, showIf: v => v.mode !== 'manual' },
+      { name:'pm', label:'Forma de pagamento', type:'select', empty:'—', options: pms.map(p => [String(p.moloni_payment_method_id), p.name]), showIf: v => v.mode !== 'manual' },
     ],
-    validate: v => v.mode !== 'recibo' ? null : (!(num(v.amount) > 0 && num(v.amount) <= left + 0.01) ? `O valor tem de estar entre 0 e ${eur(left)}.` : (!v.pm ? 'Escolhe a forma de pagamento.' : null)),
+    validate: v => v.mode === 'manual' ? null : (!(num(v.amount) > 0 && num(v.amount) <= left + 0.01) ? `O valor tem de estar entre 0 e ${eur(left)}.` : (!v.pm ? 'Escolhe a forma de pagamento.' : null)),
     onSubmit: async v => {
       if(v.mode === 'manual'){ setTimeout(() => cpayReceivedForm(x), 30); return; }
-      const r = await molCall({ action:'receipt_create', document_id: inv.id, amount: num(v.amount), date: v.received_at, payment_method_id: Number(v.pm) });
+      const docId = ext ? (await molLink('link', x.id)).document_id : inv.id;
+      const r = await molCall({ action:'receipt_create', document_id: docId, amount: num(v.amount), date: v.received_at, payment_method_id: Number(v.pm) });
       await loadAll(); render();
       toast(`Recibo ${r.number} emitido.`);
     },
@@ -17506,7 +17529,7 @@ function handleDrop(kind, id, to){
   if(kind === 'cpay'){
     const x = byId('client_payments', id); if(!x || x.status === to) return;
     if(to === 'faturado'){ x.invoice_number ? act(() => save('client_payments', { status:to, received_at:null }, id)) : cpayInvoiceForm(x); return; }
-    if(to === 'recebido'){ if(!x.invoice_number){ toast('Regista primeiro a fatura.'); cpayInvoiceForm(x); } else cpayReceivedForm(x); return; }
+    if(to === 'recebido'){ if(!x.invoice_number){ toast('Regista primeiro a fatura.'); cpayInvoiceForm(x); } else cpayReceivedStart(x); return; }
     act(() => save('client_payments', { status:to, received_at:null }, id));
   }
 }
