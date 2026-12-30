@@ -289,7 +289,11 @@ button.link{border:0;background:none;padding:0;cursor:pointer;text-align:left}
 button.link:hover,a.u:hover{color:var(--accent)}
 .paytk{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--accent);border:1.5px solid var(--accent);background:transparent}
 .row.done .paytk{color:var(--ok);border-color:var(--ok)}
-.paytk-act{display:flex;gap:6px;flex-wrap:wrap}
+.payrow{flex-wrap:wrap}
+.payrow .t{min-width:160px}
+.payrow .s{flex-wrap:wrap}
+.paytk-act{flex:none;white-space:nowrap}
+.paytk-act .btn{white-space:nowrap}
 .paykc{cursor:default}
 .check{appearance:none;width:20px;height:20px;border:1.5px solid var(--muted);border-radius:50%;cursor:pointer;flex:none;display:grid;place-items:center;margin:0}
 .check:checked{background:var(--accent);border-color:var(--accent)}
@@ -1809,21 +1813,25 @@ function payTasks(pid){
   });
   state.client_payments.forEach(x => {
     if(!x.project_id || (pid && x.project_id !== pid)) return; const p = project(x.project_id); if(!p) return;
-    const amt = eur(x.total), d = x.description ? ` · ${x.description}` : '';
+    const amt = eur(x.total);
     if(x.status === 'por_faturar')
-      out.push({ ...base(p, x), id: 'pt-cf-' + x.id, kind: 'cp', step: 'faturar', title: `Faturar cliente${d}`, amount: amt, status: 'por_fazer', due_date: p.event_date || null, note: '' });
+      out.push({ ...base(p, x), id: 'pt-cf-' + x.id, kind: 'cp', step: 'faturar', title: 'Faturar cliente', amount: amt, status: 'por_fazer', due_date: p.event_date || null, note: x.description || '' });
     else if(x.status === 'faturado' || x.status === 'recebido')
-      out.push({ ...base(p, x), id: 'pt-cc-' + x.id, kind: 'cp', step: 'cobrar', title: `Cobrar${x.invoice_number ? ' fatura ' + x.invoice_number : ' cliente'}${d}`, amount: amt,
-        status: x.status === 'recebido' ? 'feito' : 'por_fazer', due_date: x.status === 'recebido' ? null : (x.due_date || null), completed_at: x.received_at || null, note: '' });
+      out.push({ ...base(p, x), id: 'pt-cc-' + x.id, kind: 'cp', step: 'cobrar', title: `Cobrar${x.invoice_number ? ' fatura ' + x.invoice_number : ' cliente'}`, amount: amt,
+        status: x.status === 'recebido' ? 'feito' : 'por_fazer', due_date: x.status === 'recebido' ? null : (x.due_date || null), completed_at: x.received_at || null, note: x.description || '' });
   });
   out.forEach(t => { t.priority = t.status !== 'feito' && t.due_date && t.due_date < todayISO() ? 'alta' : 'normal'; });
   return out;
 }
-const payTaskAction = t => { const x = byId(t.kind === 'sp' ? 'supplier_payments' : 'client_payments', t.ref); return x ? (t.kind === 'sp' ? spAction(x) : cpAction(x)) : ''; };
+// só o botão do passo seguinte (os restantes, como PDF ou Nota de Crédito, ficam na ficha do pagamento), para não apertar a linha
+const PT_BTN = { fatura: ['spay-request', 'Pedir fatura'], registar: ['spay-invoice', 'Registar fatura'], pagar: ['spay-paid', 'Pago'], faturar: ['cpay-invoice', 'Emitir fatura'], cobrar: ['cpay-received', 'Recebido'] };
+const payTaskAction = t => { const x = byId(t.kind === 'sp' ? 'supplier_payments' : 'client_payments', t.ref); if(!x) return '';
+  const k = t.step === 'fatura' && x.status === 'aguardar_fatura' ? 'registar' : t.step; const b = PT_BTN[k];
+  return b ? `<button class="btn sm" data-act="${b[0]}" data-id="${x.id}">${b[1]}</button>` : ''; };
 const payTaskOpen = t => t.kind === 'sp' ? 'edit-spay' : 'edit-cpay';
 function payTaskRow(t, opt={}){
   const p = project(t.project_id); const done = t.status === 'feito';
-  return `<div class="row ${done?'done':''}">
+  return `<div class="row payrow ${done?'done':''}">
     <span class="paytk" title="Tarefa de pagamento: fecha sozinha quando o pagamento é registado no Financeiro">€</span>
     <span class="prio ${t.priority}"></span>
     <div class="t"><button class="link" data-act="${payTaskOpen(t)}" data-id="${t.ref}">${esc(t.title)}</button>
