@@ -1855,7 +1855,7 @@ function payTasks(pid){
 }
 // só o botão do passo seguinte (os restantes, como PDF ou Nota de Crédito, ficam na ficha do pagamento), para não apertar a linha
 const PT_BTN = { fatura: ['spay-request', 'Pedir fatura'], registar: ['spay-invoice', 'Registar fatura'], pagar: ['spay-paid', 'Pago'], faturar: ['cpay-invoice', 'Emitir fatura'], cobrar: ['cpay-received', 'Recebido'] };
-const payTaskAction = t => { if(t.btn) return `<button class="btn sm" data-act="${t.btn[0]}" ${t.btn[2] || ''}>${t.btn[1]}</button>`; const x = byId(t.kind === 'sp' ? 'supplier_payments' : 'client_payments', t.ref); if(!x) return '';
+const payTaskAction = t => { if(t.btn) return (t.btn2 ? `<button class="btn sm ghost" data-act="${t.btn2[0]}" ${t.btn2[2] || ''} title="Copiar só o link do inquérito">${t.btn2[1]}</button> ` : '') + `<button class="btn sm" data-act="${t.btn[0]}" ${t.btn[2] || ''}>${t.btn[1]}</button>`; const x = byId(t.kind === 'sp' ? 'supplier_payments' : 'client_payments', t.ref); if(!x) return '';
   const k = t.step === 'fatura' && x.status === 'aguardar_fatura' ? 'registar' : t.step; const b = PT_BTN[k];
   return b ? `<button class="btn sm" data-act="${b[0]}" data-id="${x.id}">${b[1]}</button>` : ''; };
 const payTaskOpen = t => t.kind === 'sp' ? 'edit-spay' : 'edit-cpay';
@@ -1872,12 +1872,12 @@ function surveyTasks(pid){
     const fb = feedbackOf(p.id), cDone = fb.length > 0 || !!p.feedback_sent_at;
     out.push({ ...who, id: 'st-c-' + p.id, ref: p.id, title: 'Inquérito de satisfação · cliente', amount: '', status: cDone ? 'feito' : 'por_fazer', due_date: cDone ? null : due,
       completed_at: p.feedback_sent_at || (fb[0] && fb[0].created_at) || null, note: fb.length ? `${fb.length} resposta${fb.length > 1 ? 's' : ''}` : p.feedback_sent_at ? 'Enviado, à espera de resposta' : '',
-      btn: ['ps-tpl', 'Enviar inquérito', `data-id="${p.id}" data-k="satisfacao"`] });
+      btn: ['ps-tpl', 'Enviar inquérito', `data-id="${p.id}" data-k="satisfacao"`], btn2: ['fb-link', 'Link', `data-id="${p.id}"`] });
     if(isAdmin()) projSuppliers(p.id).forEach(sup => {
       const v = supSurvey(sup.id, p.id), ans = state.supplier_feedback.some(f => f.supplier_id === sup.id && f.project_id === p.id), done = ans || !!v?.sent_at;
       out.push({ ...who, id: 'st-s-' + p.id + '-' + sup.id, ref: p.id, title: `Inquérito a fornecedor · ${sup.name}`, amount: '', status: done ? 'feito' : 'por_fazer', due_date: done ? null : due,
         completed_at: v?.sent_at || null, note: ans ? 'Respondido' : v?.sent_at ? 'Enviado, à espera de resposta' : '',
-        btn: ['sup-fb-send', 'Enviar inquérito', `data-id="${sup.id}" data-project="${p.id}"`] });
+        btn: ['sup-fb-send', 'Enviar inquérito', `data-id="${sup.id}" data-project="${p.id}"`], btn2: ['sup-fb-link', 'Link', `data-id="${sup.id}" data-project="${p.id}"`] });
     });
   });
   out.forEach(t => { t.priority = t.status !== 'feito' && t.due_date && t.due_date < todayISO() ? 'alta' : 'normal'; });
@@ -2533,7 +2533,7 @@ function viewProjeto(id){
       ${postsaleCard(p)}
       <div class="card"><h3>${icon('star')}${isPack(p) ? 'Avaliação geral do pack' : 'Satisfação do cliente'}</h3>
         <div class="muted" style="font-size:13px">${isPack(p) ? 'Para enviar no fim do pack, sobre o pack todo. Cada data tem a sua avaliação curta no cartão das datas; as respostas aparecem todas aqui em baixo.' : p.venue_series_id ? 'Para quem organizou: um só link para toda a equipa. O espaço avalia no link dele. As respostas aparecem todas aqui:' : 'Um só link para toda a equipa do cliente. Cada pessoa responde por si:'}</div>
-        <div class="linkbox"><input readonly value="${esc(link)}" aria-label="Link do formulário"><button class="btn sm" data-act="copy" data-text="${esc(link)}">${icon('copy')}Copiar</button></div>
+        <div class="linkbox"><input readonly value="${esc(link)}" aria-label="Link do formulário"><button class="btn sm" data-act="fb-link" data-id="${p.id}">${icon('copy')}Copiar link</button></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           ${email?`<button class="btn sm primary" data-act="fb-mail" data-id="${p.id}">${icon('mail')}Enviar por email</button>`:''}
           <button class="btn sm" data-act="fb-copy" data-id="${p.id}">${icon('copy')}Copiar mensagem</button>
@@ -2988,7 +2988,7 @@ function supFbCard(p){
     <div class="muted" style="font-size:13px;margin-bottom:8px">Como foi trabalhar connosco neste projeto. Um link por fornecedor; só os administradores veem as respostas.</div>
     ${rowsOrEmpty(list, s => { const v = supSurvey(s.id, p.id), mine = fb.filter(f => f.supplier_id === s.id);
       return `<div class="row"><div class="t"><strong>${esc(s.name)}</strong><div class="s">${mine.length ? esc(npsLabel(npsOf(mine)))  : v?.sent_at ? `Enviado a ${esc(fmtShort(v.sent_at))}, à espera de resposta` : v && state.catalog_items.some(c => c.supplier_id === s.id && c.upload_enabled && !c.deleted_at) ? 'No portal do talento, à espera de resposta' : 'Por enviar'}</div></div>
-        <button class="btn sm${mine.length ? ' ghost' : ''}" data-act="sup-fb-send" data-id="${s.id}" data-project="${p.id}">${icon('send')}${v?.sent_at ? 'Reenviar' : 'Enviar'}</button></div>`; }, 'Sem fornecedores no orçamento nem nos pagamentos deste projeto.')}
+        <button class="btn sm ghost" data-act="sup-fb-link" data-id="${s.id}" data-project="${p.id}" title="Copiar só o link do inquérito">${icon('copy')}Link</button><button class="btn sm${mine.length ? ' ghost' : ''}" data-act="sup-fb-send" data-id="${s.id}" data-project="${p.id}">${icon('send')}${v?.sent_at ? 'Reenviar' : 'Enviar'}</button></div>`; }, 'Sem fornecedores no orçamento nem nos pagamentos deste projeto.')}
     <p><button class="btn sm ghost" data-act="sup-fb-other" data-project="${p.id}">${icon('plus')}Outro fornecedor</button></p>
     ${fb.map(r => supFbRow(r, true)).join('')}</div>`;
 }
@@ -3016,7 +3016,7 @@ async function supFbSend(s, p){
       <div class="fields"><div class="f half"><label for="sfTo">Para</label><input id="sfTo" type="email" value="${esc(s.email || '')}" placeholder="email do fornecedor"></div>
         <div class="f half"><label for="sfSub">Assunto</label><input id="sfSub" value="${esc(`Como foi trabalhar connosco em ${p.name}?`)}"></div>
         <div class="f"><label for="sfBody">Mensagem</label><textarea id="sfBody" rows="11">${esc(`Olá ${s.name},\n\nObrigado por terem feito parte de "${p.name}". Gostávamos de saber como foi trabalhar com a Are&Be e o que podemos melhorar. São 2 minutos:\n\n${supFbLink(v)}\n\nObrigado!\n${me.full_name || ''}\nAre&Be`)}</textarea></div></div><div class="ferr" data-err></div></div>
-    <footer style="flex-wrap:wrap;gap:8px"><a class="btn ghost" href="${esc(supFbLink(v))}" target="_blank" rel="noopener">${icon('ext')}Ver formulário</a><span class="sp"></span><button type="button" class="btn" data-how="copy">${icon('copy')}Copiar mensagem</button><button type="button" class="btn" data-how="wa">WhatsApp</button><button type="button" class="btn primary" data-how="mail">${icon('mail')}Abrir no email</button></footer></form>`;
+    <footer style="flex-wrap:wrap;gap:8px"><a class="btn ghost" href="${esc(supFbLink(v))}" target="_blank" rel="noopener">${icon('ext')}Ver formulário</a><span class="sp"></span><button type="button" class="btn" data-how="link">${icon('copy')}Copiar link</button><button type="button" class="btn" data-how="copy">${icon('copy')}Copiar mensagem</button><button type="button" class="btn" data-how="wa">WhatsApp</button><button type="button" class="btn primary" data-how="mail">${icon('mail')}Abrir no email</button></footer></form>`;
   document.body.append(dlg); dlg.showModal();
   dlg.addEventListener('close', () => dlg.remove());
   dlg.querySelector('[data-x]').addEventListener('click', () => dlg.close());
@@ -3024,7 +3024,8 @@ async function supFbSend(s, p){
   dlg.querySelectorAll('[data-how]').forEach(b => b.addEventListener('click', async () => {
     const to = dlg.querySelector('#sfTo').value.trim(), sub = dlg.querySelector('#sfSub').value.trim(), body = dlg.querySelector('#sfBody').value, how = b.dataset.how;
     if(how === 'mail' && !to){ dlg.querySelector('[data-err]').textContent = 'Indiquem o email do fornecedor (ou usem "Copiar mensagem").'; dlg.querySelector('#sfTo').focus(); return; }
-    if(how === 'copy') copyText(body, 'Mensagem copiada.');
+    if(how === 'link') copyText(supFbLink(v), 'Link do inquérito copiado.');
+    else if(how === 'copy') copyText(body, 'Mensagem copiada.');
     else if(how === 'wa') window.open(`https://wa.me/${waN}?text=${encodeURIComponent(body)}`, '_blank', 'noopener');
     else { const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(sub)}&body=${encodeURIComponent(body)}`; a.click(); }
     dlg.close();
@@ -12115,12 +12116,13 @@ function templateDialog(ctx){
         <div class="f"><label>Mensagem</label><textarea data-b rows="12">${esc(fillTpl(cur.body, vars))}</textarea><span class="hint">Os links ficam na palavra entre [ ] — por exemplo <b>[Avalie-nos aqui](…)</b> aparece ao cliente só como “Avalie-nos aqui”. Para isso, cria o rascunho no Zoho Mail ou usa “Copiar mensagem” e cola no email. “Abrir no email” só aceita texto simples, por isso mostra o link completo.</span></div>
       </div><div class="ferr" data-err></div></div>
       <footer>${ctx.step ? '<button type="button" class="btn ghost" data-done>' + icon('check') + 'Marcar passo como feito</button>' : ''}<span class="sp"></span>
-        <button type="button" class="btn ghost" data-mail>${icon('mail')}Abrir no email</button><button type="button" class="btn" data-copy>${icon('copy')}Copiar mensagem</button>${zm?.connected ? `<button type="button" class="btn primary" data-zdraft>${icon('mail')}Criar rascunho no Zoho Mail</button>` : ''}</footer></form>`;
+        ${ctx.project && cur.kind === 'satisfacao' ? `<button type="button" class="btn ghost" data-link>${icon('copy')}Copiar link</button>` : ''}<button type="button" class="btn ghost" data-mail>${icon('mail')}Abrir no email</button><button type="button" class="btn" data-copy>${icon('copy')}Copiar mensagem</button>${zm?.connected ? `<button type="button" class="btn primary" data-zdraft>${icon('mail')}Criar rascunho no Zoho Mail</button>` : ''}</footer></form>`;
     dlg.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
     dlg.querySelector('[data-t]').addEventListener('change', e => { cur = list.find(t => t.id === e.target.value) || cur; draw(); });
     const val = k => dlg.querySelector(`[data-${k}]`).value;
     const after = () => { if(ctx.onSent) ctx.onSent(); };
     dlg.querySelector('[data-copy]').addEventListener('click', () => { copyRich(val('b')); after(); });
+    dlg.querySelector('[data-link]')?.addEventListener('click', () => { copyText(feedbackLink(ctx.project), 'Link do inquérito copiado.'); after(); });
     dlg.querySelector('[data-mail]').addEventListener('click', () => { location.href = `mailto:${encodeURIComponent(val('to'))}?subject=${encodeURIComponent(val('s'))}&body=${encodeURIComponent(textOfMd(val('b')))}`; after(); });
     dlg.querySelector('[data-zdraft]')?.addEventListener('click', async ev => {
       const btn = ev.currentTarget, err = dlg.querySelector('[data-err]'); err.textContent = '';
@@ -17231,6 +17233,11 @@ const ACTIONS = {
   'edit-contact': d => contactForm(byId('client_contacts', d.id)),
   'sup-fb': d => { const s = supplier(d.id); if(s) supFbDialog(s); },
   'sup-fb-send': d => { const s = supplier(d.id), p = project(d.project); if(s && p) act(() => supFbSend(s, p)); },
+  // só o link (ticket #36): se ainda não houver inquérito para este fornecedor e projeto, cria-o primeiro; conta como enviado
+  'sup-fb-link': d => { const s = supplier(d.id), p = project(d.project); if(!s || !p) return;
+    const v0 = supSurvey(s.id, p.id); if(v0) copyText(supFbLink(v0), 'Link do inquérito copiado.');
+    act(async () => { const v = v0 || await save('supplier_surveys', { supplier_id: s.id, project_id: p.id }); if(!v0) copyText(supFbLink(v), 'Link do inquérito copiado.'); if(!v.sent_at) await save('supplier_surveys', { sent_at: new Date().toISOString() }, v.id); }); },
+  'fb-link': d => { const p = byId('projects', d.id); if(!p) return; copyText(feedbackLink(p), 'Link do inquérito copiado.'); act(() => markFeedbackSent(p)); },
   'aud-qr': d => act(() => audQr(vsById(d.id))),
   'aud-on': d => { const p = project(d.id); if(p) act(() => save('projects', { audience_open: !audOn(p) }, p.id), audOn(p) ? 'Opinião do público desligada nesta data.' : 'Opinião do público ligada nesta data.'); },
   'sup-fb-other': d => { const p = project(d.project); if(!p) return;
