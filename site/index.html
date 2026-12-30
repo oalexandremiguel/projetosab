@@ -287,6 +287,10 @@ dialog.gsdlg{width:min(640px,calc(100vw - 24px));padding:0;margin-top:10vh;align
 .row.done .t>*:first-child{text-decoration:line-through;color:var(--faint)}
 button.link{border:0;background:none;padding:0;cursor:pointer;text-align:left}
 button.link:hover,a.u:hover{color:var(--accent)}
+.paytk{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:11px;font-weight:700;color:var(--accent);border:1.5px solid var(--accent);background:transparent}
+.row.done .paytk{color:var(--ok);border-color:var(--ok)}
+.paytk-act{display:flex;gap:6px;flex-wrap:wrap}
+.paykc{cursor:default}
 .check{appearance:none;width:20px;height:20px;border:1.5px solid var(--muted);border-radius:50%;cursor:pointer;flex:none;display:grid;place-items:center;margin:0}
 .check:checked{background:var(--accent);border-color:var(--accent)}
 .check:checked::after{content:"";width:9px;height:5px;border:solid var(--accent-ink);border-width:0 0 2px 2px;transform:rotate(-45deg) translate(1px,-1px)}
@@ -1768,7 +1772,7 @@ function updateNav(page){
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
   const c = {
     projetos: state.projects.filter(x => ['preparacao','execucao'].includes(x.status) && myProject(x) && !(x.venue_series_id && vsOf(x))).length + rbToValidate().length,
-    tarefas: state.tasks.filter(x => isMine(x) && x.status !== 'feito').length,
+    tarefas: state.tasks.concat(payTasks()).filter(x => isMine(x) && x.status !== 'feito').length,
     reunioes: cmPending().length,
     pagamentos: state.supplier_payments.filter(x => x.status !== 'pago').length,
     recebimentos: state.client_payments.filter(x => x.status !== 'recebido').length,
@@ -1787,8 +1791,51 @@ function updateNav(page){
 // tarefas recorrentes: as da cadência semanal (criadas automaticamente todas as semanas)
 const isRecurTask = t => /^Cadência\s*·/.test(t?.title || '');
 const recurTitle = t => String(t.title || '').replace(/^Cadência\s*·\s*/, '');
+/* ---------- tarefas de pagamento: ligadas aos pagamentos do Financeiro (não são cópias nem registos novos) ----------
+   Pedir fatura e pagar ao fornecedor; faturar e cobrar ao cliente. O estado vem sempre do pagamento:
+   quando se regista a fatura, o pagamento ou o recebimento no Financeiro, a tarefa fecha sozinha. Ficam com o responsável do projeto. */
+function payTasks(pid){
+  const out = [];
+  const base = (p, x) => ({ virtual: true, project_id: p.id, assignee_id: p.owner_id || null, assign_all: !!p.owner_all, ref: x.id });
+  state.supplier_payments.forEach(x => {
+    if(!x.project_id || (pid && x.project_id !== pid)) return; const p = project(x.project_id); if(!p) return;
+    const nm = supplier(x.supplier_id)?.name || x.description || 'fornecedor', amt = eur(x.total);
+    if(x.status === 'pedir_fatura' || x.status === 'aguardar_fatura')
+      out.push({ ...base(p, x), id: 'pt-sf-' + x.id, kind: 'sp', step: 'fatura', title: `Pedir fatura · ${nm}`, amount: amt, status: 'por_fazer',
+        due_date: x.status === 'pedir_fatura' ? (p.event_date || null) : null, note: x.status === 'aguardar_fatura' ? `Pedida${x.invoice_requested_at ? ' a ' + fmtShort(x.invoice_requested_at) : ''} · falta registar a fatura` : '' });
+    else if(x.status === 'a_pagamento' || x.status === 'pago')
+      out.push({ ...base(p, x), id: 'pt-sp-' + x.id, kind: 'sp', step: 'pagar', title: `Pagar · ${nm}`, amount: amt, status: x.status === 'pago' ? 'feito' : 'por_fazer',
+        due_date: x.status === 'pago' ? null : (x.due_date || x.planned_pay_date || null), completed_at: x.paid_at || null, note: x.invoice_number ? `Fatura ${x.invoice_number}` : '' });
+  });
+  state.client_payments.forEach(x => {
+    if(!x.project_id || (pid && x.project_id !== pid)) return; const p = project(x.project_id); if(!p) return;
+    const amt = eur(x.total), d = x.description ? ` · ${x.description}` : '';
+    if(x.status === 'por_faturar')
+      out.push({ ...base(p, x), id: 'pt-cf-' + x.id, kind: 'cp', step: 'faturar', title: `Faturar cliente${d}`, amount: amt, status: 'por_fazer', due_date: p.event_date || null, note: '' });
+    else if(x.status === 'faturado' || x.status === 'recebido')
+      out.push({ ...base(p, x), id: 'pt-cc-' + x.id, kind: 'cp', step: 'cobrar', title: `Cobrar${x.invoice_number ? ' fatura ' + x.invoice_number : ' cliente'}${d}`, amount: amt,
+        status: x.status === 'recebido' ? 'feito' : 'por_fazer', due_date: x.status === 'recebido' ? null : (x.due_date || null), completed_at: x.received_at || null, note: '' });
+  });
+  out.forEach(t => { t.priority = t.status !== 'feito' && t.due_date && t.due_date < todayISO() ? 'alta' : 'normal'; });
+  return out;
+}
+const payTaskAction = t => { const x = byId(t.kind === 'sp' ? 'supplier_payments' : 'client_payments', t.ref); return x ? (t.kind === 'sp' ? spAction(x) : cpAction(x)) : ''; };
+const payTaskOpen = t => t.kind === 'sp' ? 'edit-spay' : 'edit-cpay';
+function payTaskRow(t, opt={}){
+  const p = project(t.project_id); const done = t.status === 'feito';
+  return `<div class="row ${done?'done':''}">
+    <span class="paytk" title="Tarefa de pagamento: fecha sozinha quando o pagamento é registado no Financeiro">€</span>
+    <span class="prio ${t.priority}"></span>
+    <div class="t"><button class="link" data-act="${payTaskOpen(t)}" data-id="${t.ref}">${esc(t.title)}</button>
+      <div class="s">${opt.project!==false && p?`<a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a>`:''}<span>${esc(t.amount)}</span>${t.note?`<span>${esc(t.note)}</span>`:''}${done && t.completed_at?`<span>Feito ${esc(fmtShort(t.completed_at))}</span>`:''}</div></div>
+    ${done ? '' : `<span class="paytk-act">${payTaskAction(t)}</span>`}
+    ${dueChip(t.due_date, done)}
+    ${opt.assignee!==false ? taskAv(t) : ''}
+  </div>`;
+}
 function taskRow(t, opt={}){
   const p = project(t.project_id); const done = t.status === 'feito';
+  if(t.virtual) return payTaskRow(t, opt);
   return `<div class="row ${done?'done':''}">
     <input type="checkbox" class="check" data-act="toggle-task" data-id="${t.id}" ${done?'checked':''} aria-label="Concluir">
     <span class="prio ${t.priority}" title="Prioridade ${esc(label(PRIORITY,t.priority))}"></span>
@@ -2347,7 +2394,7 @@ function viewProjeto(id){
   const p = project(id);
   if(!p) return `<a class="crumb" href="#/projetos">${icon('back')}Projetos</a><div class="card">Projeto não encontrado.</div>`;
   const admin = isAdmin();
-  const tasks = state.tasks.filter(t => t.project_id === p.id).sort((a,b) => (a.status==='feito')-(b.status==='feito') || (a.due_date||'9').localeCompare(b.due_date||'9'));
+  const tasks = state.tasks.filter(t => t.project_id === p.id).concat(payTasks(p.id)).sort((a,b) => (a.status==='feito')-(b.status==='feito') || (a.due_date||'9').localeCompare(b.due_date||'9'));
   const fb = feedbackOf(p.id);
   const f = admin ? projFin(p.id) : null;
   const link = feedbackLink(p);
@@ -2444,7 +2491,7 @@ function viewProjeto(id){
    ===================================================================== */
 function viewTarefas(){
   const ui = state.ui;
-  let list = state.tasks.slice();
+  let list = state.tasks.concat(payTasks());
   if(ui.taskWho === 'minhas') list = list.filter(isMine);
   else if(ui.taskWho !== 'todas') list = list.filter(t => t.assign_all || t.assignee_id === ui.taskWho);
   if(ui.taskProj) list = list.filter(t => (ui.taskProj === 'none' ? !t.project_id : t.project_id === ui.taskProj));
@@ -2493,6 +2540,11 @@ function viewTarefas(){
         <div class="ksum">${s==='feito'?'Últimas concluídas':'&nbsp;'}</div>
         <div class="kcards">${items.map(t => {
           const p = project(t.project_id);
+          if(t.virtual) return `<div class="kcard paykc">
+            <div class="kc-top"><button class="link" data-act="${payTaskOpen(t)}" data-id="${t.ref}" style="font-weight:600">${esc(t.title)}</button>${taskAv(t)}</div>
+            <div class="kc-sub">${p?`<a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a>`:''} · ${esc(t.amount)}</div>
+            <div class="kc-meta"><span class="paytk" title="Tarefa de pagamento: fecha sozinha quando o pagamento é registado no Financeiro">€</span>${dueChip(t.due_date, s==='feito')}${s!=='feito' ? payTaskAction(t) : ''}</div>
+          </div>`;
           return `<div class="kcard" draggable="true" data-drag="task:${t.id}">
             <div class="kc-top"><button class="link" data-act="edit-task" data-id="${t.id}" style="font-weight:600">${esc(t.title)}</button>${taskAv(t)}</div>
             <div class="kc-sub">${p?`<a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a>`:'Sem projeto'}</div>
