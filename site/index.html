@@ -2257,8 +2257,12 @@ function viewProjetos(){
   </div>
   <div class="plist">
     <div class="prow head"><div>Projeto</div><div class="hide-sm">Estado</div><div class="hide-sm">Data</div><div class="hide-sm">Tarefas</div><div class="hide-md hide-sm">Resp.</div><div class="hide-md hide-sm">${admin?'Margem':'Satisfação'}</div></div>
-    ${list.length ? list.map(p => {
-      const ts = state.tasks.filter(t => t.project_id === p.id), done = ts.filter(t => t.status === 'feito').length;
+    ${list.length ? (() => { const ptBy = new Map(); payTasks().forEach(t => { if(!ptBy.has(t.project_id)) ptBy.set(t.project_id, []); ptBy.get(t.project_id).push(t); }); return list.map(p => {
+      const pts = ptBy.get(p.id) || [], ts = state.tasks.filter(t => t.project_id === p.id).concat(pts), done = ts.filter(t => t.status === 'feito').length;
+      const po = pts.filter(t => t.status !== 'feito'), pc = st => po.filter(t => t.step === st).length;
+      const payLine = !pts.length ? '' : po.length ? [[pc('fatura'), 'fatura por pedir', 'faturas por pedir'], [pc('pagar'), 'por pagar', 'por pagar'], [pc('faturar'), 'por faturar', 'por faturar'], [pc('cobrar'), 'por cobrar', 'por cobrar']]
+          .filter(x => x[0]).map(x => `${x[0]} ${x[0] > 1 ? x[2] : x[1]}`).join(' · ') : 'pagamentos em dia';
+      const payLate = po.some(t => t.due_date && t.due_date < todayISO());
       const fb = feedbackOf(p.id); const f = admin ? projFin(p.id) : null;
       let marginCell = '<span class="faint">—</span>';
       // a margem "registada" só faz sentido quando já há recebimento do cliente; até lá mostra a do orçamento
@@ -2268,10 +2272,10 @@ function viewProjetos(){
         <div><div class="n">${esc(p.name)}</div><div class="c">${esc(p.client_name)}${p.client_contact?` · ${esc(p.client_contact)}`:''}${(p.client_phone||contact(p.contact_id)?.phone)?` · ${esc(p.client_phone||contact(p.contact_id)?.phone)}`:''}</div></div>
         <div class="hide-sm"><span class="chip ${PS_CHIP[p.status]}">${esc(label(PROJECT_STATUS,p.status))}</span>${isCampaign(p) ? ' <span class="chip info">Campanha</span>' : ''}${isTicketed(p) ? ' <span class="chip info">Bilheteira</span>' : ''}</div>
         <div class="hide-sm c">${p.event_date?fmtDate(p.event_date):'—'}${isPack(p) ? `<div class="faint" style="font-size:11.5px" title="Datas realizadas do pack">${packTxt(p)}</div>` : ''}</div>
-        <div class="hide-sm c">${ts.length?`${done}/${ts.length}<div class="bar-mini"><i style="width:${done/ts.length*100}%"></i></div>`:'—'}</div>
+        <div class="hide-sm c">${ts.length?`${done}/${ts.length}<div class="bar-mini"><i style="width:${done/ts.length*100}%"></i></div>`:'—'}${payLine ? `<div class="faint" style="font-size:11.5px;margin-top:3px;${payLate ? 'color:var(--danger)' : po.length ? '' : 'color:var(--ok)'}" title="Tarefas de pagamento deste projeto">€ ${esc(payLine)}</div>` : ''}</div>
         <div class="hide-md hide-sm">${ownerAv(p)}</div>
         <div class="hide-md hide-sm">${admin ? marginCell : (fb.length ? stars(avgOf(fb,'rating_overall')) : '<span class="faint">—</span>')}</div>
-      </a>`;}).join('') : `<div class="empty">Nenhum projeto ${q?'encontrado':'nesta vista'}.${ui.projWho==='meus'?' Experimenta "Todos".':''}</div>`}
+      </a>`;}).join(''); })() : `<div class="empty">Nenhum projeto ${q?'encontrado':'nesta vista'}.${ui.projWho==='meus'?' Experimenta "Todos".':''}</div>`}
   </div>`;
 }
 
