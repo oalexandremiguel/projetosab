@@ -28,23 +28,23 @@ Deno.serve(async (req) => {
     const rent = b.deal === "aluguer";
     if (rent && b.kind === "decisao") {
       const ok = b.decision === "aprovado", quando = b.date ? longDate(String(b.date)) : "";
-      subject = ok ? "A sala está confirmada · Auditório Bombeiros Pinhal Novo" : "O seu pedido de sala · Auditório Bombeiros Pinhal Novo";
+      subject = ok ? "A sala está confirmada · Auditório Bombeiros Pinhal Novo" : "O vosso pedido de sala · Auditório Bombeiros Pinhal Novo";
       body = P(`Olá ${first(b.name)},`) + (ok
-        ? P(`Boas notícias: o seu pedido de sala${b.room ? ` (${esc(b.room)})` : ""}${quando ? ` para <b>${esc(quando)}</b>` : ""} foi aprovado pelo Auditório Bombeiros Pinhal Novo.`) + P("Vamos entrar em contacto nos próximos dias para tratar dos detalhes do seu evento.")
-        : P(`Obrigado pelo seu pedido de sala${quando ? ` para ${esc(quando)}` : ""}. Desta vez não nos é possível receber o evento nesta data.`) + P("Se tiver outra data em mente, responda a este email e vemos as alternativas consigo."))
+        ? P(`Boas notícias: o vosso pedido de sala${b.room ? ` (${esc(b.room)})` : ""}${quando ? ` para <b>${esc(quando)}</b>` : ""} foi aprovado pelo Auditório Bombeiros Pinhal Novo.`) + P("Vamos entrar em contacto nos próximos dias para tratar dos detalhes do vosso evento.")
+        : P(`Obrigado pelo vosso pedido de sala${quando ? ` para ${esc(quando)}` : ""}. Desta vez não nos é possível receber o evento nesta data.`) + P("Se tiverem outra data em mente, respondam a este email e vemos as alternativas convosco."))
         + P("Até breve,");
     } else if (rent && b.kind === "data") {
-      subject = "Recebemos o seu pedido de data para um evento · Auditório Bombeiros Pinhal Novo";
+      subject = "Recebemos o vosso pedido de data para um evento · Auditório Bombeiros Pinhal Novo";
       const det = rows([["Empresa ou entidade", b.company], ["Tipo de evento", b.event_type], ["Sala", b.room], ["Data pretendida", b.date ? longDate(String(b.date)) : ""]]);
-      body = P(`Olá ${first(b.name)},`) + P("Recebemos o seu pedido de data no Auditório Bombeiros Pinhal Novo. Vamos analisá-lo e entramos em contacto em até 2 dias úteis com a disponibilidade e as condições.")
+      body = P(`Olá ${first(b.name)},`) + P("Recebemos o vosso pedido de data no Auditório Bombeiros Pinhal Novo. Vamos analisá-lo e entramos em contacto em até 2 dias úteis com a disponibilidade e as condições.")
         + (det ? P(det) : "") + P("Obrigado pelo interesse e até breve,");
     } else if (b.kind === "decisao") {
       const ok = b.decision === "aprovado", quando = b.date ? longDate(String(b.date)) : "";
-      const nome = esc([b.artist, b.title].filter(Boolean).join(" · ") || "o seu espetáculo");
-      subject = ok ? "O seu espetáculo foi aprovado · Auditório Bombeiros Pinhal Novo" : "O seu pedido de data · Auditório Bombeiros Pinhal Novo";
+      const nome = esc([b.artist, b.title].filter(Boolean).join(" · ") || "o vosso espetáculo");
+      subject = ok ? "O vosso espetáculo foi aprovado · Auditório Bombeiros Pinhal Novo" : "O vosso pedido de data · Auditório Bombeiros Pinhal Novo";
       body = P(`Olá ${first(b.name)},`) + (ok
         ? P(`Boas notícias: <b>${nome}</b>${quando ? ` a <b>${esc(quando)}</b>` : ""}${b.room ? ` no ${esc(b.room)}` : ""} foi aprovado pelo Auditório Bombeiros Pinhal Novo.`) + P("Vamos entrar em contacto nos próximos dias para tratar da marcação, da bilheteira e da divulgação.")
-        : P(`Obrigado pelo pedido para <b>${nome}</b>${quando ? ` a ${esc(quando)}` : ""}. Desta vez não nos é possível receber o espetáculo nesta data.`) + P("Se tiver outra data em mente, responda a este email e vemos as alternativas consigo."))
+        : P(`Obrigado pelo vosso pedido para <b>${nome}</b>${quando ? ` a ${esc(quando)}` : ""}. Desta vez não nos é possível receber o espetáculo nesta data.`) + P("Se tiverem outra data em mente, respondam a este email e vemos as alternativas convosco."))
         + P("Até breve,");
     } else if (b.kind === "avaliacao") {
       const quando = b.date ? longDate(String(b.date)) : "";
@@ -53,20 +53,20 @@ Deno.serve(async (req) => {
         + (b.link ? P(`São 2 minutos: <a href="${esc(b.link)}" style="color:#00285A;font-weight:bold">deixar a avaliação</a>.`) + P("O link é o mesmo para toda a equipa: cada pessoa pode responder.") : "") + P("Obrigado,");
     } else if (b.kind === "opiniao") {
       const quando = b.date ? longDate(String(b.date)) : "";
-      subject = `Como correu? · ${String(b.title || "O seu espetáculo").slice(0, 80)}`;
-      body = P(`Olá ${first(b.name)},`) + P(`Obrigado por terem escolhido o Auditório Bombeiros Pinhal Novo para <b>${esc(b.title || "o seu espetáculo")}</b>${quando ? ` (${esc(quando)})` : ""}. Gostávamos muito de saber como correu do vosso lado.`)
+      subject = `Como correu? · ${String(b.title || "O vosso espetáculo").slice(0, 80)}`;
+      body = P(`Olá ${first(b.name)},`) + P(`Obrigado por terem escolhido o Auditório Bombeiros Pinhal Novo para <b>${esc(b.title || "o vosso espetáculo")}</b>${quando ? ` (${esc(quando)})` : ""}. Gostávamos muito de saber como correu do vosso lado.`)
         + (b.link ? P(`São 2 minutos: <a href="${esc(b.link)}" style="color:#00285A;font-weight:bold">dar a vossa opinião</a>.`) + P("O link é o mesmo para toda a equipa: cada pessoa pode responder.") : "") + P("Obrigado e até à próxima,");
     } else if (b.kind === "data") {
-      subject = "Recebemos o seu pedido de data · Auditório Bombeiros Pinhal Novo";
+      subject = "Recebemos o vosso pedido de data · Auditório Bombeiros Pinhal Novo";
       const det = rows([["Artista / banda", b.artist], ["Espetáculo", b.title], ["Sala", b.room], ["Data pretendida", b.date ? longDate(String(b.date)) : ""]]);
-      body = P(`Olá ${first(b.name)},`) + P("Recebemos o seu pedido de data no Auditório Bombeiros Pinhal Novo. Vamos analisá-lo e entramos em contacto em até 2 dias úteis com a disponibilidade e as condições.")
+      body = P(`Olá ${first(b.name)},`) + P("Recebemos o vosso pedido de data no Auditório Bombeiros Pinhal Novo. Vamos analisá-lo e entramos em contacto em até 2 dias úteis com a disponibilidade e as condições.")
         + (det ? P(det) : "") + P("Obrigado pelo interesse e até breve,");
     } else {
-      subject = "Recebemos o seu pedido · Auditório Bombeiros Pinhal Novo";
+      subject = "Recebemos o vosso pedido · Auditório Bombeiros Pinhal Novo";
       const det = rows([["Empresa", b.company], ["Tipo de evento", b.event_type], ["Sala de interesse", b.room], ["Data ou mês previsto", b.when]]);
-      body = P(`Olá ${first(b.name)},`) + P("Recebemos o seu pedido, entramos em contacto em até 2 dias úteis para marcar a reunião.")
+      body = P(`Olá ${first(b.name)},`) + P("Recebemos o vosso pedido, entramos em contacto em até 2 dias úteis para marcar a reunião.")
         + (det ? P(det) : "")
-        + (b.agenda ? P(`Se preferir, pode já escolher o dia e a hora na nossa agenda: <a href="${esc(b.agenda)}" style="color:#00285A;font-weight:bold">marcar reunião</a>.`) : "")
+        + (b.agenda ? P(`Se preferirem, podem já escolher o dia e a hora na nossa agenda: <a href="${esc(b.agenda)}" style="color:#00285A;font-weight:bold">marcar reunião</a>.`) : "")
         + P("Até breve,");
     }
     const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:10pt;line-height:1.5;color:#000000">${body}</div>${me?.mail_signature || "<p style=\"font-family:Arial,sans-serif;font-size:10pt;color:#000\">Alexandre Miguel<br>Are&amp;Be</p>"}`;
