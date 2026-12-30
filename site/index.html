@@ -1106,7 +1106,7 @@ const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persi
 
 let me = null, booted = false, lastLoad = 0, signingUp = false;
 const UI_KEY = 'areandbe-interno-ui';
-const UI_SAVED = ['accMonth','accKind','accBank','teamTab','impPer','tkF','budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','taskKind','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
+const UI_SAVED = ['accMonth','accKind','accBank','teamTab','impPer','tkF','budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','taskKind','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','cmTab','comTab','reaMode','indPer','tourTab','cacY'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[], feedback_private:[],
   suppliers:[], supplier_surveys:[], supplier_feedback:[], audience_feedback:[], supplier_payments:[], client_payments:[], budget_items:[],
@@ -1114,7 +1114,7 @@ const state = {
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], payroll_slips:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
   email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], partner_artists:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], client_meetings:[], documents:[], service_sheets:[], project_ticket_sales:[],
   mkt_posts:[], mkt_campaigns:[], mkt_metrics:[], mkt_settings:null, sales_targets:[], deal_stage_log:[],
-  ui:{ budView:'lado', crmView:'pipeline', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', taskKind:'dia', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'', ocF:'curso', ocWho:'todos', ocQ:'' }
+  ui:{ budView:'lado', crmView:'pipeline', cmTab:'resumos', comTab:'painel', reaMode:'6', projWho:'meus', projFilter:'ativos', projQ:'', taskWho:'minhas', taskProj:'', taskView:'quadro', taskKind:'dia', payQ:'', recQ:'', supQ:'', cliQ:'', cliType:'', nlStatus:'', nlCat:'', nlQ:'', crmWho:'todos', crmQ:'', taxYear:'', finTab:'resumo', finYear:'', cliHist:'', cliHistAll:'', finQ:'', finSrc:'', finLim:'', tourF:'', tourCat:'', tourQ:'', ocF:'curso', ocWho:'todos', ocQ:'' }
 };
 try{ const s = JSON.parse(localStorage.getItem(UI_KEY)||'{}'); UI_SAVED.forEach(k => { if(typeof s[k]==='string') state.ui[k] = s[k]; }); }catch(e){}
 // secções que abrem e fecham (ex.: "Restantes tarefas" n'O meu dia): o estado fica guardado
@@ -2992,7 +2992,17 @@ function cmRow(m){
     ${ts.length ? `<span class="chip ${open ? 'warn' : 'ok'}" title="Tarefas criadas nesta reunião">${icon('check')}${ts.length - open}/${ts.length}</span>` : ''}
     ${ds.length ? `<span class="chip info" title="Oportunidades criadas nesta reunião">${icon('funnel')}${ds.length}</span>` : ''}</div>`;
 }
+const cmTabs = () => isAdmin() ? `<div class="bar">${seg('cmTab', [['resumos', 'Resumos'], ['disponibilidade', 'Disponibilidade']])}</div>` : '';
+// Disponibilidade (só administradores): ligação ao Zoho Calendar, horário da página /reuniao, bloqueios e horários extra
+function viewReunioesDisp(){
+  return `
+  <div class="top"><div><h1>Reuniões</h1><div class="sub">O horário em que os clientes podem marcar reunião e as definições da página de marcação.</div></div><span class="sp"></span></div>
+  ${cmTabs()}
+  <div class="card"><h3>${icon('cal')}Zoho Calendar</h3><div id="zohoBox"><div class="faint">A verificar a ligação…</div></div></div>
+  <div class="card" style="margin-top:16px">${bookingSettingsHTML()}</div>`;
+}
 function viewReunioes(){
+  if(isAdmin() && state.ui.cmTab === 'disponibilidade') return viewReunioesDisp();
   const q = norm(state.ui.cmQ || '');
   const list = cmList().filter(m => !q || norm(`${m.title} ${cmClientLabel(m)} ${m.attendees || ''} ${m.summary || ''} ${m.decisions || ''}`).includes(q))
     .sort((a, b) => String(b.meeting_date).localeCompare(String(a.meeting_date)) || String(b.created_at).localeCompare(String(a.created_at)));
@@ -3000,6 +3010,7 @@ function viewReunioes(){
   return `
   <div class="top"><div><h1>Reuniões</h1><div class="sub">O resumo de cada reunião e o que sai dela: tarefas e oportunidades.</div></div><span class="sp"></span>
     <button class="btn primary" data-act="cm-new">${icon('plus')}Nova reunião</button></div>
+  ${cmTabs()}
   ${pend.length ? `<div class="card" style="margin-bottom:16px;border-color:var(--accent-line)"><h3>${icon('cal')}Por registar <span class="chip warn" style="margin-left:6px">${pend.length}</span></h3>
     <div class="faint" style="font-size:13px;margin-bottom:6px">Reuniões dos últimos 30 dias, marcadas na plataforma, ainda sem resumo.</div>
     <div class="rows">${pend.map(r => `<div class="row"><div class="t">${esc(r.name)}${r.company ? ` · ${esc(r.company)}` : ''}<div class="s">${esc(bkWhen(r.starts_at))}${r.topic ? ` · ${esc(r.topic)}` : ''}</div></div><button class="btn sm primary" data-act="cm-from-booking" data-id="${r.id}">${icon('edit')}Registar resumo</button></div>`).join('')}</div></div>` : ''}
@@ -12068,8 +12079,7 @@ function crmTemplates(){
     ${list.length ? `<div class="rows">${list.map(t => `<div class="row"><div class="t"><button class="link" data-act="tpl-edit" data-id="${t.id}">${esc(t.name)}</button><div class="s">${esc(label(TPL_KINDS, t.kind))} · ${esc(t.subject || '')}</div></div></div>`).join('')}</div>` : '<div class="empty">Sem modelos.</div>'}
     ${isAdmin() ? `<div class="f" style="margin-top:14px"><label>Link de marcação de reuniões (usado em {link_reuniao}; o nome e o email do contacto vão já preenchidos)</label><div class="linkbox" style="margin:0"><input id="bookUrl" value="${esc(state.company?.booking_url || BOOKING_DEFAULT)}" style="font-family:var(--font);color:var(--text)"><button class="btn sm" data-act="book-save">Guardar</button></div></div>` : ''}
   </div>
-  ${isAdmin() ? `<div class="card" style="margin-top:16px"><h3>${icon('cal')}Zoho Calendar</h3><div id="zohoBox"><div class="faint">A verificar a ligação…</div></div></div>
-  <div class="card" style="margin-top:16px">${bookingSettingsHTML()}</div>` : ''}`;
+  ${isAdmin() ? `<p class="muted" style="font-size:13.5px;margin:14px 2px 0">O horário e as definições da página de marcação estão em <button class="link u" data-act="go-disp" style="text-decoration:underline">Reuniões › Disponibilidade</button>.</p>` : ''}`;
 }
 
 /* ---------- reativação de clientes ---------- */
@@ -17209,6 +17219,7 @@ const ACTIONS = {
   'mail-proposal': d => { const x = state.proposals.find(y => y.id === d.id); if(x && propGate(x)) proposalMailDialog(x); },
   'prop-approve': d => propDecide(d.id, true),
   'doc-manual': d => openManual(!!d.print),
+  'go-disp': () => { state.ui.cmTab = 'disponibilidade'; persistUI(); location.hash = '#/reunioes'; },
   'go-tpl': () => { state.ui.crmView = 'modelos'; location.hash = '#/crm'; },
   'doc-script-new': () => scriptForm(null),
   'doc-script-edit': d => scriptForm(state.documents.find(x => x.id === d.id)),
