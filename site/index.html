@@ -1101,7 +1101,7 @@ const UI_KEY = 'areandbe-interno-ui';
 const UI_SAVED = ['accMonth','accKind','accBank','teamTab','impPer','tkF','budView','campWho','hojeMais','hojeCrmMais','hojeBkMais','projWho','projFilter','taskWho','taskView','taskKind','cliType','crmWho','finTab','finYear','budHide','mktTab','comImp','crmView','comTab','reaMode','indPer','tourTab','cacY'];
 const state = {
   profiles:[], projects:[], tasks:[], clients:[], client_contacts:[], feedback:[], feedback_private:[],
-  suppliers:[], supplier_surveys:[], supplier_feedback:[], supplier_payments:[], client_payments:[], budget_items:[],
+  suppliers:[], supplier_surveys:[], supplier_feedback:[], audience_feedback:[], supplier_payments:[], client_payments:[], budget_items:[],
   newsletters:[], nl_categories:[], newsletter_stats:[], nlSel:new Set(), nlOpen:null,
   unread:0, proposals:[], company:null, deals:[], project_files:[], fixed_costs:[], payroll_slips:[], fin_budget:[], fin_entries:[], dup_ignores:[], tracking_links:[], billing_requests:[], fin_history:[], fin_invoices_hist:[], fin_month_actuals:[], tours:[], tour_entries:[], tour_bank_balances:[],
   email_templates:[], sales_meetings:[], project_days:[], project_day_items:[], project_day_crew:[], lost_feedback:[], contact_requests:[], tour_shows:[], tour_expense_submissions:[], tour_show_budget:[], tour_ticket_sales:[], tour_show_feedback:[], catalog_items:[], catalog_films:[], catalog_media:[], catalog_collections:[], partner_artists:[], deal_touches:[], cadence_weeks:[], nl_openers:[], catalog_goals:[], catalog_meetings:[], client_meetings:[], documents:[], service_sheets:[], project_ticket_sales:[],
@@ -1339,6 +1339,7 @@ async function loadAll(){
   state.mkt_settings = res[14].data || null; state.deal_stage_log = res[15].data || []; state.email_templates = res[16].data || []; state.project_days = res[17].data || []; state.project_day_items = res[18].data || []; state.project_day_crew = res[19].data || []; state.lost_feedback = res[20].data || []; state.contact_requests = res[21].data || []; state.catalog_items_deleted = (res[22].data || []).filter(x => x.status === 'apagado'); state.catalog_items = (res[22].data || []).filter(x => x.status !== 'apagado'); state.catalog_media = res[23].data || []; state.catalog_collections = res[24].data || []; state.deal_touches = res[25].data || []; state.cadence_weeks = res[26].data || []; state.nl_openers = res[27].data || []; state.catalog_goals = res[28].data || []; state.catalog_meetings = res[29].data || [];
   if(isAdmin()) [state.suppliers, state.supplier_payments, state.client_payments, state.budget_items, state.fixed_costs, state.fin_budget, state.fin_entries, state.tours, state.tour_entries, state.tour_bank_balances, state.tour_shows, state.tour_show_budget, state.tour_expense_submissions, state.proposals, state.sales_targets, state.sales_meetings, state.tour_ticket_sales, state.tour_show_feedback] = res.slice(30).map(r => r.data||[]);
   if(isAdmin()){ const [sv, sf, fp] = await Promise.all([sb.from('supplier_surveys').select('*'), sb.from('supplier_feedback').select('*').order('created_at', { ascending:false }), sb.from('feedback_private').select('*')]);
+    state.audience_feedback = (await fetchAll(() => sb.from('audience_feedback').select('*').order('id'))).data || [];
     state.supplier_surveys = sv.data || []; state.supplier_feedback = sf.data || []; state.feedback_private = fp.data || []; }
   if(isAdmin()){ const r = await sb.from('payroll_slips').select('*').order('month').order('person'); state.payroll_slips = r.error ? [] : (r.data || []); }
   { const all = state.projects || []; state.projects_deleted = all.filter(p => p.deleted_at); state.projects = all.filter(p => !p.deleted_at);
@@ -13286,6 +13287,34 @@ function vsReserveForm(v, m){
     okMsg: 'Fundo de reserva atualizado.',
   });
 }
+/* ---------- v115 · opinião do público (anónima): um endereço fixo com os espetáculos dos últimos 14 dias ---------- */
+const audUrl = v => `${v.public_domain || location.origin + '/auditorio'}/publico`;
+const audOn = p => p.audience_open ?? (p.project_type === 'bilheteira' && !vsIsRental(p));
+const AUD_RATE = [['rating_show','Espetáculo'],['rating_sound','Som e luz'],['rating_comfort','Conforto'],['rating_welcome','Acolhimento'],['rating_ticket','Compra do bilhete']];
+const AUD_SRC = { redes:'Redes sociais', amigos:'Amigos ou família', cartaz:'Cartaz ou folheto', artista:'Pelo artista', site:'Site ou pesquisa', outro:'Outro' };
+function vsAudienceCard(v){
+  if(v.brand !== 'auditorio') return '';
+  const D = vsDates(v), ids = new Set(D.map(p => p.id)), A = state.audience_feedback.filter(a => ids.has(a.project_id)), t = todayISO(), o = npsOf(A), url = audUrl(v);
+  const near = D.filter(p => p.event_date && ((p.event_date >= addDays(t, -30) && p.event_date <= addDays(t, 60)) || A.some(a => a.project_id === p.id))).sort((a, b) => b.event_date.localeCompare(a.event_date));
+  const src = Object.keys(AUD_SRC).map(k => [AUD_SRC[k], A.filter(a => a.source === k).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]), txt = A.filter(a => a.improve || a.wish).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  return `<div class="card" style="margin-bottom:16px"><h3>${icon('star')}Opinião do público${o ? ` <span class="faint">${npsLabel(o)}</span>` : ''}</h3>
+    <div class="muted" style="font-size:13px">O link e o QR são sempre os mesmos: podem ficar à saída da sala. Cada pessoa escolhe o espetáculo a que foi; as respostas são anónimas e ficam abertas 14 dias.</div>
+    <div class="linkbox"><input readonly value="${esc(url)}" aria-label="Link do público"><button class="btn sm" data-act="copy" data-text="${esc(url)}">${icon('copy')}Copiar</button></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button class="btn sm primary" data-act="aud-qr" data-id="${v.id}">${icon('download')}Descarregar QR</button><a class="btn sm ghost" href="${esc(url)}" target="_blank" rel="noopener">${icon('ext')}Pré-visualizar</a></div>
+    ${A.length ? `<div class="faint" style="font-size:12.5px;margin-bottom:8px">${AUD_RATE.filter(([k]) => avgOf(A, k) != null).map(([k, l]) => `${l} <b>${avgOf(A, k).toFixed(1).replace('.', ',')}</b>/5`).join(' · ')}${src.length ? `<br>Como souberam: ${src.map(([l, n]) => `${l} ${n}`).join(' · ')}` : ''}</div>` : ''}
+    ${rowsOrEmpty(near, p => { const x = A.filter(a => a.project_id === p.id), on = audOn(p), end = addDays(p.event_date, 14);
+      return `<div class="row"><div class="t"><b>${esc(p.name)}</b><div class="s">${esc(fmtShort(p.event_date))} · ${x.length ? `${npsLabel(npsOf(x))} · espetáculo ${avgOf(x, 'rating_show').toFixed(1).replace('.', ',')}/5` : 'sem respostas'} · ${!on ? 'desligado' : p.event_date > t ? 'abre no dia' : end >= t ? `aberto até ${esc(fmtShort(end))}` : 'fechado'}</div></div>${end >= t ? `<button class="btn sm ghost" data-act="aud-on" data-id="${p.id}">${on ? 'Desligar' : 'Ligar'}</button>` : ''}</div>`; }, 'Sem datas próximas.')}
+    ${txt.length ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Comentários (${txt.length})</summary>${txt.slice(0, 100).map(a => `<div class="fb"><div class="faint" style="font-size:12px">${esc(project(a.project_id)?.name || '')} · recomenda ${a.nps}/10 · espetáculo ${a.rating_show}/5</div>${a.improve ? `<b>A melhorar</b><p>${esc(a.improve)}</p>` : ''}${a.wish ? `<b>Gostava de ver</b><p>${esc(a.wish)}</p>` : ''}</div>`).join('')}</details>` : ''}
+    <div class="faint" style="font-size:12px;margin-top:8px">Os alugueres de sala vêm desligados, por poderem ser privados: liguem-nos se tiverem público. O nome da data é o que o público lê.</div></div>`;
+}
+async function audQr(v){
+  if(!window.qrcode) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/vendor/qrcode-generator.js'; s.onload = ok; s.onerror = () => no(new Error('Não foi possível gerar o QR.')); document.head.append(s); });
+  const q = window.qrcode(0, 'H'); q.addData(audUrl(v)); q.make();
+  const n = q.getModuleCount(), m = 4, k = 32, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = (n + 2 * m) * k;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#00285A';
+  for(let r = 0; r < n; r++) for(let i = 0; i < n; i++) if(q.isDark(r, i)) x.fillRect((i + m) * k, (r + m) * k, k, k);
+  const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'QR opiniao do publico.png'; a.click();
+}
 function viewSala(id){
   const L = vsList(), v = (id && vsById(id)) || L[0], adm = isAdmin();
   if(!v) return `<div class="top"><div><h1>Espaços parceiros</h1><div class="sub">Salas com muitas datas de bilheteira, cada uma com o seu separador.</div></div><span class="sp"></span>${adm ? `<button class="btn primary" data-act="vs-edit">${icon('plus')}Novo espaço</button>` : ''}</div><div class="card"><div class="empty">Ainda não há espaços parceiros.</div></div>`;
@@ -13329,6 +13358,7 @@ function viewSala(id){
         <div class="faint" style="font-size:12px;margin-top:8px">Custos do orçamento de cada data. O IVA dos bilhetes e as comissões BOL saem da parte de ${party}.</div></div>` : ''}
     </div>
     ${vsBookingsCard(v, adm)}
+    ${adm ? vsAudienceCard(v) : ''}
     ${adm ? vsPayCard(v, F) : ''}
     ${adm ? vsReserveCard(v, reserve) : ''}
     ${adm ? (() => { const R = vsRequests(v); return `<div class="card" style="margin-bottom:16px"><h3 style="flex-wrap:wrap;row-gap:8px">${icon('flag')}Pedidos de data${R.length ? ` <span class="faint">${R.length}</span>` : ''}${v.request_slug ? `<span style="margin-left:auto;display:flex;gap:6px"><button class="btn sm ghost" data-act="copy" data-text="${esc(vsRequestLink(v))}">${icon('copy')}Link da landing (pedidos)</button><a class="btn sm ghost" href="${esc(vsRequestLink(v))}" target="_blank" rel="noopener">${icon('ext')}Abrir</a></span>` : ''}</h3>
@@ -17046,6 +17076,8 @@ const ACTIONS = {
   'edit-contact': d => contactForm(byId('client_contacts', d.id)),
   'sup-fb': d => { const s = supplier(d.id); if(s) supFbDialog(s); },
   'sup-fb-send': d => { const s = supplier(d.id), p = project(d.project); if(s && p) act(() => supFbSend(s, p)); },
+  'aud-qr': d => act(() => audQr(vsById(d.id))),
+  'aud-on': d => { const p = project(d.id); if(p) act(() => save('projects', { audience_open: !audOn(p) }, p.id), audOn(p) ? 'Opinião do público desligada nesta data.' : 'Opinião do público ligada nesta data.'); },
   'sup-fb-other': d => { const p = project(d.project); if(!p) return;
     openForm({ title: 'Inquérito a outro fornecedor', submitLabel: 'Continuar', values: {},
       intro: 'Para quem trabalhou neste projeto mas não está no orçamento nem nos pagamentos.',

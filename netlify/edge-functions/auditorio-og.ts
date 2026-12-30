@@ -14,7 +14,8 @@ const PAGES: Record<string, string[]> = {
   "/painel": PANEL, "/parceiro.html": PANEL,
   "/aprovar": APPROVE, "/aprovar.html": APPROVE,
   "/data": ["Vendas e avaliação", "O resumo desta data, sempre atualizado."],
-  "/opiniao": ["A sua opinião", "Conte-nos como correu. Demora menos de 2 minutos."],
+  "/opiniao": ["A vossa opinião", "Contem-nos como correu. São 2 minutos."],
+  "/publico": ["Gostou do espetáculo?", "Dê a sua opinião. É anónima e demora 1 minuto."],
 };
 
 export default async (req: Request, context: Context) => {
@@ -50,4 +51,4 @@ export default async (req: Request, context: Context) => {
   }
 };
 
-export const config: Config = { path: ["/painel", "/parceiro.html", "/aprovar", "/aprovar.html", "/data", "/opiniao"] };
+export const config: Config = { path: ["/painel", "/parceiro.html", "/aprovar", "/aprovar.html", "/data", "/opiniao", "/publico"] };

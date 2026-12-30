@@ -10,6 +10,7 @@ https://auditoriobombeiros.online/painel        /parceiro.html              200!
 https://auditoriobombeiros.online/aprovar       /aprovar.html               200!
 https://auditoriobombeiros.online/data          /upload.html                200!
 https://auditoriobombeiros.online/opiniao       /feedback.html              200!
+https://auditoriobombeiros.online/publico       /feedback.html              200!
 https://www.auditoriobombeiros.online/*         https://auditoriobombeiros.online/:splat  301!
 http://auditoriobombeiros.online/*              https://auditoriobombeiros.online/:splat  301!
 
@@ -66,6 +67,7 @@ http://cookiesessions.areandbe.pt/*            https://cookiesessions.areandbe.p
 # Landing do Auditório Bombeiros Pinhal Novo (empresas: pedir reunião). Artistas pedem datas em /espaco.html?s=auditorio-bombeiros
 # Páginas de links (bilhetes) para as redes sociais
 /auditorio/bilhetes  /bilhetes-auditorio.html  200
+/auditorio/publico  /feedback.html  200
 /bilhetes  /bilhetes.html  200
 /auditorio  /auditorio-bombeiros.html  200
 

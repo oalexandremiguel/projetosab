@@ -103,6 +103,8 @@ body.venue{background:radial-gradient(1000px 560px at 15% -10%,rgba(251,193,8,.1
 .na input:checked+label{color:var(--text);border-color:var(--text)}
 .pick input:checked+label{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 .na input:focus-visible+label,.pick input:focus-visible+label{outline:2px solid var(--accent);outline-offset:2px}
+.pick.duo{grid-template-columns:repeat(2,1fr)}
+.shows{display:grid;gap:8px;margin-top:12px}.shows .pick{display:block;margin:0}.shows .pick label{display:block;text-align:left;padding:14px}.shows small{display:block;opacity:.75;font-weight:400;margin-top:2px}
 .req{color:var(--accent);font-family:var(--mono);font-weight:400;font-size:11.5px;margin-left:4px}
 @media (max-width:540px){.rate{grid-template-columns:1fr auto}.rate .rl{grid-column:1/-1}.rate+.rate{border-top:1px solid var(--line);padding-top:14px}}
 </style>
@@ -123,6 +125,7 @@ const stateMsg = (big, title, text) => app.innerHTML = `<div class="state"><div 
 
 const QS = new URLSearchParams(location.search), supTk = QS.get('f');   // ?f= inquérito de fornecedor · ?t= projeto ou data de um pack
 const token = supTk || QS.get('t');
+const PUB = /\/publico\/?$/.test(location.pathname) || QS.has('publico');   // opinião do público do Auditório (endereço fixo, para o QR da sala)
 const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token||'');
 
 /* ---------- peças comuns aos formulários da equipa do cliente e dos fornecedores ---------- */
@@ -137,12 +140,15 @@ const textQ = (id, title, ph) => `<div class="q"><label for="${id}">${title} ${O
 
 if(!CFG.SUPABASE_URL || !CFG.SUPABASE_ANON_KEY){
   stateMsg('⚙︎','Formulário por configurar','Falta preencher o ficheiro config.js.');
-} else if(!isUuid){
+} else if(!isUuid && !PUB){
   stateMsg('?','Link incompleto','Confirma que abriste o link completo que enviámos.');
 } else {
   const { createClient } = window.__SB_MOCK || await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
   const sb = createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth:{ persistSession:false, autoRefreshToken:false, detectSessionInUrl:false } });
-  if(supTk){
+  if(PUB){
+    const { data: a, error } = await sb.rpc('audience_shows', { p_brand: 'auditorio' });
+    if(error || !a) stateMsg('!','Não foi possível abrir o formulário','Tente novamente daqui a pouco.'); else renderPublic(sb, a);
+  } else if(supTk){
     const { data: v, error } = await sb.rpc('get_supplier_survey', { p_token: token });
     if(error) stateMsg('!','Não foi possível abrir o formulário','Tente novamente daqui a pouco.');
     else if(v) renderSupplier(sb, v);
@@ -197,7 +203,7 @@ function starsHTML(name, size){
 }
 
 // Liga o envio: confirma as obrigatórias, grava e mostra o agradecimento
-function wire(sb, { rpc, required, stars, extra, done }){
+function wire(sb, { rpc, args, required, stars, extra, done }){
   const f = document.getElementById('fb'), err = document.getElementById('err'), btn = f.querySelector('.btn'), label = btn.textContent;
   const pick = n => f.querySelector(`input[name="${n}"]:checked`)?.value ?? null;
   const fail = (q, msg) => { const el = f.querySelector(`[data-q=${q}]`); el.classList.add('bad'); err.textContent = msg; el.scrollIntoView({ behavior:'smooth', block:'center' }); };
@@ -207,11 +213,11 @@ function wire(sb, { rpc, required, stars, extra, done }){
     for(const [n, msg] of required) if(pick(n) == null) return fail(n, msg);
     const p = { nps: pick('nps'), again: pick('again') };
     stars.forEach(n => { const v = pick(n); p[n] = v && v !== '0' ? v : null; });   // 0 = não se aplica
-    ['liked','improve','team_praise','team_improve','name','role'].forEach(n => { if(f.elements[n]) p[n] = f.elements[n].value.trim() || null; });
+    ['liked','improve','wish','team_praise','team_improve','name','role'].forEach(n => { if(f.elements[n]) p[n] = f.elements[n].value.trim() || null; });
     const bad = extra && extra(f, p); if(bad) return fail(...bad);
     btn.disabled = true; btn.textContent = 'A enviar…';
-    const { error } = await sb.rpc(rpc, { p_token: token, p });
-    if(error){ btn.disabled = false; btn.textContent = label; err.textContent = /máximo/.test(error.message) ? error.message : 'Não foi possível enviar. Tentem novamente.'; return; }
+    const { error } = await sb.rpc(rpc, args ? args(p) : { p_token: token, p });
+    if(error){ btn.disabled = false; btn.textContent = label; err.textContent = /máximo|já fecharam/.test(error.message) ? error.message : 'Não foi possível enviar. Tente novamente daqui a pouco.'; return; }
     window.scrollTo({ top:0, behavior:'smooth' }); done();
   });
 }
@@ -266,6 +272,43 @@ function renderSupplier(sb, v){
   wire(sb, { rpc: 'submit_supplier_feedback', stars: ['info','organization','team','conditions','payment'],
     required: [['nps','Falta a recomendação, de 0 a 10.']],
     done: () => stateMsg('★','Obrigado!','Recebemos a sua resposta. Vamos lê-la com atenção.') });
+}
+
+const GOOGLE = u => /^https:\/\/(g\.page|maps\.app\.goo\.gl|(www\.)?google\.[a-z.]+|search\.google\.com)\//.test(u || '');
+// Público: anónimo, sobre um espetáculo dos últimos 14 dias
+function renderPublic(sb, a){
+  const V = a.venue, S = a.shows || [], day = d => new Date(d + 'T12:00:00').toLocaleDateString('pt-PT', { weekday:'long', day:'numeric', month:'long' });
+  document.title = `Gostou do espetáculo? · ${V}`; document.body.classList.add('venue');
+  const lg = document.querySelector('.brand img'); lg.src = '/img/auditorio/logo-auditorio.jpg'; lg.alt = V;
+  document.querySelector('footer').innerHTML = `${esc(V)} · <a href="https://auditoriobombeiros.online" target="_blank" rel="noopener">Próximos espetáculos</a>`;
+  if(!S.length){ stateMsg('♪', 'De momento não há espetáculos para avaliar', 'As opiniões abrem no dia de cada espetáculo e ficam abertas durante 14 dias.');
+    app.querySelector('.state').insertAdjacentHTML('beforeend', '<p style="margin-top:22px"><a class="btn" href="https://auditoriobombeiros.online">Ver os próximos espetáculos</a></p>'); return; }
+  const pre = S.find(x => x.id === QS.get('d')) || (S.length === 1 ? S[0] : null), one = S.length === 1;
+  let vid = ''; try{ vid = localStorage.getItem('ab_publico') || ''; if(!vid){ vid = crypto.randomUUID(); localStorage.setItem('ab_publico', vid); } }catch(e){}
+  if(!vid) vid = 'x' + Date.now() + Math.random().toString(36).slice(2);
+  const SRC = [['redes','Redes sociais'],['amigos','Amigos ou família'],['cartaz','Cartaz ou folheto'],['artista','Pelo artista'],['site','Site ou pesquisa'],['outro','Outro']];
+  app.innerHTML = `
+  <div class="eyebrow">${esc(V)}</div>
+  <h1>Gostou do espetáculo?</h1>
+  <p class="lead">${one ? `<b>${esc(S[0].name)}</b>, ${esc(day(S[0].date))}. ` : ''}Obrigado por ter vindo. A sua opinião é anónima e demora 1 minuto.</p>
+  <form id="fb" novalidate>
+    ${one ? `<input type="radio" name="show_id" value="${esc(S[0].id)}" checked hidden>` : `<div class="q" data-q="show_id"><span class="lbl" id="l-show">A que espetáculo veio? ${REQ}</span><div class="shows" role="radiogroup" aria-labelledby="l-show">${S.map((x, i) => `<div class="pick"><input type="radio" id="sh${i}" name="show_id" value="${esc(x.id)}" ${pre === x ? 'checked' : ''}><label for="sh${i}">${esc(x.name)}<small>${esc(day(x.date))}</small></label></div>`).join('')}</div></div>`}
+    <div class="q" data-q="show"><span class="lbl">O que achou do espetáculo? ${REQ}</span><div class="help">De 1 a 5</div>${starsHTML('show')}</div>
+    ${npsQ(`Recomendaria o ${esc(V)} a um amigo?`)}
+    ${ratesQ('E a sala?', [['sound','Som e luz'],['comfort','Conforto'],['welcome','Entrada e acolhimento'],['ticket','Compra do bilhete']])}
+    ${textQ('improve', 'O que podemos melhorar?', 'Uma frase chega.')}
+    ${textQ('wish', 'Que artista ou espetáculo gostava de ver aqui?', 'Música, comédia, teatro…')}
+    <div class="q"><span class="lbl" id="l-src">Como soube deste espetáculo? ${OPT}</span><div class="pick duo" role="radiogroup" aria-labelledby="l-src">${SRC.map(([v, l]) => `<div><input type="radio" id="src-${v}" name="source" value="${v}"><label for="src-${v}" style="display:block">${l}</label></div>`).join('')}</div></div>
+    <button class="btn" type="submit">Enviar</button>
+    <p class="err" id="err" role="alert"></p>
+    <p style="color:var(--muted);font-size:13px;margin-top:14px">Não pedimos nome nem contactos. Pedimos só que não os escreva nas respostas.</p>
+  </form>`;
+  const picked = n => document.querySelector(`#fb input[name="${n}"]:checked`)?.value ?? null;
+  wire(sb, { rpc: 'submit_audience_feedback', args: d => ({ p_show: picked('show_id'), p_visitor: vid, p: d, p_brand: 'auditorio' }), stars: ['show','sound','comfort','welcome','ticket'],
+    required: [['show_id','Falta escolher o espetáculo.'],['show','Falta a avaliação do espetáculo.'],['nps','Falta a recomendação, de 0 a 10.']],
+    extra: (f, d) => { d.source = picked('source'); return null; },
+    done: () => { stateMsg('★', 'Obrigado!', 'Recebemos a sua opinião. Até ao próximo espetáculo!');
+      app.querySelector('.state').insertAdjacentHTML('beforeend', `${GOOGLE(a.google) ? `<div class="g-rev"><p>Tem mais um minuto? Uma avaliação no Google ajuda outras pessoas a conhecer o ${esc(V)}.</p><a class="btn" href="${esc(a.google)}" target="_blank" rel="noopener">Avaliar no Google</a></div>` : ''}<p style="margin-top:22px"><a href="https://auditoriobombeiros.online" style="color:var(--accent)">Ver os próximos espetáculos</a></p>`); } });
 }
 
 // Espaços parceiros (ex.: Auditório): opinião de quem organizou, com a identidade do espaço. Um link para toda a equipa, sem nomes
