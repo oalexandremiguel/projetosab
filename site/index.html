@@ -1904,7 +1904,7 @@ function deliveryTasks(pid){
       const items = (state.campaign_items || []).filter(i => i.project_id === p.id && i.item_date), last = items.map(i => i.item_date).sort().pop();
       if(last && last >= SV_FROM && last <= t){ const done = ps.stats_report_at;
         out.push({ ...who, id: 'dl-rep-' + p.id, icon: '↗', title: 'Enviar relatório estatístico ao cliente', status: done ? 'feito' : 'por_fazer', due_date: done ? null : addDays(last, 7),
-          completed_at: done || null, note: `Última publicação a ${fmtShort(last)}`, btn: ['auto-done', 'Já enviei', `data-id="${p.id}" data-k="stats_report_at"`] }); }
+          completed_at: done || null, note: `Última publicação a ${fmtShort(last)}`, btn: ['auto-done', 'Já enviei', `data-id="${p.id}" data-k="stats_report_at"`], btn2: ['rep-link', 'Link do relatório', `data-id="${p.id}" data-done="1"`] }); }
     }
   });
   out.forEach(x => { x.priority = x.status !== 'feito' && x.due_date && x.due_date < t ? 'alta' : 'normal'; });
@@ -13920,12 +13920,12 @@ function campaignCard(p){
     const opts = x.kind === 'marco' ? CI_MARCO_STATUS : CI_STATUS;
     return `<tr class="${x.status === 'cancelado' ? 'ci-off' : ''} ${x.kind === 'marco' ? 'ci-marco' : ''}">
       <td class="ci-d ${x.item_date === t ? 'today' : ''} ${overdue ? 'late' : ''}"><b>${esc(ciDay(x.item_date))}</b>${x.item_time ? `<span>${esc(String(x.item_time).slice(0, 5))}</span>` : ''}</td>
-      <td><button class="link" data-act="ci-edit" data-id="${x.id}">${x.kind === 'marco' ? `${icon('flag')}` : ''}${esc(x.title)}</button>${x.brief ? `<div class="tsm ci-brief">${esc(x.brief)}</div>` : ''}${x.publish_url ? `<div class="tsm"><a class="u" href="${esc(x.publish_url)}" target="_blank" rel="noopener">${icon('ext')} Ver publicação</a></div>` : ''}${x.kind === 'conteudo' ? (c => c ? `<div class="tsm" style="margin-top:3px">${c}</div>` : '')(ciTalentChips(x)) : ''}</td>
+      <td><button class="link" data-act="ci-edit" data-id="${x.id}">${x.kind === 'marco' ? `${icon('flag')}` : ''}${esc(x.title)}</button>${x.brief ? `<div class="tsm ci-brief">${esc(x.brief)}</div>` : ''}${x.publish_url ? `<div class="tsm"><a class="u" href="${esc(x.publish_url)}" target="_blank" rel="noopener">${icon('ext')} Ver publicação</a></div>` : ''}${x.kind === 'conteudo' ? (c => c ? `<div class="tsm" style="margin-top:3px">${c}</div>` : '')(ciTalentChips(x)) : ''}${x.kind === 'conteudo' && isAdmin() && !ciStats(x.id).length && (x.status === 'publicado' || (x.item_date && x.item_date <= t)) ? `<div class="tsm" style="margin-top:3px"><button class="chip" data-act="ci-stats" data-id="${x.id}">${icon('chart')}Registar estatísticas</button></div>` : ''}</td>
       <td class="tsm">${x.kind === 'marco' ? '<span class="faint">Marco</span>' : `${cr ? `<b>${esc(cr)}</b>` : '<span class="faint">sem criador</span>'}${x.platform || x.format ? `<div class="faint">${esc([x.platform, x.format].filter(Boolean).join(' · '))}</div>` : ''}`}</td>
       <td><select class="ci-st ${sc}" data-ci-status="${x.id}" aria-label="Estado de ${esc(x.title)}">${opts.map(([v, l]) => `<option value="${v}" ${v === sv ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`;
   };
   const head = `<h3>${icon('cal')}Alinhamento da campanha${all.length ? ` <span class="faint" style="font-weight:500">${cont.length} conteúdo${cont.length === 1 ? '' : 's'}</span>` : ''}<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
-      ${all.length ? `<button class="btn sm" data-act="ci-export" data-id="${p.id}">${icon('download')}Exportar</button>` : ''}<button class="btn sm" data-act="ci-new" data-project="${p.id}" data-kind="marco">${icon('plus')}Marco</button><button class="btn sm" data-act="ci-new" data-project="${p.id}" data-kind="conteudo">${icon('plus')}Conteúdo</button></span></h3>`;
+      ${all.some(x => x.kind === 'conteudo') ? `<button class="btn sm" data-act="rep-link" data-id="${p.id}" title="Copiar o link do relatório de estatísticas para o cliente">${icon('chart')}Relatório</button>` : ''}${all.length ? `<button class="btn sm" data-act="ci-export" data-id="${p.id}">${icon('download')}Exportar</button>` : ''}<button class="btn sm" data-act="ci-new" data-project="${p.id}" data-kind="marco">${icon('plus')}Marco</button><button class="btn sm" data-act="ci-new" data-project="${p.id}" data-kind="conteudo">${icon('plus')}Conteúdo</button></span></h3>`;
   if(!all.length) return `<div class="card plan">${head}<div class="empty">Ainda sem alinhamento. Acrescenta cada conteúdo com o criador, a plataforma, o formato e a data de publicação, e os marcos da campanha (briefing, entregas, aprovações do cliente). No fim, exporta o alinhamento para enviar ao cliente ou aos criadores.
       <div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm primary" data-act="ci-new" data-project="${p.id}" data-kind="conteudo">${icon('plus')}Primeiro conteúdo</button><button class="btn sm" data-act="ci-marcos" data-id="${p.id}">${icon('flag')}Criar os marcos habituais</button></div></div></div>`;
   return `<div class="card plan">${head}
@@ -15960,12 +15960,21 @@ async function catRiderUpload(itemId, file){
   await save('catalog_items', { rider_path: path, rider_name: file.name.slice(0, 120), updated_at: new Date().toISOString() }, itemId);
   toast('Rider carregado.');
 }
-function catStatForm(it, x, approving){
+// estatísticas de uma peça da campanha registadas pela equipa (ex.: recebidas por WhatsApp): ficam ligadas à peça e aparecem no relatório
+const CI_NET = { instagram: 'instagram', tiktok: 'tiktok', youtube: 'youtube', facebook: 'facebook', linkedin: 'linkedin' };
+function ciStatDefaults(ci){
+  const net = CI_NET[String(ci.platform || '').toLowerCase()] || 'instagram', f0 = String(ci.format || '').toLowerCase();
+  const ok = NET_FMTS[net] || [], fmt = ok.find(f => f0.includes(f) || (FMTS[f] || '').toLowerCase() === f0) || ok[0];
+  return { network: NETS[net] ? net : 'instagram', format: fmt, post_date: ci.item_date || null, brand: project(ci.project_id)?.client_name || '', post_url: ci.publish_url || '' };
+}
+const reportLink = p => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}relatorio.html?t=${p.report_token}`;
+async function reportEnsure(p){ if(p.report_token) return p; const tk = crypto.randomUUID(); await save('projects', { report_token: tk }, p.id); return { ...p, report_token: tk }; }
+function catStatForm(it, x, approving, ci){
   const fmts = n => (NET_FMTS[n] || []).map(f => [f, FMTS[f]]);
   openForm({
     title: approving ? 'Aprovar estatísticas' : x ? 'Editar estatística' : 'Nova estatística', submitLabel: approving ? 'Aprovar' : x ? 'Guardar' : 'Adicionar',
     intro: x?.file_path ? `<button type="button" class="btn sm" data-act="cat-shot" data-id="${x.id}">${icon('doc')}Ver captura${x.extra_paths?.length ? 's' : ''}</button><div class="faint" style="font-size:12.5px;margin-top:6px">Confirmem os números com a captura.</div>` : '',
-    values: x ? { ...x } : { network: 'instagram', format: 'reel' },
+    values: x ? { ...x } : ci ? ciStatDefaults(ci) : { network: 'instagram', format: 'reel' },
     fields: [
       { name:'network', label:'Rede', type:'select', options: Object.entries(NETS), half:true },
       { name:'format', label:'Tipo', type:'select', options: Object.entries(FMTS), half:true, hint:'YouTube: Menção · Instagram e TikTok: Publicação, Reel ou Story' },
@@ -15973,7 +15982,7 @@ function catStatForm(it, x, approving){
       { name:'brand', label:'Marca / campanha', half:true },
       ...['views', 'reach', 'impressions', 'likes', 'comments', 'shares', 'saves', 'clicks'].map(k => ({ name: k, label: MET_LBL[k], type:'number', step:'1', half:true })),
       { name:'post_url', label:'Link da publicação', placeholder:'https://' },
-      ...(x ? [] : [{ name:'file', label:'Captura de ecrã (opcional)', type:'file' }]),
+      ...(x ? [] : [{ name:'file', label: ci ? 'Capturas de ecrã das estatísticas (até 4; aparecem no relatório ao cliente)' : 'Captura de ecrã (opcional)', type:'file', multiple: !!ci, accept: 'image/*' }]),
     ],
     onChange: (form, v, ev) => { if(ev?.target?.name === 'network'){ const ok = NET_FMTS[v.network] || []; if(!ok.includes(v.format)) form.elements.format.value = ok[0]; } },
     validate: v => !(NET_FMTS[v.network] || []).includes(v.format) ? `${NETS[v.network]}: escolham ${(NET_FMTS[v.network] || []).map(f => FMTS[f]).join(', ')}.` : v.views == null && v.reach == null && v.impressions == null ? 'Indiquem pelo menos as visualizações ou o alcance.' : null,
@@ -15984,7 +15993,9 @@ function catStatForm(it, x, approving){
       if(!x){
         const fl = [...document.querySelectorAll('dialog[open] input[type=file]')].pop()?.files?.[0];
         const up = fl ? await catUpload(it.id, 'estatistica', fl) : null;
-        Object.assign(row, { item_id: it.id, kind: 'estatistica', source: 'interno', status: 'aprovada', reviewed_by: me.id, reviewed_at: new Date().toISOString(), file_path: up?.path || null, file_name: up?.name || null, mime: up?.mime || null, size: up?.size || null });
+        const more = [...([...document.querySelectorAll('dialog[open] input[type=file]')].pop()?.files || [])].slice(1, 4); const extra = [];
+        for(const f of more){ const u = await catUpload(it.id, 'estatistica', f); if(u?.path) extra.push(u.path); }
+        Object.assign(row, { item_id: it.id, kind: 'estatistica', source: 'interno', status: 'aprovada', reviewed_by: me.id, reviewed_at: new Date().toISOString(), file_path: up?.path || null, file_name: up?.name || null, mime: up?.mime || null, size: up?.size || null, extra_paths: extra, campaign_item_id: ci?.id || null });
       }
       await save('catalog_media', row, x?.id);
     },
@@ -17264,6 +17275,12 @@ const ACTIONS = {
   'sup-fb-link': d => { const s = supplier(d.id), p = project(d.project); if(!s || !p) return;
     const v0 = supSurvey(s.id, p.id); if(v0) copyText(supFbLink(v0), 'Link do inquérito copiado.');
     act(async () => { const v = v0 || await save('supplier_surveys', { supplier_id: s.id, project_id: p.id }); if(!v0) copyText(supFbLink(v), 'Link do inquérito copiado.'); if(!v.sent_at) await save('supplier_surveys', { sent_at: new Date().toISOString() }, v.id); }); },
+  'ci-stats': d => { const x = byId('campaign_items', d.id); if(!x) return; const it = byId('catalog_items', x.creator_id);
+    if(!it){ toast('Associem primeiro um criador do catálogo a esta peça (Editar).', 'error'); return; } catStatForm(it, null, false, x); },
+  // link do relatório de estatísticas da campanha (cria o link na primeira vez); a partir da tarefa, copiar conta como enviado
+  'rep-link': d => { const p = project(d.id); if(!p) return;
+    if(p.report_token){ copyText(reportLink(p), 'Link do relatório copiado.'); if(d.done) act(() => save('projects', { postsale: { ...(p.postsale || {}), stats_report_at: todayISO() } }, p.id)); return; }
+    act(async () => { const q = await reportEnsure(p); copyText(reportLink(q), 'Link do relatório copiado.'); if(d.done) await save('projects', { postsale: { ...(p.postsale || {}), stats_report_at: todayISO() } }, p.id); }); },
   'auto-done': d => { const p = project(d.id); if(!p) return; const ps = { ...(p.postsale || {}) }, now = todayISO();
     if(d.d) ps[d.k] = { ...(ps[d.k] || {}), [d.d]: now }; else ps[d.k] = now;
     act(() => save('projects', { postsale: ps }, p.id), 'Entrega registada.'); },
