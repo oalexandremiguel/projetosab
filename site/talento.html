@@ -53,6 +53,18 @@ h3{font-family:var(--display);font-size:15px;margin:0;font-weight:600;line-heigh
 .tabs a i{font-style:normal;font-family:var(--mono);font-size:11px;background:var(--danger);color:#fff;padding:0 6px;border-radius:9px}
 .tabs a.on i{background:var(--accent-ink);color:var(--accent)}
 .card{background:var(--card);border:1px solid var(--line);padding:18px;margin-bottom:12px}
+.cgrp{border:1px solid var(--line);margin:14px 0;background:transparent}
+.cgrp>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:14px 16px;flex-wrap:wrap}
+.cgrp>summary::-webkit-details-marker{display:none}
+.cg-t{font-family:var(--display);font-size:17px;font-weight:600;letter-spacing:-.01em;flex:1;min-width:200px}
+.cg-t .meta{font-family:var(--font);font-weight:400;font-size:13px}
+.cg-r{display:flex;align-items:center;gap:10px}
+.cg-n{font-style:normal;font-family:var(--mono);font-size:11px;background:var(--danger);color:#fff;padding:1px 7px;border-radius:9px}
+.cg-ch{width:9px;height:9px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .2s;opacity:.7;margin:0 4px 4px}
+.cgrp[open] .cg-ch{transform:rotate(-135deg);margin-bottom:-2px}
+.cgrp.has{border-color:var(--accent-line);background:rgba(252,203,0,.05)}
+.cgrp.has .cg-t{color:var(--accent)}
+.cg-b{padding:0 16px 6px}
 .card.hl{border-color:var(--accent-line)}
 .card .head{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
 .meta{color:var(--muted);font-size:14px;margin-top:2px}
@@ -342,11 +354,17 @@ function itemCard(i){
     <div class="btns">${i.status !== 'publicado' ? `<button class="btn ${needsDraft(i) ? '' : 'ghost'} sm" data-draft="${i.id}">${last ? 'Enviar nova versão' : 'Enviar rascunho'}</button>` : ''}
       ${(i.status === 'publicado' || (i.date && i.date <= t)) && !stats.length ? `<button class="btn ${needsStats(i) ? '' : 'ghost'} sm" data-stats="${i.id}">Enviar estatísticas</button>` : ''}</div></div>`;
 }
+// campanhas da mais recente para a mais antiga; cada uma recolhe com a seta. As que têm algo por fazer ficam abertas e destacadas.
+const projRecent = p => [p.event_date || '', ...p.items.map(i => i.date || ''), ...p.dates.map(d => d.d || '')].sort().pop() || '';
+const projTodo = p => p.items.filter(i => needsDraft(i) || needsStats(i)).length;
 function secConteudos(){
-  const ps = D.projects.filter(p => p.role === 'conteudo' && active(p));
+  const ps = D.projects.filter(p => p.role === 'conteudo' && active(p)).sort((a, b) => projRecent(b).localeCompare(projRecent(a)));
   if(!ps.length) return '<div class="card"><div class="empty">Sem conteúdos por agora.</div></div>';
-  return ps.map(p => `<h2>${esc(p.project)}${p.client ? ` <span class="meta" style="font-family:var(--font);font-weight:400">· ${esc(p.client)}</span>` : ''}</h2>${p.note ? `<div class="note" style="margin:0 0 12px">${esc(p.note)}</div>` : ''}
-    ${p.items.length ? p.items.map(itemCard).join('') : '<div class="card"><div class="empty">A Are&amp;Be ainda não registou as peças deste projeto. Quando registar, podes enviar aqui os rascunhos e as estatísticas de cada uma.</div></div>'}`).join('');
+  return ps.map((p, k) => { const n = projTodo(p), when = projRecent(p);
+    return `<details class="cgrp ${n ? 'has' : ''}" ${n || k === 0 ? 'open' : ''}><summary><span class="cg-t">${esc(p.project)}${p.client ? ` <span class="meta">· ${esc(p.client)}</span>` : ''}</span>
+      <span class="cg-r">${n ? `<i class="cg-n" title="Por fazer nesta campanha">${n}</i>` : ''}<span class="meta">${p.items.length ? `${p.items.length} peça${p.items.length === 1 ? '' : 's'}` : 'Sem peças'}${when ? ' · ' + esc(fmtD(when, { day:'numeric', month:'short', year:'numeric' })) : ''}</span><span class="cg-ch" aria-hidden="true"></span></span></summary>
+      <div class="cg-b">${p.note ? `<div class="note" style="margin:0 0 12px">${esc(p.note)}</div>` : ''}
+      ${p.items.length ? p.items.map(itemCard).join('') : '<div class="card"><div class="empty">A Are&amp;Be ainda não registou as peças deste projeto. Quando registar, podes enviar aqui os rascunhos e as estatísticas de cada uma.</div></div>'}</div></details>`; }).join('');
 }
 
 /* ---------- Faturas ---------- */
