@@ -1883,14 +1883,41 @@ function surveyTasks(pid){
   out.forEach(t => { t.priority = t.status !== 'feito' && t.due_date && t.due_date < todayISO() ? 'alta' : 'normal'; });
   return out;
 }
-const autoTasks = pid => payTasks(pid).concat(surveyTasks(pid));
-const autoIcon = t => t.kind === 'sv' ? '<span class="paytk" title="Tarefa de inquérito: fecha sozinha quando o inquérito é enviado">★</span>' : '<span class="paytk" title="Tarefa de pagamento: fecha sozinha quando o pagamento é registado no Financeiro">€</span>';
+/* ---------- entregas depois do evento (ticket #37) ----------
+   Streaming: depois de cada data (ou da data do evento), "Enviar ficheiros de áudio + vídeo".
+   Campanhas com criadores: depois da última publicação, "Enviar relatório estatístico".
+   Ficam feitas com "Já enviei" (guardado no próprio projeto). Só a partir de dez. 2026. */
+const isStreamingProj = p => /streaming/i.test(`${p.name || ''} ${p.business_line || ''}`);
+function deliveryTasks(pid){
+  const out = [], t = todayISO();
+  state.projects.forEach(p => {
+    if((pid && p.id !== pid) || p.deleted_at || p.status === 'cancelado' || PRE_ST.includes(p.status)) return;
+    const ps = p.postsale || {}, who = { virtual: true, kind: 'dl', project_id: p.id, ref: p.id, assignee_id: p.owner_id || null, assign_all: !!p.owner_all, amount: '' };
+    if(isStreamingProj(p)){
+      const days = daysOf(p.id).filter(d => d.status !== 'cancelada').map(d => d.day_date), dates = days.length ? days : (p.event_date ? [p.event_date] : []);
+      const sent = ps.av_sent || {};
+      dates.filter(d => d && d >= SV_FROM && d <= t).forEach(d => { const done = sent[d];
+        out.push({ ...who, id: 'dl-av-' + p.id + '-' + d, icon: '▶', title: `Enviar ficheiros de áudio + vídeo · ${fmtShort(d)}`, status: done ? 'feito' : 'por_fazer', due_date: done ? null : addDays(d, 2),
+          completed_at: done || null, note: '', btn: ['auto-done', 'Já enviei', `data-id="${p.id}" data-k="av_sent" data-d="${d}"`] }); });
+    }
+    if(isCampaign(p)){
+      const items = (state.campaign_items || []).filter(i => i.project_id === p.id && i.item_date), last = items.map(i => i.item_date).sort().pop();
+      if(last && last >= SV_FROM && last <= t){ const done = ps.stats_report_at;
+        out.push({ ...who, id: 'dl-rep-' + p.id, icon: '↗', title: 'Enviar relatório estatístico ao cliente', status: done ? 'feito' : 'por_fazer', due_date: done ? null : addDays(last, 7),
+          completed_at: done || null, note: `Última publicação a ${fmtShort(last)}`, btn: ['auto-done', 'Já enviei', `data-id="${p.id}" data-k="stats_report_at"`] }); }
+    }
+  });
+  out.forEach(x => { x.priority = x.status !== 'feito' && x.due_date && x.due_date < t ? 'alta' : 'normal'; });
+  return out;
+}
+const autoTasks = pid => payTasks(pid).concat(surveyTasks(pid), deliveryTasks(pid));
+const autoIcon = t => t.kind === 'dl' ? `<span class="paytk" title="Entrega ao cliente: fica feita quando carregas em Já enviei">${t.icon}</span>` : t.kind === 'sv' ? '<span class="paytk" title="Tarefa de inquérito: fecha sozinha quando o inquérito é enviado">★</span>' : '<span class="paytk" title="Tarefa de pagamento: fecha sozinha quando o pagamento é registado no Financeiro">€</span>';
 function payTaskRow(t, opt={}){
   const p = project(t.project_id); const done = t.status === 'feito';
   return `<div class="row payrow ${done?'done':''}">
     ${autoIcon(t)}
     <span class="prio ${t.priority}"></span>
-    <div class="t">${t.kind === 'sv' ? `<a class="link" href="#/projeto/${t.ref}">${esc(t.title)}</a>` : `<button class="link" data-act="${payTaskOpen(t)}" data-id="${t.ref}">${esc(t.title)}</button>`}
+    <div class="t">${['sv','dl'].includes(t.kind) ? `<a class="link" href="#/projeto/${t.ref}">${esc(t.title)}</a>` : `<button class="link" data-act="${payTaskOpen(t)}" data-id="${t.ref}">${esc(t.title)}</button>`}
       <div class="s">${opt.project!==false && p?`<a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a>`:''}${t.amount ? `<span>${esc(t.amount)}</span>` : ''}${t.note?`<span>${esc(t.note)}</span>`:''}${done && t.completed_at?`<span>Feito ${esc(fmtShort(t.completed_at))}</span>`:''}</div></div>
     ${done ? '' : `<span class="paytk-act">${payTaskAction(t)}</span>`}
     ${dueChip(t.due_date, done)}
@@ -2321,7 +2348,7 @@ function viewProjetos(){
   </div>
   <div class="plist">
     <div class="prow head"><div>Projeto</div><div class="hide-sm">Estado</div><div class="hide-sm">Data</div><div class="hide-sm">Tarefas</div><div class="hide-md hide-sm">Resp.</div><div class="hide-md hide-sm">${admin?'Margem':'Satisfação'}</div></div>
-    ${list.length ? (() => { const ptBy = new Map(); payTasks().forEach(t => { if(!ptBy.has(t.project_id)) ptBy.set(t.project_id, []); ptBy.get(t.project_id).push(t); }); const svBy = new Map(); surveyTasks().forEach(t => { if(!svBy.has(t.project_id)) svBy.set(t.project_id, []); svBy.get(t.project_id).push(t); }); return list.map(p => {
+    ${list.length ? (() => { const ptBy = new Map(); payTasks().forEach(t => { if(!ptBy.has(t.project_id)) ptBy.set(t.project_id, []); ptBy.get(t.project_id).push(t); }); const svBy = new Map(); surveyTasks().concat(deliveryTasks()).forEach(t => { if(!svBy.has(t.project_id)) svBy.set(t.project_id, []); svBy.get(t.project_id).push(t); }); return list.map(p => {
       const pts = ptBy.get(p.id) || [], ts = state.tasks.filter(t => t.project_id === p.id).concat(pts, svBy.get(p.id) || []), done = ts.filter(t => t.status === 'feito').length;
       const po = pts.filter(t => t.status !== 'feito'), pc = st => po.filter(t => t.step === st).length;
       const payLine = !pts.length ? '' : po.length ? [[pc('fatura'), 'fatura por pedir', 'faturas por pedir'], [pc('pagar'), 'por pagar', 'por pagar'], [pc('faturar'), 'por faturar', 'por faturar'], [pc('cobrar'), 'por cobrar', 'por cobrar']]
@@ -2615,7 +2642,7 @@ function viewTarefas(){
         <div class="kcards">${items.map(t => {
           const p = project(t.project_id);
           if(t.virtual) return `<div class="kcard paykc">
-            <div class="kc-top">${t.kind === 'sv' ? `<a class="link" href="#/projeto/${t.ref}" style="font-weight:600">${esc(t.title)}</a>` : `<button class="link" data-act="${payTaskOpen(t)}" data-id="${t.ref}" style="font-weight:600">${esc(t.title)}</button>`}${taskAv(t)}</div>
+            <div class="kc-top">${['sv','dl'].includes(t.kind) ? `<a class="link" href="#/projeto/${t.ref}" style="font-weight:600">${esc(t.title)}</a>` : `<button class="link" data-act="${payTaskOpen(t)}" data-id="${t.ref}" style="font-weight:600">${esc(t.title)}</button>`}${taskAv(t)}</div>
             <div class="kc-sub">${p?`<a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a>`:''}${t.amount ? ' · ' + esc(t.amount) : ''}</div>
             <div class="kc-meta">${autoIcon(t)}${dueChip(t.due_date, s==='feito')}${s!=='feito' ? payTaskAction(t) : ''}</div>
           </div>`;
@@ -17237,6 +17264,9 @@ const ACTIONS = {
   'sup-fb-link': d => { const s = supplier(d.id), p = project(d.project); if(!s || !p) return;
     const v0 = supSurvey(s.id, p.id); if(v0) copyText(supFbLink(v0), 'Link do inquérito copiado.');
     act(async () => { const v = v0 || await save('supplier_surveys', { supplier_id: s.id, project_id: p.id }); if(!v0) copyText(supFbLink(v), 'Link do inquérito copiado.'); if(!v.sent_at) await save('supplier_surveys', { sent_at: new Date().toISOString() }, v.id); }); },
+  'auto-done': d => { const p = project(d.id); if(!p) return; const ps = { ...(p.postsale || {}) }, now = todayISO();
+    if(d.d) ps[d.k] = { ...(ps[d.k] || {}), [d.d]: now }; else ps[d.k] = now;
+    act(() => save('projects', { postsale: ps }, p.id), 'Entrega registada.'); },
   'fb-link': d => { const p = byId('projects', d.id); if(!p) return; copyText(feedbackLink(p), 'Link do inquérito copiado.'); act(() => markFeedbackSent(p)); },
   'aud-qr': d => act(() => audQr(vsById(d.id))),
   'aud-on': d => { const p = project(d.id); if(p) act(() => save('projects', { audience_open: !audOn(p) }, p.id), audOn(p) ? 'Opinião do público desligada nesta data.' : 'Opinião do público ligada nesta data.'); },
