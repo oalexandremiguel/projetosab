@@ -3471,10 +3471,9 @@ function impGoalsForm(pid){
 }
 // Pontos de organização (faturas): a função faturas-quinzena atribui-os nos dias 1 e 16; aqui só se mostram
 const PT_KIND = { fatura_dia: 'Fatura no próprio dia', fatura_semana: 'Fatura na semana', fatura_mes: 'Fatura no mês', fatura_projeto: 'Fatura associada ao projeto', falta_resolvida: 'Faltas resolvidas no prazo', quinzena_limpa: 'Quinzena sem faltas',
-  tarefa_prazo: 'Tarefa no prazo', fatura_cliente: 'Fatura enviada ao cliente', questionario: 'Questionário a fornecedor', satisfacao: 'Opinião do cliente', estatisticas: 'Estatísticas de campanha', medalha_quinzena: 'Medalha', medalha_relampago: 'Medalha', medalha_arrumacao: 'Medalha', medalha_em_dia: 'Medalha', medalha_palavra: 'Medalha', medalha_cliente: 'Medalha', medalha_relatorios: 'Medalha', medalha_faturacao: 'Medalha' };
+  tarefa_prazo: 'Tarefa no prazo', fatura_cliente: 'Fatura enviada ao cliente', questionario: 'Questionário a fornecedor', satisfacao: 'Opinião do cliente', medalha_quinzena: 'Medalha', medalha_relampago: 'Medalha', medalha_arrumacao: 'Medalha', medalha_em_dia: 'Medalha', medalha_palavra: 'Medalha', medalha_cliente: 'Medalha', medalha_faturacao: 'Medalha' };
 const PT_MEDALS = [['medalha_quinzena', '🥇', 'Campeão(ã) da quinzena', 'Mais pontos na quinzena (+10)'], ['medalha_relampago', '⚡', 'Relâmpago', '10 faturas carregadas no próprio dia'], ['medalha_arrumacao', '📎', 'Arrumação', '25 faturas associadas ao projeto'],
-  ['medalha_em_dia', '🧹', 'Sempre em dia', '3 quinzenas sem faturas em falta'], ['medalha_palavra', '✅', 'Palavra cumprida', '30 tarefas fechadas no prazo'], ['medalha_cliente', '💬', 'Ouve o cliente', '5 opiniões de clientes recebidas'],
-  ['medalha_relatorios', '📊', 'Relatórios em dia', '15 estatísticas de campanha registadas'], ['medalha_faturacao', '🧾', 'Faturação a tempo', '20 faturas enviadas ao cliente']];
+  ['medalha_em_dia', '🧹', 'Sempre em dia', '3 quinzenas sem faturas em falta'], ['medalha_palavra', '✅', 'Palavra cumprida', '30 tarefas fechadas no prazo'], ['medalha_cliente', '💬', 'Ouve o cliente', '5 opiniões de clientes recebidas'], ['medalha_faturacao', '🧾', 'Faturação a tempo', '20 faturas enviadas ao cliente']];
 function pointsView(){
   if(!state.points){ state.points = []; sb.from('team_points').select('*').order('created_at', { ascending: false }).limit(2000).then(({ data }) => { state.points = data || []; state.pointsLoaded = true; render(); }); }
   if(!state.pointsLoaded) return '<div class="card"><div class="faint">A carregar os pontos…</div></div>';
@@ -3503,7 +3502,6 @@ function pointsView(){
         <div class="row"><div class="t">Fatura enviada ao cliente até 2 dias depois de emitida (depois: +1)</div><b>+3</b></div>
         <div class="row"><div class="t">Opinião do cliente recebida num projeto teu</div><b>+5</b></div>
         <div class="row"><div class="t">Questionário de satisfação enviado a um fornecedor</div><b>+2</b></div>
-        <div class="row"><div class="t">Estatísticas de campanha registadas para o relatório</div><b>+2</b></div>
         <div class="row"><div class="t">Cada medalha (abaixo)</div><b>+25</b></div>
       </div>
       <h3 style="margin-top:14px">Medalhas</h3>

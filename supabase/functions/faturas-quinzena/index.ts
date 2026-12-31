@@ -228,8 +228,6 @@ Deno.serve(async (req) => {
   for (const x of (sv || []) as any[]) give(x.created_by, 2, "questionario", `sv:${x.id}`, "Questionário de satisfação enviado a um fornecedor");
   const { data: fb } = await win(admin.from("feedback").select("id,project_id,projects(name,owner_id)"));
   for (const x of (fb || []) as any[]) give(x.projects?.owner_id, 5, "satisfacao", `fb:${x.id}`, `Opinião do cliente recebida · ${x.projects?.name || "projeto"}`);
-  const { data: st } = await win(admin.from("catalog_media").select("id,reviewed_by,reviewed_at").eq("kind", "estatistica").eq("status", "aprovada").not("reviewed_by", "is", null), "reviewed_at");
-  for (const x of (st || []) as any[]) give(x.reviewed_by, 2, "estatisticas", `st:${x.id}`, "Estatísticas de campanha registadas para o relatório");
   // quinzena limpa: quem não tem nada em falta agora
   for (const p of team) if (!(missing.get(p.id) || []).length) give(p.id, 20, "quinzena_limpa", `q:${prev.key}`, `Quinzena ${prev.label} sem faturas em falta`);
   // medalhas: dão pontos extra e ficam no perfil (cada uma uma vez, exceto a da quinzena)
@@ -242,7 +240,6 @@ Deno.serve(async (req) => {
     ["medalha_em_dia", "🧹 Sempre em dia · 3 quinzenas sem faturas em falta", (u) => cnt(u, "quinzena_limpa") >= 3],
     ["medalha_palavra", "✅ Palavra cumprida · 30 tarefas fechadas no prazo", (u) => cnt(u, "tarefa_prazo") >= 30],
     ["medalha_cliente", "💬 Ouve o cliente · 5 opiniões de clientes recebidas", (u) => cnt(u, "satisfacao") >= 5],
-    ["medalha_relatorios", "📊 Relatórios em dia · 15 estatísticas de campanha registadas", (u) => cnt(u, "estatisticas") >= 15],
     ["medalha_faturacao", "🧾 Faturação a tempo · 20 faturas enviadas ao cliente", (u) => cnt(u, "fatura_cliente") >= 20],
   ];
   for (const p of team) for (const [kind, label, ok] of MEDALS) if (ok(p.id) && !(hist || []).some((x: any) => x.user_id === p.id && x.kind === kind)) give(p.id, 25, kind, "medalha", label);
