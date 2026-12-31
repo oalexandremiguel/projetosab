@@ -6767,12 +6767,16 @@ function accReady(m){
   if(c.md.length) sales.push([`PDF das faturas emitidas (${c.md.length - noPdf.length}/${c.md.length})`, !noPdf.length]);
   // despesas do mês e respetivo documento
   const exp = (state.fin_entries || []).filter(e => e.kind === 'despesa' && String(e.entry_date).startsWith(m));
-  const siBy = new Set(c.si.filter(x => x.path && x.fin_entry_id).map(x => x.fin_entry_id));
-  const siNo = new Set(c.si.filter(x => x.path && x.invoice_number).map(x => invKey(x.invoice_number)));
+  // a mesma numeração (ex.: FR ATSIRE01FR/17) repete-se entre fornecedores: o n.º só conta junto com o NIF ou o nome do fornecedor
+  const nifOf = (sid, txt) => String(byId('suppliers', sid)?.nif || '').replace(/\D/g, '') || (String(txt || '').match(/\b(\d{9})\b/) || [])[1] || '';
+  const nm = t => norm(String(t || '').replace(/^\d{9}\s*-\s*/, '')).replace(/[^a-z0-9]/g, '');
+  const keys = (no, nif, name) => { const n = invKey(no || ''); if(!n) return []; return [nif ? `${n}|${nif}` : '', name ? `${n}|${nm(name)}` : ''].filter(Boolean); };
+  const K = new Set(), FE = new Set();
+  c.si.filter(x => x.path).forEach(x => { if(x.fin_entry_id) FE.add(x.fin_entry_id); keys(x.invoice_number, String(x.supplier_nif || '').replace(/\D/g, ''), x.supplier_name).forEach(k => K.add(k)); });
   const spOk = new Map((state.supplier_payments || []).filter(x => x.invoice_path || x.invoice_file_id || x.invoice_url).map(x => [x.id, x]));
-  const spNo = new Set([...spOk.values()].filter(x => x.invoice_number).map(x => invKey(x.invoice_number)));
-  const docNo = new Set(docs.filter(d => ['fatura_fornecedor', 'outro'].includes(d.kind)).map(d => invKey(d.meta?.invoice_number || '')).filter(Boolean));
-  const hasDoc = e => siBy.has(e.id) || (e.supplier_payment_id && spOk.has(e.supplier_payment_id)) || (e.invoice_number && [siNo, spNo, docNo].some(S => S.has(invKey(e.invoice_number))));
+  spOk.forEach(x => keys(x.invoice_number, nifOf(x.supplier_id), byId('suppliers', x.supplier_id)?.name).forEach(k => K.add(k)));
+  (state.acc?.docs || []).filter(d => ['fatura_fornecedor', 'outro'].includes(d.kind) && d.meta).forEach(d => { if(d.meta.fin_entry_id) FE.add(d.meta.fin_entry_id); keys(d.meta.invoice_number, String(d.meta.supplier_nif || '').replace(/\D/g, ''), d.meta.supplier_name).forEach(k => K.add(k)); });
+  const hasDoc = e => FE.has(e.id) || (e.supplier_payment_id && spOk.has(e.supplier_payment_id)) || keys(e.invoice_number, nifOf(e.supplier_id, e.party), e.party).some(k => K.has(k));
   const missing = exp.filter(e => !hasDoc(e)).sort((a, b) => num(b.total) - num(a.total));
   const notLaunched = (accRow(m).check_result?.recebidas?.only_efatura || []);
   return { sales, salesOk: sales.every(x => x[1]), noPdf, exp, missing, notLaunched, efOk: !!accRow(m).check_result?.recebidas };
