@@ -44,6 +44,7 @@ h2{font-family:var(--display);font-size:22px;margin:0 0 16px;font-weight:600;let
 h2 small{font-family:var(--mono);font-size:12px;color:var(--muted);font-weight:400;margin-left:8px}
 .sec{margin:0 0 44px}
 .tbl{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px 6px;overflow-x:auto}
+.frames{margin:14px 0 12px;background:transparent;border-radius:12px;padding:2px}.frames th,.frames td{padding:7px 8px;font-size:12.5px}
 table{width:100%;border-collapse:collapse}
 th{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:500}
 td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top;font-size:13.5px;color:var(--body)}
@@ -69,7 +70,7 @@ tfoot td{font-family:var(--display);font-weight:600;color:var(--accent);border-b
 .state{max-width:520px;margin:80px auto;text-align:center;padding:40px}
 .state h1{font-size:22px}
 @media (max-width:640px){.page{padding:18px 16px 36px}.bar img{height:38px}.bar .k{display:none}.hide-sm{display:none}.kpi .v{font-size:26px}}
-@media print{html,body{background:var(--bg)}.acts{display:none!important}.page{max-width:none;padding:12mm 12mm;-webkit-box-decoration-break:clone;box-decoration-break:clone}.tbl{overflow:visible}table{table-layout:auto}th,td{padding:6px 5px;font-size:9.5px}th{font-size:8px;letter-spacing:.02em}td:nth-child(2){min-width:130px}.tbl{padding:4px 2px}.foot{break-before:avoid}.kpis{grid-template-columns:repeat(4,1fr)}.shots{grid-template-columns:repeat(6,1fr)}.card,.kpi,tr{break-inside:avoid}h2{break-after:avoid}}
+@media print{html,body{background:var(--bg)}.acts{display:none!important}.page{max-width:none;padding:12mm 12mm;-webkit-box-decoration-break:clone;box-decoration-break:clone}.tbl{overflow:visible}table{table-layout:auto}th,td{padding:6px 5px;font-size:9.5px}th{font-size:8px;letter-spacing:.02em}td:nth-child(2){min-width:130px}.frames td:nth-child(2){min-width:0}.tbl{padding:4px 2px}.foot{break-before:avoid}.kpis{grid-template-columns:repeat(4,1fr)}.shots{grid-template-columns:repeat(6,1fr)}.card,.kpi,tr{break-inside:avoid}h2{break-after:avoid}}
 </style>
 </head>
 <body>
@@ -88,8 +89,11 @@ const MON = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','
 const fd = d => { if(!d) return 'Por datar'; const [y, m, dd] = d.split('-'); return `${+dd} ${MON[+m - 1]} ${y}`; };
 const img = p => `${BASE}/storage/v1/object/public/catalog/${String(p).split('/').map(encodeURIComponent).join('/')}`;
 const slug = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'conteudo';
-const inter = i => ['likes', 'comments', 'shares', 'saves'].some(k => i[k] != null) ? ['likes', 'comments', 'shares', 'saves'].reduce((a, k) => a + (Number(i[k]) || 0), 0) : null;
-const has = i => ['views', 'reach', 'impressions', 'likes', 'comments', 'shares', 'saves', 'clicks'].some(k => i[k] != null);
+const inter = i => i.interactions != null ? Number(i.interactions) : ['likes', 'comments', 'shares', 'saves'].some(k => i[k] != null) ? ['likes', 'comments', 'shares', 'saves'].reduce((a, k) => a + (Number(i[k]) || 0), 0) : null;
+const has = i => ['views', 'reach', 'impressions', 'likes', 'comments', 'shares', 'saves', 'clicks', 'interactions', 'profile_activity'].some(k => i[k] != null);
+const val = (i, k) => k === '_inter' ? inter(i) : i[k];
+const pct = n => Number(n).toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + '%';
+const frames = i => (i.detail && Array.isArray(i.detail.frames)) ? i.detail.frames : [];
 const state = (t, d) => { app.innerHTML = `<div class="state"><img src="${LOGO}" alt="Are&amp;Be" style="height:56px"><h1 style="font-size:20px">${esc(t)}</h1><p class="lead">${esc(d)}</p></div>`; };
 let R = null;
 
@@ -110,7 +114,8 @@ function render(){
   const tInter = withSt.some(i => inter(i) != null) ? withSt.reduce((a, i) => a + (inter(i) || 0), 0) : null;
   const shots = it.reduce((a, i) => a + (i.shots || []).length, 0);
   const kpis = [[it.length, it.length === 1 ? 'Conteúdo' : 'Conteúdos'], [sum('views'), 'Visualizações'], [sum('reach'), 'Alcance'], [tInter, 'Interações'], [sum('clicks'), 'Cliques']].filter(k => k[0] != null);
-  const cols = [['views', 'Visual.'], ['reach', 'Alcance'], ['likes', 'Gostos'], ['comments', 'Coment.'], ['shares', 'Partilhas'], ['saves', 'Guard.'], ['clicks', 'Cliques']].filter(([k]) => withSt.some(i => i[k] != null));
+  const cols = [['views', 'Visual.'], ['reach', 'Alcance'], ['likes', 'Gostos'], ['comments', 'Coment.'], ['shares', 'Partilhas'], ['saves', 'Guard.'], ['_inter', 'Interações'], ['clicks', 'Cliques']].filter(([k]) => withSt.some(i => val(i, k) != null));
+  const csum = k => k === '_inter' ? tInter : sum(k);
   const period = R.from ? (R.from === R.to ? fd(R.from) : `${fd(R.from)} a ${fd(R.to)}`) : '';
   document.title = `Relatório · ${R.project} · Are&Be`;
   app.innerHTML = `<div class="page">
@@ -122,12 +127,13 @@ function render(){
       <div class="chips">${[...new Set(it.map(i => i.creator).filter(Boolean))].map(c => `<span>${esc(c)}</span>`).join('')}${[...new Set(it.map(i => i.platform).filter(Boolean))].map(c => `<span>${esc(c)}</span>`).join('')}</div></section>
     <div class="kpis">${kpis.map(([v, l], k) => `<div class="kpi ${k === 1 ? 'tot' : ''}"><div class="l">${l}</div><div class="v">${nf(v)}</div></div>`).join('')}</div>
     ${withSt.length && cols.length ? `<section class="sec"><h2>Resumo por conteúdo</h2><div class="tbl"><table><thead><tr><th>Data</th><th>Conteúdo</th><th class="hide-sm">Criador</th>${cols.map(([, l]) => `<th class="r">${l}</th>`).join('')}</tr></thead>
-      <tbody>${it.map(i => `<tr><td style="white-space:nowrap">${esc(fd(i.date))}</td><td>${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>` : `<b>${esc(i.title)}</b>`}<div class="faint" style="font-size:12px">${esc([i.platform, i.format].filter(Boolean).join(' · '))}</div></td><td class="hide-sm">${esc(i.creator || '')}</td>${cols.map(([k]) => `<td class="r">${i[k] != null ? nf(i[k]) : '<span class="faint">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="2">Total</td><td class="hide-sm"></td>${cols.map(([k]) => `<td class="r">${nf(sum(k) || 0)}</td>`).join('')}</tr></tfoot></table></div></section>` : ''}
+      <tbody>${it.map(i => `<tr><td style="white-space:nowrap">${esc(fd(i.date))}</td><td>${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>` : `<b>${esc(i.title)}</b>`}<div class="faint" style="font-size:12px">${esc([i.platform, i.format].filter(Boolean).join(' · '))}</div></td><td class="hide-sm">${esc(i.creator || '')}</td>${cols.map(([k]) => `<td class="r">${val(i, k) != null ? nf(val(i, k)) : '<span class="faint">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="2">Total</td><td class="hide-sm"></td>${cols.map(([k]) => `<td class="r">${nf(csum(k) || 0)}</td>`).join('')}</tr></tfoot></table></div></section>` : ''}
     <section class="sec"><h2>Conteúdos <small>${it.length}</small></h2><div class="cards">
     ${it.map(i => `<div class="card"><div class="top"><h3>${esc(i.title)}</h3>${i.url ? `<a class="go" href="${esc(i.url)}" target="_blank" rel="noopener">Ver publicação ↗</a>` : ''}</div>
       <div class="m">${esc([fd(i.date), i.creator, i.platform, i.format].filter(Boolean).join(' · '))}</div>
-      ${has(i) ? `<div class="mets">${[['views', 'Visualizações'], ['reach', 'Alcance'], ['impressions', 'Impressões'], ['likes', 'Gostos'], ['comments', 'Comentários'], ['shares', 'Partilhas'], ['saves', 'Guardados'], ['clicks', 'Cliques']].filter(([k]) => i[k] != null).map(([k, l]) => `<div><span>${l}</span><b>${nf(i[k])}</b></div>`).join('')}</div>` : '<span class="pend">Estatísticas por receber</span>'}
+      ${has(i) ? `<div class="mets">${[['views', 'Visualizações'], ['reach', 'Alcance'], ['impressions', 'Impressões'], ['likes', 'Gostos'], ['comments', 'Comentários'], ['shares', 'Partilhas'], ['saves', 'Guardados'], ['interactions', 'Interações'], ['profile_activity', 'Atividade no perfil'], ['clicks', 'Cliques']].filter(([k]) => i[k] != null).map(([k, l]) => `<div><span>${l}</span><b>${nf(i[k])}</b></div>`).join('')}${i.detail && i.detail.non_followers_pct != null ? `<div><span>Não seguidores</span><b>${pct(i.detail.non_followers_pct)}</b></div>` : ''}</div>` : '<span class="pend">Estatísticas por receber</span>'}
+      ${frames(i).length ? `<div class="tbl frames"><table><thead><tr><th>${esc(i.format || 'Story')}</th><th class="r">Visual.</th><th class="r">Interações</th><th class="r">Ativ. perfil</th><th class="r">Seguidores</th><th class="r">Não seguidores</th></tr></thead><tbody>${frames(i).map(f => `<tr><td>${esc(f.n)}</td><td class="r">${f.views != null ? nf(f.views) : '—'}</td><td class="r">${f.interactions != null ? nf(f.interactions) : '—'}</td><td class="r">${f.profile_activity != null ? nf(f.profile_activity) : '—'}</td><td class="r">${f.followers_pct != null ? pct(f.followers_pct) : '—'}</td><td class="r">${f.non_followers_pct != null ? pct(f.non_followers_pct) : '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${(i.shots || []).length ? `<div class="shots">${i.shots.map(p => `<a href="${esc(img(p))}" target="_blank" rel="noopener"><img src="${esc(img(p))}" alt="Captura das estatísticas" loading="lazy"></a>`).join('')}</div>` : ''}</div>`).join('')}
     </div></section>
     <div class="foot"><span>Relatório preparado pela Are&amp;Be · areandbe.pt · hello@areandbe.pt</span><span>Números indicados nas estatísticas de cada plataforma.</span></div>
