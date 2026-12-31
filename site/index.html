@@ -514,6 +514,23 @@ dialog .toasts-dlg{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom,
 .ps-tile strong{font-family:var(--display);font-size:26px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 @media (max-width:860px){.ps-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ps-side{text-align:left}}
 
+/* ---------- resumo da semana (O meu dia): cada número abre a sua lista ---------- */
+.hjbox{margin-bottom:16px}
+.hj-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.hj-tile{display:flex;flex-direction:column;gap:6px;min-width:0;border:1px solid var(--line);padding:11px 13px;background:transparent;text-align:left;cursor:pointer;color:inherit;font:inherit;transition:border-color .2s}
+.hj-tile:hover{border-color:var(--accent-line)}
+.hj-tile[aria-expanded="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.hj-tile span{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.hj-tile strong{font-family:var(--display);font-size:24px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.hj-tile small{font-size:12.5px;color:var(--muted)}
+.hj-tile.bad strong,.hj-tile small.bad{color:var(--danger)}
+.hj-tile.zero strong{color:var(--muted)}
+.hj-open{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.hj-open-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.hj-open-h b{flex:1;min-width:140px}
+.hj-open .row{flex-wrap:wrap;row-gap:6px}
+@media (max-width:860px){.hj-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.hj-tile strong{font-size:20px}}
+
 /* ---------- newsletters ---------- */
 .nlgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px}
 .nlcard{display:flex;flex-direction:column;gap:12px;background:var(--card);border:1px solid var(--line);padding:18px;transition:border-color .2s,transform .2s;min-width:0}
@@ -1965,7 +1982,7 @@ function projectStats(){
   const msg = monthN ? `<span><b>${monthN}</b> entregue${monthN>1?'s':''} este mês</span>` : '';
   return `<div class="card pstats">
     <div class="ps-head">
-      <div><span class="ps-label">Projetos a decorrer</span><div class="ps-big">${active}<small>${active===1?'projeto':'projetos'} em mãos${mineActive?` · ${mineActive} contigo`:''}</small></div></div>
+      <div><span class="ps-label">Projetos a decorrer</span><div class="ps-big">${active}<small>${active===1?'projeto':'projetos'} em mãos${mineActive?` · <button class="link u" data-act="go-projects" data-who="meus" data-status="ativos" title="Ver os meus projetos">${mineActive} contigo</button>`:''}</small></div></div>
       <div class="ps-side"><span><b>${yearN}</b> projeto${yearN===1?'':'s'} entregue${yearN===1?'':'s'} em ${year}</span>${msg}</div>
     </div>
     <div class="ps-bar" role="img" aria-label="${PROJECT_STATUS.filter(s=>s[0]!=='cancelado' && !PRE_ST.includes(s[0])).map(([k,l]) => `${l}: ${by[k]}`).join(', ')}">
@@ -2186,6 +2203,49 @@ function callBox(){
       <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm primary" data-act="call-panel" data-src="${r.src}" data-id="${r.id}">${icon('phone')}Abrir chamada</button>${callBtns(r.src, r.id)}</div></div>`; }).join('')}</div>
     ${list.length > 5 && state.ui.clAll !== '1' ? `<button class="btn sm ghost" data-act="ui" data-k="clAll" data-v="1" style="margin-top:8px">Ver mais (${list.length - 5})</button>` : ''}</div>`;
 }
+/* ---------- resumo da semana (ticket #38): números que abrem a lista por baixo, com o passo seguinte em cada linha ----------
+   Conta sempre a partir dos dados da app: muda logo quando se conclui uma tarefa, se marca um pagamento, etc. */
+function weekBox(){
+  const t = todayISO(), ws = weekStart(t), we = addDays(ws, 6), n = (x, s, p) => `${x} ${x === 1 ? s : p}`;
+  const byDue = (a, b) => (a.due_date || '9').localeCompare(b.due_date || '9');
+  const mine = state.tasks.filter(isMine), open = mine.filter(x => x.status !== 'feito' && x.due_date).sort(byDue);
+  const late = open.filter(x => x.due_date < t), week = open.filter(x => x.due_date >= t && x.due_date <= we);
+  const done = mine.filter(x => x.status === 'feito' && x.completed_at && dOf(x.completed_at) >= ws).length;
+  const deals = state.deals.filter(d => DEAL_OPEN.includes(d.stage) && myDeal(d) && d.next_step_date && d.next_step_date <= we).sort((a, b) => a.next_step_date.localeCompare(b.next_step_date));
+  const dLate = deals.filter(d => d.next_step_date < t).length;
+  // os packs têm várias datas: conta cada data desta semana que ainda não foi feita nem cancelada
+  const evs = state.projects.filter(p => !['cancelado', ...PRE_ST].includes(p.status)).flatMap(p => p.multi_date
+      ? state.project_days.filter(d => d.project_id === p.id && !['cancelada', 'adiada', 'realizada'].includes(d.status)).map(d => ({ p, d: d.day_date }))
+      : [{ p, d: p.event_date }]).filter(x => x.d && x.d >= t && x.d <= we).sort((a, b) => a.d.localeCompare(b.d));
+  const tRow = x => taskRow(x, { assignee: !!x.assign_all });
+  const T = [
+    { k: 'late', l: 'Tarefas atrasadas', v: late.length, bad: late.length, s: late.length ? 'a mais antiga: ' + relDate(late[0].due_date) : 'tudo em dia', list: late, row: tRow, href: '#/tarefas' },
+    { k: 'week', l: 'Tarefas até domingo', v: week.length, s: n(done, 'feita', 'feitas') + ' esta semana', list: week, row: tRow, href: '#/tarefas' },
+    { k: 'crm', l: 'Próximos passos no CRM', v: deals.length, s: dLate ? n(dLate, 'atrasado', 'atrasados') : 'até domingo', sBad: dLate, list: deals, href: '#/crm',
+      row: d => `<div class="row"><div class="t"><button class="link" data-act="edit-deal" data-id="${d.id}">${esc(d.name)}</button><div class="s">${esc(d.client_name || '')}${d.next_step ? ` · ${esc(d.next_step)}` : ''}</div></div>${dueChip(d.next_step_date)}</div>` },
+    { k: 'ev', l: 'Eventos até domingo', v: evs.length, s: evs.length ? 'o próximo: ' + relDate(evs[0].d) : 'nenhum marcado', list: evs, href: '#/projetos',
+      row: ({ p, d }) => `<div class="row"><div class="t"><a class="u" href="#/projeto/${p.id}">${esc(p.name)}</a><div class="s">${esc(p.client_name || '')}${p.location ? ` · ${esc(p.location)}` : ''}</div></div>${dueChip(d)}${ownerAv(p)}</div>` },
+  ];
+  if(isAdmin()){
+    const sp = st => state.supplier_payments.filter(x => x.status === st).sort(byDue), ask = sp('pedir_fatura'), wait = sp('aguardar_fatura'), pay = sp('a_pagamento');
+    const rec = state.client_payments.filter(x => x.status === 'faturado').sort(byDue);
+    const od = l => l.filter(x => x.due_date && x.due_date < t).length, oldest = wait.map(x => x.invoice_requested_at).filter(Boolean).sort()[0];
+    const row = (x, who, act, btn) => `<div class="row"><div class="t"><button class="link" data-act="${act}" data-id="${x.id}">${esc(who)}</button>
+      <div class="s">${esc(project(x.project_id)?.name || 'Sem projeto')}${x.invoice_number ? ` · Fatura ${esc(x.invoice_number)}` : ''}${x.status === 'aguardar_fatura' && x.invoice_requested_at ? ` · pedida a ${esc(fmtShort(x.invoice_requested_at))}` : ''}</div></div>${['a_pagamento', 'faturado'].includes(x.status) ? dueChip(x.due_date) : ''}<span class="money">${eur(x.total)}</span>${btn}</div>`;
+    const spRow = x => row(x, supplier(x.supplier_id)?.name || 'Fornecedor', 'edit-spay', spAction(x));
+    const cpRow = x => row(x, project(x.project_id)?.client_name || 'Cliente', 'edit-cpay', `<button class="btn sm primary" data-act="cpay-received" data-id="${x.id}">Marcar recebido</button>`);
+    T.push(
+      { k: 'ask', l: 'Faturas por pedir', v: ask.length, s: ask.length ? eur(sum(ask, 'total')) : 'nada por pedir', list: ask, row: spRow, href: '#/pagamentos' },
+      { k: 'wait', l: 'À espera de fatura', v: wait.length, s: oldest ? 'desde ' + fmtShort(oldest) : wait.length ? eur(sum(wait, 'total')) : 'nenhuma', list: wait, row: spRow, href: '#/pagamentos' },
+      { k: 'pay', l: 'A pagamento', v: pay.length, txt: eur(sum(pay, 'total')), s: od(pay) ? `${n(od(pay), 'vencida', 'vencidas')} de ${pay.length}` : n(pay.length, 'fatura', 'faturas'), sBad: od(pay), list: pay, row: spRow, href: '#/pagamentos' },
+      { k: 'rec', l: 'Por receber', v: rec.length, txt: eur(sum(rec, 'total')), s: od(rec) ? `${od(rec)} em atraso de ${rec.length}` : n(rec.length, 'fatura', 'faturas'), sBad: od(rec), list: rec, row: cpRow, href: '#/recebimentos' });
+  }
+  const cur = T.find(x => x.k === state.ui.hojeNum), MAX = 10;
+  return `<div class="card hjbox"><h3>${icon('check')}Resumo da semana <span class="faint" style="font-weight:500">${esc(fmtShort(ws))} a ${esc(fmtShort(we))} · carrega num número para ver a lista</span></h3>
+    <div class="hj-tiles">${T.map(x => `<button class="hj-tile ${x.bad ? 'bad' : ''} ${x.v ? '' : 'zero'}" id="hj-${x.k}" data-act="hoje-num" data-k="${x.k}" aria-expanded="${cur === x}"><span>${x.l}</span><strong>${x.txt || x.v}</strong><small class="${x.sBad ? 'bad' : ''}">${esc(x.s)}</small></button>`).join('')}</div>
+    ${cur ? `<div class="hj-open"><div class="hj-open-h"><b>${cur.l} · ${cur.v}</b><a class="btn sm ghost" href="${cur.href}">Abrir página</a><button class="btn sm ghost" data-act="hoje-num" data-k="${cur.k}">Fechar</button></div>
+      ${rowsOrEmpty(cur.list.slice(0, MAX), cur.row, 'Nada por aqui.')}${cur.list.length > MAX ? `<a class="link u" href="${cur.href}" style="font-size:13px">Ver os outros ${cur.list.length - MAX}</a>` : ''}</div>` : ''}</div>`;
+}
 function viewHoje(){
   const t = todayISO(), wk = addDays(t,7), h = new Date().getHours();
   const greet = h < 5 ? 'Boa noite' : h < 13 ? 'Bom dia' : h < 20 ? 'Boa tarde' : 'Boa noite';
@@ -2205,7 +2265,6 @@ function viewHoje(){
   let money = '', moneyCards = '';
   if(isAdmin()){
     const toRequest = state.supplier_payments.filter(x => x.status === 'pedir_fatura');
-    const waiting = state.supplier_payments.filter(x => x.status === 'aguardar_fatura');
     const toPay = state.supplier_payments.filter(x => x.status === 'a_pagamento');
     const payDue = toPay.filter(x => !x.due_date || x.due_date <= wk).sort((a,b)=>(a.due_date||'9').localeCompare(b.due_date||'9'));
     const overdueIn = state.client_payments.filter(x => x.status === 'faturado' && x.due_date && x.due_date < t);
@@ -2218,13 +2277,7 @@ function viewHoje(){
     const recRow = x => `<div class="row"><div class="t"><button class="link" data-act="edit-cpay" data-id="${x.id}">${esc(project(x.project_id)?.client_name||'Cliente')}</button>
         <div class="s">${esc(project(x.project_id)?.name||'')}${x.invoice_number?` · Fatura ${esc(x.invoice_number)}`:''}</div></div>${x.status==='faturado'?dueChip(x.due_date):''}<span class="money">${eur(x.total)}</span></div>`;
     money = `
-    ${pending.length?`<div class="note" style="margin:0 0 16px">${icon('users')}<span><strong>${pending.length} pedido${pending.length>1?'s':''} de acesso</strong> à espera de aprovação.</span><a class="btn sm primary" href="#/equipa">Ver pedidos</a></div>`:''}
-    <div class="kpis">
-      <div class="kpi ${toRequest.length?'hl':''}"><span>Faturas por pedir</span><strong>${toRequest.length}</strong></div>
-      <div class="kpi"><span>À espera de fatura</span><strong>${waiting.length}</strong></div>
-      <div class="kpi"><span>A pagamento</span><strong>${eur(sum(toPay,'total'))}</strong></div>
-      <div class="kpi ${overdueIn.length?'bad':''}"><span>Por receber</span><strong>${eur(sum(state.client_payments.filter(x=>x.status==='faturado'),'total'))}</strong></div>
-    </div>`;
+    ${pending.length?`<div class="note" style="margin:0 0 16px">${icon('users')}<span><strong>${pending.length} pedido${pending.length>1?'s':''} de acesso</strong> à espera de aprovação.</span><a class="btn sm primary" href="#/equipa">Ver pedidos</a></div>`:''}`;
     moneyCards = `
       <div class="card"><h3>${icon('out')}Fornecedores · precisa de ação<a class="btn sm ghost" href="#/pagamentos">Ver tudo</a></h3>
         ${toRequest.length?`<div class="sec-title">Pedir fatura</div>${rowsOrEmpty(toRequest, payRow,'')}`:''}
@@ -2258,8 +2311,9 @@ function viewHoje(){
   ${callBox()}
   ${bookingBox()}
   ${rbBox()}
-  ${projectStats()}
   ${money}
+  ${weekBox()}
+  ${projectStats()}
   <div class="grid g2">
     <div class="card"><h3>${icon('check')}As minhas tarefas<a class="btn sm ghost" href="#/tarefas">Ver todas</a></h3>
       ${late.length?`<div class="sec-title bad">Atrasadas · ${late.length}</div>${rowsOrEmpty(late, mineRow,'')}`:''}
@@ -17388,7 +17442,8 @@ const ACTIONS = {
   'edit-camp': d => campForm(byId('mkt_campaigns', d.id)),
   'edit-target': d => targetForm(d.id ? byId('sales_targets', d.id) : null),
   'new-project': d => projectForm(null, d.client ? { client_id:d.client } : {}),
-  'go-projects': d => { state.ui.projWho = 'todos'; state.ui.projFilter = d.status; state.ui.projQ = ''; persistUI(); location.hash = '#/projetos'; },
+  'hoje-num': d => { state.ui.hojeNum = state.ui.hojeNum === d.k ? '' : d.k; render(); },
+  'go-projects': d => { state.ui.projWho = d.who || 'todos'; state.ui.projFilter = d.status; state.ui.projQ = ''; persistUI(); location.hash = '#/projetos'; },
   'edit-project': d => projectForm(byId('projects', d.id)),
   'del-project': d => { const p = byId('projects', d.id); if(p) act(async () => { if(await projSoftDelete(p)) toast('Projeto apagado. Podem recuperá-lo em Projetos › Apagados.'); }); },
   'proj-dup': d => { const p = byId('projects', d.id); if(p) projDuplicate(p); },
