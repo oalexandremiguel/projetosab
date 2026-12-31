@@ -3469,6 +3469,37 @@ function impGoalsForm(pid){
     okMsg: 'Objetivos guardados.',
   });
 }
+// Pontos de organização (faturas): a função faturas-quinzena atribui-os nos dias 1 e 16; aqui só se mostram
+const PT_KIND = { fatura_dia: 'Fatura no próprio dia', fatura_semana: 'Fatura na semana', fatura_mes: 'Fatura no mês', fatura_projeto: 'Fatura associada ao projeto', falta_resolvida: 'Faltas resolvidas no prazo', quinzena_limpa: 'Quinzena sem faltas' };
+function pointsView(){
+  if(!state.points){ state.points = []; sb.from('team_points').select('*').order('created_at', { ascending: false }).limit(2000).then(({ data }) => { state.points = data || []; state.pointsLoaded = true; render(); }); }
+  if(!state.pointsLoaded) return '<div class="card"><div class="faint">A carregar os pontos…</div></div>';
+  const P = state.points, now = new Date(), y = now.getFullYear(), mo = String(now.getMonth() + 1).padStart(2, '0');
+  const lastPeriod = P.map(x => x.period).sort().pop();
+  const people = state.profiles.filter(p => p.status === 'ativo');
+  const sum = (uid, f) => P.filter(x => x.user_id === uid && f(x)).reduce((a, x) => a + x.points, 0);
+  const rows = people.map(p => ({ p, q: lastPeriod ? sum(p.id, x => x.period === lastPeriod) : 0, m: sum(p.id, x => x.period.startsWith(`${y}-${mo}`) || x.period.startsWith(lastPeriod?.slice(0, 7) || '-')), t: sum(p.id, () => true) })).sort((a, b) => b.q - a.q || b.t - a.t);
+  const perLbl = k => { if(!k) return ''; const [yy, mm, h] = k.split('-'); const last = new Date(+yy, +mm, 0).getDate(); return `${h === '1' ? '1–15' : `16–${last}`} ${['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'][+mm - 1]} ${yy}`; };
+  const medal = i => ['🥇', '🥈', '🥉'][i] || '';
+  return `<div class="grid g2">
+    <div class="card"><h3>🏆 Tabela ${lastPeriod ? `· quinzena ${esc(perLbl(lastPeriod))}` : ''}</h3>
+      ${P.length ? `<div class="rows">${rows.map((r, i) => `<div class="row">${avatar(r.p.id)}<div class="t"><strong>${medal(i)} ${esc(r.p.full_name || '—')}</strong><div class="s">Total: ${r.t} pts</div></div><span class="chip ${i === 0 && r.q ? 'warn' : ''}">${r.q} pts</span></div>`).join('')}</div>`
+        : '<div class="faint">Os primeiros pontos aparecem no dia 1 ou 16, quando a plataforma fecha a quinzena.</div>'}
+    </div>
+    <div class="card"><h3>Como se ganham pontos</h3>
+      <div class="rows" style="font-size:13.5px">
+        <div class="row"><div class="t">Fatura carregada no próprio dia (ou no seguinte)</div><b>+10</b></div>
+        <div class="row"><div class="t">Fatura carregada até 7 dias depois</div><b>+6</b></div>
+        <div class="row"><div class="t">Fatura carregada até 30 dias depois</div><b>+2</b></div>
+        <div class="row"><div class="t">Fatura associada ao projeto certo</div><b>+3</b></div>
+        <div class="row"><div class="t">Tarefa "Faturas em falta" resolvida no prazo</div><b>+15</b></div>
+        <div class="row"><div class="t">Quinzena sem nada em falta</div><b>+20</b></div>
+      </div>
+      <div class="faint" style="font-size:12px;margin-top:8px">Conta o que cada pessoa carrega na Contabilidade, em Faturas de fornecedores ou nas despesas da tour. De 15 em 15 dias (dias 1 e 16) a plataforma vai também ao email buscar faturas novas (ficam para confirmar) e cria a tarefa "Faturas em falta" a quem tem pendentes.</div>
+    </div>
+  </div>
+  ${P.length ? `<div class="card" style="margin-top:16px"><h3>Últimos pontos</h3><div class="rows">${P.slice(0, 30).map(x => `<div class="row">${avatar(x.user_id)}<div class="t">${esc(x.label || PT_KIND[x.kind] || x.kind)}<div class="s">${esc(PT_KIND[x.kind] || x.kind)} · ${esc(perLbl(x.period))}</div></div><b>+${x.points}</b></div>`).join('')}</div></div>` : ''}`;
+}
 function viewEquipa(){
   const admin = isAdmin();
   const pending = state.profiles.filter(p => p.status === 'pendente');
@@ -3476,9 +3507,10 @@ function viewEquipa(){
   const url = location.origin + location.pathname;
   const STATUS_CHIP = { ativo:'', inativo:'<span class="chip">Inativo</span>', recusado:'<span class="chip danger">Recusado</span>' };
   const tkN = (state.tickets || []).filter(tkOpen).length, tab = state.ui.teamTab || 'pessoas';
-  const top = `<div class="top"><div><h1>Equipa</h1><div class="sub">${tab === 'tickets' ? 'Sugestões e melhorias da plataforma.' : tab === 'impacto' ? 'O que cada um faz, o impacto nos objetivos e onde melhorar.' : 'Quem tem acesso à plataforma.'}</div></div><span class="sp"></span><button class="btn primary" data-act="tk-new">${icon('plus')}Novo ticket</button></div>
-  <div class="bar">${seg('teamTab', [['pessoas', 'Pessoas'], ...(admin ? [['impacto', `${icon('chart')}Objetivos e impacto`]] : []), ['tickets', `${icon('flag')}Tickets${tkN ? ` · ${tkN}` : ''}`]])}</div>`;
+  const top = `<div class="top"><div><h1>Equipa</h1><div class="sub">${tab === 'tickets' ? 'Sugestões e melhorias da plataforma.' : tab === 'impacto' ? 'O que cada um faz, o impacto nos objetivos e onde melhorar.' : tab === 'pontos' ? 'Pontos por manter as faturas em dia, de 15 em 15 dias.' : 'Quem tem acesso à plataforma.'}</div></div><span class="sp"></span><button class="btn primary" data-act="tk-new">${icon('plus')}Novo ticket</button></div>
+  <div class="bar">${seg('teamTab', [['pessoas', 'Pessoas'], ['pontos', '🏆 Organização'], ...(admin ? [['impacto', `${icon('chart')}Objetivos e impacto`]] : []), ['tickets', `${icon('flag')}Tickets${tkN ? ` · ${tkN}` : ''}`]])}</div>`;
   if(tab === 'tickets') return top + ticketsView();
+  if(tab === 'pontos') return top + pointsView();
   if(tab === 'impacto' && admin) return top + viewImpacto();
   return `
   ${top}
@@ -6824,7 +6856,7 @@ function finAccountingTab(){
   const saftLine = d => d.meta?.error ? `<span style="color:var(--danger)">${esc(d.meta.error)}</span>` : d.meta?.inv ? `${esc(d.meta.product || '')} · ${esc(fmtShort(d.meta.start))}–${esc(fmtShort(d.meta.end))} · ${d.meta.n_docs} doc. (${Object.entries(d.meta.by_type || {}).map(([t, n]) => `${n} ${esc(t)}`).join(', ')})${d.meta.nc ? ` · ${d.meta.nc} NC` : ''}${d.meta.anuladas ? ` · ${d.meta.anuladas} anulada${d.meta.anuladas > 1 ? 's' : ''}` : ''} · ${eur(d.meta.gross)} c/ IVA` : '';
   const docRows = docs.slice().sort((a, b) => ACC_KINDS.findIndex(k => k[0] === a.kind) - ACC_KINDS.findIndex(k => k[0] === b.kind)).map(d => `<tr>
       <td style="white-space:nowrap"><span class="chip">${esc(ACC_KIND_LBL(d.kind))}</span>${d.kind === 'extrato' ? `<div style="margin-top:4px"><select data-accbank="${d.id}" style="font-size:12px;padding:2px 6px">${[['', 'Que conta?'], ...ACC_BANKS].map(([k, l]) => `<option value="${k}" ${accBank(d) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}</td>
-      <td><button class="link u" data-act="acc-dl" data-id="${d.id}">${esc(d.name)}</button><div class="faint" style="font-size:12px">${d.source === 'email' ? `Email · ${esc(fmtShort(dOf(d.mail_at)))} · ${esc(String(d.mail_from || '').replace(/^.*</, '').replace(/>.*$/, ''))}` : 'Carregado à mão'}${d.size ? ` · ${Math.max(1, Math.round(d.size / 1024))} KB` : ''}${saftLine(d) ? '<br>' + saftLine(d) : ''}</div></td>
+      <td><button class="link u" data-act="acc-dl" data-id="${d.id}">${esc(d.name)}</button>${d.meta?.auto && !d.attach ? ' <span class="chip warn" title="Encontrada no email pela verificação de 15 em 15 dias. Confirma o mês e marca &quot;vai em anexo&quot;.">Encontrada automaticamente · confirmar</span>' : ''}<div class="faint" style="font-size:12px">${d.source === 'email' ? `Email · ${esc(fmtShort(dOf(d.mail_at)))} · ${esc(String(d.mail_from || '').replace(/^.*</, '').replace(/>.*$/, ''))}` : 'Carregado à mão'}${d.size ? ` · ${Math.max(1, Math.round(d.size / 1024))} KB` : ''}${saftLine(d) ? '<br>' + saftLine(d) : ''}</div></td>
       <td class="r" style="white-space:nowrap"><label class="faint" style="font-size:12px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-accatt="${d.id}" ${d.attach ? 'checked' : ''}>vai em anexo</label></td>
       <td class="r"><button class="icon-btn" data-act="acc-del" data-id="${d.id}" title="Retirar" aria-label="Retirar">✕</button></td></tr>`).join('');
 
