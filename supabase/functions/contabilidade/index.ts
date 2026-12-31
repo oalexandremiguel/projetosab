@@ -30,6 +30,21 @@ async function accessToken(uid: string, t: any, c: any) {
   await admin.from("zoho_mail_tokens").update({ access_token: j.access_token, access_expires: new Date(Date.now() + (Number(j.expires_in) || 3600) * 1000).toISOString() }).eq("user_id", uid);
   return j.access_token as string;
 }
+// caixa partilhada billing@ (zoho_shared_tokens): os rascunhos à contabilista ficam nos rascunhos do próprio billing@
+async function sharedBilling(c: any) {
+  const { data: s } = await admin.from("zoho_shared_tokens").select("*").eq("address", "billing@areandbe.pt").maybeSingle();
+  if (!s?.refresh_token || !s.account_id) return null;
+  let access = s.access_token as string;
+  if (!(access && s.access_expires && new Date(s.access_expires).getTime() > Date.now() + 60000)) {
+    const r = await fetch(`${s.accounts_server || DEFAULT_ACCOUNTS}/oauth/v2/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", client_id: c.mail_client_id, client_secret: c.mail_client_secret, refresh_token: s.refresh_token }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.access_token) return null;
+    access = j.access_token;
+    await admin.from("zoho_shared_tokens").update({ access_token: access, access_expires: new Date(Date.now() + (Number(j.expires_in) || 3600) * 1000).toISOString() }).eq("address", s.address);
+  }
+  return { api: `${s.api_domain || "https://mail.zoho.eu"}/api/accounts/${s.account_id}`, H: { Authorization: `Zoho-oauthtoken ${access}` }, domain: s.api_domain || "https://mail.zoho.eu" };
+}
 async function fetchRetry(u: string, init: RequestInit) {
   for (let i = 0; ; i++) {
     try { return await fetch(u, init); } catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, 700 * (i + 1))); }
@@ -147,6 +162,9 @@ Deno.serve(async (req) => {
       let dq = admin.from("accounting_docs").select("*").eq("month", month).eq("attach", true);
       if (kinds) dq = dq.in("kind", kinds);
       const { data: docs } = withDocs ? await dq.order("kind").order("created_at") : { data: [] as any[] };
+      // primeiro tenta a caixa billing@ ligada à plataforma; se não estiver ligada, usa a conta de quem cria o rascunho
+      const sh = await sharedBilling(c).catch(() => null);
+      const dApi = sh ? sh.api : api, dH = sh ? sh.H : H;
       const attachments: Record<string, unknown>[] = [];
       let total = 0;
       for (const d of docs || []) {
@@ -155,7 +173,7 @@ Deno.serve(async (req) => {
         const bin = new Uint8Array(await dl.data.arrayBuffer());
         total += bin.length;
         if (total > 24 * 1024 * 1024) throw new Error("Os anexos passam de 24 MB. Tira algum ficheiro do email (desmarca “vai em anexo”).");
-        const up = await fetchRetry(`${api}/messages/attachments?fileName=${encodeURIComponent(d.name)}`, { method: "POST", headers: { ...H, "Content-Type": "application/octet-stream" }, body: bin });
+        const up = await fetchRetry(`${dApi}/messages/attachments?fileName=${encodeURIComponent(d.name)}`, { method: "POST", headers: { ...dH, "Content-Type": "application/octet-stream" }, body: bin });
         const uj = await up.json().catch(() => ({}));
         const att = Array.isArray(uj?.data) ? uj.data[0] : uj?.data;
         if (!up.ok || !att?.storeName) throw new Error(`O Zoho não aceitou o anexo ${d.name} (${up.status}).`);
@@ -163,8 +181,8 @@ Deno.serve(async (req) => {
       }
       // os emails à contabilista saem do billing@areandbe.pt quando está como "Enviar como" na conta Zoho de quem cria o rascunho
       const BILLING = "billing@areandbe.pt";
-      let from = t.email, billingOk = false;
-      try {
+      let from = sh ? BILLING : t.email, billingOk = !!sh;
+      if (!sh) try {
         const ar = await fetchRetry(api, { headers: H }); const aj = await ar.json().catch(() => ({}));
         const acc = Array.isArray(aj?.data) ? aj.data[0] : aj?.data;
         const sends: string[] = [...(acc?.sendMailDetails || []).map((x: any) => String(x.fromAddress || x.sendMailId || "")), ...(acc?.emailAddress || []).map((x: any) => String(x.mailId || ""))];
@@ -174,12 +192,12 @@ Deno.serve(async (req) => {
       const msg: Record<string, unknown> = { fromAddress: from, toAddress: to, subject: String(body.subject || ""), content: String(body.html || ""), mailFormat: "html", mode: "draft" };
       if (body.cc) msg.ccAddress = String(body.cc);
       if (attachments.length) msg.attachments = attachments;
-      const r = await fetchRetry(`${api}/messages`, { method: "POST", headers: { ...H, "Content-Type": "application/json" }, body: JSON.stringify(msg) });
+      const r = await fetchRetry(`${dApi}/messages`, { method: "POST", headers: { ...dH, "Content-Type": "application/json" }, body: JSON.stringify(msg) });
       const rj = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(`O Zoho não criou o rascunho (${r.status}): ${JSON.stringify(rj).slice(0, 200)}`);
       const { data: cur } = await admin.from("accounting_months").select("status").eq("month", month).single();
       if (withDocs && !body.keep_status) await admin.from("accounting_months").update({ status: cur?.status === "por_preparar" ? "rascunho" : cur?.status, mail_to: to, mail_cc: body.cc || null, subject: body.subject || null, updated_at: new Date().toISOString(), updated_by: uid }).eq("month", month);
-      return json({ ok: true, attachments: attachments.length, from, billing_ok: billingOk, open_url: `${t.api_domain || "https://mail.zoho.eu"}/zm/#mail/folder/drafts` });
+      return json({ ok: true, attachments: attachments.length, from, billing_ok: billingOk, in_billing: !!sh, open_url: `${sh ? sh.domain : (t.api_domain || "https://mail.zoho.eu")}/zm/#mail/folder/drafts` });
     }
     return json({ error: "Ação desconhecida." }, 400);
   } catch (e) {

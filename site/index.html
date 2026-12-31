@@ -6988,7 +6988,7 @@ const ACC_ACTIONS = {
       const out = await accFn({ action: 'draft', month: m, kinds: two ? ACC_EXP_KINDS : ACC_SALES_KINDS, keep_status: two, to: r.mail_to || ACC_TO, cc: r.mail_cc ?? accCc(),
         subject: two ? (r.fields?.subject2 || accSubject2(m)) : (r.subject || accSubject(m)), html: mailHtml(two ? accBody2(m) : accBody(m)) });
       if(two) await accPatch(m, { fields: { ...(accRow(m).fields || {}), draft2_at: new Date().toISOString() } });
-      await accLoad(true); toastLink(`Rascunho do email ${two ? 2 : 1} criado no Zoho com ${out.attachments} anexo${out.attachments === 1 ? '' : 's'}, de ${out.from}.${out.billing_ok ? '' : ' Para sair do billing@areandbe.pt, junta-o em "Enviar como" no Zoho Mail.'}`, out.open_url, 'Abrir rascunhos');
+      await accLoad(true); toastLink(`Rascunho do email ${two ? 2 : 1} criado ${out.in_billing ? 'nos rascunhos do billing@areandbe.pt' : 'no teu Zoho'} com ${out.attachments} anexo${out.attachments === 1 ? '' : 's'}, de ${out.from}.${out.billing_ok ? '' : ' Para sair do billing@areandbe.pt, liguem a caixa billing@ à plataforma (Definições).'}`, out.open_url, 'Abrir rascunhos');
     } finally { accBusy['draft' + (two ? 2 : 1)] = false; render(); } }); },
 };
 document.addEventListener('change', e => {
