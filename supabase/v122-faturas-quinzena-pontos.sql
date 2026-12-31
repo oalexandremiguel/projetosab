@@ -5,7 +5,7 @@ create table if not exists public.team_points (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id),
   points integer not null,
-  kind text not null,          -- fatura_dia | fatura_semana | fatura_mes | fatura_projeto | falta_resolvida | quinzena_limpa
+  kind text not null,          -- fatura_*, falta_resolvida, quinzena_limpa, tarefa_prazo, fatura_cliente, questionario, satisfacao, medalha_*
   ref_id text not null,        -- documento/tarefa/quinzena que deu os pontos (não se repetem)
   label text,
   period text not null,        -- quinzena: AAAA-MM-1 (1 a 15) ou AAAA-MM-2 (16 ao fim)
