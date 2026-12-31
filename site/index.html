@@ -16033,31 +16033,65 @@ function ciStatDefaults(ci){
 }
 const reportLink = p => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}relatorio.html?t=${p.report_token}`;
 async function reportEnsure(p){ if(p.report_token) return p; const tk = crypto.randomUUID(); await save('projects', { report_token: tk }, p.id); return { ...p, report_token: tk }; }
+// extras das estatísticas (relatório de campanha): tempo de visualização, % não seguidores, público e detalhe por story, em catalog_media.detail
+const pnum = t => { const n = parseFloat(String(t ?? '').replace('%', '').replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : null; };
+function statDetailValues(x){
+  const d = x?.detail || {}, w = d.watch_time;
+  return { watch_h: w != null ? Math.floor(w / 60) : null, watch_m: w != null ? Math.round(w % 60) : null, non_followers_pct: d.non_followers_pct ?? null, female_pct: d.female_pct ?? null, male_pct: d.male_pct ?? null,
+    ages_txt: Object.entries(d.ages || {}).map(([k, v]) => `${k}: ${String(v).replace('.', ',')}`).join(NL),
+    frames_txt: (d.frames || []).map(f => [f.views, f.interactions, f.profile_activity, f.followers_pct].map(v => v == null ? '' : String(v).replace('.', ',')).join('; ')).join(NL) };
+}
+function statFrames(txt){
+  return String(txt || '').split(/\n/).map(l => l.trim()).filter(Boolean).map((l, i) => { const [v, it, pa, fp] = l.split(/[;\t|]/).map(pnum);
+    return { n: i + 1, views: v, interactions: it, profile_activity: pa, followers_pct: fp, non_followers_pct: fp == null ? null : Math.round((100 - fp) * 10) / 10 }; }).filter(f => f.views != null);
+}
+function statDetail(v){
+  const d = {}, wt = (num(v.watch_h) || 0) * 60 + (num(v.watch_m) || 0);
+  if(v.watch_h != null || v.watch_m != null) d.watch_time = wt;
+  ['non_followers_pct', 'female_pct', 'male_pct'].forEach(k => { if(v[k] != null) d[k] = num(v[k]); });
+  const ages = {}; String(v.ages_txt || '').split(/\n/).forEach(l => { const m = l.match(/^\s*([^:]+?)\s*:\s*([\d.,]+)/); if(m) ages[m[1].replace(/\s*a\s*/, '-').replace(/\s+/g, '')] = pnum(m[2]); });
+  if(Object.keys(ages).length) d.ages = ages;
+  const fr = v.format === 'story' ? statFrames(v.frames_txt) : [];
+  if(fr.length){ d.frames = fr; const tv = fr.reduce((a, f) => a + f.views, 0);
+    if(d.non_followers_pct == null && fr.every(f => f.non_followers_pct != null) && tv) d.non_followers_pct = Math.round(fr.reduce((a, f) => a + f.views * f.non_followers_pct, 0) / tv * 10) / 10; }
+  return Object.keys(d).length ? d : null;
+}
 function catStatForm(it, x, approving, ci){
   const fmts = n => (NET_FMTS[n] || []).map(f => [f, FMTS[f]]);
   openForm({
     title: approving ? 'Aprovar estatísticas' : x ? 'Editar estatística' : 'Nova estatística', submitLabel: approving ? 'Aprovar' : x ? 'Guardar' : 'Adicionar',
     intro: x?.file_path ? `<button type="button" class="btn sm" data-act="cat-shot" data-id="${x.id}">${icon('doc')}Ver captura${x.extra_paths?.length ? 's' : ''}</button><div class="faint" style="font-size:12.5px;margin-top:6px">Confirmem os números com a captura.</div>` : '',
-    values: x ? { ...x } : ci ? ciStatDefaults(ci) : { network: 'instagram', format: 'reel' },
+    values: x ? { ...x, ...statDetailValues(x) } : ci ? ciStatDefaults(ci) : { network: 'instagram', format: 'reel' },
     fields: [
       { name:'network', label:'Rede', type:'select', options: Object.entries(NETS), half:true },
       { name:'format', label:'Tipo', type:'select', options: Object.entries(FMTS), half:true, hint:'YouTube: Menção · Instagram e TikTok: Publicação, Reel ou Story' },
       { name:'post_date', label:'Data da publicação', type:'date', half:true },
       { name:'brand', label:'Marca / campanha', half:true },
       ...['views', 'reach', 'impressions', 'likes', 'comments', 'shares', 'saves', 'clicks'].map(k => ({ name: k, label: MET_LBL[k], type:'number', step:'1', half:true })),
+      { name:'interactions', label:'Interações (total)', type:'number', step:'1', half:true, hint:'Só quando a rede não separa gostos, comentários e partilhas (ex.: stories)' },
+      { name:'profile_activity', label:'Atividade no perfil', type:'number', step:'1', half:true },
+      { name:'watch_h', label:'Tempo de visualização · horas', type:'number', step:'1', half:true },
+      { name:'watch_m', label:'Tempo de visualização · minutos', type:'number', step:'1', half:true },
+      { name:'non_followers_pct', label:'% não seguidores', type:'number', step:'0.1', half:true, hint:'Nas stories, calculado sozinho a partir do detalhe por story' },
+      { name:'female_pct', label:'% público feminino', type:'number', step:'0.1', half:true },
+      { name:'male_pct', label:'% público masculino', type:'number', step:'0.1', half:true },
+      { name:'ages_txt', label:'Faixas etárias (%)', type:'textarea', placeholder:`18-24: 28${NL}25-34: 30${NL}35-44: 14`, hint:'Uma por linha, como aparece na rede' },
+      { name:'frames_txt', label:'Detalhe por story', type:'textarea', placeholder:`1922; 21; 2; 29,9${NL}3520; 21; 0; 17,1`, hint:'Uma linha por story: visualizações; interações; atividade no perfil; % seguidores. Os totais em branco preenchem-se sozinhos.', showIf: v => v.format === 'story' },
       { name:'post_url', label:'Link da publicação', placeholder:'https://' },
-      ...(x ? [] : [{ name:'file', label: ci ? 'Capturas de ecrã das estatísticas (até 4; aparecem no relatório ao cliente)' : 'Captura de ecrã (opcional)', type:'file', multiple: !!ci, accept: 'image/*' }]),
+      ...(x ? [] : [{ name:'file', label: ci ? 'Capturas de ecrã das estatísticas (até 10; aparecem no relatório ao cliente)' : 'Captura de ecrã (opcional)', type:'file', multiple: !!ci, accept: 'image/*' }]),
     ],
     onChange: (form, v, ev) => { if(ev?.target?.name === 'network'){ const ok = NET_FMTS[v.network] || []; if(!ok.includes(v.format)) form.elements.format.value = ok[0]; } },
-    validate: v => !(NET_FMTS[v.network] || []).includes(v.format) ? `${NETS[v.network]}: escolham ${(NET_FMTS[v.network] || []).map(f => FMTS[f]).join(', ')}.` : v.views == null && v.reach == null && v.impressions == null ? 'Indiquem pelo menos as visualizações ou o alcance.' : null,
+    validate: v => !(NET_FMTS[v.network] || []).includes(v.format) ? `${NETS[v.network]}: escolham ${(NET_FMTS[v.network] || []).map(f => FMTS[f]).join(', ')}.` : v.views == null && v.reach == null && v.impressions == null && !(v.format === 'story' && statFrames(v.frames_txt).length) ? 'Indiquem pelo menos as visualizações ou o alcance.' : null,
     onSubmit: async v => {
       const row = { network: v.network, format: v.format, post_date: v.post_date || null, brand: v.brand || null, post_url: v.post_url || null };
-      ['views', 'reach', 'impressions', 'likes', 'comments', 'shares', 'saves', 'clicks'].forEach(k => row[k] = v[k] == null ? null : Math.round(num(v[k])));
+      ['views', 'reach', 'impressions', 'likes', 'comments', 'shares', 'saves', 'clicks', 'interactions', 'profile_activity'].forEach(k => row[k] = v[k] == null ? null : Math.round(num(v[k])));
+      row.detail = statDetail(v);
+      (row.detail?.frames || []).length && [['views', 'views'], ['interactions', 'interactions'], ['profile_activity', 'profile_activity']].forEach(([k, f]) => { if(row[k] == null && row.detail.frames.every(x => x[f] != null)) row[k] = row.detail.frames.reduce((a, x) => a + x[f], 0); });
       if(approving) Object.assign(row, { status: 'aprovada', reviewed_by: me.id, reviewed_at: new Date().toISOString() });
       if(!x){
         const fl = [...document.querySelectorAll('dialog[open] input[type=file]')].pop()?.files?.[0];
         const up = fl ? await catUpload(it.id, 'estatistica', fl) : null;
-        const more = [...([...document.querySelectorAll('dialog[open] input[type=file]')].pop()?.files || [])].slice(1, 4); const extra = [];
+        const more = [...([...document.querySelectorAll('dialog[open] input[type=file]')].pop()?.files || [])].slice(1, 10); const extra = [];
         for(const f of more){ const u = await catUpload(it.id, 'estatistica', f); if(u?.path) extra.push(u.path); }
         Object.assign(row, { item_id: it.id, kind: 'estatistica', source: 'interno', status: 'aprovada', reviewed_by: me.id, reviewed_at: new Date().toISOString(), file_path: up?.path || null, file_name: up?.name || null, mime: up?.mime || null, size: up?.size || null, extra_paths: extra, campaign_item_id: ci?.id || null });
       }
