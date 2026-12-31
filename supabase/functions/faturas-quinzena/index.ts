@@ -210,8 +210,44 @@ Deno.serve(async (req) => {
   // tarefas "Faturas em falta" fechadas dentro do prazo
   const { data: done } = await win(admin.from("tasks").select("id,assignee_id,completed_at,due_date,title").like("title", "Faturas em falta%").eq("status", "feito"), "completed_at");
   for (const t of (done || []) as any[]) if (!t.due_date || String(t.completed_at).slice(0, 10) <= t.due_date) give(t.assignee_id, 15, "falta_resolvida", `task:${t.id}`, `${t.title} resolvida no prazo`);
+  // outras coisas que contam para a organização
+  const { data: tk } = await win(admin.from("tasks").select("id,assignee_id,completed_at,due_date,title").eq("status", "feito").not("due_date", "is", null), "completed_at");
+  const tkCount = new Map<string, number>();
+  for (const t of (tk || []) as any[]) {
+    if (String(t.title || "").startsWith("Faturas em falta") || String(t.completed_at).slice(0, 10) > t.due_date) continue;
+    const n = (tkCount.get(t.assignee_id) || 0) + 1; tkCount.set(t.assignee_id, n);
+    if (n <= 10) give(t.assignee_id, 2, "tarefa_prazo", `task:${t.id}`, `Tarefa no prazo: ${String(t.title || "").slice(0, 80)}`);
+  }
+  const { data: md } = await win(admin.from("moloni_documents").select("id,number,mailed_by,mailed_at,issued_at,doc_date").not("mailed_by", "is", null), "mailed_at");
+  for (const d of (md || []) as any[]) {
+    const ref = d.issued_at || (d.doc_date ? d.doc_date + "T23:59:59Z" : null);
+    const fast = ref && Date.parse(d.mailed_at) - Date.parse(ref) <= 2 * 86400000;
+    give(d.mailed_by, fast ? 3 : 1, "fatura_cliente", `md:${d.id}`, `Fatura ${d.number || ""} enviada ao cliente${fast ? " logo a seguir à emissão" : ""}`);
+  }
+  const { data: sv } = await win(admin.from("supplier_surveys").select("id,created_by,sent_at").not("created_by", "is", null).not("sent_at", "is", null), "sent_at");
+  for (const x of (sv || []) as any[]) give(x.created_by, 2, "questionario", `sv:${x.id}`, "Questionário de satisfação enviado a um fornecedor");
+  const { data: fb } = await win(admin.from("feedback").select("id,project_id,projects(name,owner_id)"));
+  for (const x of (fb || []) as any[]) give(x.projects?.owner_id, 5, "satisfacao", `fb:${x.id}`, `Opinião do cliente recebida · ${x.projects?.name || "projeto"}`);
+  const { data: st } = await win(admin.from("catalog_media").select("id,reviewed_by,reviewed_at").eq("kind", "estatistica").eq("status", "aprovada").not("reviewed_by", "is", null), "reviewed_at");
+  for (const x of (st || []) as any[]) give(x.reviewed_by, 2, "estatisticas", `st:${x.id}`, "Estatísticas de campanha registadas para o relatório");
   // quinzena limpa: quem não tem nada em falta agora
   for (const p of team) if (!(missing.get(p.id) || []).length) give(p.id, 20, "quinzena_limpa", `q:${prev.key}`, `Quinzena ${prev.label} sem faturas em falta`);
+  // medalhas: dão pontos extra e ficam no perfil (cada uma uma vez, exceto a da quinzena)
+  const { data: hist } = await admin.from("team_points").select("user_id,kind,period");
+  const all = [...((hist || []) as any[]), ...pts];
+  const cnt = (uid: string, kind: string) => all.filter((x) => x.user_id === uid && x.kind === kind).length;
+  const MEDALS: [string, string, (uid: string) => boolean][] = [
+    ["medalha_relampago", "⚡ Relâmpago · 10 faturas carregadas no próprio dia", (u) => cnt(u, "fatura_dia") >= 10],
+    ["medalha_arrumacao", "📎 Arrumação · 25 faturas associadas ao projeto", (u) => cnt(u, "fatura_projeto") >= 25],
+    ["medalha_em_dia", "🧹 Sempre em dia · 3 quinzenas sem faturas em falta", (u) => cnt(u, "quinzena_limpa") >= 3],
+    ["medalha_palavra", "✅ Palavra cumprida · 30 tarefas fechadas no prazo", (u) => cnt(u, "tarefa_prazo") >= 30],
+    ["medalha_cliente", "💬 Ouve o cliente · 5 opiniões de clientes recebidas", (u) => cnt(u, "satisfacao") >= 5],
+    ["medalha_relatorios", "📊 Relatórios em dia · 15 estatísticas de campanha registadas", (u) => cnt(u, "estatisticas") >= 15],
+    ["medalha_faturacao", "🧾 Faturação a tempo · 20 faturas enviadas ao cliente", (u) => cnt(u, "fatura_cliente") >= 20],
+  ];
+  for (const p of team) for (const [kind, label, ok] of MEDALS) if (ok(p.id) && !(hist || []).some((x: any) => x.user_id === p.id && x.kind === kind)) give(p.id, 25, kind, "medalha", label);
+  const tot = team.map((p) => ({ id: p.id, t: pts.filter((x) => x.user_id === p.id).reduce((a, x) => a + x.points, 0) })).sort((a, b) => b.t - a.t);
+  if (tot[0]?.t > 0 && (tot.length < 2 || tot[0].t > tot[1].t)) give(tot[0].id, 10, "medalha_quinzena", `q:${prev.key}`, `🥇 Campeão(ã) da quinzena ${prev.label}`);
   if (!dry && pts.length) {
     const { error } = await admin.from("team_points").upsert(pts, { onConflict: "user_id,kind,ref_id", ignoreDuplicates: true });
     if (error) out.errors.push(`pontos: ${error.message}`);
