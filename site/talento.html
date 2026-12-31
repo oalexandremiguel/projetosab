@@ -349,7 +349,7 @@ function itemCard(i){
     ${i.publish_url ? `<div class="help"><a href="${esc(i.publish_url)}" target="_blank" rel="noopener">Ver a publicação ↗</a></div>` : ''}
     ${last ? `<div class="rows">${i.drafts.slice(0, 3).map(d => `<div class="row"><div class="t"><b>Rascunho de ${esc(fmtD(d.created_at.slice(0, 10), { day:'numeric', month:'short' }))}</b> <span class="chip ${d.status === 'aprovado' ? 'ok' : d.status === 'alteracoes' ? 'bad' : 'warn'}">${d.status === 'aprovado' ? 'Aprovado' : d.status === 'alteracoes' ? 'Pedimos alterações' : 'Em revisão'}</span>
         <div class="s">${[...(d.files || []), d.link ? 'link' : ''].filter(Boolean).map(esc).join(' · ')}</div>${d.feedback ? `<div class="note fb">${esc(d.feedback)}</div>` : ''}</div></div>`).join('')}</div>` : ''}
-    ${stats.length ? `<div class="rows">${stats.map(s => `<div class="row"><div class="t"><b>Estatísticas</b> <span class="chip ${s.status === 'aprovada' ? 'ok' : 'warn'}">${s.status === 'aprovada' ? 'Recebidas' : 'Em revisão'}</span><div class="s">${[['Visualizações', s.views], ['Alcance', s.reach], ['Gostos', s.likes], ['Guardados', s.saves], ['Cliques', s.clicks]].filter(x => x[1] != null).map(([l, v]) => `${l} ${intf(v)}`).join(' · ')}</div></div></div>`).join('')}</div>` : ''}
+    ${stats.length ? `<div class="rows">${stats.map(s => `<div class="row"><div class="t"><b>Estatísticas</b> <span class="chip ${s.status === 'aprovada' ? 'ok' : 'warn'}">${s.status === 'aprovada' ? 'Recebidas' : 'Em revisão'}</span><div class="s">${[['Visualizações', s.views], ['Alcance', s.reach], ['Gostos', s.likes], ['Interações', s.interactions], ['Guardados', s.saves], ['Cliques', s.clicks]].filter(x => x[1] != null).map(([l, v]) => `${l} ${intf(v)}`).join(' · ')}</div></div></div>`).join('')}</div>` : ''}
     ${i.stats.some(s => s.status === 'recusada') && !stats.length ? `<div class="note fb">As estatísticas que enviaste não ficaram aceites${i.stats.find(s => s.status === 'recusada').reject_reason ? ': ' + esc(i.stats.find(s => s.status === 'recusada').reject_reason) : ''}. Podes enviar de novo.</div>` : ''}
     <div class="btns">${i.status !== 'publicado' ? `<button class="btn ${needsDraft(i) ? '' : 'ghost'} sm" data-draft="${i.id}">${last ? 'Enviar nova versão' : 'Enviar rascunho'}</button>` : ''}
       ${(i.status === 'publicado' || (i.date && i.date <= t)) && !stats.length ? `<button class="btn ${needsStats(i) ? '' : 'ghost'} sm" data-stats="${i.id}">Enviar estatísticas</button>` : ''}</div></div>`;
@@ -469,11 +469,12 @@ function draftForm(id){
 function statsForm(id){
   const i = allItems().find(y => y.id === id); if(!i) return;
   const n = (k, l) => `<label class="f"><span>${l}</span><input type="number" min="0" inputmode="numeric" name="${k}"></label>`;
-  dialog(`<h3>Estatísticas · ${esc(i.title)}</h3><div class="help" style="margin:0">Copia os números dos insights da publicação, de preferência 7 dias depois de publicar.</div>
-    <div class="three">${n('views', 'Visualizações')}${n('reach', 'Alcance')}${n('likes', 'Gostos')}${n('comments', 'Comentários')}${n('shares', 'Partilhas')}${n('saves', 'Guardados')}${n('clicks', 'Cliques')}</div>
+  const story = /story/i.test(i.format || '');
+  dialog(`<h3>Estatísticas · ${esc(i.title)}</h3><div class="help" style="margin:0">${story ? 'Nas stories, soma as visualizações e as interações de todas as stories da sequência e junta uma captura de cada uma.' : 'Copia os números dos insights da publicação, de preferência 7 dias depois de publicar.'}</div>
+    <div class="three">${n('views', 'Visualizações')}${story ? n('interactions', 'Interações') + n('profile_activity', 'Atividade no perfil') : n('reach', 'Alcance') + n('likes', 'Gostos') + n('comments', 'Comentários') + n('shares', 'Partilhas') + n('saves', 'Guardados') + n('profile_activity', 'Atividade no perfil')}${n('clicks', 'Cliques')}</div>
     ${i.publish_url ? '' : '<label class="f"><span>Link da publicação</span><input type="url" name="post_url" placeholder="https://"></label>'}
-    ${dropHtml('file', 'Capturas de ecrã dos insights', 'Até 4 imagens', 'image/*', true)}`,
-    async f => { const fd = new FormData(); fd.set('op', 'estatisticas'); fd.set('item_id', id); ['views', 'reach', 'likes', 'comments', 'shares', 'saves', 'clicks', 'post_url'].forEach(k => { if(f[k]) fd.set(k, f[k].value); }); [...f.file.files].forEach(x => fd.append('file', x)); await upload(fd); return 'Estatísticas enviadas. Obrigado!'; });
+    ${dropHtml('file', 'Capturas de ecrã dos insights', 'Até 10 imagens', 'image/*', true)}`,
+    async f => { const fd = new FormData(); fd.set('op', 'estatisticas'); fd.set('item_id', id); ['views', 'reach', 'likes', 'comments', 'shares', 'saves', 'clicks', 'interactions', 'profile_activity', 'post_url'].forEach(k => { if(f[k]) fd.set(k, f[k].value); }); if(f.file.files.length > 10) throw new Error('No máximo 10 capturas.'); [...f.file.files].forEach(x => fd.append('file', x)); await upload(fd); return 'Estatísticas enviadas. Obrigado!'; });
 }
 function acceptForm(id){
   const d = D.documents.find(x => x.id === id); if(!d) return;

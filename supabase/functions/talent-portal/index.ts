@@ -357,13 +357,13 @@ Deno.serve(async (req) => {
 
       // estatísticas
       if (!files.length) return json({ error: "Junta pelo menos uma captura de ecrã das estatísticas." }, 400);
-      if (files.length > 4) return json({ error: "No máximo 4 capturas." }, 400);
+      if (files.length > 10) return json({ error: "No máximo 10 capturas." }, 400);
       for (const f of files) {
         if (f.size > 20 * 1024 * 1024) return json({ error: `${f.name}: tem mais de 20 MB.` }, 400);
         if (f.type && !/^image[/](jpeg|png|webp|heic|heif|gif)$/i.test(f.type)) return json({ error: `${f.name}: envia imagens (JPG, PNG, HEIC ou WEBP).` }, 400);
       }
       const row: Record<string, unknown> = {};
-      for (const k of ["reach", "views", "impressions", "likes", "comments", "shares", "saves", "clicks"]) row[k] = int(form.get(k));
+      for (const k of ["reach", "views", "impressions", "likes", "comments", "shares", "saves", "clicks", "interactions", "profile_activity"]) row[k] = int(form.get(k));
       if (row.views == null && row.reach == null && row.impressions == null) return json({ error: "Indica pelo menos as visualizações ou o alcance." }, 400);
       const pu = String(form.get("post_url") || "").trim();
       const postUrl = /^https?:[/][/]/.test(pu) ? pu.slice(0, 500) : (it.publish_url || null);
